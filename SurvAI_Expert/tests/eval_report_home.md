@@ -18,6 +18,23 @@ Profile **home**, model `claude-sonnet-5-5`. Store receipt: identical to data/ca
 
 Gold: 108 questions; 3 unmapped (R scripts not in the store) and 2 that are not questions were dropped, leaving 103. 100 were planned and 40 answered (stratified by type).
 
+## Search test, 2026-12-04
+
+7 documents added since the run above (6 papers on AI in questionnaire design, source `added`, and
+the training slides Quex Design Session 3). Part 1 only (`tests/eval.R`, no model), all 103
+questions; "before" is the same test on the store before they were added. No question lost its
+gold document from the first 5 or 10, so the raw hit@5 and hit@10 in the table below still hold;
+two moved from rank 1 to 2.
+
+| group | n | hit1 before | hit1 now | hit5 | hit10 | mrr before | mrr now |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| all | 103 | 0.621 | 0.602 | 0.806 | 0.913 | 0.718 | 0.708 |
+| source: jpsm | 98 | 0.612 | 0.592 | 0.796 | 0.908 | 0.710 | 0.700 |
+| source: practools | 5 | 0.800 | 0.800 | 1.000 | 1.000 | 0.867 | 0.867 |
+| type: code | 27 | 0.630 | 0.630 | 0.852 | 0.926 | 0.731 | 0.730 |
+| type: concept | 41 | 0.683 | 0.634 | 0.854 | 0.951 | 0.774 | 0.750 |
+| type: equation | 35 | 0.543 | 0.543 | 0.714 | 0.857 | 0.643 | 0.642 |
+
 ## Retrieval: raw question vs planned search
 
 Hit@k: the gold document is among the first k passages. Raw = the question text alone (part 1); planned = the model's plan, fused, at most 2 passages per document.
