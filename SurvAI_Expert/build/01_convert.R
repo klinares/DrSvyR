@@ -147,9 +147,17 @@ INBOX_DOC_TYPES <- c("lecture", "assignment", "lab", "notes", "reading", "slides
 INBOX_ASK_USD <- 5
 # Label calls and USD per PDF page, from step 2 at home (5,678 calls, 12.83 USD over 10,148 pages);
 #   a text or code file counts one page per CHARS_PER_PAGE characters. For the estimate only.
-LABEL_CALLS_PER_PAGE <- 0.56
 LABEL_USD_PER_PAGE <- 0.0013
 CHARS_PER_PAGE <- 750
+# Calls, for the estimate: each page to convert, one label call per LABEL_PASSAGES_PER_CALL passages
+#   (PASSAGES_PER_PAGE: 333 passages from the 242 pages added on 2026-12-04), and the image test.
+PASSAGES_PER_PAGE <- 1.4
+LABEL_PASSAGES_PER_CALL <- 10
+# USD per page, for the estimate: the mean of the latest PAGE_COST_RECENT priced pages in the page
+#   cache, once it holds PAGE_COST_MIN; else the model test's figure. Only the latest, because the
+#   price per page moved (2026-11-14: 0.0048 over 10,124 pages; 2026-12-04: 0.0144 over 242).
+PAGE_COST_MIN <- 20
+PAGE_COST_RECENT <- 200
 # Sent with page 1 of the first PDF of an inbox run, before any other page: does the endpoint take images?
 IMAGE_TEST_PROMPT <- "Reply with the first line of text on this page image, and nothing else."
 BUILD_DIR <- "data/build"
@@ -304,11 +312,15 @@ list_sampling <- function(s) {
          course = "", course_title = "", doc_type = "book")
 }
 
+# A source whose folder is not on this machine is left out with a message; its manifest rows and
+#   markdown stay as they are (the manifest is merged by id).
 list_sources <- function() {
-  walk(SOURCES, function(s) if (!dir.exists(s$root)) stop("No source folder at ", s$root, call. = FALSE))
-  out = bind_rows(list_jpsm(SOURCES$jpsm), list_files_of(SOURCES$practools, "textbook"),
-                  list_tidy(SOURCES$tidysurvey), list_sampling(SOURCES$sampling),
-                  list_files_of(SOURCES$training, "slides")) |>
+  listers = list(jpsm = list_jpsm, practools = function(s) list_files_of(s, "textbook"), tidysurvey = list_tidy,
+                 sampling = list_sampling, training = function(s) list_files_of(s, "slides"))
+  here = map_lgl(SOURCES, function(s) dir.exists(s$root))
+  if (!all(here)) message("No source folder at ", paste(map_chr(SOURCES[!here], "root"), collapse = ", "),
+                          ": left out; its documents stay as they are.")
+  out = imap(SOURCES[here], function(s, n) listers[[n]](s)) |> bind_rows() |>
     mutate(out = flat_out(source, course, doc_type, flat_stem(rel)), id = doc_id(source, rel))
   with(filter(out, is.na(skip)), stop_on_clash(id, out))
   out
@@ -342,6 +354,32 @@ est_usd_page <- function() {
   if (!nrow(r)) stop("The model test has no arm ", BUILD_MODEL$id, call. = FALSE)
   stats::weighted.mean(r$usd_page, r$pages)
 }
+
+# USD per page for the estimate, and where it came from (see PAGE_COST_MIN). Pages of the build model
+#   with a price (usd > 0: at work without a price, pages record 0). NA at work with neither.
+page_cost <- function() {
+  f = list.files(PAGE_DIR, pattern = "[.]json$", recursive = TRUE, full.names = TRUE)
+  j = map(f, jsonlite::read_json)
+  d = tibble(usd = map_dbl(j, function(x) as.numeric(x$usd %||% NA)), model = map_chr(j, function(x) x$model %||% NA_character_),
+             at = map_chr(j, function(x) x$at %||% NA_character_)) |>
+    filter(model == BUILD_MODEL$id, usd > 0) |> arrange(desc(at)) |> head(PAGE_COST_RECENT)
+  if (nrow(d) >= PAGE_COST_MIN)
+    return(list(usd = mean(d$usd), how = sprintf("measured: mean of the latest %d cached pages, %s to %s",
+                                                 nrow(d), substr(min(d$at), 1, 10), substr(max(d$at), 1, 10))))
+  if (BUILD_PROFILE == "home")
+    return(list(usd = est_usd_page(), how = sprintf("the model test's constant: %d priced pages in the cache, fewer than %d", nrow(d), PAGE_COST_MIN)))
+  list(usd = NA_real_, how = sprintf("no price: %d priced pages in the cache, fewer than %d", nrow(d), PAGE_COST_MIN))
+}
+
+# Calls for a run: pages to convert, labels (one per LABEL_PASSAGES_PER_CALL passages) and the image test.
+#   pages_eq: PDF pages plus text files as pages (CHARS_PER_PAGE).
+est_calls <- function(to_send, pages_eq)
+  list(pages = as.integer(to_send), labels = as.integer(ceiling(pages_eq * PASSAGES_PER_PAGE / LABEL_PASSAGES_PER_CALL)),
+       image = as.integer(to_send > 0)) |> (\(x) c(x, total = x$pages + x$labels + x$image))()
+
+calls_message <- function(k)
+  sprintf("Estimate in calls: %d (%d pages, %d label calls, %d image test); call cap %s.",
+          k$total, k$pages, k$labels, k$image, if (is.finite(BUILD_CALL_CAP)) BUILD_CALL_CAP else "none")
 
 
 # ---- 4. checks on a page, all in R --------------------------------------------------------------
@@ -922,16 +960,19 @@ unchanged <- function(todo) {
   paste(todo$id, todo$sha256) %in% paste(ok$id, ok$sha256) & file.exists(todo$out)
 }
 
-dry_run <- function(all, todo, est, n_unchanged) {
+dry_run <- function(all, todo, cost, n_unchanged) {
   message(n_unchanged, " documents unchanged since the manifest, with no problems: not read again.")
   cached = map2_int(todo$sha256, todo$pages, function(sha, n)
     if (is.na(n)) 0L else sum(file.exists(page_file(sha, seq_len(n), "md"))))
   by_source = todo |> mutate(cached = cached) |> group_by(source) |>
     summarise(files = n(), pdfs = sum(ext == "pdf"), text_files = sum(ext != "pdf"),
               pages = sum(pages, na.rm = TRUE), pages_cached = sum(cached), .groups = "drop") |>
-    mutate(est_usd = round((pages - pages_cached) * est, 2))
-  message(sprintf("\nTo convert (estimate %.5f USD per page, from the model test):", est))
+    mutate(est_usd = round((pages - pages_cached) * cost$usd, 2))
+  message(sprintf("\nTo convert (estimate %.4f USD per page, %s):", cost$usd, cost$how))
   print(as.data.frame(bind_rows(by_source, summarise(by_source, source = "TOTAL", across(where(is.numeric), sum)))))
+  # labels for new pages and text files only: a document whose pages are all cached is rewritten, its labels cached
+  to_send = sum(by_source$pages - by_source$pages_cached)
+  message(calls_message(est_calls(to_send, to_send + sum(file.size(todo$path[todo$ext != "pdf"]), na.rm = TRUE) / CHARS_PER_PAGE)))
   message("\nSkipped, by rule:")
   print(as.data.frame(all |> filter(!is.na(skip)) |> count(source, skip, name = "files") |> arrange(source, desc(files))))
   invisible(by_source)
@@ -1051,16 +1092,18 @@ inbox_estimate <- function(todo, same) {
   cached = map2_int(todo$sha256, todo$pages, function(sha, n) if (is.na(n)) 0L else sum(file.exists(page_file(sha, seq_len(n), "md"))))
   to_send = sum((todo$pages - cached)[pdf], na.rm = TRUE)
   pages_eq = sum(if_else(todo$ext == "pdf", as.numeric(todo$pages), file.size(todo$path) / CHARS_PER_PAGE), na.rm = TRUE)
-  per_page = if (BUILD_PROFILE == "home") est_usd_page() else NA_real_
-  out = list(pages = sum(todo$pages[todo$ext == "pdf"], na.rm = TRUE), to_send = to_send,
-             calls = to_send + 1L + ceiling(pages_eq * LABEL_CALLS_PER_PAGE),
+  cost = page_cost()
+  per_page = cost$usd
+  k = est_calls(to_send, pages_eq)
+  out = list(pages = sum(todo$pages[todo$ext == "pdf"], na.rm = TRUE), to_send = to_send, calls = k$total,
              usd = to_send * per_page + pages_eq * LABEL_USD_PER_PAGE, per_page = per_page)
   print(as.data.frame(todo |> transmute(file = str_trunc(basename(path), 50), pages, to = basename(out), id = str_trunc(id, 50))))
   message(sprintf("Inbox: %d files; %d PDF pages, %d not in the page cache.", nrow(todo), out$pages, out$to_send))
-  message(if (is.na(per_page)) sprintf("Estimate: about %d calls (pages, the image test and labels); no price is known here. Call cap: %s.",
-                                       as.integer(out$calls), BUILD_CALL_CAP)
-          else sprintf("Estimate: %.2f USD (%.2f for %d pages at %.4f a page, %.2f for labels), about %d calls.",
-                       out$usd, out$to_send * per_page, out$to_send, per_page, pages_eq * LABEL_USD_PER_PAGE, as.integer(out$calls)))
+  message("Price per page: ", cost$how, ".")
+  if (!is.na(per_page))
+    message(sprintf("Estimate: %.2f USD (%.2f for %d pages at %.4f a page, %.2f for labels).",
+                    out$usd, out$to_send * per_page, out$to_send, per_page, pages_eq * LABEL_USD_PER_PAGE))
+  message(calls_message(k))
   out
 }
 
@@ -1203,8 +1246,9 @@ main <- function(mode = "dry", args = character()) {
   }
   same = unchanged(todo)
   todo = todo[!same, ]
-  est = est_usd_page()
-  if (mode == "dry") return(invisible(dry_run(all, todo, est, sum(same))))
+  cost = page_cost()
+  est = cost$usd
+  if (mode == "dry") return(invisible(dry_run(all, todo, cost, sum(same))))
   message(sum(same), " documents unchanged since the manifest, with no problems: not read again.")
   key = model_key()
   pdfs = todo |> filter(ext == "pdf")

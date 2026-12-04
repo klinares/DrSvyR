@@ -171,7 +171,9 @@ That one command converts each file (PDFs page by page with the model; R code in
 writes `data/markdown/<prefix>_<doc_type>_<name>.md` and its manifest row, labels the new passages,
 formulas and code, rebuilds the store, and moves each finished file to `inbox/done/`. A file that
 fails stays in `inbox/`, with the reason in `data/build/convert_problems.csv`. `inbox dry` prints
-the pages and the cost estimate without a call; above 5 USD the run stops and asks for `inbox go`.
+the pages and the estimate without a call: in calls, and in USD at the mean price of the latest 200
+cached pages (the model test's figure while fewer than 20 are cached); above 5 USD the run stops
+and asks for `inbox go`.
 
 The file name gives the metadata:
 
