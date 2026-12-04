@@ -1,6 +1,7 @@
 # Home only. Not needed to build the store or run the app.
 # 01_convert.R -- HOME ONLY (.rscignore keeps build/ off Connect). Step 1 of the SurvAI_Expert
-#   build: every source document becomes one markdown file under data/markdown/<source>/.
+#   build: every source document becomes one markdown file in data/markdown/, a flat folder
+#   (data/markdown/<prefix>_<doc_type>_<stem>.md; see flat_out()).
 #   Run from inside SurvAI_Expert/:
 #
 #     Rscript --no-init-file build/01_convert.R dry     # what would be converted, pages, cost; no model call
@@ -88,8 +89,13 @@ CALL_TIMEOUT_S <- 120
 #   2026-11-10 (old STATUS.md); change it with the model.
 PRICE_PER_M <- c(input = 2.00, output = 10.00)
 
-# Where things go, relative to SurvAI_Expert/.
+# Where things go, relative to SurvAI_Expert/. data/markdown/ is one flat folder (flat_out() below).
 OUT_DIR <- "data/markdown"
+# Sources whose documents stay out of the public repository (the textbook); with every document
+#   whose inbox file name starts with PRIVATE_PREFIX they are the private side: markdown
+#   data/markdown/private_*.md and catalog rows data/catalog/private_*.csv, both git-ignored.
+PRIVATE_SOURCES <- "practools"
+PRIVATE_PREFIX <- "private_"
 BUILD_DIR <- "data/build"
 PAGE_DIR <- file.path(BUILD_DIR, "pages")
 FIG_DIR <- file.path(BUILD_DIR, "figures")
@@ -163,8 +169,25 @@ if (!file.exists("build/01_convert.R")) stop("Run this from inside SurvAI_Expert
 # ---- 3. what each source holds -------------------------------------------------------------------
 
 file_ext <- function(x) tolower(tools::file_ext(x))
-out_rel <- function(rel) sub("[.][^./]+$", ".md", rel)
 doc_id <- function(source, rel) paste0(source, "/", str_replace_all(sub("[.][^./]+$", "", rel), "\\s+", "_"))
+
+# Every document is one file in one flat folder: data/markdown/<prefix>_<doc_type>_<stem>.md, where
+#   prefix is the course (SURV###) for jpsm and the source id otherwise, and stem is the original file
+#   name without its extension, each run of characters outside [A-Za-z0-9._-] turned into "_" and
+#   leading or trailing dots and underscores removed. A private document's name starts with
+#   PRIVATE_PREFIX: git ignores those files, which travel through the private repository.
+flat_stem <- function(x) str_remove_all(str_replace_all(sub("[.][^./]+$", "", basename(x)), "[^A-Za-z0-9._-]+", "_"), "^[._]+|[._]+$")
+flat_out <- function(source, course, doc_type, stem, private = source %in% PRIVATE_SOURCES)
+  file.path(OUT_DIR, paste0(if_else(private, PRIVATE_PREFIX, ""), if_else(source == "jpsm" & nzchar(course), course, source),
+                            "_", doc_type, "_", stem, ".md"))
+
+# Stops, naming them, when two documents would get the same file name.
+stop_on_clash <- function(ids, out) {
+  dup = out[duplicated(out)]
+  if (!length(dup)) return(invisible())
+  hit = tibble(id = ids, out = out) |> filter(out %in% dup) |> arrange(out)
+  stop("Two documents would get the same file name:\n", paste0("  ", hit$out, " <- ", hit$id, collapse = "\n"), call. = FALSE)
+}
 
 # Course titles from the coursework README table: | Fall 2024 | SURV 615 | Title | [`folder`](...) |
 course_titles <- function(root) {
@@ -229,9 +252,8 @@ list_sources <- function() {
   out = bind_rows(list_jpsm(SOURCES$jpsm), list_files_of(SOURCES$practools, "textbook"),
                   list_tidy(SOURCES$tidysurvey), list_sampling(SOURCES$sampling),
                   list_files_of(SOURCES$training, "slides")) |>
-    mutate(out = file.path(OUT_DIR, source, out_rel(rel)), id = doc_id(source, rel))
-  clash = out |> filter(is.na(skip)) |> count(out) |> filter(n > 1)
-  if (nrow(clash)) stop("Two sources would write the same file: ", paste(clash$out, collapse = ", "), call. = FALSE)
+    mutate(out = flat_out(source, course, doc_type, flat_stem(rel)), id = doc_id(source, rel))
+  with(filter(out, is.na(skip)), stop_on_clash(id, out))
   out
 }
 
