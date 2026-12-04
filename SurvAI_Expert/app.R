@@ -42,10 +42,11 @@ MODEL_PROFILE <- local({
 })
 
 # Where a source's markdown file opens: the full base, branch included, to which its path under
-#   SurvAI_Expert/ is added. At work, point it at the internal copy of the repository. Sources whose
-#   files are not in the repository show the passage with no link.
+#   SurvAI_Expert/ is added. At work, point it at the internal copy of the repository. Markdown files
+#   whose name starts with NOT_IN_REPO_PREFIX (the private side, kept out of the repository) show the
+#   passage with no link.
 APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/blob/main/SurvAI_Expert/"
-SOURCES_NOT_IN_REPO <- "practools"
+NOT_IN_REPO_PREFIX <- "private_"
 
 # Whether answers show their sources: citation numbers, the "Sources (n)" line, the source link
 #   under each formula, the dotted underline of uncited text, and, on the Formulas tab, the course,
@@ -113,7 +114,7 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 # runApp() evaluates this file in an environment of its own, so the settings R/ reads are put in
 #   the global environment, where R/ lives.
 list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE,
-              APP_SOURCE_URL = APP_SOURCE_URL, SOURCES_NOT_IN_REPO = SOURCES_NOT_IN_REPO, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
+              APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
               VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, KEY_ENV = KEY_ENV), envir = globalenv())
 

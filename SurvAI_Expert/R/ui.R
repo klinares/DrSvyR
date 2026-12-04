@@ -95,7 +95,7 @@ METHODOLOGY_MD <- "www/methodology.md"
 # The library's sources in plain words, in the order shown; a source not listed shows its own name.
 SOURCE_LABELS <- c(jpsm = "Graduate coursework in survey methodology", practools = "Textbook on sample design and weighting",
                    tidysurvey = "Open books on survey analysis and sampling", sampling = "Open books on survey analysis and sampling",
-                   training = "Training material")
+                   training = "Training material", added = "Papers and documents added later")
 
 store_counts <- function(con) dbGetQuery(con, paste(
   "SELECT d.source, count(DISTINCT d.id) AS Documents,",
@@ -126,9 +126,9 @@ methodology_server <- function(id, con) {
 # ---- the source card ------------------------------------------------------------------------------------------
 
 # Where a markdown file opens: APP_SOURCE_URL followed by its path under SurvAI_Expert/; NULL for a
-#   source whose files are not in the repository (SOURCES_NOT_IN_REPO).
+#   file kept out of the repository (its name starts with NOT_IN_REPO_PREFIX).
 source_url <- function(markdown) {
-  if (str_match(markdown, "^data/markdown/([^/]+)/")[, 2] %in% SOURCES_NOT_IN_REPO) return(NULL)
+  if (str_starts(basename(markdown), fixed(NOT_IN_REPO_PREFIX))) return(NULL)
   paste0(APP_SOURCE_URL, paste(map_chr(str_split_1(markdown, "/"), function(s) utils::URLencode(s, reserved = TRUE)), collapse = "/"))
 }
 

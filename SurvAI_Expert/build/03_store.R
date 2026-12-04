@@ -1,5 +1,6 @@
-# Step 3: data/store/survai.duckdb from data/markdown/ and data/catalog/ (and data/catalog/practools/
-#   when present). No model, no network, no DuckDB extension. Runs at home and at work.
+# Step 3: data/store/survai.duckdb from data/markdown/ and data/catalog/, two flat folders (with the
+#   private side, data/catalog/private_*.csv and data/markdown/private_*.md, when present). No model,
+#   no network, no DuckDB extension. Runs at home and at work.
 # Run from SurvAI_Expert/:  Rscript --no-init-file build/03_store.R
 # Writes data/catalog/receipt.csv (rows and an md5 checksum per source and table) and compares it
 #   with the receipt already there.
@@ -8,7 +9,7 @@ suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckd
 source("R/retrieve.R")
 
 CAT_DIR <- "data/catalog"
-PRIVATE_SOURCES <- "practools"
+PRIVATE_PREFIX <- "private_"   # the private side: file names starting with this (as in 01_convert.R)
 STORE <- "data/store/survai.duckdb"
 RECEIPT_CSV <- file.path(CAT_DIR, "receipt.csv")
 MARKER_RX <- "^<!-- page \\d+ -->$"
@@ -19,7 +20,7 @@ FORMULA_WEIGHTS <- c(name = 2, symbols = 1)
 # ---- reading: UTF-8, every \r stripped, so a CRLF checkout builds the same store ----------------------------
 
 read_cat <- function(name) {
-  f = c(file.path(CAT_DIR, name), file.path(CAT_DIR, PRIVATE_SOURCES, name))
+  f = c(file.path(CAT_DIR, name), file.path(CAT_DIR, paste0(PRIVATE_PREFIX, name)))
   map(f[file.exists(f)], function(x) read_csv(x, col_types = cols(.default = col_character()), na = character(),
                                               locale = locale(encoding = "UTF-8"), progress = FALSE)) |>
     list_rbind() |> mutate(across(everything(), function(v) str_remove_all(v, "\r")))
@@ -155,7 +156,8 @@ build <- function(con) {
     walk(sort(unique(man$source[!present])), function(s) message("  ", s, ": ", sum(man$source[!present] == s)))
   }
   man = man[present, ]
-  lines = map(set_names(man$markdown, man$id), read_md)
+  private = man$id[str_starts(basename(man$markdown), fixed(PRIVATE_PREFIX))]
+  lines =map(set_names(man$markdown, man$id), read_md)
   docs = man |> mutate(title = map_chr(lines, header_field, "title"), course_title = map_chr(lines, header_field, "course_title"),
                        across(c(pages, characters, equations, code_blocks, problems), as.integer), usd = as.numeric(usd))
   fur = read_cat("furniture.csv") |> filter(doc_id %in% docs$id)
@@ -165,8 +167,8 @@ build <- function(con) {
   P = read_cat("passages.csv") |> filter(doc_id %in% docs$id) |>
     mutate(across(c(page_from, page_to, line_from, line_to, chars), as.integer), pages = pages_label(page_from, page_to))
   P$text = pmap_chr(list(P$doc_id, P$line_from, P$line_to), function(d, a, b) slice_text(lines[[d]], a, b, drop[[d]]))
-  # duplicates: one row per text (spacing ignored, case kept: R is case-sensitive), a public source's passage kept before a private one's
-  P = P |> arrange(source %in% PRIVATE_SOURCES, passage_id) |> mutate(key = str_squish(text), dup = duplicated(key) & nzchar(key))
+  # duplicates: one row per text (spacing ignored, case kept: R is case-sensitive), a public document's passage kept before a private one's
+  P = P |> arrange(doc_id %in% private, passage_id) |> mutate(key = str_squish(text), dup = duplicated(key) & nzchar(key))
   kept = P |> filter(!dup) |> select(-dup, -key)
   aliases = P |> filter(dup) |> select(alias_id = passage_id, alias_doc_id = doc_id, key) |>
     left_join(P |> filter(!dup) |> select(passage_id, key), by = "key") |> select(alias_id, passage_id, alias_doc_id) |> arrange(alias_id)
@@ -178,11 +180,11 @@ build <- function(con) {
     mutate(across(c(line_from, line_to, page), as.integer), across(c(is_output, parses), as.logical)) |> arrange(code_id)
   K$code = pmap_chr(list(K$doc_id, K$line_from, K$line_to), function(d, a, b) code_text(lines[[d]], a, b))
   K = repair_code(K)
-  # duplicates: one row per code text, a public source's block kept before a private one's. Output blocks
+  # duplicates: one row per code text, a public document's block kept before a private one's. Output blocks
   #   (is_output) stay as they are: short outputs repeat by chance and the code index never looks at them.
   #   Kall keeps every block for the passage-level function terms below.
   Kall = K
-  K = K |> arrange(source %in% PRIVATE_SOURCES, code_id) |>
+  K = K |> arrange(doc_id %in% private, code_id) |>
     mutate(key = if_else(is_output, NA_character_, code), dup = !is.na(key) & nzchar(key) & duplicated(key))
   code_aliases = K |> filter(dup) |> select(alias_id = code_id, alias_doc_id = doc_id, key) |>
     left_join(K |> filter(!dup) |> select(code_id, key), by = "key") |> select(alias_id, code_id, alias_doc_id) |> arrange(alias_id)
