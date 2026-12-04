@@ -81,7 +81,8 @@ SOURCES <- list(
                     type = "md_book"),
   training   = list(id = "training", root = "D:/documents/UMD/training", type = "slides",
                     files = c("questionnaire_design_iass_wss/Quex_Design_Session1.pdf",
-                              "questionnaire_design_iass_wss/Quex_Design_Session2.pdf")))
+                              "questionnaire_design_iass_wss/Quex_Design_Session2.pdf",
+                              "questionnaire_design_iass_wss/Quex_Design_Session_3.pdf")))
 
 # Spend cap for everything recorded in the page cache, this run and earlier ones.
 COST_CAP_USD <- 60
@@ -862,11 +863,41 @@ write_documents <- function(docs, text) {
   }) |> compact()
   rows = list_rbind(map(made, "row"))
   probs = list_rbind(map(made, "probs"))
-  merge_csv(rows, MANIFEST_CSV, rows$id, "id")
+  # the manifest's other rows stay as they are; its fields are written as text, quoted, as before
+  if (nrow(rows %||% tibble())) merge_records(MANIFEST_CSV, mutate(rows, across(everything(), as.character)), rows$id)
   merge_csv(probs, PROBLEMS_CSV, rows$id, "file",
             empty = tibble(file = character(), page = integer(), check = character(), detail = character()))
   message(sprintf("%d of %d documents written; %d not yet complete", nrow(rows), nrow(docs), nrow(docs) - nrow(rows)))
   rows
+}
+
+# The records of a CSV file as text (a quoted field may hold a line break), each with its document:
+#   the first field up to "#" (passage_id, formula_id and code_id start with the doc_id), or all of
+#   it (doc_id). Read as bytes: readLines() on Windows loses lines after a Ctrl-Z (0x1A), and a
+#   model reply has put one in formulas.csv.
+csv_records <- function(f) {
+  txt = rawToChar(readBin(f, "raw", file.size(f)))
+  Encoding(txt) = "UTF-8"
+  l = str_remove(strsplit(str_remove(txt, "\r?\n$"), "\n", fixed = TRUE)[[1]], "\r$")
+  open = cumsum(str_count(l, fixed("\""))) %% 2L == 1L   # inside quotes at the end of the line
+  r = unname(map_chr(split(l, cumsum(c(TRUE, !head(open, -1)))), paste, collapse = "\n"))
+  list(header = r[1], body = r[-1], doc = str_remove(str_match(r[-1], "^\"([^\"]*)\"")[, 2], "#.*$"))
+}
+
+# The rows of documents ids in a CSV file (the manifest, a catalog file) replaced by new (the file is made if missing); every
+#   other record is kept as it is (line endings become LF; 03_store.R drops every \r anyway), so the
+#   merge changes nothing else.
+merge_records <- function(f, new, ids) {
+  tmp = tempfile(fileext = ".csv")
+  on.exit(unlink(tmp), add = TRUE)
+  utils::write.csv(new, tmp, row.names = FALSE, na = "", fileEncoding = "UTF-8")
+  n = csv_records(tmp)
+  if (!file.exists(f) && !nrow(new)) return(invisible(0L))
+  old = if (file.exists(f)) csv_records(f) else list(header = n$header, body = character(), doc = character())
+  if (!identical(old$header, n$header)) stop("The columns differ from ", f, ":\n  ", old$header, "\n  ", n$header, call. = FALSE)
+  out = c(old$header, old$body[!old$doc %in% ids], n$body)
+  writeBin(charToRaw(enc2utf8(paste0(paste(out, collapse = "\n"), "\n"))), f)
+  invisible(sum(old$doc %in% ids))
 }
 
 merge_csv <- function(new, f, ids, key, empty = new[0, ]) {
@@ -1118,8 +1149,10 @@ inbox <- function(args = character()) {
   }
   done = todo |> filter(id %in% ids, !id %in% failed_calls, !lab$stopped)
   walk(done$path, to_done)
+  fatal = res$run$fatal %||% NA_character_
   left = todo |> filter(!path %in% done$path) |>
-    mutate(skip = case_when(!id %in% ids & isTRUE(res$run$capped) ~ "stopped at the call cap before all its pages were converted: run inbox again",
+    mutate(skip = case_when(!id %in% ids & !is.na(fatal) ~ paste("the endpoint refused the key or the credit before all its pages were converted:", fatal),
+                            !id %in% ids & isTRUE(res$run$capped) ~ "stopped at the call cap before all its pages were converted: run inbox again",
                             !id %in% ids ~ "not all its pages were converted (a cap was reached): run inbox again",
                             id %in% failed_calls ~ "some pages failed twice at the endpoint: run inbox again",
                             lab$stopped ~ "labelling stopped at a cap: run inbox again", .default = "not finished"))

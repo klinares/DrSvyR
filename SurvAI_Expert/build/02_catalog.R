@@ -778,35 +778,6 @@ read_split <- function(name) {
 
 src_of <- function(id) str_extract(id, "^[^/]+")
 
-# The records of a CSV file as text (a quoted field may hold a line break), each with its document:
-#   the first field up to "#" (passage_id, formula_id and code_id start with the doc_id), or all of
-#   it (doc_id). Read as bytes: readLines() on Windows loses lines after a Ctrl-Z (0x1A), and a
-#   model reply has put one in formulas.csv.
-csv_records <- function(f) {
-  txt = rawToChar(readBin(f, "raw", file.size(f)))
-  Encoding(txt) = "UTF-8"
-  l = str_remove(strsplit(str_remove(txt, "\r?\n$"), "\n", fixed = TRUE)[[1]], "\r$")
-  open = cumsum(str_count(l, fixed("\""))) %% 2L == 1L   # inside quotes at the end of the line
-  r = unname(map_chr(split(l, cumsum(c(TRUE, !head(open, -1)))), paste, collapse = "\n"))
-  list(header = r[1], body = r[-1], doc = str_remove(str_match(r[-1], "^\"([^\"]*)\"")[, 2], "#.*$"))
-}
-
-# The rows of documents ids in a catalog file replaced by new (the file is made if missing); every
-#   other record is kept as it is (line endings become LF; 03_store.R drops every \r anyway), so the
-#   merge changes nothing else.
-merge_records <- function(f, new, ids) {
-  tmp = tempfile(fileext = ".csv")
-  on.exit(unlink(tmp), add = TRUE)
-  utils::write.csv(new, tmp, row.names = FALSE, na = "", fileEncoding = "UTF-8")
-  n = csv_records(tmp)
-  if (!file.exists(f) && !nrow(new)) return(invisible(0L))
-  old = if (file.exists(f)) csv_records(f) else list(header = n$header, body = character(), doc = character())
-  if (!identical(old$header, n$header)) stop("The columns differ from ", f, ":\n  ", old$header, "\n  ", n$header, call. = FALSE)
-  out = c(old$header, old$body[!old$doc %in% ids], n$body)
-  writeBin(charToRaw(enc2utf8(paste0(paste(out, collapse = "\n"), "\n"))), f)
-  invisible(sum(old$doc %in% ids))
-}
-
 # Empty tables in the column order catalog_doc() gives, for documents with no formulas, code or furniture.
 EMPTY_F <- tibble(formula_id = character(), passage_id = character(), doc_id = character(), page = integer(), line_from = integer(),
                   line_to = integer(), latex = character(), eq_number = character(), latex_norm = character(), renders = logical())
@@ -857,8 +828,8 @@ catalog_ids <- function(ids) {
   fur = bind_rows(EMPTY_FUR, cat$furniture) |> mutate(source = src_of(doc_id), .after = doc_id)
   priv = private_ids(man)
   walk2(list(P, F, K, fur), c("passages.csv", "formulas.csv", "code.csv", "furniture.csv"), function(x, name) {
-    merge_records(file.path(CAT_DIR, name), x[!x$doc_id %in% priv, ], ids)
-    merge_records(private_csv(name), x[x$doc_id %in% priv, ], ids)
+    cv$merge_records(file.path(CAT_DIR, name), x[!x$doc_id %in% priv, ], ids)
+    cv$merge_records(private_csv(name), x[x$doc_id %in% priv, ], ids)
   })
   unlabelled = sum(is.na(P$description)) + sum(is.na(K$task) & !K$is_output & K$language %in% "r") + sum(is.na(F$name))
   message(sprintf("Labels for %d documents: %d calls paid, %.3f USD (cap %.2f); %d replies invalid at first, %d still invalid; %d items without a label%s. %.1f min.",
