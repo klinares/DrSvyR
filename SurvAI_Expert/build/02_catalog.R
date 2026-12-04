@@ -1,11 +1,14 @@
-# Home only. Not needed to build the store or run the app.
-# 02_catalog.R -- HOME ONLY (.rscignore keeps build/ off Connect). Step 2 of the SurvAI_Expert
+# Not needed to build the store or run the app.
+# 02_catalog.R -- .rscignore keeps build/ off Connect. Step 2 of the SurvAI_Expert
 #   build: the converted markdown (data/markdown/, from 01_convert.R) is cut into passages, and its
 #   display equations and code blocks are listed; then a model labels them. Run from SurvAI_Expert/:
 #
 #     Rscript --no-init-file build/02_catalog.R parse   # B-D on every document, no model call;
 #                                                       #   labels already in the cache are kept
 #     Rscript --no-init-file build/02_catalog.R label   # B-D, then E (labels) on LABEL_SCOPE
+#     Rscript --no-init-file build/02_catalog.R ids <doc_id> ...
+#                                                       # B-E for these documents only, merged into the
+#                                                       #   catalog files (01_convert.R inbox runs this)
 #
 #   B passages  data/catalog/passages.csv   line ranges into the markdown, no text copied
 #     furniture data/catalog/furniture.csv  recurring lines and setup chunks left out of passages
@@ -14,8 +17,9 @@
 #   E labels    columns of the three files, from BUILD_MODEL; every reply cached by prompt hash
 #   Rows of private documents (markdown named private_*) go to data/catalog/private_<name>.csv
 #   instead (git-ignored).
-#   Helpers shared with step 1 (katex check, maths patterns, reply facts) are read from
-#   01_convert.R, which is not run.
+#   Helpers shared with step 1 (katex check, maths patterns, reply facts, the build profile, the
+#   call tally and cap) are read from 01_convert.R, which is not run. The profile is chosen by
+#   SURVAI_PROFILE: home, the models below; work, the work profile of app.R for every label.
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -28,16 +32,19 @@ suppressPackageStartupMessages({
 
 # ---- 1. settings ----------------------------------------------------------------------------------
 
+# Home: passages and code labelled by BUILD_MODEL; formulas by a stronger model (the one of step 1).
+#   Work: both are the work profile (set below, once 01_convert.R is read).
 BUILD_MODEL <- list(api = "openai", base_url = "https://openrouter.ai/api/v1", id = "google/gemma-4-31b-it")
 BUILD_KEY_VAR <- "OPENROUTER_API_KEY"
-# Formula labels: one call per formula group, a stronger model (the one of step 1).
+# Formula labels: one call per formula group.
 FORMULA_MODEL <- list(api = "openai", base_url = "https://openrouter.ai/api/v1", id = "google/gemini-4-argon")
-MODELS <- list(BUILD_MODEL, FORMULA_MODEL) |> (function(m) set_names(m, map_chr(m, "id")))()
 BUILD_TEMPERATURE <- 0
 BUILD_MAX_TOKENS <- 4096L
 
 # The whole of step 2: these labels plus the figure lines of 01_convert.R (data/build/figures/).
 COST_CAP_USD <- 15.5
+# The ids mode (01_convert.R inbox) counts only its own spend, against this cap.
+IDS_COST_CAP_USD <- 2
 EST_USD_CALL <- 0.002        # until 10 calls have been paid
 FORMULA_EST_USD <- 0.007     # the same for formula calls (FORMULA_MODEL)
 # FORMULA_MODEL labels the groups with the most members first, until the cap less this reserve;
@@ -83,6 +90,12 @@ CONVERT_R <- "build/01_convert.R"
 
 cv <- new.env()
 sys.source(CONVERT_R, envir = cv)   # definitions only: its main() runs only from Rscript
+if (cv$BUILD_PROFILE == "work") {
+  BUILD_MODEL <- cv$BUILD_MODEL
+  FORMULA_MODEL <- cv$BUILD_MODEL
+  BUILD_KEY_VAR <- cv$BUILD_KEY_VAR
+}
+MODELS <- list(BUILD_MODEL, FORMULA_MODEL) |> (function(m) set_names(m, map_chr(m, "id")))()
 
 
 # ---- 2. reading a document ------------------------------------------------------------------------
@@ -342,10 +355,12 @@ code_of <- function(u, doc_id) {
 
 # ---- 6. one document, then the corpus -----------------------------------------------------------------
 
+# Landscape pages are slides. The original is looked for under its source root, then in the inbox.
 pdf_is_slides <- function(d, page_chars) {
   root = cv$SOURCES[[d$source]]$root
-  f = file.path(root, d$original)
-  sz = if (file.exists(f)) tryCatch(pdftools::pdf_pagesize(f), error = function(e) NULL) else NULL
+  f = detect(c(if (!is.null(root)) file.path(root, d$original), file.path(cv$INBOX_DIR, d$original),
+               file.path(cv$INBOX_DONE, d$original)), file.exists)
+  sz = if (!is.null(f)) tryCatch(pdftools::pdf_pagesize(f), error = function(e) NULL) else NULL
   if (!is.null(sz) && nrow(sz)) return(stats::median(sz$width) > stats::median(sz$height))
   stats::median(page_chars) < 900
 }
@@ -402,18 +417,15 @@ catalog_all <- function(docs) {
 # ---- 7. the model --------------------------------------------------------------------------------------
 
 model_key <- function() {
+  if (cv$BUILD_PROFILE == "work") return(cv$model_key())
   k = Sys.getenv(BUILD_KEY_VAR)
   if (!nzchar(k)) stop("Set the environment variable ", BUILD_KEY_VAR, " (in .Renviron) first.", call. = FALSE)
   k
 }
 
-model_chat <- function(system, key, m = BUILD_MODEL) {
-  if (!identical(m$api, "openai")) stop("The model's api must be 'openai' (an OpenAI-style endpoint).", call. = FALSE)
-  ellmer::chat_openai_compatible(
-    base_url = m$base_url, name = sub("^[a-z]+://([^/]+).*$", "\\1", m$base_url), system_prompt = system,
-    credentials = function() key, model = m$id, params = ellmer::params(temperature = BUILD_TEMPERATURE),
-    echo = "none", api_args = list(max_tokens = BUILD_MAX_TOKENS, usage = list(include = TRUE)))
-}
+# The chat as 01_convert.R builds it for the profile (home: temperature 0, max_tokens in the body,
+#   OpenRouter's usage report; work: as app.R's work calls go).
+model_chat <- function(system, key, m = BUILD_MODEL) cv$build_chat(m, key, system)
 
 prompt_hash <- function(system, user, model_id = BUILD_MODEL$id) digest::digest(paste(model_id, system, user, sep = "\n\u0001\n"), algo = "sha256", serialize = FALSE)
 cache_file <- function(h) file.path(CACHE_DIR, substr(h, 1, 2), paste0(h, ".json"))
@@ -437,13 +449,20 @@ get_replies <- function(jobs, key, run, est = EST_USD_CALL) {
   loc$usd = 0
   loc$n = 0L
   walk(groups, function(ix) {
+    if (cv$calls_left() < 1) {
+      if (!isTRUE(run$capped)) message("Stopped at the call cap (", cv$BUILD_CALL_CAP, " calls); the next run carries on from the label cache.")
+      run$stopped = run$capped = TRUE
+      return(invisible())
+    }
+    ix = head(ix, cv$calls_left())
     per_call = if (loc$n >= 10) loc$usd / loc$n else est
-    cap = run$cap %||% COST_CAP_USD
+    cap = run$cap %||% run$cap_total %||% COST_CAP_USD
     if (isTRUE(run$stopped) || run$spent + length(ix) * per_call > cap) {
       if (!isTRUE(run$stopped)) message(sprintf("Stopped: the next calls would pass %.2f USD (%.3f spent).", cap, run$spent))
       run$stopped = TRUE
       return(invisible())
     }
+    cv$count_calls(length(ix))
     old = options(ellmer_timeout_s = CALL_TIMEOUT_S)
     on.exit(options(old), add = TRUE)
     state = new.env()
@@ -677,10 +696,10 @@ formula_jobs <- function(F, Pall, cat, v) {
 label_formulas <- function(F, Pall, cat, key, run, v) {
   if (!nrow(F)) return(EMPTY_LF)
   jobs = formula_jobs(F, Pall, cat, v)
-  run$cap = COST_CAP_USD - FORMULA_RESERVE_USD
+  run$cap = (run$cap_total %||% COST_CAP_USD) - FORMULA_RESERVE_USD
   res = run_jobs(jobs, key, run, v, est = FORMULA_EST_USD)
   run$cap = NULL
-  run$stopped = FALSE
+  run$stopped = isTRUE(run$capped)   # the cheaper model labels what is left, unless the call cap was reached
   done = map_lgl(res, function(x) !is.null(x) && !is.character(x) && length(x) > 0)
   if (any(!done)) {
     rest = jobs[!done, ] |> mutate(model_id = BUILD_MODEL$id)
@@ -759,8 +778,99 @@ read_split <- function(name) {
 
 src_of <- function(id) str_extract(id, "^[^/]+")
 
-main <- function(mode = "parse") {
-  mode = match.arg(mode, c("parse", "label", "estimate", "relabel"))
+# The records of a CSV file as text (a quoted field may hold a line break), each with its document:
+#   the first field up to "#" (passage_id, formula_id and code_id start with the doc_id), or all of
+#   it (doc_id). Read as bytes: readLines() on Windows loses lines after a Ctrl-Z (0x1A), and a
+#   model reply has put one in formulas.csv.
+csv_records <- function(f) {
+  txt = rawToChar(readBin(f, "raw", file.size(f)))
+  Encoding(txt) = "UTF-8"
+  l = str_remove(strsplit(str_remove(txt, "\r?\n$"), "\n", fixed = TRUE)[[1]], "\r$")
+  open = cumsum(str_count(l, fixed("\""))) %% 2L == 1L   # inside quotes at the end of the line
+  r = unname(map_chr(split(l, cumsum(c(TRUE, !head(open, -1)))), paste, collapse = "\n"))
+  list(header = r[1], body = r[-1], doc = str_remove(str_match(r[-1], "^\"([^\"]*)\"")[, 2], "#.*$"))
+}
+
+# The rows of documents ids in a catalog file replaced by new (the file is made if missing); every
+#   other record is kept as it is (line endings become LF; 03_store.R drops every \r anyway), so the
+#   merge changes nothing else.
+merge_records <- function(f, new, ids) {
+  tmp = tempfile(fileext = ".csv")
+  on.exit(unlink(tmp), add = TRUE)
+  utils::write.csv(new, tmp, row.names = FALSE, na = "", fileEncoding = "UTF-8")
+  n = csv_records(tmp)
+  if (!file.exists(f) && !nrow(new)) return(invisible(0L))
+  old = if (file.exists(f)) csv_records(f) else list(header = n$header, body = character(), doc = character())
+  if (!identical(old$header, n$header)) stop("The columns differ from ", f, ":\n  ", old$header, "\n  ", n$header, call. = FALSE)
+  out = c(old$header, old$body[!old$doc %in% ids], n$body)
+  writeBin(charToRaw(enc2utf8(paste0(paste(out, collapse = "\n"), "\n"))), f)
+  invisible(sum(old$doc %in% ids))
+}
+
+# Empty tables in the column order catalog_doc() gives, for documents with no formulas, code or furniture.
+EMPTY_F <- tibble(formula_id = character(), passage_id = character(), doc_id = character(), page = integer(), line_from = integer(),
+                  line_to = integer(), latex = character(), eq_number = character(), latex_norm = character(), renders = logical())
+EMPTY_K <- tibble(code_id = character(), passage_id = character(), doc_id = character(), language = character(), line_from = integer(),
+                  line_to = integer(), page = integer(), is_output = logical(), parses = logical(), packages = character(),
+                  functions = character(), body = character())
+EMPTY_FUR <- tibble(doc_id = character(), kind = character(), text = character(), norm = character(), pages_with = integer(),
+                    pages_total = integer(), share = numeric(), lines = character())
+
+# B-E for these documents only (01_convert.R inbox): their passages, code and formulas are labelled
+#   (a formula group the catalog has already labelled keeps its label), then their rows replace
+#   theirs in the catalog files, public or private, and every other row stays as it is. Spend counts
+#   against IDS_COST_CAP_USD (this run only) and the call cap.
+catalog_ids <- function(ids) {
+  t0 = Sys.time()
+  man = utils::read.csv(MANIFEST_CSV, stringsAsFactors = FALSE, colClasses = "character")
+  docs = man |> filter(id %in% ids, file.exists(markdown))
+  if (nrow(docs) < length(unique(ids))) message("No markdown, not catalogued: ", paste(setdiff(ids, docs$id), collapse = ", "))
+  cat = catalog_all(docs)
+  failed = setdiff(docs$id, names(cat$lines))
+  ids = intersect(docs$id, names(cat$lines))
+  F = bind_rows(EMPTY_F, cat$formulas)
+  cv$merge_csv(F |> filter(!renders), FORMULA_PROBLEMS_CSV, ids, "doc_id")
+  F = F |> filter(renders) |> select(-renders) |>
+    mutate(group_id = substr(map_chr(latex_norm, digest::digest, algo = "md5", serialize = FALSE), 1, 10))
+  P = cat$passages
+  K = bind_rows(EMPTY_K, cat$code)
+  message(sprintf("%d documents parsed: %d passages, %d formulas, %d code blocks.", length(ids), nrow(P), nrow(F), nrow(K)))
+  v = read_vocab()
+  run = new.env()
+  run$spent = 0; run$cap_total = IDS_COST_CAP_USD; run$usd = 0; run$calls = 0L; run$paid = 0L; run$errors = 0L
+  run$invalid1 = 0L; run$unanswered = 0L; run$problems = tibble()
+  key = model_key()
+  known = read_split("formulas.csv")
+  known = if (nrow(known)) known |> filter(!doc_id %in% ids, nzchar(name)) |> distinct(group_id, .keep_all = TRUE) |>
+    select(all_of(names(EMPTY_LF))) |> mutate(general = as.logical(general)) else EMPTY_LF
+  lp = label_passages(P, cat, key, run, v)
+  lc = label_code(K, P, key, run, v)
+  lf = bind_rows(label_formulas(F |> filter(!group_id %in% known$group_id), P, cat, key, run, v),
+                 known |> filter(group_id %in% F$group_id))
+  if (nrow(run$problems)) {
+    old = if (file.exists(PROBLEMS_CSV)) utils::read.csv(PROBLEMS_CSV, colClasses = "character") else NULL
+    utils::write.csv(bind_rows(old, mutate(run$problems, across(everything(), as.character))), PROBLEMS_CSV, row.names = FALSE, na = "", fileEncoding = "UTF-8")
+  }
+  P = P |> left_join(lp, by = "passage_id")
+  F = F |> left_join(lf, by = "group_id") |> mutate(source = src_of(doc_id), .after = doc_id)
+  K = K |> select(-body) |> left_join(lc, by = "code_id") |> mutate(source = src_of(doc_id), .after = doc_id)
+  fur = bind_rows(EMPTY_FUR, cat$furniture) |> mutate(source = src_of(doc_id), .after = doc_id)
+  priv = private_ids(man)
+  walk2(list(P, F, K, fur), c("passages.csv", "formulas.csv", "code.csv", "furniture.csv"), function(x, name) {
+    merge_records(file.path(CAT_DIR, name), x[!x$doc_id %in% priv, ], ids)
+    merge_records(private_csv(name), x[x$doc_id %in% priv, ], ids)
+  })
+  unlabelled = sum(is.na(P$description)) + sum(is.na(K$task) & !K$is_output & K$language %in% "r") + sum(is.na(F$name))
+  message(sprintf("Labels for %d documents: %d calls paid, %.3f USD (cap %.2f); %d replies invalid at first, %d still invalid; %d items without a label%s. %.1f min.",
+                  length(ids), run$paid, run$usd, IDS_COST_CAP_USD, run$invalid1, nrow(run$problems), unlabelled,
+                  if (isTRUE(run$stopped)) "; STOPPED at a cap" else "", as.numeric(difftime(Sys.time(), t0, units = "mins"))))
+  message(cv$calls_line())
+  invisible(list(stopped = isTRUE(run$stopped), usd = run$usd, calls = run$calls, failed = failed, unlabelled = unlabelled))
+}
+
+main <- function(mode = "parse", args = character()) {
+  mode = match.arg(mode, c("parse", "label", "estimate", "relabel", "ids"))
+  if (mode == "ids") return(catalog_ids(args))
   t0 = Sys.time()
   docs = utils::read.csv(MANIFEST_CSV, stringsAsFactors = FALSE, colClasses = "character") |> filter(file.exists(markdown))
   message(nrow(docs), " documents in the manifest with markdown.")
@@ -806,7 +916,11 @@ main <- function(mode = "parse") {
                   nrow(scope), sum(F$passage_id %in% scope$passage_id), sum(K$passage_id %in% scope$passage_id & !K$is_output & K$language %in% "r"),
                   LABEL_SCOPE, run$paid, run$usd, run$spent, run$invalid1, nrow(run$problems), run$unanswered))
   message(sprintf("Done in %.1f min.", as.numeric(difftime(Sys.time(), t0, units = "mins"))))
+  message(cv$calls_line())
   invisible(list(P = P, F = F, K = K, furniture = fur, run = run))
 }
 
-if (sys.nframe() == 0L) main(head(c(commandArgs(trailingOnly = TRUE), "parse"), 1))
+if (sys.nframe() == 0L) local({
+  a = commandArgs(trailingOnly = TRUE)
+  main(head(c(a, "parse"), 1), a[-1])
+})
