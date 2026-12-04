@@ -10,6 +10,7 @@
 #     Rscript --no-init-file build/01_convert.R jpsm    # one source (any name in SOURCES)
 #     Rscript --no-init-file build/01_convert.R rewrite # every document again from the cache; no model call
 #     Rscript --no-init-file build/01_convert.R figures # describe figures on candidate pages (FIGURE_CAP_USD)
+#     Rscript --no-init-file build/01_convert.R flatten # once: the old data/markdown/<source>/ layout to the flat folder
 #
 #   Conversion runs at home only; its output reaches work as text, through git.
 #
@@ -779,8 +780,72 @@ dry_run <- function(all, todo, est, n_unchanged) {
   invisible(by_source)
 }
 
-main <- function(mode = "dry") {
-  mode = match.arg(mode, c("dry", "pilot", "all", "rewrite", "figures", names(SOURCES)))
+# ---- 10. flatten: from the old layout (data/markdown/<source>/...) to the flat folder -------------------
+
+# Replaces each old path by its new one in a file's text, so nothing else in the file changes
+#   (quoting, empty fields, line endings). before, after: the text around a path (a quote in the manifest).
+replace_paths <- function(f, old, new, before = "", after = "") {
+  if (!file.exists(f) || !length(old)) return(0L)
+  txt = rawToChar(readBin(f, "raw", file.size(f)))
+  Encoding(txt) = "UTF-8"
+  hits = sum(str_detect(txt, fixed(paste0(before, old, after))))
+  txt = reduce2(paste0(before, old, after), paste0(before, new, after), function(t, a, b) str_replace_all(t, fixed(a), b), .init = txt)
+  writeBin(charToRaw(enc2utf8(txt)), f)
+  hits
+}
+
+# Moves every markdown file in the manifest to its flat name: git mv for tracked files, so history
+#   follows; a plain rename for the git-ignored private ones. Then rewrites the manifest's markdown
+#   column (and the file column of data/build/scan_allow.csv), moves the private catalog files
+#   data/catalog/<source>/<name>.csv to data/catalog/private_<name>.csv, and removes the folders left
+#   empty. No model call; doc_ids do not change, so the label cache stays valid.
+flatten <- function() {
+  m = utils::read.csv(MANIFEST_CSV, stringsAsFactors = FALSE, colClasses = "character") |>
+    mutate(new = flat_out(source, course, doc_type, flat_stem(original)))
+  stop_on_clash(m$id, m$new)
+  mv = m |> filter(markdown != new)
+  taken = mv |> filter(file.exists(new))
+  if (nrow(taken)) stop("A file is already at the flat name of: ", paste(taken$id, collapse = ", "), call. = FALSE)
+  here = mv |> filter(file.exists(markdown))
+  if (nrow(here) < nrow(mv))
+    message(nrow(mv) - nrow(here), " documents have no markdown here; their manifest rows are rewritten all the same: ",
+            paste(str_trunc(setdiff(mv$id, here$id), 60), collapse = ", "))
+  tracked = system2("git", c("-c", "core.quotepath=off", "ls-files", "--", OUT_DIR), stdout = TRUE)
+  git = here$markdown %in% tracked
+  message(sprintf("Moving %d files: %d with git mv, %d git-ignored (renamed).", nrow(here), sum(git), sum(!git)))
+  pwalk(list(here$markdown, here$new, git), function(a, b, g) {
+    ok = if (g) system2("git", c("mv", shQuote(a, type = "cmd"), shQuote(b, type = "cmd"))) == 0L else file.rename(a, b)
+    if (!isTRUE(ok)) stop("Could not move ", a, " to ", b, call. = FALSE)
+  })
+  rows = replace_paths(MANIFEST_CSV, mv$markdown, mv$new, "\"", "\"")
+  allow = replace_paths(file.path(BUILD_DIR, "scan_allow.csv"), mv$markdown, mv$new, after = ",")
+  message(sprintf("Manifest: %d markdown paths rewritten; scan_allow.csv: %d lines.", rows, allow))
+  cat_dir = dirname(MANIFEST_CSV)
+  priv = keep(file.path(cat_dir, PRIVATE_SOURCES), dir.exists)
+  if (length(priv) > 1) stop("More than one private catalog folder: merge them by hand: ", paste(priv, collapse = ", "), call. = FALSE)
+  walk(priv, function(d) {
+    f = list.files(d, pattern = "[.]csv$")
+    to = file.path(cat_dir, paste0(PRIVATE_PREFIX, f))
+    if (any(file.exists(to))) stop("Already there: ", paste(to[file.exists(to)], collapse = ", "), call. = FALSE)
+    walk2(file.path(d, f), to, file.rename)
+    message(sprintf("Private catalog: %s -> %s", paste(file.path(d, f), collapse = ", "), paste(basename(to), collapse = ", ")))
+  })
+  # deepest first, so a folder whose only content was empty folders goes too
+  dirs = c(list.dirs(OUT_DIR)[-1], priv)
+  dirs = dirs[order(-nchar(dirs))]
+  gone = keep(dirs, function(d) {
+    empty = dir.exists(d) && !length(list.files(d, all.files = TRUE, no.. = TRUE))
+    if (empty) unlink(d, recursive = TRUE)
+    empty
+  })
+  message(sprintf("%d empty folders removed; %d left: %s", length(gone), length(dirs) - length(gone),
+                  paste(setdiff(dirs, gone), collapse = ", ")))
+  invisible(here)
+}
+
+main <- function(mode = "dry", args = character()) {
+  mode = match.arg(mode, c("dry", "pilot", "all", "rewrite", "figures", "flatten", names(SOURCES)))
+  if (mode == "flatten") return(flatten())
   t0 = Sys.time()
   all = list_sources()
   todo = all |> filter(is.na(skip))
@@ -826,4 +891,7 @@ main <- function(mode = "dry") {
   invisible(rows)
 }
 
-if (sys.nframe() == 0L) main(head(c(commandArgs(trailingOnly = TRUE), "dry"), 1))
+if (sys.nframe() == 0L) local({
+  a = commandArgs(trailingOnly = TRUE)
+  main(head(c(a, "dry"), 1), a[-1])
+})

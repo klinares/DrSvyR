@@ -28,7 +28,8 @@ pasted on the Start here tab and held for the session only.
   still requested, checked and stored, so `tests/eval.R` gives the same results either way.
   `TRUE` shows all of it.
 - `CALLS_PER_WINDOW`, `CALLS_WINDOW_HOURS`: the call limit per session (none at home; 300 over 4 hours at work).
-- `APP_SOURCE_URL`, `SOURCES_NOT_IN_REPO`: where a source's file opens when sources are shown.
+- `APP_SOURCE_URL`, `NOT_IN_REPO_PREFIX`: where a source's file opens when sources are shown; files named
+  `private_*` are not in the repository and get no link.
 - `KEY_ENV`: the environment variable the key is read from for console use and tests.
 
 ## Text you can edit (no code)

@@ -12,7 +12,8 @@
 #   C formulas  data/catalog/formulas.csv   every $$...$$ that renders with katex
 #   D code      data/catalog/code.csv       every fenced block, R parsed for packages and functions
 #   E labels    columns of the three files, from BUILD_MODEL; every reply cached by prompt hash
-#   Rows of PRIVATE_SOURCES go to data/catalog/<source>/ instead (git-ignored).
+#   Rows of private documents (markdown named private_*) go to data/catalog/private_<name>.csv
+#   instead (git-ignored).
 #   Helpers shared with step 1 (katex check, maths patterns, reply facts) are read from
 #   01_convert.R, which is not run.
 
@@ -72,7 +73,6 @@ FURNITURE_SHARE <- 0.30
 FURNITURE_MIN_PAGES <- 4L
 NO_TEXT_LINE <- "*[No text on this page]*"
 
-PRIVATE_SOURCES <- "practools"
 MANIFEST_CSV <- "data/catalog/manifest.csv"
 VOCAB_CSV <- "data/catalog/vocabulary.csv"
 CAT_DIR <- "data/catalog"
@@ -741,17 +741,19 @@ in_scope <- function(p) {
 
 # ---- 9. writing ------------------------------------------------------------------------------------------
 
-write_split <- function(x, name) {
-  priv = x$source %in% PRIVATE_SOURCES
+# The private side: documents whose markdown file name starts with cv$PRIVATE_PREFIX (01_convert.R).
+private_ids <- function(man = utils::read.csv(MANIFEST_CSV, stringsAsFactors = FALSE, colClasses = "character"))
+  man$id[str_starts(basename(man$markdown), fixed(cv$PRIVATE_PREFIX))]
+private_csv <- function(name) file.path(CAT_DIR, paste0(cv$PRIVATE_PREFIX, name))
+
+write_split <- function(x, name, priv_ids = private_ids()) {
+  priv = x$doc_id %in% priv_ids
   utils::write.csv(x[!priv, ], file.path(CAT_DIR, name), row.names = FALSE, na = "", fileEncoding = "UTF-8")
-  walk(intersect(PRIVATE_SOURCES, unique(x$source)), function(s) {
-    dir.create(file.path(CAT_DIR, s), showWarnings = FALSE)
-    utils::write.csv(x[x$source == s, ], file.path(CAT_DIR, s, name), row.names = FALSE, na = "", fileEncoding = "UTF-8")
-  })
+  if (any(priv)) utils::write.csv(x[priv, ], private_csv(name), row.names = FALSE, na = "", fileEncoding = "UTF-8")
 }
 
 read_split <- function(name) {
-  f = c(file.path(CAT_DIR, name), file.path(CAT_DIR, PRIVATE_SOURCES, name))
+  f = c(file.path(CAT_DIR, name), private_csv(name))
   map(f[file.exists(f)], function(x) utils::read.csv(x, colClasses = "character", na.strings = NULL, encoding = "UTF-8")) |> list_rbind()
 }
 

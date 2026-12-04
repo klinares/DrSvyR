@@ -11,7 +11,7 @@ code_aliases,jpsm,288,59af4542f2b09f8e32647f9efaa383f6
 code_functions,jpsm,12169,dbc0bae9e5f650019362d6c9294891f9
 code_len,jpsm,3499,9dfeda8db6c7a7c9aaab75a97b1fd62a
 code_terms,jpsm,68751,543ed222900fa7bf3899115ff3b87860
-docs,jpsm,434,b834a7e44ac2c33b33858256338089be
+docs,jpsm,434,2832f78f68639517a9a08750725659d2
 formula_symbols,jpsm,8093,8abf0f85c0409b1205ea5941d14c55d5
 formulas,jpsm,3589,fd2ec1285142ce3f32540ec30b962a45
 furniture,jpsm,441,a0f93daa7c70a3e84aa6e50b7b79c47c
@@ -26,7 +26,7 @@ code_aliases,practools,4,b2d13d01f0b0bfe93fa65fe6900ab294
 code_functions,practools,1211,112bbab58d4aa37de0f2e4c3ea1aa47c
 code_len,practools,220,df50d185cfa160c3c81b17414a933c33
 code_terms,practools,5352,cd93cea1a48320c68a76e73336104ba4
-docs,practools,1,d3c615ed91df3668efee93ef8eef9a55
+docs,practools,1,fe7e11b4d11e2b6886eae449197360da
 formula_symbols,practools,2213,4a25bdcfa3a145a615e1e35db1e82ec2
 formulas,practools,554,eef0702f00cbc6bb2310494f22dd05e3
 passage_len,practools,1108,f6eff2f359a17f545ccae69f03465e40
@@ -38,7 +38,7 @@ code,sampling,30,f0681922751e96084a33d3f0f56e6e1b
 code_functions,sampling,197,067e2fd58325ec6f613f19fdf8e15465
 code_len,sampling,30,8d52f40ceb73fc8689a1a5e9f61c3b81
 code_terms,sampling,1228,b871ee4c47f535df74957c37c49f9125
-docs,sampling,12,a850832615f5031686504abbead13813
+docs,sampling,12,d960d7af15ce157ceea9b2d463a30236
 formula_symbols,sampling,67,24c3639a60aaa5c63a1c43f86f60bfd6
 formulas,sampling,26,4448501eb97c6c1bafb596f30d3dd6b3
 passage_len,sampling,102,6cad8dda7ff02d463f8a0a0e20d590ca
@@ -50,7 +50,7 @@ code,tidysurvey,450,1d4b86a8a5384f5f66fc69f6962f9303
 code_functions,tidysurvey,1657,0e00d2dda472a5bd6fc7460d8fd76129
 code_len,tidysurvey,444,c86b2d96a2bddcfe3d0e8abf1b6da0db
 code_terms,tidysurvey,11064,fef8875f6ae0b47910abf7a935e98cbf
-docs,tidysurvey,17,9f968785e9b306ebc02028236f9003c1
+docs,tidysurvey,17,d96d0b71118f0e8a5b88ba0df0a93507
 formula_symbols,tidysurvey,160,17dd5f55fca58110e7f01c614d798522
 formulas,tidysurvey,46,5ea80e1a079c4f843884d82e39f73f10
 furniture,tidysurvey,27,be6099dc48660d3f268dd53e01eeed48
@@ -59,7 +59,7 @@ passage_tags,tidysurvey,1900,72f52bca3a4df804257e5f53e36d7f66
 passages,tidysurvey,341,e370a49449234c2ff7c2fbe2262ff190
 term_fields,tidysurvey,34944,1f168b541ed60f9791f3f9d8b8284284
 terms,tidysurvey,28548,e6139dbc3919dd17eb2eca12378c2f9f
-docs,training,2,432de857f48f833a887a000b05ebf1a4
+docs,training,2,3c7cadee8ec4a51b343e60bd612e2c89
 formulas,training,1,72bddbafe4aae173598d8b25dcb737cd
 furniture,training,6,2a6ad333d5861e406e2838be7a255863
 passage_aliases,training,3,bdef0ec88c93350394b2ae4f11ce1181
