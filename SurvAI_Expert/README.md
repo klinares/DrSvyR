@@ -60,12 +60,8 @@ Everything needed is text in git. Nothing binary travels: the store is built at 
 text files, with no model calls and no network. Only steps 6 to 8 use model calls (2, about 36
 and about 180), so they fit one 4-hour window of 300 if the app is not used meanwhile.
 
-**1. Get the files.** Pull the repository. The textbook is the one source kept out of the public
-repository:
-
-- With the textbook: clone the private repository `klinares/survai-practools` and copy its
-  `data/` folder over `SurvAI_Expert/data/`, then build the store (step 3).
-- Without it: carry on. The app works; it has about 1,100 fewer passages and 550 fewer formulas.
+**1. Get the files.** Upload every file in `data/markdown/` and `data/catalog/` into those two
+folders (the `private_*` files come from the private repository).
 
 **2. Check the packages.** In R:
 
@@ -150,25 +146,56 @@ real technical report to the Report reader.
 rsconnect::deployApp("SurvAI_Expert", appName = "SurvAI_Expert")
 ```
 
-`.rscignore` leaves out `build/`, `tests/` and `data/build/`. The store, `data/markdown/` and
+`.rscignore` leaves out `build/`, `tests/`, `inbox/` and `data/build/`. The store, `data/markdown/` and
 `data/catalog/` go with the app.
 
 **11. Delete this section** and commit.
 
 ## Keeping it up to date
 
-There is one thing to maintain: the text files under `data/markdown/` and `data/catalog/`. The
-store is always rebuilt from them with `build/03_store.R`. New material is converted and
-catalogued at home (`build/01_convert.R`, `build/02_catalog.R`), committed as text, and pulled
-at work, where step 3 is run again. What the model is told lives in `www/reflexes/` and what the
-pages say in `www/start_here.md` and `www/methodology.md`; all are plain text.
+There is one thing to maintain: the text files in `data/markdown/` and `data/catalog/`, two flat
+folders. The store is always rebuilt from them with `build/03_store.R`. New material goes in
+through the inbox (below), at home or at work. What the model is told lives in `www/reflexes/` and
+what the pages say in `www/start_here.md` and `www/methodology.md`; all are plain text.
+
+## Adding documents
+
+Put the files in `SurvAI_Expert/inbox/` (one flat folder; `.pdf`, `.R`, `.qmd`, `.Rmd`, `.md`) and
+run, from inside `SurvAI_Expert/`:
+
+```
+Rscript --no-init-file build/01_convert.R inbox
+```
+
+That one command converts each file (PDFs page by page with the model; R code into fenced blocks),
+writes `data/markdown/<prefix>_<doc_type>_<name>.md` and its manifest row, labels the new passages,
+formulas and code, rebuilds the store, and moves each finished file to `inbox/done/`. A file that
+fails stays in `inbox/`, with the reason in `data/build/convert_problems.csv`. `inbox dry` prints
+the pages and the cost estimate without a call; above 5 USD the run stops and asks for `inbox go`.
+
+The file name gives the metadata:
+
+- `SURV###` anywhere: that course (source `jpsm`); otherwise the source is `added`.
+- lecture, assignment, lab, notes, reading, slides or book as a word: the document type (else `reading`).
+- `private_` at the start: the private side.
+
+So `SURV625_lecture_week3.pdf` becomes `data/markdown/SURV625_lecture_week3.md`.
+
+At work, with `SURVAI_PROFILE=work`, the build uses the work profile of `app.R` and stops cleanly
+before `BUILD_CALL_CAP` calls (an environment variable; 250 at work by default, no cap at home).
+Run it again to carry on: pages and labels already paid for are cached. It ends with the calls used
+and left. Before the first PDF it sends one page as an image; if the endpoint refuses images, PDFs
+are read as plain text (no maths or tables) and every page is listed in `convert_problems.csv`.
+
+`private_*` files (`data/markdown/private_*`, `data/catalog/private_*`) must never be committed to
+this repository. Git ignores them; they go to the private repository with the textbook.
 
 ## The scripts
 
 | Script | What it does |
 | --- | --- |
-| `build/01_convert.R` | Converted the course files to markdown (home only; uses a model). |
-| `build/02_catalog.R` | Split the markdown into passages, formulas and code, and labelled them (home only; uses a model). |
+| `build/01_convert.R` | Converted the course files to markdown (home; uses a model). `inbox` adds new files, at home or at work. |
+| `build/02_catalog.R` | Split the markdown into passages, formulas and code, and labelled them (uses a model). `ids` does this for given documents only; `inbox` runs it. |
 | `build/03_store.R` | Builds the DuckDB store from `data/markdown/` and `data/catalog/`; no model, no network. Repairs R code by rule (console prompts, printed output, LaTeX escapes, blocks cut by a page break); only code that parses is searched or shown. |
 | `app.R` | Settings, layout and server. |
 | `R/retrieve.R` | Keyword search (BM25 in SQL), formulas, code, R examples for a formula, source cards. |
