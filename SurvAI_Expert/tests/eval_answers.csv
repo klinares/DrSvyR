@@ -1,0 +1,1436 @@
+"id","kind","doc_id","question","answer","cites","cites_valid","tokens","tokens_valid","display_math","code_blocks","code_parses","unverified","n_unverified","uncited","not_from_library","words","formulas_given","verdict","unsupported_claims","wrongly_said_missing","reason","sec_plan","sec_search","sec_answer","usd_answer","usd_judge"
+"537","concept","jpsm/applications_stats_modeling_SURV617/reading_notes","How do probability-sampling estimators compare to model-dependent estimators in terms of bias and confidence interval coverage?","Probability-sampling estimators held up much better than model-dependent ones in the Hansen, Madow and Tepping retail-store example. Both approaches carry a measurement/specification risk, but only the model-dependent one rests on it for validity.
+
+### Bias and coverage
+
+- In the example, the probability-sampling estimators (stratified sample, weighted ratio estimator) had negligible bias, even in small samples [S1].
+- The model-dependent estimators (an unweighted ratio estimator under a plausible-looking but wrong model) were substantially biased, and the bias did not shrink as the sample grew [S1].
+- The model-based variance estimates ignore that bias, so confidence intervals covered far below the nominal level, for instance well under 95% [S1].
+- The reason is that design-based estimators are randomization-consistent whatever the population's structure, and for large samples interval validity does not depend on an assumed model [S2]. Model-dependent validity depends critically on the model being correct [S2].
+- Total Survey Error view: model failure shows up as adjustment/estimation bias that the variance estimate cannot see. Design-based inference trades some efficiency for protection against it, and the authors support modeling for designing the sample (e.g., allocation) rather than for inference [S1].
+- The same logic appears in a nonprobability-sample simulation. The unweighted mean was biased (1.219) with 0.3% coverage, while the slope was unbiased with 96.1% coverage, because selection distorted the X distribution [S6]. This is a related illustration of coverage collapsing when bias goes uncorrected, not the same comparison.
+
+The usual coverage logic assumes an unbiased estimator, so intervals cover at the nominal rate only if bias is negligible [S3].
+
+{{F:F6}}
+
+```r
+library(survey)
+# placeholders: my_data, y_var, stratum_var, weight_var
+des <- svydesign(ids = ~1, strata = ~stratum_var,
+                 weights = ~weight_var, data = my_data)
+est <- svymean(~y_var, des)
+confint(est)
+```
+
+`ids = ~1` means no clusters, `strata` gives the strata, `weights` the inverse selection probabilities, and `confint` gives the interval from the design-based standard error.
+
+### What to check
+- Strata, clusters (PSUs) and weights are specified correctly in the design object.
+- Whether a finite population correction applies (large sampling fraction).
+- The sample is large enough for the normal approximation.
+- If you use a model-based estimator, check the model against the data, since coverage depends on it.",4,TRUE,1,TRUE,FALSE,1,TRUE,"",0,5,0,273,6,"correct",2,FALSE,"The answer matches the passage on negligible bias for probability-sampling estimators, substantial non-shrinking bias for model-dependent ones, and coverage far below 95%, but it adds a few claims no source supports (e.g., that design-based inference 'trades some efficiency' and the 'Total Survey Error' framing, plus the opening claim that both approaches carry a measurement/specification risk), and it also includes an off-topic R code block and the unresolved {{F:F6}} token.",2.31945419311523,0.149765014648438,7.7201681137085,0.025242,0.021474
+"4490","concept","jpsm/ML_social_science_SURV613/lectures/04-03-LassoRidgeRegression","What is the objective function for ridge regression?","Ridge regression chooses the coefficients that minimize the residual sum of squares plus a penalty on the squared coefficients. OLS minimizes only the RSS, and ridge adds a shrinkage penalty, which creates a fit versus complexity trade-off [S1].
+
+{{F:F2}}
+
+Here $\beta_0$ is the intercept and $\beta_j$ are the $p$ slope coefficients. The $x_{ij}$ are the predictors and $y_i$ the outcome for observation $i$. $\lambda$ is the penalty weight. The penalty is on the squared $\ell_2$ norm of $\beta$ [S2].
+
+The role of $\lambda$:
+- At $\lambda = 0$ the model is equivalent to OLS [S2].
+- As $\lambda \to \infty$ the coefficients shrink toward zero [S2]. Ridge shrinks them evenly but not exactly to zero [S3].
+- $\lambda$ is a tuning parameter, chosen by cross-validation [S2, S3].
+
+In matrix form the penalized criterion is $RSS(\lambda) = (\mathbf{y} - \mathbf{X}\beta)'(\mathbf{y} - \mathbf{X}\beta) + \lambda\beta'\beta$ [S1]. Its solution is:
+
+{{F:F5}}
+
+Because of the $\lambda\mathbf{I}$ term, the inversion remains possible even when $\mathbf{X}$ is not of full column rank [S1].
+
+In R, `glmnet` fits ridge when `alpha = 0`, and it chooses a sequence of lambda values by default [S4].
+
+```r
+library(glmnet)
+
+# X: predictor matrix (no intercept column); y: outcome vector. Both are placeholders.
+X <- model.matrix(y_var ~ ., my_data)[, -1]
+y <- my_data$y_var
+
+m1    <- glmnet(X, y, alpha = 0)     # alpha = 0 gives ridge
+m1_cv <- cv.glmnet(X, y, alpha = 0)  # cross-validation over lambda
+bestlam1 <- m1_cv$lambda.min         # lambda with smallest CV error
+coef(m1_cv, s = ""lambda.min"")
+```
+
+The `alpha` argument sets the mixing between ridge (0) and lasso (1) [S5]. `lambda.min` is the lambda with the smallest cross-validated error [S4].
+
+What to check
+- The penalty depends on the scale of the predictors, so ridge is typically applied to standardized features [S8].
+- The intercept $\beta_0$ is not penalized in the sum.
+- Choose $\lambda$ by cross-validation on prediction performance, not by in-sample fit [S4].",6,TRUE,2,TRUE,FALSE,1,TRUE,"",0,3,0,204,6,"correct",1,FALSE,"The answer correctly gives the ridge objective as RSS plus lambda times the sum of squared coefficients, which matches the course passage, and its extra details are mostly supported; only the claim that the intercept is not penalized in the sum has no source support, though it is true of the formula shown.",2.37396883964539,0.324970006942749,6.24066591262817,0.0241199,0.0202093
+"7278","concept","jpsm/stat_mod_ML_2_SURV616/lectures/Categorical_slides","How can I calculate the common relative risk and odds ratio for a two-way table using SAS?","Use PROC FREQ with the `cmh` option on the two-way table. It prints ""Estimates of the Common Relative Risk (Row1/Row2)"", which contains the odds ratio (case-control row) and the relative risk (cohort rows), each with 95% limits [S2, S17].
+
+```sas
+proc freq data=myocard order=data;
+tables aspirin*myocard / cmh;
+weight count;
+run;
+```
+
+In the library's example (n = 22,071), the output gives:
+- Odds ratio: 1.8321 (1.4400, 2.3308), by both Mantel-Haenszel and Logit [S2].
+- Relative risk for column 1 (the ""Col1 Risk"" cohort row): 1.8178 (1.4330, 2.3059) [S2].
+- Relative risk for column 2 (the ""Col2 Risk"" cohort row): 0.9922 (0.9892, 0.9953) [S2].
+
+Choose the right row. Use the Col1 Risk row only if column 1 is the outcome of interest and the study is a cohort or prospective design. The odds ratio is the one valid for case-control data [S2].
+
+The odds ratio is the cross-product ratio:
+
+{{F:F1}}
+
+Here a, b, c, d are the cell counts: exposed with disease, exposed without, unexposed with disease, unexposed without. The relative risk is the ratio of the row-wise disease proportions [S15]:
+
+{{F:F5}}
+
+The two are close only when the outcome is rare [S3]. In the example above they are 1.83 and 1.82 [S2].
+
+Not from the library: for a plain 2x2 table, the ""common"" relative risk is a stratified (Mantel-Haenszel) summary, and with a single stratum it reduces to the ordinary estimate.
+
+An R check on the same table, using the counts from the example output [S2]:
+
+```r
+library(tidyverse)
+a <- 189; b <- 10845; c <- 104; d <- 10933  # exposed+/-, disease+/- counts
+rr <- (a / (a + b)) / (c / (c + d))   # relative risk
+or <- (a * d) / (b * c)               # odds ratio
+c(rr = rr, or = or)
+```
+
+What to check
+- Put the exposure in rows and the outcome in columns, with the ""event"" category first; `order=data` keeps the data order, so row 1 and column 1 are the ones you intend.
+- Confirm that the `weight count;` variable holds cell counts.
+- Make sure the study type matches the row you report: case-control gives the odds ratio only; cohort gives the risk rows.
+- This analysis assumes simple random sampling. For clustered or weighted survey data, use design-based procedures instead.",4,TRUE,2,TRUE,FALSE,1,TRUE,"",0,4,1,228,6,"correct",2,FALSE,"The answer correctly gives PROC FREQ with the cmh option, the output values, the OR and RR formulas, and the rare-outcome condition, all matching the passage; the only unsupported material is the guidance on study design and survey data, plus a few small details such as the R check code and the 'order=data' advice, though the stratified-summary remark is flagged as not from the library.",3.02838611602783,0.25748610496521,7.33468389511108,0.0250559,0.0214833
+"782","concept","jpsm/applied_sampling_SURV625/lectures/Lecture12","Under what conditions is raking an effective method for weighting?","Raking works best when only marginal control totals are available, the variables have no important interaction, and the algorithm converges without producing extreme weights. Each condition is below.
+
+- **Only margins are known.** Raking is the alternative to poststratification when the cross-classified cell counts are unknown but each variable's marginal distribution is known [S4, S8, S9]. This is where it helps most, because poststratification needs a population control for every cell and usually needs minimum cell sizes to avoid unstable estimates [S9].
+- **No important interaction.** Raking assumes two main effects and no interaction, while poststratification assumes an interaction. The stronger the interaction, the more the two sets of weights differ [S3]. The raking model has main effects only and so fewer parameters [S9]. Raking is beneficial when the margins capture the key structure [S10].
+- **Each variable adds bias reduction.** Adjusting on one variable should leave residual nonresponse bias that a second variable can meaningfully reduce [S10].
+- **Convergence and weight stability.** Convergence is not always assured [S5]. Raking is useful when it converges reliably and quickly, without extreme weights or instability [S10]. Weights can be truncated, for example to 0.5–2.0, or exceptional cells pooled [S5].
+- **Predictive auxiliary variables.** Effectiveness depends on how strongly the auxiliary variables correlate with the survey variables [S5]. The auxiliary variables must also predict response [S2].
+
+In total survey error terms, raking mainly reduces nonresponse and coverage error [S1]. It does so by trading some added variance from variable weights, and possible bias from ignored interactions, for the ability to use margins only.
+
+### R example
+Placeholder names are used for the data and the control totals.
+
+```r
+library(survey)
+library(dplyr)
+
+des <- svydesign(ids = ~1, weights = ~weight_var, data = my_data)
+
+sex_pop <- data.frame(sex = c(""F"", ""M""), Freq = c(5200, 4800))
+age_pop <- data.frame(age_grp = c(""18-39"", ""40-64"", ""65+""),
+                      Freq = c(3500, 4300, 2200))
+
+raked <- rake(des,
+              sample.margins = list(~sex, ~age_grp),
+              population.margins = list(sex_pop, age_pop))
+
+summary(weights(raked))
+svymean(~y_var, raked)
+```
+
+`ids = ~1` means no clusters. `sample.margins` lists the raking variables in the sample, and `population.margins` gives the matching control totals.
+
+### What to check
+- The control totals come from a reliable external source and are on the same population and definitions as the sample.
+- The interaction between the raking variables is weak. Compare with poststratified weights if the full cross-classification is available.
+- The weight distribution after raking has no extreme values, and the algorithm converged.
+- The design (strata, clusters, initial weights, finite population correction) is specified in `svydesign` before raking.",8,TRUE,0,TRUE,FALSE,1,TRUE,"rake",1,5,0,285,0,"correct",2,FALSE,"The answer matches the passage and S10 (marginals only, no important interaction, incremental bias reduction, convergence without extreme weights), but the closing sentence on variance and bias trade-offs and the statement that raking mainly reduces nonresponse and coverage error go beyond what the sources say, and the R code and checklist are unsourced extras.}",2.26219582557678,0.144556999206543,7.51472496986389,0.0172519,0.0113573
+"2104","concept","jpsm/design_seminar_SURV670/lectures/Week_10","What are the standard components and approximate page lengths for an NSF proposal?","The NSF proposal in the library is capped at 15 pages. The components and approximate lengths are below.
+
+- Title (no length given) [S1]
+- Abstract (summary): about 250 words, or 0.5 page [S1]
+- Hypothesis statement or goals: 1-3 sentences each [S1]
+- Specific Aims: typically 2-4 aims, 1-2 pages [S1]
+- Background & Significance: 2-3 pages. It should help the reviewer understand the problem and avoid expert-only jargon [S1]
+- Preliminary Data: 2-3 pages [S1]
+- Research Design and Methods: 6-8 pages, roughly half the proposal. It describes the design and procedures in detail and gives a rationale for them [S1]
+- Conclusion/Summary: 0.5 page. It says why the research needs to be done, how it will advance the field, and why you are excited to do it [S1]
+- References: unlimited pages [S1]
+
+All figures, diagrams, charts and photos count toward the page limit [S1]. The lengths for the individual sections are approximate guides [S1].
+
+Check: the sections add up to more than 15 pages if every one is taken at the top of its range. For example, 2 + 3 + 3 + 8 + 0.5 + 0.5 is already 17 pages before the title, goals and abstract, so trim to fit.
+
+The passages found do not cover the actual current NSF program-solicitation rules, such as budget justification or biographical sketches. Not from the library: the specific solicitation you apply to governs the required sections and page limits, so check it directly.
+
+What to check
+- Confirm the page limit and required headings in the specific solicitation you are answering.
+- Confirm that figures and tables are counted within the page limit.
+- Confirm that references are exempt from the page limit.",1,TRUE,0,TRUE,FALSE,0,TRUE,"",0,6,1,228,0,"correct",0,FALSE,"The answer lists all nine components with page lengths that match the course passage and S1, including the 15-page cap, figures counting toward the limit, and unlimited references; its arithmetic check and the caveat about the current solicitation are reasonable, and the latter is labelled as not from the library.",2.50750589370728,0.129147052764893,4.7383508682251,0.0148519,0.0126093
+"2081","concept","jpsm/Data_visualization_SURV752/lectures/SURV752-IPSDS_3_Comparison_Comparison-1","What should I keep consistent when using multiple graphs to make comparisons?","Keep three things the same across graphs: size, scales, and alignment. Colour and shape can then carry group identity within and across the graphs [S1].
+
+- **Common graph size:** equal-sized panels let the reader compare lengths and slopes directly [S1].
+- **Common scales:** use the same axis ranges, so a difference between panels reflects the data rather than the axis. The wage-by-age plots in the library use the same age axis (0 to 80) and wage axis, so the parallel lines can be compared [S3].
+- **Helpful alignment:** line panels up so the reader can scan across them [S1]. The regional pay-gap panels share a y-axis (gender pay gap, %) and group countries by income level on the x-axis [S7].
+- **Consistent encoding of groups:** the same colour or shape should mean the same group in every panel [S1]. For example, the mode-of-collection plot separates males and females within one display [S5].
+
+The passages found do not cover how to enforce shared scales in code. Not from the library: in ggplot2, `facet_wrap()` and `facet_grid()` use shared scales by default, which keeps panels comparable.
+
+What to check
+- Do all panels use the same axis limits and units?
+- Are the panels the same size and aligned on the axis you want compared?
+- Does each colour or shape mean the same group in every panel?
+- Would a single graph make the comparison easier than several?",4,TRUE,0,TRUE,FALSE,0,TRUE,"",0,3,1,179,0,"correct",4,FALSE,"The answer correctly gives the passage's three principles (common size, common scales, helpful alignment) plus colour/shape for groups, but it adds unsupported elaborations such as the claim that equal sizes let readers compare lengths and slopes, the 'same colour means same group in every panel' rule, and the claim that the sources do not cover enforcing shared scales in code, while the S3, S5 and S7 examples are loosely tied to the principles.",2.13814902305603,0.126590967178345,4.31622791290283,0.0126939,0.0115393
+"4571","concept","jpsm/ML_social_science_SURV613/lectures/08-02-GradientBoosting","What is the mathematical representation of a decision tree used as the starting point for gradient boosting?","The starting point is a decision tree written as a sum over terminal regions. Each region $R_j$ gets a constant prediction $\gamma_j$, and $I(x \in R_j)$ picks out the region that contains $x$ [S1, S2]. The tree parameters are $\Theta = \{R_j, \gamma_j\}$ [S1, S15].
+
+{{F:F5}}
+
+Here $J$ is the number of terminal nodes (regions), $\gamma_j$ is the prediction in region $j$, and $I(\cdot)$ is the indicator function.
+
+Tree construction chooses $\Theta$ to minimize the loss $L$ summed over the observations in each region [S1]. Boosting then minimizes loss over a sequence of trees rather than a single one [S1, S2]. In gradient boosting, each new tree is fit to the pseudo-residuals, and its predictions are added to the previous model with shrinkage $\lambda$ [S10].
+
+```r
+library(rpart)
+
+# placeholders: my_data, y_var, x1_var, x2_var
+tree_fit <- rpart(
+  y_var ~ x1_var + x2_var,
+  data = my_data,
+  control = rpart.control(maxdepth = 2)
+)
+
+# gamma_j: the prediction for each terminal region
+table(tree_fit$where, useNA = ""always"")
+```
+
+- `rpart` fits the tree, with `y_var` as the outcome and `x1_var` and `x2_var` as predictors.
+- `maxdepth` limits the number of splits and so the number of regions $J$.
+- `tree_fit$where` gives the terminal node (region $R_j$) assigned to each observation [S17].
+
+What to check
+- This is a plain regression tree, so there is no design weighting. If your data come from a complex sample, strata, clusters and weights are not used by `rpart` here.
+- The regions $R_j$ and values $\gamma_j$ are estimated from the data, so check the tree depth and complexity settings [S18, S19].",7,TRUE,1,TRUE,FALSE,1,TRUE,"",0,4,0,161,6,"correct",2,FALSE,"The answer correctly gives T(x;Θ)=Σ γ_j I(x∈R_j) with Θ={R_j,γ_j}, matching the passage, but the rpart code and the complex-sample remark go beyond the sources, and the claim that tree_fit$where gives the region is only loosely supported by S17.",2.30097794532776,0.211203098297119,5.13235688209534,0.0234299,0.0242413
+"5437","concept","jpsm/PracTools_SURV745/lectures/PracTools_Chapter_4","What is the formula for calculating the required sample size for each domain when testing the difference in means?","The per-domain sample size for a one-sided test of a difference in means is given below. It is the sample size in each domain, not the total [S1, S11].
+
+{{F:F1}}
+
+Here $n$ is the sample size in each domain. $\sigma_d$ is the square root of the population unit variance of the difference. $\delta$ is the difference in means under the alternative, $\mu_x - \mu_y$. $z_{1-\alpha}$ is the critical value for the level of the test. $z_\beta$ is the standard normal point with area $\beta$ (the power) to its right [S1, S11].
+
+It assumes equal domain sample sizes and $V(\hat{\bar{d}}) = \sigma_d^2/n$ [S11]. For independent domains, $\sigma_d^2 = \sigma_x^2 + \sigma_y^2$. If the domains are correlated, $\sigma_d^2 = \sigma_x^2 + \sigma_y^2 - 2\sigma_{xy}$. With equal variances $\sigma_0^2$ and correlation $\rho$, $\sigma_d^2 = 2\sigma_0^2(1-\rho)$ [S1].
+
+Choosing $n$ this way sets sampling error (variance) to meet the power target. The formula does not cover coverage, nonresponse or measurement error. These can bias the difference or inflate the variance beyond $\sigma_d^2$, so the result is a minimum.
+
+The passages found do not cover the two-sided version. They point to `power.t.test` with `type = ""two.sample""` [S4].
+
+```r
+library(dplyr)
+
+delta_val <- 5          # difference to detect
+sd_val    <- sqrt(200)  # unit standard deviation (placeholder)
+
+power.t.test(power = 0.8,
+             delta = delta_val,
+             sd = sd_val,
+             type = ""two.sample"",
+             alt = ""one.sided"",
+             sig.level = 0.05)
+```
+
+Arguments: `power` is the target power, `delta` is the difference to detect, `sd` is the unit standard deviation, `type` is the two-sample test, `alt` is a one-sided test, and `sig.level` is $\alpha$ [S17]. It returns `n` per group using a t-based search, so it will be slightly larger than the normal-based formula.
+
+What to check
+- Is the same $n$ planned for both domains?
+- Does $\sigma_d^2$ reflect independent or correlated domain estimates? Use an advance estimate of the variances (and $\rho$ if correlated).
+- Is the test one-sided or two-sided? $z_{1-\alpha}$ and $z_\beta$ must follow the sign convention in the source, where $z_\beta$ is negative for power above 0.5.
+- Under a complex design, are the weights, strata, clusters and any finite population correction reflected in the variance? The formula assumes SRS or stratified SRS [S12].",5,TRUE,1,TRUE,FALSE,1,TRUE,"",0,8,0,240,6,"correct",3,FALSE,"The answer gives the correct formula n = [σ_d(z_{1-α} − z_β)/δ]² with the right definitions and the 'each domain' note, but it adds some claims no source supports: that the result is a minimum because coverage, nonresponse or measurement error are not covered, that power.t.test gives a slightly larger n because it is t-based, and that the formula assumes SRS or stratified SRS citing S12 (S12 supports SRS only).",3.05507111549377,0.238678932189941,6.90026998519897,0.0260719,0.0218353
+"4685","concept","jpsm/ML_social_science_SURV613/lecture_notes","What is the purpose of the dropout rate in a neural network?","The dropout rate is a regularization setting meant to prevent overfitting. It is the fraction of units that are dropped (set to zero) during training, so the network cannot lean too heavily on any one node [S2, S8].
+
+It is a hyperparameter: it is set before training and not learned from the data, unlike the weights [S2]. The class notes list it among the tuning parameters that govern how the network learns, alongside the learning rate [S8].
+
+The passages found do not cover how to choose a good dropout value, or whether dropout is applied at prediction time. Not from the library: dropout is normally active only during training, and all units are used when predicting.
+
+Dropping units trades a little more bias for lower variance. Lower variance is what reduces overfitting, which is a model-fit concern more than a survey-error one. If you use the network for prediction on survey data, tune the dropout rate on held-out data. Do not tune it on the training data, or the error estimate will be optimistic.
+
+What to check
+- Whether your software's ""rate"" means the fraction dropped or the fraction kept.
+- That the dropout rate is tuned with a validation set or cross-validation.
+- That dropout is switched off when you generate final predictions.",2,TRUE,0,TRUE,FALSE,0,TRUE,"",0,6,1,173,0,"correct",3,FALSE,"The answer correctly says dropout is a hyperparameter that sets a fraction of nodes to zero during training to discourage overfitting, which matches S2 and S8, but it adds unsupported claims about the bias-variance trade-off, tuning on held-out data, and software conventions for the rate.",2.01918292045593,0.135338068008423,4.07938599586487,0.0106079,0.0115573
+"4218","concept","jpsm/intro_ML_big_data_SURV751/lectures/PredictionandMachineLearningNotesSVY751_part0","What are some examples of paradata that survey researchers can use to monitor a study in real time?","Paradata that can be tracked during fieldwork include the following. Each choice mainly affects nonresponse error (who is contacted and who responds) and measurement error (how the interview goes), and monitoring them costs fieldwork effort in exchange for earlier intervention.
+
+### Contact and call records
+- Contact records cover letters and emails sent, and call attempts with their day and time [S3, S6].
+- Contact rates by day of week and time of day can guide call scheduling. In one Statistics Canada survey, evening and weekend contact rates were higher than weekday daytime rates [S4].
+- Charts of contact or response rates by calendar week and subsample can reveal differential contact. For example, panel households were contacted at a much higher rate than refreshment cases [S2].
+
+### Interviewer observations and interviewer activity
+- Interviewers can record observations such as housing unit characteristics, neighborhood upkeep, and the presence of children [S3, S6].
+- Monitoring can flag an inactive interviewer and the coverage composition of the cases worked so far [S8].
+
+### Interview-level and keystroke data
+- Audit trails capture interview length, time of day, and comments entered [S3].
+- Response times from time stamps and keystroke data showing changed responses are also available [S6, S7].
+- Items, respondents, or interviewers that are much slower or faster than expected can be flagged for investigation or real-time intervention [S10].
+
+### Web survey paradata
+- Web surveys add device type, operating system, navigation, response times, mouse movements, and missing data [S3, S8].
+
+### How they are used
+- Paradata can feed dashboards and models. The NSFG used a dashboard of paradata and key estimates to choose when to change study phases [S5].
+- Paradata collected early in the field period can predict nonresponse in real time [S1].
+
+What to check
+- Confirm the paradata are captured for all sampled cases, not only for respondents.
+- Break the monitoring displays down by relevant subgroups, since overall rates can hide differences.
+- Decide in advance which thresholds trigger an intervention.",9,TRUE,0,TRUE,FALSE,0,TRUE,"",0,5,0,253,1,"correct",2,FALSE,"The answer covers the passage's examples (inactive interviewer, coverage composition, mouse movements, response times, missing data) and adds well-sourced extras, though the opening claim about error types and costs, and the closing 'What to check' advice, are not supported by the sources.",2.38667893409729,0.149502038955688,5.7686779499054,0.0157739,0.0118933
+"6807","concept","jpsm/stat_mod_ML_1_SURV615/lectures/Old_Classnotes","Which summary statistics are used to construct a box-and-whisker plot?","A box-and-whisker plot is built from five summary statistics: the median, the upper and lower quartiles, and the upper and lower extremes (maximum and minimum) [S1]. SAS also marks the mean with a ""+"" [S1].
+
+**How they are drawn**
+- The box runs from the lower quartile (bottom) to the upper quartile (top), with a horizontal line at the median [S1].
+- Whiskers are vertical lines from the box out to the maximum and the minimum [S1].
+
+**Schematic plot variant**
+- A step is 1.5 times the interquartile range. The inner fences lie 1 step outside the quartiles, and the outer fences lie 2 steps outside [S1].
+- Whiskers stop at the inner fence, unless all values on that side fall inside it. In that case the whisker ends at the most extreme value on that side [S2].
+- Values between the inner and outer fences are ""outside values"" and are labeled ""O"". Values beyond the outer fences are ""far out"" and are also labeled [S2].
+
+In R, `geom_boxplot()` in ggplot2 draws these plots [S7, S10]. `summary()` gives the quartiles, median, mean and extremes [S7].
+
+```r
+library(tidyverse)
+
+# my_data and y_var are placeholders for your data frame and numeric column
+my_data |>
+  ggplot(aes(x = """", y = y_var)) +
+  geom_boxplot()
+```
+
+What to check
+- Confirm which whisker rule your software uses: the minimum and maximum, or the 1.5 × IQR fences.
+- Decide whether you want the mean shown, since that is a SAS addition [S1].",4,TRUE,0,TRUE,FALSE,1,TRUE,"",0,3,0,172,0,"correct",1,FALSE,"The answer correctly names the five statistics (median, upper and lower quartiles, upper and lower extremes) as in the passage, and the added details on SAS's mean marker, the box drawing and the schematic fences match the sources, though the claim that `summary()` gives quartiles, median, mean and extremes is not clearly supported by S7 and the 'what to check' advice goes beyond the sources.}",2.31102585792542,0.131526947021484,4.76054501533508,0.0164979,0.0156113
+"740","concept","jpsm/applied_sampling_SURV625/lectures/Lecture1","How is the correlation between two random variables $X$ and $Y$ calculated?","The correlation is the covariance of $X$ and $Y$ divided by the square root of the product of their variances [S1]. It always lies in $[-1, 1]$ [S2, S3].
+
+In symbols, $Corr(X,Y) = Cov(X,Y)/\sqrt{V(X)V(Y)}$ [S1]. The covariance is $E[\{X-E(X)\}\{Y-E(Y)\}] = E(XY) - E(X)E(Y)$ [S1]. In the bivariate normal notation this is $\rho_{XY} = \sigma_{XY}/\sqrt{\sigma_{XX}\sigma_{YY}}$ [S2, S5].
+
+The sample version replaces these with sample covariance and variances [S5]. For a simple random sample it is Pearson's correlation: the sum of cross-products of deviations from the means, divided by the product of the square roots of the two sums of squared deviations [S3]. For other designs, `survey_corr()` applies the weights when estimating it [S3].
+
+The passages found do not cover a ready-made library formula token for the population correlation, so I show it inline above rather than as a display equation.
+
+```r
+library(survey)
+library(srvyr)
+
+# placeholders: my_data, x_var, y_var, weight_var, stratum_var, cluster_var
+design <- my_data |>
+  as_survey_design(ids = cluster_var, strata = stratum_var,
+                   weights = weight_var, nest = TRUE)
+
+design |>
+  summarise(r = survey_corr(x_var, y_var, na.rm = TRUE, vartype = c(""se"", ""ci"")))
+```
+
+- `ids`: the primary sampling unit (cluster) variable.
+- `strata`: the stratum variable.
+- `weights`: the survey weight.
+- `nest = TRUE`: cluster ids are nested within strata.
+- `x`, `y`: the two variables to correlate.
+- `na.rm`: drops missing values.
+- `vartype`: the variance measures to return [S3].
+
+What to check
+- The strata, clusters (PSUs) and weights match the actual sampling design.
+- Whether a finite population correction applies. Without one, variances are slightly overstated when the sampling fraction is not small.
+- The relationship is roughly linear, since Pearson's correlation measures only linear association [S3].
+- Missing values are handled deliberately via `na.rm`, not silently dropped.",4,TRUE,0,TRUE,FALSE,1,TRUE,"",0,7,0,179,6,"correct",3,FALSE,"The core answer matches the course passage: Corr(X,Y) = Cov(X,Y)/sqrt(V(X)V(Y)), with covariance defined correctly; the extras are mostly supported, but the finite population correction remark, the nest = TRUE explanation and the as_survey_design example code go beyond the sources.",2.44853901863098,0.202465057373047,5.73436188697815,0.0297359,0.0280153
+"3348","concept","jpsm/fund_data_coll_1_SURV621/lectures/lecture_13_Interviewers_and_Interviewing_II","How does the gender of the interviewer influence the responses given by survey participants regarding gender roles and feminist views?","Respondents tend to give more egalitarian, pro-feminist answers to female interviewers than to male interviewers. This is a measurement error effect: the interviewer's fixed attribute (gender) is relevant to the topic of the question, so it biases answers [S5, S6].
+
+- Kane & Macaulay (1993) found that both men and women gave more egalitarian answers to female interviewers, but on different items. More men reported sharing childcare, and more women supported feminist policy [S1].
+- Huddy et al. (1997) found many interviewer-gender effects in two pre-election surveys, for both male and female respondents [S1]. Rating differences were all in the same direction (the table gives F-M differences on a 10-point scale):
+  - Feminist identity: .76
+  - Pro-affirmative action: .84
+  - Pro-choice: .82
+  - Anti-sexual harassment: .63
+  - Pro-collective action: .48 in 1991 and .69 in 1993
+  - Egalitarian roles: .35 [S1]
+- The effects are stronger in person, though perceived-race effects have also been seen by phone [S5].
+- Interviewers can raise socially desirable responding on sensitive topics [S2]. Self-administration reduced this kind of misreporting in a related study, though that study was about sex partners, not gender roles [S3].
+- Voice gender in IVR had no significant impact on reporting levels or response rates in later research [S3].
+
+Trade-off: interviewers raise response rates and data quality through probing and clarification, but they add measurement bias and interviewer variance, and they cost more than self-administration [S2]. Interviewer effects can only be separated from true differences if interviewers are randomly assigned to respondents. Otherwise differences may reflect real differences between the groups interviewed [S6].
+
+What to check
+- Were interviewers randomly assigned (an interpenetrated design)? If not, interviewer gender is confounded with respondent mix.
+- Record interviewer gender and include it as a covariate or in a model.
+- Consider self-administration for gender-role items if bias is a concern.
+- Note that Huddy's effects are marked at p<.1, p<.05 and p<.01, so some are only marginal.",5,TRUE,0,TRUE,FALSE,0,TRUE,"",0,4,0,250,0,"correct",2,FALSE,"The answer correctly reports that respondents give more egalitarian, pro-feminist answers to female interviewers, citing Kane & Macaulay and Huddy et al. accurately, but it adds a few unsupported claims, such as 'Rating differences were all in the same direction' and that perceived-race effects have been seen by phone in a way that implies relevance to the gender question.",2.35482406616211,0.137829065322876,5.90245985984802,0.0144499,0.0118333
+"5897","concept","jpsm/sampling_1_SURV626/lectures/Unit_6_Unequal_sized_clusters","What are some ways to handle variation in sample size, and how does this affect the choice of estimator for the mean?","### Ways to handle variation in sample size
+
+With unequal-sized clusters and fixed sampling rates at both stages, the achieved sample size varies across hypothetical samples even under epsem selection, so it is a random variable [S8]. Treating it as fixed ignores that variation and underestimates the sampling variance [S8].
+
+The options are:
+- Depart from epsem, for example by selecting a fixed subsample size per cluster. This leads to weighting and a variance increase from the weights [S7, S8].
+- Create new clusters of equal size [S7].
+- Stratify by size [S7].
+- Use probability proportional to size selection [S7].
+
+Reasons to control the size include equalizing workloads and costs, keeping large clusters from dominating the analysis, and the bias and variance of the ratio mean [S1].
+
+### Effect on the estimator
+
+When the sample size is random, $y/n$ is no longer appropriate. The ratio mean $r=y/x$ is appropriate, where $x$ is the sample size, and it is design-consistent [S1, S7].
+
+The variance of the ratio mean is only an approximation. It is reasonably accurate when the coefficient of variation of the sample size (the sum of weights within clusters) is below 0.1, and values up to 0.2 may be acceptable [S2]. The bias of the ratio estimator relative to its standard error is bounded by that same coefficient of variation [S2]:
+
+{{F:F6}}
+
+Here $\hat{t}_{x,i}$ is the weighted cluster total of the sample size, $n$ is the number of sampled clusters, and $f$ is the sampling fraction.
+
+```r
+library(survey)
+library(dplyr)
+
+# placeholders: my_data, cluster_var, stratum_var, weight_var, y_var
+des <- svydesign(ids = ~cluster_var, strata = ~stratum_var,
+                 weights = ~weight_var, data = my_data, nest = TRUE)
+
+# cv of the estimated sample size (sum of weights)
+my_data <- my_data |> mutate(one = 1)
+des <- update(des, one = 1)
+svytotal(~one, des) |> cv()
+
+# ratio mean of y over sample size
+svyratio(~y_var, ~one, des)
+```
+
+Arguments: `ids` is the primary sampling unit, `strata` the stratum, `weights` the design weight, `nest = TRUE` treats cluster ids as nested within strata. `svytotal(~one)` estimates the weighted sample size, and `cv()` gives its coefficient of variation.
+
+### What to check
+- Strata, clusters (PSUs), and weights are correctly specified in `svydesign`.
+- Whether a finite population correction applies. It is ignored if the first-stage sampling fraction is small.
+- The coefficient of variation of the sample size is below about 0.1, and no higher than 0.2.
+- Weights are not so variable that they inflate variance.",4,TRUE,1,TRUE,FALSE,1,TRUE,"",0,4,0,265,6,"correct",3,FALSE,"The answer matches the course passage on the options (depart from epsem, equal-size clusters, stratify by size, PPS) and on the ratio mean r=y/x with the cv<0.1 (up to 0.2) adequacy rule, but the R code and several ""what to check"" items (nest=TRUE, fpc, weight variability) are not supported by the sources.",2.46021509170532,0.242369890213013,6.57921814918518,0.0283239,0.0230753
+"456","equation","jpsm/applications_stats_modeling_SURV617/midterm/midterm_study_guide","How is the test statistic for a Likelihood Ratio Test calculated when comparing two nested models?","The test statistic is minus twice the log of the ratio of the reduced-model likelihood to the full-model likelihood. This equals the difference in the two models' -2 log-likelihoods (deviances). It is referred to a chi-square distribution with degrees of freedom equal to the number of parameters dropped [S4, S7, S3].
+
+Choosing the larger model over the reduced one is a modelling decision about specification error. Adding terms reduces specification error but raises variance and the risk of overfitting. The test assumes a correct likelihood and simple random sampling, so with complex-sample data the ignored design affects the sampling-variance side [S7].
+
+{{F:F2}}
+
+Here $L(\hat\beta_k)$ is the likelihood of the reduced model and $L(\hat\beta_p)$ that of the full model [S12]. The deviance form is:
+
+{{F:F3}}
+
+Here $D_{red}$ is the reduced model's deviance and $D_{full}$ the full model's, with $q$ parameters dropped. $G$ is always positive, because adding terms can only lower the deviance [S2, S13]. Compare $G$ with the chi-square percentile at $q$ degrees of freedom [S2].
+
+```r
+library(lmtest)
+
+# placeholders: fit both models to the same data
+full_mod    <- glm(y_var ~ x1 + x2, family = binomial, data = my_data)
+reduced_mod <- glm(y_var ~ x1,      family = binomial, data = my_data)
+
+# G = -2 * (logLik reduced - logLik full)
+g_stat <- -2 * (logLik(reduced_mod) - logLik(full_mod)) |> as.numeric()
+q      <- attr(logLik(full_mod), ""df"") - attr(logLik(reduced_mod), ""df"")
+p_val  <- pchisq(g_stat, df = q, lower.tail = FALSE)
+
+lrtest(reduced_mod, full_mod)  # same test in one call
+```
+
+`family = binomial` fits the logistic model, `data` holds the placeholder data frame, and `lower.tail = FALSE` gives the upper-tail p-value. The library's homework code uses `dchisq` for the p-value [S18], but `dchisq` is the density, not the tail probability. Use `pchisq` instead (the lecture uses `1 - pchisq` [S6]).
+
+Check: [S18] uses `dchisq` for significance, whereas [S6] uses `pchisq`.
+
+### What to check
+- The models are truly nested and fitted to the same observations.
+- For mixed models, fit by ML rather than REML when testing fixed effects [S3, S8].
+- The likelihood is a simple-random-sampling likelihood. This `glm` code ignores strata, clusters, weights and the finite population correction, so it is not valid for complex samples as is.
+- The sample is large enough for the chi-square approximation [S6, S8].",9,TRUE,2,TRUE,FALSE,1,TRUE,"",0,4,0,219,6,"correct",3,FALSE,"The core answer (-2 log of reduced-to-full likelihood ratio, equal to the difference in -2 log-likelihoods, referred to chi-square with df equal to the number of parameters dropped) matches the passage and sources, but the answer adds several unsupported extras such as the specification-error/variance/overfitting remark, the claim that the glm code ignores design features, and the dchisq-vs-pchisq correction framed as a general fact beyond the sources.",2.84692001342773,0.26981782913208,7.48267817497253,0.0246239,0.0232673
+"4822","equation","jpsm/PracTools_SURV745/assignments/SURV745_Assign_4_Linares_expanded","What is the formula for the relative variance of the estimated total of a proportion when using stratified simple random sampling?","The relative variance of the estimated total of a proportion under stratified SRS without replacement is the stratified variance of the total, divided by the squared true total. Each stratum's unit variance for a proportion is $S_h^2 = P_h(1-P_h)N_h/(N_h-1)$ [S8, S11].
+
+{{F:F1}}
+
+Here $N_h$ and $n_h$ are the population and sample sizes in stratum $h$, $P_h$ is the stratum proportion, $S_h^2$ is the stratum unit variance, and $t_P$ is the true population total of the proportion (the sum of $N_h P_h$). The general form for any total has the same structure, with $S_h^2$ the ordinary stratum variance [S15, S17].
+
+**Total survey error:** this is sampling error only. The formula assumes the frame covers the population, there is full response, and $P_h$ is measured without error. Allocating $n_h$ to minimize it can cost precision elsewhere, for example in other variables or in domains.
+
+```r
+library(tidyverse)
+
+# placeholders: stratum sizes, sample sizes, and proportions
+strata <- tibble(
+  Nh = c(100, 500, 150),
+  nh = c(20, 70, 30),
+  P_h = c(0.20, 0.95, 0.40)
+) |>
+  mutate(S2 = P_h * (1 - P_h) * Nh / (Nh - 1))
+
+t_P <- strata |> summarise(sum(Nh * P_h)) |> pull()
+
+relvar_tP <- strata |>
+  summarise(sum(Nh * (Nh / nh - 1) * S2) / t_P^2) |>
+  pull()
+
+relvar_tP
+```
+
+- `Nh`: population size of each stratum.
+- `nh`: sample size of each stratum.
+- `P_h`: stratum proportion, either a known value or a planning guess.
+- `S2`: stratum unit variance of the proportion.
+- `t_P`: true total of the proportion.
+
+What to check
+- Sampling is simple random without replacement within each stratum, so the finite population correction is built into $N_h/n_h - 1$.
+- The $P_h$ values are known or planning values, not estimates. Use $t_P$ from the population, not the sample.
+- There are no clusters, and the weights are $N_h/n_h$.",4,TRUE,1,TRUE,FALSE,1,TRUE,"",0,10,0,175,6,"correct",0,FALSE,"The answer gives the correct formula (via the F1 token) that matches the course passage and sources S8/S11, with S_h^2 = P_h(1-P_h)N_h/(N_h-1), and its extra caveats are general commentary rather than factual claims needing sources.}",2.34451413154602,0.25710391998291,5.52356004714966,0.0355019,0.0337873
+"3630","equation","jpsm/Fund_Infe_SURV740/assignments/HW4","How is the design effect calculated for an estimated proportion, and how is it used to determine the effective sample size?","### 1. How is the design effect calculated for an estimated proportion?
+
+The design effect is the variance of the estimator under the design actually used divided by the variance of the same estimator under SRS of the same size [S7, S8, S9]. For a proportion, the complex-design variance comes from the cluster-level calculation. The SRS variance is $p(1-p)/(n-1)$ [S14, S19]. This choice mainly affects sampling error: clustering raises variance, stratification lowers it, and unequal weights usually raise it [S8, S9].
+
+{{F:F2}}
+
+Here $p$ is the estimated proportion and $n$ is the total sample size (the total number of elements, not the number of clusters). For clustering, deff is approximately $1 + (b-1)\rho$, with $b$ the average cluster size and $\rho$ the intraclass correlation [S9, S10]. Given an observed deff, $\rho$ can be backed out as follows [S13]:
+
+{{F:F1}}
+
+```r
+n_total <- 1200          # total elements (placeholder)
+b_avg   <- 60            # average cluster size (placeholder)
+p_hat   <- 0.21          # estimated proportion (placeholder)
+var_complex <- 0.0036    # design-based variance of p_hat from svymean (placeholder)
+
+var_srs <- p_hat * (1 - p_hat) / (n_total - 1)
+deff    <- var_complex / var_srs
+rho_hat <- (deff - 1) / (b_avg - 1)
+```
+
+Each line computes the quantity named on its left. `var_complex` is the cluster-design variance, for example `SE(svymean(~y_var, my_design))^2`. This mirrors the approach in [S19, S20].
+
+### 2. How is the design effect used to determine the effective sample size?
+
+Effective sample size is the actual sample size divided by deff. It is the SRS size that would give the same variance [S7, S8, S9]. A deff above 1 shrinks the effective size, so precision is lower than the nominal $n$ suggests (a sampling-error cost). Conversely, a planned SRS size is multiplied by deff to get the size needed under the complex design [S7].
+
+{{F:F4}}
+
+```r
+n_eff <- ceiling(n_total / deff)
+```
+
+`n_total` and `deff` are the values defined above. This follows [S22].
+
+### What to check
+- The complex variance must reflect the real design: strata, clusters (PSUs), weights, and the finite population correction.
+- Use total elements $n$ in the SRS variance, not the number of clusters.
+- Use the average cluster size for $b$ when clusters are unequal.
+- The approximation $1 + (b-1)\rho$ covers clustering only, not weighting or stratification.",9,TRUE,3,TRUE,FALSE,2,TRUE,"",0,4,0,217,6,"correct",1,FALSE,"The answer gives the right definition (complex variance over SRS variance with p(1-p)/(n-1)) and n_eff = n/deff, matching the passage and sources, but it states that the SRS variance should reflect the finite population correction without direct support, and the passage's own SRS variance includes (1-f), which the answer's formula omits.",3.35791015625,0.470659017562866,6.50457096099854,0.0346839,0.0322093
+"4890","equation","jpsm/PracTools_SURV745/assignments/SURV745_Assign_9_Linares","How is the nonresponse adjusted weight calculated when using the estimated propensity score for individual cases?","The individual-case adjustment is the reciprocal of the unit's estimated response propensity, taken from a binary regression (logistic, probit or c-log-log) [S1, S3]. The adjusted weight for a respondent is its input (base) weight times this factor [S1, S17]. Choosing adjustment variables affects nonresponse error and the variance of the weights (an adjustment error). Variables related to both response and the outcome reduce bias and variance together [S5].
+
+The formula, for a logistic model:
+
+{{F:F6}}
+
+Here $W_{nr,pro,i}$ is the nonresponse adjustment for unit $i$. $\hat{p}_{resp,i}$ is its estimated probability of responding given covariates $X_i$, and $\hat{\beta}$ are the fitted coefficients.
+
+```r
+library(PracTools)
+library(dplyr)
+
+# placeholders: my_data has resp (0/1), base_wt, and covariates x1, x2
+fit <- glm(resp ~ x1 + x2, data = my_data, family = binomial(link = ""logit""))
+
+my_data_adj <- my_data |>
+  mutate(
+    p_hat = predict(fit, type = ""response""),  # estimated propensity per unit
+    a_nr  = 1 / p_hat,                        # individual NR adjustment
+    nr_wt = if_else(resp == 1, base_wt * a_nr, 0)  # respondents only
+  )
+```
+
+- `formula`: response indicator on covariates; `family`: binary link.
+- `type = ""response""`: returns probabilities rather than linear predictors.
+- `base_wt`: the input weight to the NR step.
+
+The alternative is propensity stratification. It groups cases into classes and applies a common factor $1/\hat{\phi}_c$ within each class [S1, S12]. This is a different method from the individual adjustment above.
+
+**What to check**
+- The model uses variables known for both respondents and nonrespondents, fitted on the full sample.
+- `base_wt` is the correct input weight, and the design (strata, clusters) is reflected if you fit a weighted model.
+- No estimated propensities are near 0, since these give extreme weights.
+- Finite population correction does not enter the adjustment itself, but check it when you later estimate variances.",5,TRUE,1,TRUE,FALSE,1,TRUE,"",0,7,0,152,6,"correct",2,FALSE,"The answer correctly states that the adjusted weight is the input weight divided by the estimated individual propensity (base weight times 1/phi-hat), matching the passage's d2 = d1/phi-hat, but it adds a few details no source supports, such as the 'near 0 propensities give extreme weights' check and the claim that finite population correction does not enter the adjustment.",2.25183892250061,0.219669103622437,6.87589597702026,0.0242119,0.0226573
+"3648","equation","jpsm/Fund_Infe_SURV740/assignments/HW5","What is the formula for calculating the stratified differential item functioning ($DIF_{strat}$) based on population sizes and group means?","The stratified differential is the average of the sex-specific high-versus-low differences, weighted by each sex's population size. In sample form, with simple sample means in each sex-by-risk cell:
+
+{{F:F1}}
+
+Here $N_{women}$ and $N_{men}$ are the population sizes of women and men. $\bar{y}_{women_{high}}$ and $\bar{y}_{women_{low}}$ are the sample means for women in the high- and low-risk groups, and the men's means are defined the same way [S11]. The population parameter has the same form, $DIF_{Strat} = (N_{men}DIF_{men} + N_{women}DIF_{women})/(N_{men}+N_{women})$ [S8].
+
+This differs from the overall $DIF$, which is a difference of weighted means that ignores sex. In the hypothetical population of the library, $DIF_{Strat} = 0.2$ but $DIF = 0.34$, because sex is related to both risk group and the mean of $Y$ [S8]. $DIF_{Strat}$ is preferred when the aim is to move people from high to low risk [S6]. This choice affects adjustment error, since it removes the confounding of risk group with sex.
+
+Check: the first version in the homework text uses $Pr_{high}$ and $Pr_{low}$ as weights and pairs women's and men's differences with them. That conflicts with the version weighted by $N_{women}$ and $N_{men}$ [S1, S8, S11].
+
+The example below uses the worked numbers: 100 women and 100 men, with means 10, 6, 8 and 7 [S10]. All names are placeholders.
+
+```r
+library(dplyr)
+
+n_women <- 100; n_men <- 100
+ybar_women_high <- 10; ybar_women_low <- 6
+ybar_men_high   <- 8;  ybar_men_low   <- 7
+
+dif_strat <- (n_women * (ybar_women_high - ybar_women_low) +
+              n_men   * (ybar_men_high   - ybar_men_low)) /
+             (n_women + n_men)
+dif_strat  # 2.5
+```
+
+What to check
+- The population sizes $N_{women}$ and $N_{men}$ must be known or well estimated.
+- The cell means must be simple sample means, or weighted means if the weights differ within cells.
+- If you need standard errors, the strata, clusters and finite population correction of the design must be handled. The code above gives only the point estimate.",5,TRUE,1,TRUE,FALSE,1,TRUE,"",0,4,0,210,6,"correct",3,FALSE,"The answer gives the correct formula, weighting the sex-specific high-minus-low differences by N_women and N_men over their sum, which matches the passage and sources S8 and S11, but it adds claims no source supports: a wrong worked-example value, a claim about adjustment error, and a claim of conflict in the homework text.",2.59201192855835,0.285078048706055,9.48772001266479,0.0330819,0.0266633
+"6909","equation","jpsm/stat_mod_ML_2_SURV616/assignments/HW_1","How do you calculate the chi-square and the likelihood ratio test ($G^2$) statistics for goodness of fit in R?","Both statistics compare observed counts with the counts expected under $H_0$. Pearson's statistic is:
+
+{{F:F4}}
+
+The likelihood ratio statistic is:
+
+{{F:F3}}
+
+Here $n_{++}$ is the total count, $p_{rc}$ is the observed proportion in a cell, and $\hat{\pi}_{rc}$ is the proportion expected under $H_0$ [S14, S13]. In count form, $X^2=\sum (O_i-E_i)^2/E_i$ [S2] and $G^2 = 2\sum O_i \ln(O_i/E_i)$ [S9]. The two are approximately equal [S11]. Both are referred to a $\chi^2$ distribution [S2].
+
+```r
+library(tidyverse)
+
+# placeholders: replace with your data
+obs_counts <- c(12, 15, 9, 20, 14, 11, 19)   # observed counts per category
+p0 <- rep(1 / length(obs_counts), length(obs_counts))  # H0 proportions (here: all equal)
+df <- length(obs_counts) - 1                 # categories - 1
+
+expected <- sum(obs_counts) * p0             # E_i = n * p0_i
+
+# Pearson X^2 by hand, then check with chisq.test
+x2 <- sum((obs_counts - expected)^2 / expected)
+chisq.test(obs_counts, p = p0)
+
+# Likelihood ratio G^2
+g2 <- sum(2 * obs_counts * log(obs_counts / expected))
+
+# p-values from the upper tail of the chi-square distribution
+c(x2 = x2, g2 = g2) |>
+  map_dbl(\(s) pchisq(s, df = df, lower.tail = FALSE))
+```
+
+- `obs_counts` is the vector of observed counts.
+- `p0` is the vector of hypothesized proportions.
+- `expected` is the expected counts.
+- `df` is the degrees of freedom.
+
+Check: two homework examples compute the p-value with `dchisq()`, which returns the density, not a tail probability [S18, S20]. The lecture code uses `1-pchisq(...)` [S17], which is the correct approach.
+
+What to check
+- The code assumes a simple random sample (multinomial counts) and no zero observed counts, since the log would fail. For complex survey data, use design-adjusted (Rao-Scott) versions instead [S4].
+- `p0` must sum to 1, and `df` is categories minus 1 only if no parameters were estimated.
+- Expected counts should be reasonably large for the $\chi^2$ approximation to hold.",9,TRUE,2,TRUE,FALSE,1,TRUE,"",0,5,0,122,6,"correct",2,FALSE,"The answer matches the course passage: X^2 = sum (O-E)^2/E, G^2 = 2 sum O ln(O/E), expected = n/k under equal proportions, chisq.test as a check, and the same code structure; the caveats about zero counts and expected-count size are not in the sources, but the main answer is right and the dchisq() warning is accurate.",2.97255682945251,0.335706949234009,11.7207279205322,0.0343699,0.0259153
+"4804","equation","jpsm/PracTools_SURV745/assignments/SURV745_Assign_4_Linares","What is the formula for the relative variance of the estimated total of a proportion when using stratified simple random sampling?","The relative variance of the estimated total of a proportion under stratified SRS without replacement is:
+
+{{F:F1}}
+
+Here $\operatorname{relvar}(\hat{t}_P)$ is the variance of the estimated total divided by the squared true total. In words: $t_P$ is the true population total of the proportion, $N_h$ and $n_h$ are the population and sample sizes in stratum $h$, and $S_h^2$ is the stratum unit variance. For a proportion, $S_h^2 = P_h(1-P_h)N_h/(N_h-1)$, where $P_h$ is the stratum proportion [S11]. The same stratum-level form is used as an objective in allocation problems [S4, S17].
+
+Stratification affects sampling error here. The $N_h/n_h - 1$ term is the finite population correction, and it shrinks as $n_h$ approaches $N_h$. Allocating more sample to strata with large $N_h^2 S_h^2$ lowers this variance. This is a trade-off against other allocation goals, such as precision for other variables or for subgroups.
+
+R example, using placeholder names and values:
+
+```r
+library(tidyverse)
+
+strata_tbl <- tibble(
+  N_h = c(2000, 500, 1000),
+  n_h = c(100, 50, 80),
+  P_h = c(0.6, 0.3, 0.5)
+)
+
+t_P <- strata_tbl |> summarise(t = sum(N_h * P_h)) |> pull(t)
+
+relvar_tP <- strata_tbl |>
+  mutate(
+    S2_h = P_h * (1 - P_h) * N_h / (N_h - 1),
+    V_h  = N_h * (N_h / n_h - 1) * S2_h
+  ) |>
+  summarise(relvar = sum(V_h) / t_P^2) |>
+  pull(relvar)
+
+relvar_tP
+```
+
+- `N_h`, `n_h`, `P_h` are placeholder stratum population sizes, sample sizes and proportions.
+- `t_P` is the true total, sum of $N_h P_h$. In practice you would use an estimate or a planning value.
+
+What to check
+- The sample is a simple random sample without replacement within each stratum.
+- The strata are mutually exclusive and cover the population, and every $n_h \ge 1$.
+- The $P_h$ values are known or planning values.
+- The finite population correction is kept. Dropping it overstates the variance when sampling fractions are large.
+- No clusters or unequal-weight adjustments are involved. Nonresponse or calibration adjustments would change the variance.",3,TRUE,1,TRUE,FALSE,1,TRUE,"",0,9,0,177,6,"correct",2,FALSE,"The formula token F1 matches the passage and S11 exactly (relvar = t_P^-2 Σ N_h(N_h/n_h − 1)S_h^2 with S_h^2 = P_h(1−P_h)N_h/(N_h−1)), and the explanation is accurate, though the allocation advice and the ""what to check"" caveats go beyond the sources.",2.43428993225098,0.239010095596313,6.79331707954407,0.0336439,0.0316933
+"9071","equation","practools/practical_tools_textbook","What is the formula for the bootstrap variance estimator in the Rao-Wu bootstrap?","The Rao-Wu bootstrap variance is the average squared deviation of the $B$ bootstrap estimates from the full-sample estimate. Here $B$ is the number of bootstrap replicates, $\hat{\theta}_{(b)}$ is the estimate computed with the bootstrap weights of replicate $b$, and $\hat{\theta}$ is the full-sample estimate [S1, S11].
+
+{{F:F1}}
+
+The bootstrap weights come from resampling PSUs with replacement within each stratum. With the common choice of $m_h - 1$ PSUs drawn, a unit's weight is its original weight times $m_h/(m_h-1)$ times the number of times its PSU was drawn [S1, S3].
+
+Choosing $m_h - 1$ draws affects variance (sampling error) estimation only. It keeps all bootstrap weights nonnegative. Choosing more draws can produce negative weights [S1].
+
+```r
+library(survey)
+
+# placeholders: my_data, weight_var, stratum_var, cluster_var, y_var
+des <- svydesign(ids = ~cluster_var, strata = ~stratum_var,
+                 weights = ~weight_var, data = my_data, nest = TRUE)
+
+# type: Rao-Wu subbootstrap (m_h = n_h - 1); replicates: number of replicates B
+boot_des <- as.svrepdesign(des, type = ""subbootstrap"", replicates = 500)
+
+# return.replicates = TRUE keeps the B replicate estimates
+est <- svymean(~y_var, boot_des, return.replicates = TRUE)
+SE(est)
+
+# the formula by hand: mean squared deviation of the replicates from the full-sample estimate
+mean((est$replicates - coef(est))^2)
+```
+
+Here `ids` is the PSU variable, `strata` is the stratum variable, and `weights` holds the full-sample weights [S17].
+
+**Check:** One source divides by $B-1$ instead of $B$ [S6]. Most of the library uses $1/B$ [S1, S4, S9].
+
+What to check
+- The design has at least two sampled PSUs per stratum, with the correct strata, PSU ids and weights.
+- Replicate objects in R ignore finite population corrections, so the stratum fpc is dropped [S3].
+- Use enough replicates; the library's examples use 200 to 500 [S6, S17].
+- The `svyvar`-style by-hand check uses `coef(est)` as the full-sample estimate; the `survey` package's own `SE()` may use a different scaling, so compare the two outputs.",7,TRUE,1,TRUE,FALSE,1,TRUE,"",0,4,0,146,6,"correct",3,FALSE,"The answer gives the correct Rao-Wu formula v_boot = (1/B) Σ (θ_(b) − θ)², matching the passage, though it adds several claims the sources do not support, such as the R by-hand check, the SE() scaling remark, and that choosing m_h−1 affects only variance estimation.",2.04336380958557,0.217993974685669,5.97303199768066,0.0290799,0.0266433
+"8926","equation","practools/practical_tools_textbook","How is the restriction on the relative change between input weights and calibrated weights expressed mathematically in the GREG algorithm?","The restriction is placed on the ratio of each calibrated weight to its input weight, not on the final weight itself. Each sample case's ratio must lie between a lower bound $L$ and an upper bound $U$:
+
+{{F:F6}}
+
+Here $w_i$ is the final calibrated weight for case $i$, $d_i$ is its input weight, $L$ is the lower bound and $U$ the upper bound on the relative change, and the condition holds for every case in the sample $s$ [S1, S16]. Because $w_i = d_i g_i$, this is the same as bounding the $g$-weights [S1]. The bounds are arbitrary, for example between 1/2 and 3 times the initial weight [S1].
+
+Bounding matters because the unbounded linear GREG can produce negative weights [S1]. In the library's example, the unbounded weights have a minimum of 0.02361, while `bounds = c(0.4, 3)` raises the minimum to 1.086 [S9]. This is a trade-off between adjustment error and variance: tight bounds limit extreme weights, but the calibration can then fail to meet the control totals [S1].
+
+In R, `calibrate` takes `bounds` as the pair $(L, U)$ [S1, S9]:
+
+```r
+library(survey)
+
+# placeholders: smho_dsgn is your svydesign object, pop_tots your named control totals
+sam_bd <- calibrate(design = smho_dsgn,
+                    formula = ~SEENCNT + EOYCNT + as.factor(hosp.type):BEDS,
+                    population = pop_tots,
+                    bounds = c(0.4, 3),
+                    calfun = ""linear"")
+
+# check that every ratio w/d lies in [0.4, 3]
+range(weights(sam_bd) / weights(smho_dsgn))
+```
+
+- `design`: the survey design carrying the input weights $d_i$.
+- `formula`: the calibration model.
+- `population`: the control totals.
+- `bounds`: $c(L, U)$.
+- `calfun = ""linear""`: the chi-square (GREG) distance.
+
+What to check
+- The input weights $d_i$ are positive; only then are the bounded weights guaranteed positive.
+- The strata, clusters and weights are specified correctly in the design object.
+- The bounds are not so tight that calibration fails; some trial and error may be needed.
+- The names in `pop_tots` match the model-matrix columns.
+- The finite population correction is set in the design if the sampling fraction is not negligible.",3,TRUE,1,TRUE,FALSE,1,TRUE,"",0,5,0,206,6,"correct",2,FALSE,"The answer correctly gives the constraint L ≤ w_i/d_i ≤ U for all i in s as a bound on relative change, matching the passage; it adds some unsupported extras (the 'variance trade-off' claim and the check-list items such as finite population correction and name matching) that the sources don't back, but these don't affect correctness.",2.2445330619812,0.208240032196045,6.88817310333252,0.0275499,0.0253833
+"1553","equation","jpsm/complex_sample_data_SURV701/assignments/hw3_surv701_Linares","What is the formula for estimating the variance of the sample mean using the Jackknife Repeated Replication (JRR) method for a simple random sample?","The delete-one JRR variance of a sample mean under simple random sampling, when no stratum or cluster codes are available, is:
+
+{{F:F1}}
+
+Here $n$ is the number of observations (and replicates), $\bar{y}$ is the full-sample mean, and $\bar{y}_{(k)}$ is the mean of the remaining $n-1$ observations after deleting observation $k$ [S1, S11]. This is the single-stage delete-one jackknife (with $\hat{t}$ replaced by the mean) [S4]. It is the special case of the general replicate-weight form with factor $(n-1)/n$ [S7].
+
+For a linear estimator like the mean, it reduces to the textbook SRS variance, so the jackknife has no computational advantage here [S4, S6].
+
+```r
+library(tidyverse)
+library(survey)
+
+# placeholder data: the five grocery bag weights
+my_data <- tibble(y_var = c(10.2, 7.5, 6.8, 8.1, 9.4))
+n_total <- nrow(my_data)
+y_bar <- mean(my_data$y_var)
+
+# replicate means, each deleting one observation
+jrr_means <- map_dbl(seq_len(n_total), ~ mean(my_data$y_var[-.x]))
+
+# JRR variance
+var_jrr <- ((n_total - 1) / n_total) * sum((jrr_means - y_bar)^2)
+
+# cross-check with the survey package
+srs_design <- svydesign(ids = ~1, data = my_data)
+jk_design  <- as.svrepdesign(srs_design, type = ""JK1"")
+SE(svymean(~y_var, jk_design))^2
+```
+
+- `n_total` is the sample size; `y_var` and `my_data` are placeholders for your variable and data.
+- `jrr_means` holds the $n$ leave-one-out means.
+- `svydesign(ids = ~1, ...)` declares an unstratified, unclustered SRS with no weights.
+- `as.svrepdesign(type = ""JK1"")` builds the delete-one jackknife replicates [S6].
+
+What to check
+- The sample is a true SRS, with no strata, clusters or unequal weights. Otherwise use the stratified form with factor $(a_h-1)/a_h$ within strata [S7].
+- The finite population correction is not included in this formula. Apply it separately if the sampling fraction is not negligible.
+- Each replicate recomputes the estimate from the $n-1$ retained units, and the formula uses the full-sample mean as the centre.",5,TRUE,1,TRUE,FALSE,1,TRUE,"",0,3,0,142,6,"correct",2,FALSE,"The answer gives the right delete-one JRR formula, (n-1)/n times the sum of squared deviations of the leave-one-out means from the full-sample mean, matching the passage, but the statement that the formula omits the finite population correction, to be applied separately, is not in the sources, and neither is the claim that the formula reduces to the textbook SRS variance for the mean (S4 shows this only for the total under srswr, though S6 supports the equivalence in the example).",2.74627804756165,0.225398063659668,5.5192129611969,0.0264739,0.0244073
+"6942","equation","jpsm/stat_mod_ML_2_SURV616/assignments/HW_4","How do you perform a likelihood ratio test to compare a full model with a reduced model?","Fit the full model and a reduced model nested within it, take the difference in their -2 log-likelihoods, and compare it to a chi-square distribution. Its degrees of freedom equal the number of parameters dropped [S9, S3]. A large statistic is evidence that the full model holds information the reduced model lacks [S10].
+
+For mixed models, fit both with ML rather than REML when you are testing fixed effects [S1].
+
+{{F:F6}}
+
+Here $L_{\text{reduced}}$ and $L_{\text{full}}$ are the likelihoods of the reduced and full models, and $\ell$ is the log-likelihood of each [S16].
+
+```r
+library(lme4)
+
+# my_data, outcome, pred1, pred2, cluster are placeholders for your data
+model_full    <- lmer(outcome ~ pred1 + pred2 + (1 | cluster),
+                      data = my_data, REML = FALSE)  # REML = FALSE gives ML
+model_reduced <- lmer(outcome ~ pred1 + (1 | cluster),
+                      data = my_data, REML = FALSE)
+
+anova(model_reduced, model_full)  # prints Chisq, Df and p-value
+```
+
+For logistic or other GLMs, compare nested fits with `anova(logitmod, logitmod2, test = ""Chisq"")` [S19], or use `lrtest()` [S23].
+
+Check: the homework gets its p-value from `dchisq()` [S2, S23]. Not from the library: `dchisq()` returns a density, not a p-value; use `pchisq(chi_square, df, lower.tail = FALSE)`.
+
+The passages found do not cover design-weighted (complex survey) likelihood ratio tests, so the plain test above is not valid for those data.
+
+What to check
+- The models are truly nested: the reduced model is the full model with parameters constrained to zero.
+- Both models are fit to exactly the same rows, so watch for missing values in the dropped predictor.
+- Likelihood ratio tests assume independent observations, as under simple random sampling [S9]. With weights, strata or clusters, this test is not appropriate.
+- If you are testing a variance component, the null value is on the boundary, so use a mixture of chi-squares [S5, S6].",10,TRUE,1,TRUE,FALSE,1,TRUE,"",0,2,1,158,6,"correct",3,FALSE,"The answer correctly describes the LRT (fit nested models, difference in -2 log-likelihoods, chi-square with df equal to the number of dropped parameters), matching the passage and sources, and it correctly flags that dchisq() returns a density rather than a p-value; it adds a few unsourced points (pchisq correction, matching rows, the claim about survey-weighted tests) but nothing wrong.",3.13191604614258,0.234792947769165,10.3642828464508,0.0315339,0.0240913
+"5607","equation","jpsm/sampling_1_SURV626/assignments/Linares_K_HW3","How is the variance of the population mean calculated in a stratified sampling design?","The variance of the stratified mean is the sum over strata of each stratum's squared weight times its finite-population-corrected sampling variance. Stratum variances are combined because samples are drawn independently within strata [S3, S9]. This is a sampling-error calculation: stratification lowers sampling variance when strata are homogeneous, and the allocation you choose drives the gain [S3].
+
+The estimator of the mean is the weighted sum of stratum means [S13]:
+
+{{F:F3}}
+
+Its estimated variance, for stratified SRS without replacement, is [S12, S15]:
+
+{{F:F2}}
+
+Here $W_h = N_h/N$ is the stratum weight, $f_h = n_h/N_h$ is the stratum sampling fraction, and $s_h^2$ is the within-stratum sample variance with divisor $n_h - 1$. The standard error is the square root of this variance [S1].
+
+```r
+library(tidyverse)
+library(survey)
+
+# placeholders: my_data, y_var, stratum_var, N_h_var (stratum population size)
+my_data <- my_data |> mutate(N_h_var = as.numeric(N_h_var))
+
+des <- svydesign(
+  ids = ~1,
+  strata = ~stratum_var,
+  fpc = ~N_h_var,
+  data = my_data
+)
+
+svymean(~y_var, des)
+```
+
+- `ids = ~1`: no clusters, so each unit is its own sampling unit.
+- `strata`: the stratum identifier.
+- `fpc`: the stratum population size, which supplies the $1 - f_h$ term.
+- `svymean`: returns the stratified mean and its standard error.
+
+What to check
+- Units are selected by simple random sampling without replacement within each stratum.
+- Every stratum has at least 2 sampled units, so $s_h^2$ can be computed.
+- `N_h_var` holds the true stratum population sizes. Omit `fpc` if sampling fractions are negligible, which gives a slightly conservative variance.
+- There is no clustering. Clustered strata need `ids` set to the PSUs.
+- If weights are used, they should reflect the stratified selection probabilities.",6,TRUE,2,TRUE,FALSE,1,TRUE,"",0,5,0,155,6,"correct",2,FALSE,"The answer gives the correct stratified variance, the sum over strata of W_h^2 (1-f_h) s_h^2/n_h, which matches the course passage and sources S3, S9, S12 and S15, but the claim that omitting fpc gives a slightly conservative variance and the survey R code details are not supported by the sources.",2.17841482162476,0.229629993438721,6.44861602783203,0.0327839,0.0328933
+"3723","equation","jpsm/Fund_Infe_SURV740/final/surv740_complete_study_guide","What is the formula for calculating weights using propensity score subclassification?","Within each propensity class, the nonresponse weight adjustment is the reciprocal of the class-level estimated response propensity [S3, S11]. Respondents' base weights are multiplied by this factor [S14].
+
+{{F:F1}}
+
+Here $c$ indexes the propensity class, and $\hat{\phi}_c$ is the estimated response propensity (or response rate) in that class [S11]. The class value can be chosen in several ways [S3]:
+- the unweighted mean of the estimated propensities;
+- the weighted mean of the estimated propensities;
+- the unweighted response rate $n_{cR}/n_c$;
+- the weighted response rate;
+- the unweighted median of the estimated propensities.
+
+The classes come from fitting a response model and splitting the predicted propensities into groups [S10].
+
+```r
+library(PracTools)
+library(dplyr)
+
+# placeholders: my_data has resp (1/0), base_wt, and covariates x1, x2
+my_data <- my_data |> mutate(row_id = row_number())
+
+pc <- pclass(resp ~ x1 + x2, data = my_data,
+             link = ""logit"", numcl = 5, type = ""unwtd"")
+
+my_data <- my_data |>
+  mutate(NR_class = pc$p.class,
+         p_hat = pc$propensities) |>
+  group_by(NR_class) |>
+  mutate(phi_c = mean(p_hat),          # option 1: unweighted mean propensity
+         a2c = 1 / phi_c) |>           # the adjustment factor
+  ungroup() |>
+  mutate(nr_wt = if_else(resp == 1, base_wt * a2c, 0))
+```
+
+- `formula`: the response model, with `resp` as the 1/0 outcome.
+- `data`: your data frame.
+- `link`: the model link function.
+- `numcl`: the number of classes.
+- `type = ""unwtd""`: fit an unweighted regression [S10].
+
+`phi_c` is the class mean of the fitted propensities, and `nr_wt` is the base weight times `a2c` for respondents, and 0 for nonrespondents [S14].
+
+What to check
+- Every unit, respondents and nonrespondents, has the covariates used in the response model.
+- The base weights (inverse of selection probability) are already on the file. If you use a weighted response rate, use these as the input weights.
+- The classes are not so small that $\hat{\phi}_c$ is unstable.
+- The covariates relate to both response and the outcomes. Weights can raise variance without reducing bias otherwise [S1].
+- If your design has strata or clusters, specify them later in `svydesign`. Any finite population correction is applied at that step, not here.",5,TRUE,1,TRUE,FALSE,1,TRUE,"",0,9,0,159,6,"incorrect",3,FALSE,"The course passage defines propensity subclassification (PSC) for a non-probability sample, with weight w_j = sum of probability-sample weights d_k in subclass g divided by n_np(g), but the answer gives the nonresponse-adjustment formula a_2c = 1/phi_c, which is a different method; its extra claims (the R code details, the svydesign/fpc advice, and the high-variance warning) go beyond the sources or are not tied to them.}",2.49283909797668,0.210803985595703,6.4111590385437,0.0253639,0.0217753
+"2385","code","jpsm/fund_comp_data_display_SURV727/code/ClusteringAndPCA","How can I retrieve socio-demographic data for census tracts in Illinois from the ACS 5-Year dataset using R?","Two routes work: `censusapi::getCensus()` and `tidycensus::get_acs()`. Both need a free Census API key [S1, S3].
+
+### Option 1: censusapi
+
+Request tract-level data for Illinois (state FIPS 17) from `acs/acs5` [S1, S6]. Missing values come back as -666666666, so recode them to NA and rename the variables [S5, S6].
+
+```r
+library(censusapi)
+library(tidyverse)
+
+cs_key <- ""YOUR_KEY""   # placeholder
+
+acs_il_t <- getCensus(
+  name = ""acs/acs5"",
+  vintage = 2018,
+  vars = c(""NAME"", ""B01003_001E"", ""B19013_001E"", ""B19301_001E""),
+  region = ""tract:*"",
+  regionin = ""state:17"",
+  key = cs_key
+) |>
+  mutate(across(where(is.double), ~ na_if(.x, -666666666))) |>
+  rename(pop = B01003_001E,
+         hh_income = B19013_001E,
+         income = B19301_001E) |>
+  as_tibble()
+```
+
+- `name`: the ACS 5-year endpoint.
+- `vintage`: the data year.
+- `vars`: the variable codes (population, median household income, per capita income).
+- `region`: all tracts.
+- `regionin`: restricts the query to Illinois.
+- `key`: your API key.
+
+### Option 2: tidycensus
+
+`get_acs()` with `geography = ""tract""` and `state = ""IL""` returns tract estimates, and `geometry = TRUE` adds the boundaries [S11, S13].
+
+```r
+library(tidycensus)
+
+census_api_key(""YOUR_KEY"")   # placeholder
+
+il_tracts <- get_acs(
+  geography = ""tract"",
+  variables = c(""B19013_001""),
+  state = ""IL"",
+  year = 2018,
+  geometry = TRUE
+)
+```
+
+To find variable codes, use `listCensusMetadata(name = ""acs/acs5"", vintage = 2018, type = ""variables"")` [S1], or `load_variables(2019, ""acs5"", cache = TRUE)` in tidycensus [S12].
+
+### What to check
+- The vintage you request exists for the variables you chose, because variable codes can differ across years.
+- Your key is stored outside the script, not hard-coded.
+- ACS values are survey estimates with margins of error. Small tracts can have very noisy estimates, which is a sampling-error concern.
+- Tracts with missing values (-666666666) are recoded to NA before you drop rows or analyse them; dropping them can introduce bias.
+- This is a data-retrieval task, so no survey design object, weights, or finite population correction is involved unless you go on to analyse the estimates.",7,TRUE,0,TRUE,FALSE,2,TRUE,"",0,6,0,118,0,"correct",3,FALSE,"The answer matches the course passage's getCensus call (acs/acs5, region tract:*, regionin state:17, key) and adds a supported tidycensus alternative, but its closing advice about key storage, noisy small-tract estimates, bias from dropping missing rows, and variable codes changing across years is not in the sources.",2.6445209980011,0.212138175964355,6.46196007728577,0.0243539,0.0201253
+"4365","code","jpsm/ML_social_science_SURV613/class_labs/regularized-regression-1","How do I perform ridge regression and find the optimal lambda using cross-validation in R?","Fit ridge with `glmnet` by setting `alpha = 0`, then use `cv.glmnet` with `alpha = 0` to choose lambda. `lambda.min` gives the smallest CV error, and `lambda.1se` gives the simplest model within one standard error of it [S3, S4].
+
+The ridge estimator minimizes the residual sum of squares plus a penalty on the sum of squared coefficients, with lambda as the tuning parameter [S12]:
+
+{{F:F2}}
+
+Here $\beta$ are the regression coefficients, $\lambda$ is the penalty, and $\beta_0$ is the intercept. At $\lambda = 0$ the model equals OLS; as $\lambda$ grows, coefficients shrink toward zero but not exactly to zero [S5, S8].
+
+```r
+library(glmnet)
+
+# placeholders: my_data, y_var; replace with your data and outcome
+X <- model.matrix(y_var ~ ., my_data)[, -1]   # predictor matrix, intercept column dropped
+y <- my_data$y_var                            # outcome vector
+
+m_ridge <- glmnet(X, y, alpha = 0)            # alpha = 0 -> ridge; lambda sequence chosen automatically
+m_cv    <- cv.glmnet(X, y, alpha = 0)         # k-fold CV over the lambda sequence
+plot(m_cv)                                    # CV error against log(lambda)
+
+coef(m_cv, s = ""lambda.min"")                  # coefficients at smallest CV error
+coef(m_cv, s = ""lambda.1se"")                  # coefficients under the 1-SE rule
+bestlam1 <- m_cv$lambda.min                   # store the optimal lambda
+bestlam1
+```
+
+`model.matrix` builds the feature matrix without the outcome [S3]. `alpha` is the mixing parameter, 0 for ridge and 1 for lasso [S8]. The CV plot should be U-shaped, with the two dotted lines marking `lambda.min` and `lambda.1se` [S3, S4].
+
+To predict on new data, build a test matrix the same way and call `predict(m_ridge, newx = Xt, s = bestlam1)` [S9].
+
+The passages found do not cover how many folds `cv.glmnet` uses by default. Not from the library: it uses 10 folds unless you set `nfolds`.
+
+**What to check**
+- `X` must be a numeric matrix, with factors expanded by `model.matrix`, and `y` must match its rows.
+- Set a seed (`set.seed()`) before `cv.glmnet`, because fold assignment is random.
+- Fit on training data only, and keep the test set for the final performance check.
+- Plain `glmnet` ignores survey weights, strata, clusters and the finite population correction. If your data come from a complex sample, decide whether to pass `weights`.",6,TRUE,1,TRUE,FALSE,1,TRUE,"",0,1,1,184,2,"correct",4,FALSE,"The answer matches the course passage on using glmnet with alpha = 0, cv.glmnet, lambda.min and lambda.1se, and the formula and predict steps are supported; it adds a few unsupported points (seed advice, survey-weight caveats, the `predict(..., s = bestlam1)` detail, and the claim about numeric matrices), while the 10-fold default is labelled as not from the library.",2.81716799736023,0.183499097824097,6.40947699546814,0.0270999,0.0236433
+"2027","code","jpsm/Data_visualization_SURV752/assignments/Linares_k_hw2","How can I create a ggplot line chart that shows all countries in a light gray background while highlighting a few specific countries in color?","Draw the gray lines for every country first, then add a second `geom_line()` layer on a filtered subset, mapped to color. The second layer sits on top of the first. [S1, S11]
+
+```r
+library(tidyverse)
+library(viridis)
+
+# placeholders: replace with your own data and column names
+my_data <- pr_long          # long data: one row per country-year
+x_var <- ""year""
+highlight_countries <- c(""Laos"", ""Cuba"", ""Chile"")   # placeholder countries
+
+highlight_colors <- viridis(
+  length(highlight_countries), option = ""plasma"",
+  begin = .2, end = .8, alpha = .8
+)
+names(highlight_colors) <- highlight_countries
+
+my_data |>
+  ggplot(aes(x = year, y = pr_score, group = Country)) +
+  # background: all countries in light gray
+  geom_line(color = ""grey80"", linewidth = .5, alpha = .4) +
+  # highlighted: only the chosen countries, colored by Country
+  geom_line(
+    data = my_data |> filter(Country %in% highlight_countries),
+    aes(color = Country),
+    linewidth = 1.5
+  ) +
+  scale_color_manual(values = highlight_colors) +
+  labs(x = """", y = ""Political Rights Score"", color = ""Country"") +
+  theme(legend.position = ""top"")
+```
+
+What each piece does:
+- `group = Country` in the top-level `aes()` draws one line per country. [S1]
+- The first `geom_line()` sets `color = ""grey80""` as a fixed value, outside `aes()`, so there is no legend entry for the gray lines. [S1, S9]
+- The second `geom_line()` gets a `data` argument filtered with `Country %in% ...` and maps `color = Country`. [S1]
+- `scale_color_manual()` with a named vector assigns each highlighted country its color. [S1]
+
+For a single highlighted country, filter with `Country == highlight_country` and give it a fixed color, such as `""black""` or `""dodgerblue""`. [S12, S13]
+
+What to check
+- `pr_long` is long format with `year`, `pr_score` and `Country` columns, and the highlighted names match the data exactly.
+- The highlighted layer comes after the gray layer, or it will be hidden underneath.
+- The names in `highlight_colors` match the highlighted countries, or `scale_color_manual()` will not assign the colors correctly.",5,TRUE,0,TRUE,FALSE,1,TRUE,"",0,1,0,124,0,"correct",2,FALSE,"The answer reproduces the course pattern (gray background geom_line with group=Country, then a filtered geom_line colored by Country with scale_color_manual), which matches the passage; the only unsupported bits are general claims such as the no-legend-for-fixed-color point and the layer-order warning, which the sources don't state explicitly.",2.91420698165894,0.162689924240112,6.48650717735291,0.0265739,0.0240553
+"6038","code","jpsm/stat_mod_ML_1_SURV615/assignments/SSML_project_1","How can I load the hprice dataset from the faraway package and view its summary statistics and documentation in R?","```r
+library(faraway)        # load the package that contains hprice
+
+data(""hprice"")          # read the dataset into your session
+
+hprice |> summary()     # summary statistics for each variable
+?faraway::hprice        # open the help page with variable definitions
+```
+
+The `data(""hprice"")` call reads the dataset from the package, `summary()` prints summary statistics for each variable, and `?faraway::hprice` shows the variable information [S1, S11]. The faraway package manual also documents it as ""Housing prices in US cities 86-94"", with data on 36 US metropolitan statistical areas (MSAs) over 9 years from 1986-1994 [S2]. That gives 36 × 9 = 324 observations [S1].
+
+Other useful checks are `str()`, `head()`, `names()`, and `nrow()`/`ncol()` [S6].
+
+The passages found do not cover the package-install step. Not from the library: if faraway is not installed, run `install.packages(""faraway"")` first.
+
+### What to check
+- faraway is installed and loaded, with `library(faraway)` before `data(""hprice"")`. The code in the library calls `data()` directly, which only finds the dataset when the package is attached.
+- The row count is 324 and the variable names match the help page.
+- Treat the rows as repeated observations of the same 36 MSAs across years, not 324 independent units, before any modelling or design-based analysis.",4,TRUE,0,TRUE,FALSE,1,TRUE,"",0,1,1,92,0,"correct",2,FALSE,"The code and description match the course passage (data(""hprice""), summary(), ?faraway::hprice, 324 observations from 36 MSAs over 9 years), but the answer adds unsupported claims about data() only finding the dataset when the package is attached and about treating rows as repeated observations rather than independent units (the course assumes a simple random sample of MSAs).",2.51523613929749,0.164121150970459,3.72300100326538,0.0162819,0.0158073
+"412","code","jpsm/applications_stats_modeling_SURV617/midterm/linares_midterm","How do I fit a linear mixed-effects model that includes a random slope for the minority predictor for each school?","Use `(minority | schoolid)` in the random-effects part of the `lmer()` formula. This gives each school a random intercept and a random slope for minority, along with their covariance [S18, S4].
+
+```r
+library(lme4)
+library(lmerTest)
+
+# Placeholders: sust_eff is your data; columns are math, female, grade,
+# lowinc_cen, minority, schoolid
+
+# Reduced model: random intercept only
+mod_1 <- lmer(math ~ female + grade + lowinc_cen + minority +
+                (1 | schoolid),
+              data = sust_eff, REML = TRUE)
+
+# Full model: random intercept + random minority slope by school
+mod_2 <- lmer(math ~ female + grade + lowinc_cen + minority +
+                (minority | schoolid),
+              data = sust_eff, REML = TRUE)
+
+summary(mod_2)
+
+# Test H0: variance of the minority slopes = 0 (50:50 chi-square mixture)
+lrt_stat <- as.numeric(-2 * (logLik(mod_1) - logLik(mod_2)))
+p_value <- 0.5 * pchisq(lrt_stat, df = 1, lower.tail = FALSE) +
+           0.5 * pchisq(lrt_stat, df = 2, lower.tail = FALSE)
+p_value
+```
+
+- `math ~ ...` sets the outcome and fixed effects.
+- `(minority | schoolid)` sets the random intercept and slope grouped by school.
+- `REML = TRUE` selects the estimation method.
+
+The null hypothesis is that the random-slope variance equals zero. The likelihood ratio test compares the models with and without the random slope, using a mixture of $\chi^2$ with 1 and 2 degrees of freedom [S2, S20]. In the course example the p-value was below .00001, so the slope was kept [S2].
+
+**What to check**
+- `schoolid` identifies the grouping level, and `minority` is coded 0/1.
+- Residual errors are independent, normal, and have constant variance.
+- Both models use the same fixed effects and the same REML setting before comparing them.
+- `lmer()` as written uses no survey weights, strata, or finite population correction. Add these only if your design requires them.",4,TRUE,0,TRUE,FALSE,1,TRUE,"",0,5,0,109,6,"correct",2,FALSE,"The answer correctly uses (minority | schoolid) in lmer() and the 50:50 chi-square(1,2) mixture LRT, matching the course passage; the 'what to check' items (minority coded 0/1, same REML setting, no survey weights or finite population correction in lmer) are partly unsourced extras, while the stated p-value below .00001 and assumptions are supported.
+",2.84334707260132,0.248008012771606,9.77312803268433,0.0333419,0.0258033
+"6118","code","jpsm/stat_mod_ML_1_SURV615/class_labs/Class2_Lab_nocode","How can I check if a variable follows a normal distribution using both graphical and statistical methods in R?","Use a histogram and a Q-Q plot first, then a Shapiro-Wilk test, and read them together. The Q-Q plot compares each observation's quantile with that of a hypothesized normal distribution [S9]. The Shapiro-Wilk null hypothesis is that the data are normal [S8].
+
+```r
+library(ISLR)
+library(tidyverse)
+
+# Wage$wage is the variable checked; swap in your own data and column
+ggplot(Wage, aes(x = wage)) + geom_histogram(binwidth = 5)   # shape, skew [S1]
+
+qqnorm(Wage$wage, main = ""Wage"")        # sample vs normal quantiles
+qqline(Wage$wage, col = ""red"", lwd = 2) # reference line; points should hug it
+
+shapiro.test(Wage$wage)                 # H0: data are normal
+```
+
+`binwidth` sets the histogram bar width. `col` and `lwd` set the colour and thickness of the reference line.
+
+Another family of tests compares the empirical distribution function with the normal one. The Kolmogorov-Smirnov statistic is the largest absolute gap between the two curves [S3].
+
+For model residuals, use `resid(mod)` in place of the variable [S8, S14].
+
+### What to check
+- Do not rely on one method. Visual inspection alone is unreliable, because small samples from a normal population often don't look normal [S5]. The tests can also mislead [S4].
+- With large samples, the Shapiro-Wilk test tends to reject for mild departures. With small samples it may lack power to detect non-normality [S10].
+- A non-significant p-value does not prove normality. Check: S1 concludes wage is normal from Shapiro-Wilk even though its own plots show positive skew, and S10 calls a non-rejection a violation, so interpret the p-value against the plots [S1, S10].
+- If the data are not normal, you can transform them (for example with logs) or use a method that does not require normality [S5, S13].",9,TRUE,0,TRUE,FALSE,1,TRUE,"",0,2,0,97,2,"correct",2,FALSE,"The answer gives the histogram, Q-Q plot and Shapiro-Wilk workflow from the course passage, with sound caveats and an accurate warning that the lab's p-value reading conflicts with its plots, but a few details (the ggplot histogram plus extra explanatory claims, and the S10 'violation' remark) are loosely supported.",2.61507701873779,0.174805879592896,9.4968900680542,0.0270879,0.0211113
+"3658","code","jpsm/Fund_Infe_SURV740/assignments/HW5","How can I calculate the probability that a proportion exceeds a specific value using a set of simulated draws in R?","The probability is the share of simulated draws of the population proportion that exceed your cutoff. Draw θ from the Beta posterior, draw the non-sampled count from a binomial given that θ, compute the population proportion, and repeat many times. You then read the probability off the distribution of the draws, for example P(Q(Y) ≥ 0.3) [S3]. Here the sampling error comes from the finite population, and the specification error from the uniform prior and the exchangeability model.
+
+The non-sampled count follows this distribution given θ [S13]:
+
+{{F:F3}}
+
+Here $N$ is the population size, $n$ the sample size, and θ the success probability, so the non-sampled count is Binomial with size $N-n$ and probability θ.
+
+```r
+library(dplyr)
+
+N <- 1000; n <- 50; y <- 38      # placeholders: population size, sample size, successes
+n_sims <- 2500
+cutoff <- 0.75                   # placeholder: the value the proportion should exceed
+
+set.seed(41279)
+theta <- rbeta(n_sims, y + 1, n - y + 1)        # posterior draws of theta (uniform prior)
+y_exc <- rbinom(n_sims, N - n, theta)           # non-sampled successes
+prop  <- (y + y_exc) / N                        # population proportion
+
+tibble(prop = prop) |>
+  summarise(p_exceeds = mean(prop > cutoff))    # share of draws above cutoff
+```
+
+- `rbeta` draws θ from Beta(y+1, n−y+1), and `rbinom` fills in the N−n non-sampled units [S18].
+- `prop > cutoff` is TRUE or FALSE for each draw, and its mean is the estimated probability.
+
+Not from the library: the Monte Carlo error of this estimate shrinks as `n_sims` grows, so use more draws for probabilities near 0 or 1.
+
+What to check
+- The design is a simple random sample without replacement, with no strata, clusters or weights.
+- The finite population correction is built in through N−n, so N must be correct.
+- The prior is uniform. A different prior changes the Beta parameters.
+- Use `>` or `>=` to match your question.",3,TRUE,1,TRUE,FALSE,1,TRUE,"",0,4,1,171,6,"correct",3,FALSE,"The answer correctly computes the probability as mean(prop > cutoff) over Beta-Binomial posterior draws, matching the course passage (mean(prop_insured >= prob_value)); only the sampling/specification error remark and the 'what to check' caveats lack source support.}",2.8445041179657,0.188796043395996,9.26497507095337,0.0294079,0.0233413
+"5583","code","jpsm/sampling_1_SURV626/assignments/Final","How do I calculate the coefficient of variation (CV) for weights in R?","The CV of the weights is their standard deviation divided by their mean, $CV = s_w/\bar{w}$ with $s_w$ using the $n-1$ divisor [S7]. In R this is `sd(w) / mean(w)` [S17].
+
+```r
+library(dplyr)
+
+# placeholders: my_data is your data frame, weight_var is your final weight column
+my_data |>
+  summarise(
+    cv = sd(weight_var) / mean(weight_var),   # CV of the weights
+    uwe = 1 + cv^2                            # Kish unequal weighting effect
+  )
+```
+
+The CV feeds the Kish weighting effect, which is 1 plus the relvariance of the weights [S13]:
+
+{{F:F3}}
+
+Here $w_i$ is the weight for unit $i$, $\bar{w}$ is the mean weight, and $n$ is the sample size. `PracTools::deffK()` computes this directly [S21].
+
+```r
+# weight_var is a placeholder; deffK takes the vector of weights
+PracTools::deffK(my_data$weight_var)
+```
+
+`deffK` divides by $n$ rather than $n-1$, so it differs slightly from `1 + cv^2` in small samples [S13, S7].
+
+For example, a CV of 0.4 gives $1 + 0.4^2 = 1.16$, a 16% increase in variance [S3].
+
+Check: the Midterm Practice solution describes the weight CV with a $se(\hat t_x)/t_x$ formula, but the weight-CV definition is $s_w/\bar{w}$ [S3, S7]. Its code does use standard deviation over mean [S3].
+
+### What to check
+- Use the final analysis weights, not the base weights, unless you want the base-weight CV.
+- Drop missing or zero weights first, or `sd()` and `mean()` will be off.
+- The $1 + CV^2$ approximation assumes the weights are unrelated to the survey variables, and it is an upper bound [S12, S7].
+- It does not include clustering, which has its own design effect [S5].",7,TRUE,1,TRUE,FALSE,2,TRUE,"",0,0,0,139,6,"correct",2,FALSE,"The answer correctly gives the weight CV as sd(w)/mean(w) in R, matching the course passage's code and the sources' definition; the 'drop missing or zero weights' advice and the claim that deffK differs from 1+cv^2 only by the n vs n-1 divisor are not directly supported by the sources.}",2.77205395698547,0.24285888671875,9.94218182563782,0.0340579,0.0282373
+"5987","code","jpsm/stat_mod_ML_1_SURV615/assignments/HW_5","How can I compare a reduced model containing only the 'chas' variable to a full model containing both 'chas' and 'indus' to see if the more complex model is a better fit for median home values?","Use the general F test for nested models. The reduced model (medv ~ chas) is nested in the full model (medv ~ chas + indus), so you test whether adding indus lowers the residual sum of squares by more than chance [S6, S3].
+
+The choice affects measurement and specification error. The F test judges whether a more complete specification of medv fits better, but it cannot tell you whether the variables themselves are measured well. It also treats the observations as a simple random sample, which is not what the Boston data are.
+
+{{F:F2}}
+
+Here $RSS_{Reduced}$ and $RSS_{Full}$ are the residual sums of squares of the two models. $p$ and $q$ are the numbers of parameters in the full and reduced models, including the intercept, and $n$ is the sample size. The null hypothesis is that the two residual sums of squares are equal [S6].
+
+```r
+library(tidyverse)
+library(broom)
+library(ISLR2)
+
+my_data <- Boston |> mutate(chas_f = as.factor(chas))
+
+model_medv_chas       <- lm(medv ~ chas_f,        data = my_data)  # reduced
+model_medv_chas_indus <- lm(medv ~ chas_f + indus, data = my_data) # full
+
+anova(model_medv_chas, model_medv_chas_indus)  # general F test
+
+bind_rows(
+  glance(model_medv_chas),
+  glance(model_medv_chas_indus)
+) |>
+  mutate(model = c(""chas"", ""chas_indus"")) |>
+  select(model, r.squared, adj.r.squared)
+```
+
+`lm` fits each model, `medv` is the outcome, `chas_f` is chas as a factor, and `anova` takes the reduced model first and the full model second [S3, S4]. The `glance` table is a second check on fit.
+
+In the library's Boston example, the full model has $R^2 = 0.2765$ and the reduced model has $R^2 = 0.03072$. The F test gives F = 170.85 (p < .05), with 504 versus 503 residual degrees of freedom. The full model is therefore the better fit [S3].
+
+The passages found do not cover how the F test changes under a complex survey design. Not from the library: with weights, strata or clusters, use a design-adjusted Wald test such as `survey::regTermTest` instead.
+
+### What to check
+- The models are nested and fitted to the same rows, with no missing values dropped from one model only.
+- The usual linear-model assumptions hold: residuals are roughly constant in variance and normal.
+- Treat the data as a simple random sample, with no strata, clusters, weights or finite population correction. If the design is not simple random, use `svydesign` and design-based tests.
+- Report adjusted $R^2$ alongside $R^2$, because adding a predictor always raises $R^2$ [S1].",4,TRUE,1,TRUE,FALSE,1,TRUE,"",0,9,1,260,5,"correct",4,FALSE,"The answer correctly prescribes the general F test via anova() on the nested models and reports the course's R², F=170.85 and df results, but it adds several claims no source supports (that Boston is not a simple random sample, that measurement error cannot be assessed, the residual-assumption checklist, and the claim that the F-test 'treats observations as SRS'), and it also misstates that p and q count parameters rather than predictors including intercept only loosely.",2.57725811004639,0.230423927307129,7.23157715797424,0.0291799,0.0258293
+"716","code","jpsm/applied_sampling_SURV625/assignments/HW5","How can I use R to calculate the expected number of housing units to be selected and the associated probabilities for the possible achieved subsample sizes when using PPS?","### Expected size and the possible achieved sizes
+
+Multiply the within-cluster sampling rate by the actual field count. In the library's example the rate is 1/7.056 and the count is 130, so the expected size is 18.425 [S9]. That is not an integer, so the achieved size is one of the two neighbouring integers. Here that means 18 with probability 0.575 or 19 with probability 0.425 [S9]. The probability of the upper size is the fractional part, and the probability of the lower size is one minus that.
+
+The library's homework code does something different. It computes `lower * expected_hu + upper * (1 - expected_hu)` and then keeps the larger value as the ""probability"" [S1, S3]. That expression is a weighted average of the two sizes, not a probability.
+
+Check: S1 and S3 compute the two-size probabilities differently from S9. Use the S9 version below, and draw the size at random rather than always taking the likelier one.
+
+```r
+library(tidyverse)
+
+# placeholders: replace with your own values
+f_rate <- 1 / 7.056   # within-cluster sampling rate for the linked selection
+B_actual <- 130       # housing units counted by field canvassing
+
+expected_hu <- f_rate * B_actual
+lower <- floor(expected_hu)
+p_upper <- expected_hu - lower
+
+size_dist <- tibble(
+  size = c(lower, lower + 1),
+  prob = c(1 - p_upper, p_upper)
+)
+
+size_dist
+
+# check: the expected size is recovered
+size_dist |> summarise(expected = sum(size * prob))
+
+# draw one achieved size
+size_dist |> slice_sample(n = 1, weight_by = prob) |> pull(size)
+```
+
+- `f_rate` is the within-cluster rate.
+- `B_actual` is the field count.
+- `slice_sample(weight_by = prob)` draws one size using those probabilities.
+
+Randomizing the size keeps the expected sample size equal to the target. Always rounding to the likelier size would bias the realized rate. Realized workload still varies from cluster to cluster, which adds sampling variance.
+
+### What to check
+- The sampling rate must be the one derived for the whole linked cluster, based on its measure of size.
+- The field count must refer to the same linked cluster as that rate.
+- If an expected size is very large, the unit may be a certainty or an expected-frequency case [S7].",4,TRUE,0,TRUE,FALSE,1,TRUE,"",0,12,0,204,6,"correct",2,FALSE,"The answer correctly computes expected size as rate times field count and gives the two neighbouring integers with probabilities from the fractional part (matching S9's 18.425 → 18 w.p. 0.575, 19 w.p. 0.425), and correctly flags the homework formula as not a probability, but it adds a few claims not directly in the sources (e.g., that always rounding biases the realized rate and adds variance).",2.52275896072388,0.243726968765259,11.3578009605408,0.0358879,0.0269793
+"3729","code","jpsm/Fund_Infe_SURV740/final/surv740_complete_study_guide","How can I calculate the design effect for a clustered sample in R?","The design effect is the cluster-design variance divided by the SRS variance for the same number of units [S7]. In R you can get it directly from a clustered design with `deff = TRUE` [S8], or compute it by hand and back out the intraclass correlation (roh).
+
+The error source affected is mainly sampling error. Clustering raises variance for a given sample size compared with an unclustered sample, but it cuts travel and listing cost [S7].
+
+### Direct from the survey package
+
+```r
+library(survey)
+library(dplyr)
+
+# placeholders: my_data, cluster_var, stratum_var, weight_var, y_var
+my_design <- svydesign(
+  ids     = ~cluster_var,  # primary sampling units
+  strata  = ~stratum_var,  # omit if unstratified
+  weights = ~weight_var,   # final weights
+  data    = my_data,
+  nest    = TRUE           # PSU codes nested within strata
+)
+
+svymean(~y_var, my_design, deff = TRUE)  # deff = TRUE adds the design effect
+```
+
+`svymean` with `deff = TRUE` returns the design effect for means, and `survey_mean(..., deff = TRUE)` does the same in srvyr [S8, S19].
+
+### By hand for a proportion
+
+The SRS variance of a proportion is shown below [S16]:
+
+{{F:F6}}
+
+Here $f_{new}$ is the sampling fraction, $p$ the proportion, $n$ the number of clusters and $m_{new}$ the cluster size. Then deff is the cluster variance over this SRS variance [S7]. The intraclass correlation follows from it [S11]:
+
+{{F:F1}}
+
+Here deff is the design effect and $b$ the average cluster size.
+
+```r
+n_total <- 400   # placeholder: total units sampled
+p_hat   <- 0.52  # placeholder: estimated proportion
+var_y   <- 0.013 # placeholder: cluster-design variance from svymean
+b_bar   <- 5     # placeholder: average cluster size
+
+var_srs <- p_hat * (1 - p_hat) / (n_total - 1)  # SRS variance, same n
+deff    <- var_y / var_srs                      # design effect
+roh     <- (deff - 1) / (b_bar - 1)             # ICC
+```
+
+The example in the library uses $p(1-p)/(n-1)$ with the realized total sample size [S21].
+
+What to check
+- Clusters (PSUs) and strata are correctly identified, and `nest = TRUE` is set if PSU codes repeat across strata.
+- The cluster variance comes from a design-based estimator, such as the ratio-mean formula for unequal clusters.
+- The finite population correction is included or ignored consistently in numerator and denominator.
+- Use the average cluster size for unequal clusters.
+- The SRS variance uses the same number of units as the cluster variance.",6,TRUE,2,TRUE,FALSE,2,TRUE,"",0,1,0,171,6,"correct",2,FALSE,"The answer correctly defines deff as cluster variance over SRS variance, shows how to get it in R with svydesign and deff=TRUE or by hand, and backs out roh with (deff-1)/(b-1), all consistent with the course passage and sources; only minor claims lack source support, such as svymean returning deff directly for a TSL design and the checklist items on nest=TRUE and consistent fpc.",2.43018388748169,0.247637033462524,7.06562805175781,0.0335659,0.0289193
+"3700","code","jpsm/Fund_Infe_SURV740/final/linares_final","How can I use R to calculate the design effects for weighting and clustering across different survey designs?","Compute the design effect as the ratio of the complex-design variance to the SRS variance, then split it into weighting and clustering parts. Both parts are sampling-variance quantities. Stratification lowers variance, clustering raises it, and weighting usually raises it [S7]. Unequal weights often exist to reduce nonresponse or coverage bias, so a high weighting effect is a price paid for lower bias, not necessarily a flaw. Differential weights can be more efficient than equal weights when stratum variances differ or response rates differ [S9].
+
+**Design effect and effective sample size**
+
+The design effect is the actual variance divided by the SRS variance, and the effective sample size is $n$ divided by it [S7].
+
+{{F:F4}}
+
+Here $n^*$ is the effective sample size, $n$ the sample size, and deff the design effect.
+
+**Components**
+- Weighting (unequal weighting effect): $deff_{weight} = 1 + c^2$, where $c$ is the coefficient of variation of the weights. It assumes weights are independent of the survey variables and is an upper bound [S3].
+- Clustering: $deff_{cluster} = 1 + (k-1)\rho$, where $k$ is the average cluster size and $\rho$ the intraclass correlation [S7].
+- Combined: multiply the two [S3, S8].
+
+The intraclass correlation can be backed out from an observed design effect [S15]:
+
+{{F:F5}}
+
+Here deff is the observed design effect and $b$ the cluster size.
+
+```r
+library(survey); library(tidyverse)
+
+# placeholders: my_data, y_var, weight_var, stratum_var, cluster_var
+b_bar   <- 10                    # average cluster size (placeholder)
+n_total <- nrow(my_data)
+
+# SRS vs complex design (ids = PSUs, strata, weights, nest = PSU codes nested in strata)
+srs_design     <- svydesign(ids = ~1, data = my_data)
+complex_design <- svydesign(ids = ~cluster_var, strata = ~stratum_var,
+                            weights = ~weight_var, data = my_data, nest = TRUE)
+
+var_srs     <- vcov(svymean(~y_var, srs_design))[1, 1]
+var_complex <- vcov(svymean(~y_var, complex_design))[1, 1]
+deff_total  <- var_complex / var_srs
+svymean(~y_var, complex_design, deff = TRUE)   # survey's own deff
+
+# weighting component
+w        <- my_data$weight_var
+deff_w   <- 1 + (sd(w) / mean(w))^2
+PracTools::deffK(w)                            # Kish measure
+
+# clustering component and rho (F5)
+deff_c <- deff_total / deff_w
+roh    <- (deff_c - 1) / (b_bar - 1)
+
+n_eff <- n_total / deff_total                  # effective sample size
+tibble(deff_w, deff_c, deff_total, roh, n_eff)
+```
+
+**What to check**
+- Strata, PSU (cluster) IDs and weights are specified correctly, including `nest = TRUE` if PSU codes repeat across strata.
+- Whether a finite population correction applies; the `svydesign` call above omits it (no `fpc`).
+- Weights are plausibly unrelated to $y$, or the weighting formula is only approximate.
+- The SRS comparison is the same for every design (unweighted here; a weighted SRS gives a different baseline).
+- Clusters are roughly equal in size before using $b$ in the $\rho$ formula.",5,TRUE,2,TRUE,FALSE,1,TRUE,"",0,5,0,206,6,"correct",3,FALSE,"The answer's formulas (deff_weight = 1 + CV², deff_cluster = 1 + (b-1)ρ, total = product, n_eff = n/deff) match the passage and sources, but some R details such as vcov-based variance ratios with svydesign nest/fpc advice, PracTools::deffK use (supported in S6), and caveats on weighted SRS baseline or equal cluster sizes go beyond the sources.",3.02667307853699,0.258546113967896,17.1155450344086,0.0442319,0.0277453
+"1931","code","jpsm/complex_sample_data_SURV701/midterm/surv701_midterm_study_guide","What is the formula for calculating the effective sample size when accounting for design inflation?","The effective sample size is the actual sample size divided by the design effect, i.e. the size of an SRS that would give the same precision [S3, S5].
+
+{{F:F2}}
+
+Here $n_{eff}$ is the effective sample size, $n$ is the nominal sample size, and DEFF is the ratio of the complex-design variance to the SRS variance [S3, S5].
+
+Common DEFF approximations to plug in:
+- Clustering: $1 + (b-1)\rho$, with $b$ the average cluster size and $\rho$ the intraclass correlation [S5].
+- Unequal weighting: $1 + CV_w^2$, with $CV_w$ the coefficient of variation of the weights [S5, S6].
+- Interviewers: $1 + \rho_{int}(m-1)$, with $m$ the average workload [S1].
+
+For planning, the inflation runs the other way [S6, S11]:
+
+{{F:F1}}
+
+Here $n^*$ is the required sample size, and it equals the weighting and clustering design effects times the SRS sample size [S11].
+
+Using the cluster example from the library, ICC = 0.05 and cluster size 30 give DEFF = 2.45, so 1,000 cases act like about 408 [S4].
+
+```r
+library(tidyverse)
+
+# placeholders: replace with your own values
+n_total <- 1000   # nominal sample size
+b_size  <- 30     # average cluster size
+rho     <- 0.05   # intraclass correlation
+
+deff_cluster <- function(b, rho) 1 + (b - 1) * rho
+ess          <- function(n, deff) n / deff
+
+deff_val <- deff_cluster(b_size, rho)
+ess(n_total, deff_val)   # about 408
+
+# From a fitted design, with deff = TRUE (my_design is a placeholder svydesign object)
+# library(survey)
+# m <- svymean(~y_var, my_design, deff = TRUE)
+# n_total / deff(m)
+```
+
+The code uses `n_total` for the nominal sample size, `b_size` for the average cluster size and `rho` for the ICC [S17]. In the commented part, `my_design` is your `svydesign` object, `y_var` is the outcome, and `deff = TRUE` makes `svymean` report the design effect.
+
+What to check
+- Confirm the design: strata, clusters (primary sampling units), weights, and whether a finite population correction applies.
+- The cluster formula assumes equal-probability clusters of roughly equal size.
+- The $1 + CV_w^2$ approximation assumes weights are uncorrelated with $y$, and it ignores clustering and stratification [S6, S7].
+- Compute the DEFF separately for each estimate, since it varies by variable.",8,TRUE,2,TRUE,FALSE,1,TRUE,"",0,1,0,202,6,"correct",2,FALSE,"The answer gives n_eff = n/DEFF, matching the course passage, and the added formulas and ICC example are supported by sources, though the claims about the svymean deff=TRUE usage and the assumptions in the 'What to check' list (equal-sized clusters, finite population correction) are not in the sources.",2.77897906303406,0.232292175292969,6.45831394195557,0.0223159,0.0199013

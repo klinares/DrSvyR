@@ -33,24 +33,3 @@ dict/
 QuestionR/tests/review30.json
 QuestionR/tests/write_run.json
 QuestionR/Claude outputs/
-
-# SurvAI_Expert: caches (data/build/) and the store (data/store/) stay local. data/markdown/ and
-#   data/catalog/ are committed, each one flat folder. The private side (the textbook and papers
-#   added as private_*) stays out of the public repository and reaches work through the private
-#   repository: every file whose name starts with private_ in those two folders. The inbox holds
-#   originals (PDFs, code) and is never committed.
-SurvAI_Expert/data/build/
-SurvAI_Expert/data/store/
-!/SurvAI_Expert/data/markdown/
-!/SurvAI_Expert/data/catalog/
-!/SurvAI_Expert/data/.rscignore
-SurvAI_Expert/data/markdown/private_*
-SurvAI_Expert/data/catalog/private_*
-SurvAI_Expert/inbox/
-# SurvAI_Expert: eval outputs, rewritten by each run of tests/eval.R; the home run is
-#   tests/eval_report_home.md, which is tracked.
-SurvAI_Expert/tests/eval_report.md
-SurvAI_Expert/tests/eval_answers.csv
-SurvAI_Expert/tests/eval_retrieval.csv
-SurvAI_Expert/tests/advice_report.md
-SurvAI_Expert/tests/advice_answers.csv

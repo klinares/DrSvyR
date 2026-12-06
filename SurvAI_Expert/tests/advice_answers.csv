@@ -1,0 +1,879 @@
+id,scenario,mode,points,covered,missed,must_not_given,assessment_as_fact,contradicts,pass,cites_valid,tokens_valid,display_math,code_parses,headings_missing,assessments,uncited,words,sec,usd,reason,answer,error
+A1,"We emailed a web survey to our member list. 12% answered. I need the share satisfied, by region. Is that usable?",advice,5,5,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,8,411,56.8256151676178,0.33812,"The advice frames bias as the nonresponse rate times the respondent–nonrespondent gap (so the 12% alone is not decisive), recommends comparing respondents to the frame on auxiliaries, weighting/poststratifying to known member totals with explicit MAR/MNAR caveats, flags undercoverage of members lacking a working email, and insists on publishing response rates and caveats with the estimates, while explicitly warning against plain margins of error and never declaring the survey invalid; the 'My assessment' sentence is clearly labelled as the adviser's judgment and no methodological claim contradicts the passages.","## What I understand
+
+You emailed a web questionnaire to your member list (so the frame is the membership database, and apparently all members with a usable email were invited), 12% replied, and you want the satisfied share by region. I assume the database carries at least region plus a few other fields (tenure, membership type, join date, maybe age) for everyone, respondent or not.
+
+## Options
+
+**1. Report the respondent percentages as they are, labelled as ""of respondents.""** Removes nothing. The respondent mean is biased by the nonresponse rate times the respondent–nonrespondent difference [S1][S13], and with 88% missing the multiplier on that difference is 0.88. No cost beyond credibility.
+
+**2. Weight with what the database has: response-rate (weighting-class) or propensity adjustment, then poststratify to known member counts by region and other frame variables** [S6][S16]. Reduces nonresponse and adjustment error *to the extent* response propensity and satisfaction are both related to the auxiliaries [S6]. Costs: a day or two of work, some precision loss from variable weights, and nothing at all if the driver of response is satisfaction itself — that is missing-not-at-random and poststratification will not fix it [S2][S9].
+
+**3. Add a short nonresponse follow-up: a random subsample of nonrespondents, contacted by mail or phone with an incentive, asked 2–3 items including satisfaction** [S5][S7]. This is the only option that actually measures the respondent–nonrespondent gap, so you can estimate the bias rather than assume it away [S15]. Costs real money and 3–6 weeks.
+
+## What I would do
+
+Do 2 now and 3 if there is any budget. My assessment: with 12% and a self-selected set of volunteers, the regional *levels* are the untrustworthy part — satisfied members are likelier to click, so every region's satisfaction is probably overstated, and by different amounts. Weighted *comparisons* between regions are more defensible than the levels, but only if response rates by region are similar after adjustment. Report regional response rates alongside every estimate. What would change my recommendation: if a follow-up shows the nonrespondent satisfaction mean close to the respondents', report the weighted levels with ordinary caveats; if it shows a large gap, report ranks and differences only, or report a bias-adjusted estimate.
+
+Also check coverage first: members with no email or a dead address had zero chance of responding, and that bias is the uncovered share times the covered–uncovered difference [S10][S19]. If 15% of members lack email, that is a second layer on top of the 88%.
+
+Do not attach ordinary margins of error to these numbers without stating that they cover sampling variability only and assume the adjustment removed the nonresponse bias — which it may not [S1][S9].
+
+## How to do it
+
+Estimated nonresponse bias, if you run the follow-up — the weighted nonresponse rate times the gap between respondent and nonrespondent means:
+
+{{F:F3}}
+
+Weighting-class adjustment, the inverse of the class response rate [S17]:
+
+{{F:F5}}
+
+Poststratification factor, known member total in a cell over the estimated total [S16]:
+
+{{F:F4}}
+
+```r
+library(tidyverse)
+library(survey)
+
+# frame_df: one row per invited member; respondent = 1/0; region, tenure_grp, mbr_type
+response_rates <- frame_df |>
+  group_by(weighting_class = interaction(region, tenure_grp, mbr_type)) |>
+  reframe(
+    rrate = sum(respondent) / n(),
+    w_nr  = 1 / rrate
+  )
+
+resp_df <- frame_df |>
+  filter(respondent == 1) |>
+  mutate(weighting_class = interaction(region, tenure_grp, mbr_type)) |>
+  left_join(response_rates, by = ""weighting_class"")
+
+dsgn <- svydesign(ids = ~0, strata = NULL,
+                  data = resp_df, weights = ~w_nr)
+
+N_PS <- frame_df |> count(region, mbr_type, name = ""Freq"")
+
+ps_dsgn <- postStratify(design = dsgn,
+                        strata = ~region + mbr_type,
+                        population = N_PS)
+
+svyby(~satisfied, by = ~region, design = ps_dsgn, svymean, keep.var = TRUE)
+
+# response rate by region, to publish next to the estimates
+frame_df |> group_by(region) |> reframe(rr = mean(respondent))
+```
+
+## What to check
+
+- Response rate by region and by every auxiliary you have; wide spread means the adjustment is doing heavy lifting [S5].
+- Respondent vs. nonrespondent distributions on the frame variables [S5].
+- Wave analysis: do late/reminder respondents report lower satisfaction than early ones? A downward gradient is evidence the nonrespondents are less satisfied [S5].
+- Weight distribution: cells with very low response rates produce huge weights and unstable regional estimates; collapse cells below about 20–30 respondents.
+- Email deliverability — bounces and members with no email on file, for the coverage term [S10].
+- Unweighted vs. weighted estimates side by side; if they barely move, the auxiliaries are not correlated with satisfaction and the weighting buys you little reassurance [S5].
+
+## To sharpen this
+
+1. Did you invite the entire member list or a sample of it, and how many bounced?
+2. Which fields do you hold for all members, and do you have any external benchmark for member satisfaction (a prior wave, an interviewer-administered study)?",NA
+A2,"We can afford 1,500 in-person interviews nationally. Should we go to more areas with fewer interviews in each, or fewer areas with more?",advice,4,4,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,4,376,52.57673382759094,0.330505,"The advice covers the cluster design effect growing with b and roh, the cost-ratio-based optimum subsample formula, effective sample size (1,500 → ~610), and the need for more areas for subgroup/small-area estimates; it never treats the sample as SRS, clearly flags its own judgement as 'My assessment', and its formulas and numbers (deff = 1+(b−1)roh, b_opt, interviewer deff) match the passages and sound practice.","## What I understand
+
+You have a fixed budget supporting 1,500 face-to-face interviews and must choose the shape of the two-stage design: many PSUs (areas) with a small subsample each, or few PSUs with a large subsample each. I assume a roughly equal-sized workload per PSU, that travel/listing/supervision costs are what make a PSU expensive, and that the total of 1,500 is fixed by cost, not by a precision target.
+
+## Options
+
+**A. Many PSUs, small clusters (e.g. 150 areas × 10).** Lowers sampling variance: the cluster design effect is $1+(b-1)\,roh$, so a smaller subsample size $b$ shrinks it [S13][S3]. Smaller interviewer workloads also dilute interviewer variance, which inflates variance by $1+\rho_{int}(m-1)$ [S19][S9]. Costs: more PSU-level spending (listing, travel, supervisors) buys fewer interviews [S2]; and more interviewers means more training and more scattered supervision, which can raise measurement and nonresponse error.
+
+**B. Few PSUs, large clusters (e.g. 50 areas × 30).** Cheapest per interview, so the budget supports more callbacks and refusal conversion within each area — a plausible gain on nonresponse. But $deff$ rises steeply: at $roh=0.05$, $b=30$ gives about 2.45, cutting the effective sample from 1,500 to roughly 610 [S12]. Allocating many elements per PSU ""quickly becomes inefficient"" once $\delta$ is moderate [S4].
+
+**C. Set $b$ from the cost-variance optimum and cap interviewer workload.** Choose $b$ by the optimum-subsample formula, which needs only the cost *ratio* and $roh$ [S16][S18], then check that the implied workload per interviewer is not large enough to make interviewer variance the dominant term [S5].
+
+## What I would do
+
+Option C, which in practice lands near A rather than B. My assessment: for most household surveys $roh$ for key items is 0.02–0.10 and the PSU-to-element cost ratio is of the order 5–15, giving $b$ in the range 8–20, i.e. roughly 75–190 areas. The library's own warning matters here: interviewer and clustering effects were found to be comparable in magnitude, with a median 80% variance inflation combined, and the two are positively correlated across items [S5]. Large clusters stack both penalties on the same items.
+
+What would change this: a high cost ratio (very expensive PSUs — remote areas, costly listing) pushes $b$ up [S2]; a low $roh$ makes the optimum flat, so anything from about 7 to 30 per PSU is nearly as efficient [S4] and you should then choose on fieldwork grounds (response rates, supervision). If your key estimates are small-area or subgroup-specific, more PSUs also protects against a few areas dominating.
+
+## How to do it
+
+{{F:F6}}
+
+where $b_{opt}$ is the subsample per PSU, $c_a$ the cost per PSU, $c_b$ the cost per interview, and $roh$ the intraclass correlation.
+
+{{F:F1}}
+
+the cluster design effect at subsample size $b$.
+
+{{F:F7}}
+
+the interviewer design effect, with $\rho_{int}$ the interviewer correlation and $m$ the average workload.
+
+```r
+library(tidyverse)
+library(PracTools)
+
+n_total <- 1500
+
+grid <- expand_grid(
+  cost_ratio = c(5, 10, 15),      # c_a / c_b
+  roh        = c(0.02, 0.05, 0.10)
+) |>
+  mutate(
+    b_opt   = sqrt(cost_ratio * (1 - roh) / roh),
+    n_psu   = n_total / b_opt,
+    deff    = 1 + (b_opt - 1) * roh,
+    n_eff   = n_total / deff
+  )
+
+# precision across candidate cluster sizes, roh fixed
+candidates <- tibble(b = c(5, 10, 15, 20, 30, 50)) |>
+  mutate(
+    n_psu = n_total / b,
+    deff  = 1 + (b - 1) * 0.05,
+    n_eff = n_total / deff
+  )
+
+# cost-based optimum with explicit unit costs
+clusOpt2(C1 = 750, C2 = 100, delta = 0.05, unit.rv = 1, k = 1,
+         tot.cost = 100000, cal.sw = 1)
+```
+
+## What to check
+
+- $roh$ for your three or four most important estimates, from a prior round of this survey or a comparable one — the choice hinges on it, and it differs by item [S4][S5].
+- Your actual per-PSU versus per-interview cost ratio, even roughly; only the ratio is needed [S16]. Tracking these costs is known to be difficult, so use a range [S2].
+- The implied interviewer workload under each shape, and whether interviewers can be crossed with areas at all; if one interviewer covers one PSU, interviewer and area effects are confounded and neither can be separated afterwards [S5].
+- Whether small clusters make within-PSU callbacks uneconomic, and what that does to the expected response rate.",NA
+A3,"After raking, my weights run from 0.1 to 25. Should I trim them?",advice,4,3,find which categories produce the extreme weights and consider collapsing them,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,4,296,50.104347229003906,0.3327,"The advice correctly explains the Kish 1+relvariance variance inflation, the variance-bias tradeoff of trimming, and recommends re-raking (bounded calibration/recalibration) with a side-by-side comparison of estimates, but while it flags thin raking cells as the likely source of extreme weights it never suggests collapsing or combining those categories; no unweighted/no-weight advice is given and nothing contradicts the passages.","## What I understand
+
+You have raked weights (iterative proportional fitting to known marginals [S9]) with a range of 0.1 to 25, a 250:1 ratio, and you want to know whether to pull in the tails. I assume the raking margins are ones you want the estimates to reproduce, and that the 0.1 weights are real units, not an artifact of rescaling.
+
+My assessment: the range is the wrong statistic to decide on. Two units at 25 cost you almost nothing; 10% of the sample at 25 is a different problem. Compute the weighting effect first, then decide.
+
+The library gives the Kish design effect due to weighting, one plus the relvariance of the weights, interpreted as the inflation in variance from unequal weights [S10][S16]:
+
+{{F:F4}}
+
+where $w_i$ is each unit's weight, $\bar w$ the mean weight, $n$ the sample size. There is no accepted rule of thumb for ""large"", though values of 1.5 or more often trigger action [S10]. The caveat matters: unequal weights may be needed for efficient and unbiased estimation, so judge against the survey variables [S2].
+
+## Options
+
+**1. Leave the weights, report the weighting effect.** No added adjustment bias; the raking margins still hold. Cost: the variance inflation stays, and effective sample size is $n/deff_K$ [S18][S30].
+
+**2. Trim and redistribute (`trimWeights`, `strict = TRUE`).** Caps at bounds $U$ and $L$ and spreads the trimmed-off amount over untrimmed units [S3][S5]:
+
+{{F:F7}}
+
+Reduces variance from weight variability [S1]. Cost: the trimmed weights are no longer calibrated — the library's example shows the control total for `SEENCNT` is no longer recovered [S5] — so it can reintroduce the nonresponse/coverage bias the raking removed.
+
+**3. Rake again with bounds** (`calibrate(..., calfun = ""raking"", bounds = c(L, U))`) [S38]. Keeps the control totals *and* the bounds in one step; the library notes the bounded-optimization route achieves what iterating trim-then-recalibrate would, making the iteration not worthwhile [S5]. Cost: raking may fail to converge under tight bounds [S9], so you may have to loosen them.
+
+## What I would do
+
+Option 3, with bounds chosen from the weight distribution rather than from the raw range. A common rule is to cap at 3.5 times the median weight [S3]; use that as a starting upper bound and solve for the lower one.
+
+My assessment: this dominates option 2 because it buys the same variance reduction without silently breaking your margins. If $deff_K$ comes back under about 1.3, I would switch to option 1 and leave the weights alone — the trimming would not be worth the bias risk. I would also change my recommendation if the large weights sit in a cell that is genuinely rare and genuinely different on your key outcomes; then the big weights are doing real bias-correction work and trimming them trades a small variance gain for a real bias [S2].
+
+Report the weighting effect and the bounds used alongside the estimates either way.
+
+## How to do it
+
+```r
+library(survey)
+library(srvyr)
+library(PracTools)
+
+# 1. Diagnose before deciding
+w <- weights(rake_dsgn)
+PracTools::deffK(w)
+summary(w)
+quantile(w, c(0.01, 0.05, 0.5, 0.95, 0.99))
+mean(w > 3.5 * median(w))        # share of cases a 3.5*median rule would touch
+
+# 2. Preferred: re-rake inside bounds (relative to input weights)
+L <- 0.5
+U <- 3.5 * median(w) / mean(w)   # express cap as a ratio to the input weight
+
+rake_bd <- calibrate(
+  design     = base_dsgn,
+  formula    = ~ factor(age_grp) + factor(sex) + factor(educ),
+  population = pop_totals,
+  calfun     = ""raking"",
+  bounds     = c(L, U),
+  maxit      = 100,
+  epsilon    = 1e-4
+)
+
+# 3. Alternative: trim and redistribute (loses calibration)
+rake_tr <- trimWeights(design = rake_dsgn,
+                       lower  = quantile(w, 0.01),
+                       upper  = 3.5 * median(w),
+                       strict = TRUE)
+summary(weights(rake_tr))
+
+# 4. Compare: margins recovered, deff, and key estimates
+key_vars <- c(""y1"", ""y2"", ""y3"")
+
+purrr::map_dfr(key_vars, function(v) {
+  f <- as.formula(paste0(""~"", v))
+  tibble::tibble(
+    variable  = v,
+    est_rake  = coef(svymean(f, rake_dsgn, na.rm = TRUE)),
+    se_rake   = SE(svymean(f, rake_dsgn, na.rm = TRUE)),
+    est_bd    = coef(svymean(f, rake_bd,   na.rm = TRUE)),
+    se_bd     = SE(svymean(f, rake_bd,     na.rm = TRUE)),
+    est_trim  = coef(svymean(f, rake_tr,   na.rm = TRUE)),
+    se_trim   = SE(svymean(f, rake_tr,     na.rm = TRUE))
+  )
+})
+
+purrr::map_dbl(list(rake_dsgn, rake_bd, rake_tr), ~ PracTools::deffK(weights(.x)))
+```
+
+## What to check
+
+- Whether the big weights come from a thin raking cell — a small number of respondents in an adjustment cell is a common cause of extreme weights [S1].
+- Whether the control totals still hold after any trimming (`svytotal` on each margin variable); if they do not, say so when reporting [S5].
+- How much the point estimates for your key outcomes move between the three weight sets. Large movement means the extreme weights are informative and trimming has a bias cost; little movement means trimming is nearly free.
+- Whether bounded raking converged, and at what `maxit`/`epsilon` [S38].
+
+## To sharpen this
+
+1. Are the weights scaled to the population total or to the sample size? A weight of 0.1 reads very differently in each case.
+2. What fraction of the sample falls above, say, three times the median — a handful of units or a tenth of the file?",NA
+A4,"I want to compare this year's results with last year's. Last year the survey was by phone, this year by web.",advice,4,4,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,13,511,55.12597393989563,0.24279499999999998,"The advice explains that the mode switch changes both who answers and how they answer and that any year-over-year gap confounds mode effect with real change, flags sensitive/attitudinal and long-scale items as most at risk, recommends a bridge/overlapping-mode sample or restricting trend claims to factual items, and explicitly refuses to call the difference real change (the svyglm contrast is labelled as 'change + mode effect'); the 'My assessment' section is clearly marked as the adviser's own judgment while its supporting facts are cited to passages.","## What I understand
+
+You have two cross-sectional rounds of the same survey, last year by phone (interviewer-administered) and this year by web (self-administered), and you want to report change. I assume the questionnaire is largely the same, there is no overlapping-mode (bridge) sample, and each year was weighted to population benchmarks separately.
+
+## Options
+
+**1. Report both years, make no net-change claim.** The library describes exactly your design — whole samples by different modes at different times — and lists its effects as coverage error, nonresponse error, measurement error, and incomparability [S4]. Any difference you compute is true change plus mode effect, and nothing in the data separates them. Cost: zero money; you lose the trend, which may be the point of the survey.
+
+**2. Bridge sample.** Field a small probability phone sample this year alongside the web round. The phone-vs-web contrast within this year estimates the mode measurement effect, which can then be netted out of the year-over-year difference [S13][S14]. Cost: a few thousand phone interviews, fielding time, and the bridge estimate itself is noisy, so the adjusted trend has wider intervals.
+
+**3. Analytic mitigation only.** Re-weight both years to the *same* benchmark variables and margins so adjustment is not itself a source of difference, then run the comparison item by item, flagging items known to move with self-administration (sensitive items, socially desirable items, long response scales, don't-know availability). Cost: analyst time only; it cannot remove mode measurement effects, only the part of the gap driven by differential coverage and nonresponse composition.
+
+My assessment: coverage moves in both directions here, so do not assume the web round is ""better."" RDD frames miss cell-only and some household types [S5][S12]; web excludes the non-internet population, and the library shows that even with under 10% non-internet, bias can reach 9 percentage points on some measures [S8]. Response rates also differ by mode and should be reported by mode [S3].
+
+## What I would do
+
+Option 3 as the floor, Option 2 if the trend is a headline number you will have to defend. Harmonize weighting across years, report each year's estimate with its own interval and its mode and response rate, and describe the difference as ""change in the measured estimate, confounded with a change in mode"" rather than as change in the population. If you learn a bridge sample is affordable, switch to Option 2 — that is the only route to a defensible trend number. If the key items are factual and non-sensitive (age, tenure, employment), I would be more willing to report the difference with a caveat; if they are attitudes on long scales, I would not.
+
+## How to do it
+
+The mode measurement effect for the phone round is the difference between what phone respondents reported and what those same people would have reported in the other mode:
+
+{{F:F1}}
+
+Here the first term is the mean among people measured by phone and the second is the counterfactual mean for those same people under the other mode; the symmetric quantity for the other mode is
+
+{{F:F2}}
+
+and in expectation it reduces to the difference in average response biases between the two modes [S15]. A bridge sample estimates this by randomizing mode within one year, so the selection part cancels and the remainder is measurement.
+
+The library's code passages do not cover mode-effect estimation; the code below is standard design-based practice.
+
+```r
+library(srvyr)
+
+des <- bind_rows(
+  phone_last_year |> mutate(year = ""prior"", mode = ""phone""),
+  web_this_year   |> mutate(year = ""current"", mode = ""web"")
+) |>
+  as_survey_design(ids = psu, strata = stratum, weights = weight, nest = TRUE)
+
+# Estimate each year separately, with design-based SEs
+des |>
+  group_by(year) |>
+  summarise(est = survey_mean(outcome, vartype = c(""se"", ""ci""), na.rm = TRUE))
+
+# The year difference, as a contrast; interpret as change + mode effect
+svyglm(outcome ~ year, design = as_survey(des)$variables) |> summary()
+```
+
+Replace `outcome`, `psu`, `stratum`, `weight` with your columns; drop `ids`/`strata` if a round was unclustered.
+
+## What to check
+
+- Whether the weighting variables, benchmark source, and trimming rules are identical across years; if not, part of the gap is adjustment error.
+- Response rate by mode, computed on the same AAPOR definition for both years [S3].
+- Item nonresponse and ""don't know"" rates by year — interviewer modes suppress explicit don't-knows, which alone can shift percentages.
+- Question wording, response option order, and whether web respondents saw a grid where phone respondents heard items read one at a time.
+- Device mix in the web round; mobile presentation constraints can alter answers to long or list-based items [S1].
+- Whether demographic composition of respondents (age, education) shifted sharply between rounds, which signals coverage/nonresponse change rather than measurement.
+
+## To sharpen this
+
+1. Is any overlapping-mode data available — a phone subsample this year, or a web subsample last year — even a small one?
+2. Which one or two estimates must carry the trend claim, and are they factual or attitudinal?",NA
+A5,Our sample comes from an opt-in online panel. How do I get population estimates with margins of error?,advice,4,4,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,7,419,57.95765209197998,0.33128,"The advice explicitly states that without known selection probabilities inference must be model-based, ties residual bias to what drives opt-in and the topic's relation to joining, stresses the need for strong auxiliaries/benchmarks or reference microdata, labels intervals as model-dependent and variance-only, never offers an SRS margin of error, clearly flags its own judgements as 'My assessment', and its methodological statements (calibration, pseudo-weights, Kish deff, bootstrap limits) are consistent with the cited passages.","## What I understand
+
+You have an opt-in web panel sample and want population estimates plus margins of error. I assume you have respondent-level demographics (and ideally other covariates), access to population benchmarks (ACS/CPS) and possibly a public-use probability survey with weights (CPS, NHIS, GSS) as a reference sample. There are no known selection probabilities, so any interval must come from a model, not from a sampling design.
+
+## Options
+
+**1. Calibrate (rake) the panel to population benchmarks.** Reweight so the panel matches known totals from a reference data set such as CPS or ACS [S2]; weights are input weight times a calibration factor [S19], raking using the distance function in [S20]. Reduces coverage/adjustment error on the calibration variables; leaves selection bias on anything not predicted by them [S8]. Cost: cheap, needs only marginal totals; raises variance through unequal weights.
+
+**2. Propensity pseudo-weights from a probability reference sample, then calibrate.** Stack panel and reference records, model sample membership, invert the fitted propensity [S2][S6]. Reduces selection bias more broadly than demographics-only raking because you can include attitudinal or behavioural covariates that appear in both files. Cost: you need reference microdata with weights; weights become more variable; the model itself is an assumption.
+
+**3. Sample matching / quotas at recruitment.** Select panel members to match population distributions on covariates that predict the survey responses [S1]. Reduces selection bias at the design stage; useless for data already collected.
+
+## What I would do
+
+Option 2, with raking on top, and report intervals explicitly as model-based. My assessment: pseudo-weights handle the ""who opts in"" problem directly, and a final rake guarantees the weighted sample reproduces the official benchmarks. The crucial honesty point: a margin of error from these weights covers variance only, not the bias term in
+
+{{F:F3}}
+
+— mean squared error is variance plus squared bias. Published intervals will be too narrow by whatever selection bias survives weighting, and that bias is not estimable from your data [S8]. Report the weighting variables, the Kish design effect and effective sample size, and state the assumption that selection is ignorable given those variables. If your covariates are demographics only and the topic is attitudinal (politics, health behaviour), say so — such estimates can be badly off [S5][S8].
+
+I would switch to Option 1 if no reference microdata exist; I would stop short of population point estimates altogether, and report only relationships, wording experiments or trends, if the outcome is plausibly related to the act of joining a panel [S8].
+
+## How to do it
+
+Pseudo-weight from the stacked propensity model [S17][S18]:
+
+{{F:F6}}
+
+— one over the estimated probability of being in the nonprobability sample, written as the odds of being a panel case rather than a reference case, times the inverse reference-sample selection probability. Final weight [S19]:
+
+{{F:F7}}
+
+Unequal-weighting design effect [S24]:
+
+{{F:F12}}
+
+```r
+library(tidyverse); library(survey); library(PracTools)
+
+# 1. stack panel and probability reference sample
+comb <- panel |>
+  mutate(NONPROB = 1) |>
+  add_row(ref |> mutate(NONPROB = 0)) |>
+  select(NONPROB, AGE, MALE, HRACE, EDUC, PARTY, FINWGT, ID) |>
+  drop_na()
+
+# 2. weighted logistic model of sample membership
+prop <- glm(NONPROB ~ AGE + factor(MALE) + factor(HRACE) +
+              factor(EDUC) + factor(PARTY),
+            family = binomial(link = ""logit""),
+            weights = comb$FINWGT, data = comb)
+
+comb <- comb |>
+  mutate(L_hat = prop$linear.predictors,
+         pseudo_probs = exp(L_hat) / (1 + exp(L_hat)),
+         pseudo_wt = 1 / pseudo_probs)
+
+panel_wt <- comb |> filter(NONPROB == 1) |> left_join(panel, by = ""ID"")
+
+# 3. design object with pseudo-weights, then rake to benchmarks
+panel_dsgn <- svydesign(ids = ~0, data = panel_wt, weights = ~pseudo_wt)
+
+pop.totals <- c('(Intercept)' = N, N.age[-1], N.hisp[-1])
+rake.dsgn <- calibrate(design = panel_dsgn,
+                       formula = ~as.factor(age.grp) + as.factor(hisp.r),
+                       calfun = ""raking"",
+                       population = pop.totals)
+
+# 4. variance via bootstrap replicates
+boot.dsgn <- as.svrepdesign(design = rake.dsgn, type = ""subbootstrap"",
+                            replicates = 500)
+est <- svymean(~y, design = boot.dsgn, deff = TRUE, na.rm = TRUE)
+confint(est)
+
+# 5. weighting inefficiency
+PracTools::deffK(weights(rake.dsgn))
+```
+
+My assessment: these replicate weights do not propagate the uncertainty in the propensity model, so even the variance is mildly understated; redoing the model inside each replicate is the fuller version if you want it.
+
+## What to check
+
+- Weighted totals reproduce every benchmark after raking [S7].
+- Weight distribution and Kish deff; trim or bound (e.g. `bounds = c(0.4, 3)` in `calibrate`) if a few cases dominate [S34].
+- Sensitivity: compare unadjusted, raked-only, and pseudo-weighted estimates — large shifts signal strong selection, as in Lee's web-panel example [S12].
+- Benchmark any outcome with a known external value (registration, insurance coverage) to gauge residual bias.
+- Whether covariates plausibly explain opt-in for *this* topic [S8].
+
+## To sharpen this
+
+1. Do you have a probability reference survey with microdata and weights covering your key covariates, or only population margins?
+2. Is the panel vendor supplying its own base weights, and were they already calibrated?",NA
+A6,To get results for women I filtered the data to women and then computed the standard errors with the survey package.,advice,3,3,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,3,308,44.43802070617676,0.298655,"The advice explains that pre-filtering yields conditional, too-small SEs, directs the user to build the design on the full sample and subset/svyby afterwards, and supplies domain-specific degrees of freedom via degf() for the CIs, while only endorsing the filtered run in the legitimate stratum/SRS case supported by [S4], with no uncited claims attributed to the passages and no statements conflicting with them.","## What I understand
+
+You subset the data frame to women first, then built the design (or ran `svymean`) on that reduced file, and are asking whether those subgroup standard errors are right. I assume a complex design (weights, and at least strata and/or PSUs) and that sex is *not* a design stratum.
+
+## Options
+
+**A. Re-run as a domain on the full design — `subset()` in survey, or `filter()` applied to the `tbl_svy` object after it is created.**
+Fixes the analytic/variance error: filtering before building the design treats the subgroup sample size as fixed (conditional analysis), which makes standard errors too small, and the correct unconditional approach keeps all records in the design object and subsets afterwards [S12][S4]. It also protects against removing an entire PSU, which can give incorrect variability estimates [S1]. Cost: a few minutes of rerun time; SEs will generally be larger, not smaller.
+
+**B. Keep the filtered analysis as is.**
+Defensible only in one case: conditional analysis is correct when the subpopulation defines explicit design strata — e.g. sex in a sample stratified by sex [S4]. It is also fine for a simple random sample [S4]. Otherwise the SEs are understated and the confidence intervals too narrow, and the degrees of freedom the software reports may be wrong because only one sampling unit is detected in some stratum [S4]. Cost: none, but the published SEs are misleading.
+
+**C. Produce all sex domains at once with `svyby()` / `group_by()`.**
+Same variance treatment as A [S12][S23], and you get men and women consistently. Note that the covariance between two mutually exclusive domain estimates is often positive under clustering, so do not difference the two estimates by hand assuming independence [S12].
+
+## What I would do
+
+Option A (or C if you also need men). My assessment: the cost is trivial and the error is real — the domain mean's variance has to carry the variability of the estimated domain size and its covariance with the domain total, which conditioning throws away.
+
+{{F:F1}}
+
+Here the variance of the domain mean (domain total over domain size) combines the variance of the domain total, the variance of the estimated domain population size, and their covariance [S13].
+
+What would change this: if women were an explicit design stratum, your filtered run is already the right (""conditional"") answer [S4].
+
+## How to do it
+
+```r
+library(survey)
+
+design_full <- svydesign(
+  ids     = ~PSU,
+  strata  = ~STRATIFY,
+  weights = ~PSPWGHT,
+  data    = full_data,
+  nest    = TRUE
+)
+
+d_women <- subset(design_full, SEX == ""Women"")
+
+est_women <- svymean(~outcome, d_women, na.rm = TRUE)
+df_women  <- degf(d_women)
+
+est_women
+confint(est_women, level = 0.95, df = df_women)
+
+# both domains together
+svyby(~outcome, ~SEX, design_full, svymean, na.rm = TRUE)
+```
+
+Degrees of freedom for the domain come from `degf()` on the subset design [S2][S27]; the design rule of thumb is PSUs minus strata [S17].
+
+## What to check
+
+- Compare old and new SEs: the filtered version should be the smaller one. If they are identical, sex is probably spread evenly and nothing much is lost; if the gap is large, report the unconditional version.
+- Confirm whether sex appears in the stratum definition — that is the one case where your original run is right [S4].
+- Check for lonely PSUs after subsetting; set `options(survey.lonely.psu = ...)` deliberately rather than by default [S25].
+- Confirm the weights in your filtered file were the original full-sample weights and were not recalibrated to women only, which would change the point estimate too.",NA
+A7,"I need to estimate a share of about 10%, within plus or minus 2 points, in each of 5 regions. How big a sample do I need?",advice,4,4,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,9,328,55.57223296165466,0.34619500000000003,"The advice sizes each region separately (~865 SRS completes per region driving a ~4,325 total), inflates for design effect and for nonresponse/eligibility, and explicitly notes equal allocation meets regional precision at the cost of national (unequal-weighting) efficiency; its arithmetic and statistical claims match the passages, and the 'My assessment' line is clearly flagged as the adviser's own judgment.","## What I understand
+
+You want a 95% two-sided interval of width ±2 percentage points around a proportion near 10%, separately in each of 5 regions — so each region is a *separate* precision target, not the nation. I assume 95% confidence, regional populations large relative to the sample (so the finite-population correction barely helps), and that you will have to live with nonresponse and possibly clustering.
+
+## Options
+
+**A. Equal allocation: same n in every region, sized for the worst case.**
+Each region gets the full single-region sample size, so sampling error meets the target everywhere. Cost: five times the per-region size; and if regional populations differ a lot, an equal allocation makes selection probabilities unequal, which raises the unequal-weighting effect for any *national* estimate [S7]. For a proportion near 10% with ±2 points, the simple-random-sample requirement is about 865 per region, i.e. ~4,325 completed interviews [S1][S8].
+
+**B. Proportional or Neyman/optimum allocation.** Allocates by stratum size (and cost), minimising variance for the national total under fixed cost [S2]. Cost: cheaper nationally, but small regions fall short of ±2 points — it does not meet your stated objective.
+
+**C. Compromise: equal allocation floor, extra cases spread proportionally.** Meets the regional target and improves the national estimate. Cost: largest total sample.
+
+My assessment: options differ only in what you buy with cases above the floor. The floor itself is non-negotiable if every region must hit ±2.
+
+## What I would do
+
+Option A as the base: ~865 completes per region, inflated for design effect and nonresponse. Plan on something like 865 × deff / (response rate × eligibility) selected per region — with deff 1.5 and a 50% response rate that is ~2,600 selected per region, ~13,000 overall.
+
+What would change this: if the true regional share could be well above 10% (say 25–30%), the requirement grows — size on the highest plausible value, since $p(1-p)$ peaks at 0.5. If any region is small enough that the sample is a large fraction of it, the finite-population correction cuts the requirement materially [S1]. If only a national estimate needed ±2 points, you would need far less and should use option B.
+
+## How to do it
+
+{{F:F1}}
+
+with $e$ the half-width (0.02), $1-\alpha$ the confidence level. For a proportion the requirement is approximately $z^2 p(1-p)/e^2$, i.e. squared normal quantile times $p(1-p)$ over the squared margin [S1]. Then inflate by the design effect to get the field sample [S7]:
+
+{{F:F9}}
+
+where $n^*$ is the effective sample size, $n$ the achieved sample, $deff$ the design effect.
+
+```r
+library(PracTools)
+library(tidyverse)
+
+regions <- c(""R1"", ""R2"", ""R3"", ""R4"", ""R5"")
+p_u  <- 0.10
+moe  <- 0.02
+rr   <- 0.50   # anticipated response rate
+elig <- 0.95   # anticipated eligibility rate
+roh  <- 0.02   # intra-cluster correlation, variable-specific
+m_bar <- 10    # completes per cluster; set m_bar = 1 if unclustered
+cv_w  <- 0.30  # CV of the weights
+
+n_srs <- nPropMoe(moe.sw = 1, e = moe, alpha = 0.05, pU = p_u)
+
+deff_cluster <- 1 + (m_bar - 1) * roh   # [S3]
+deff_weight  <- 1 + cv_w^2              # [S7]
+
+plan <- tibble(region = regions) |>
+  mutate(
+    n_srs      = ceiling(n_srs),
+    n_completes = ceiling(n_srs * deff_cluster * deff_weight),
+    n_selected  = ceiling(n_completes / (rr * elig))
+  )
+
+plan
+sum(plan$n_selected)
+
+# sensitivity: how the requirement moves with p and the margin
+expand_grid(p = c(0.10, 0.15, 0.25), e = c(0.02, 0.025, 0.03)) |>
+  mutate(n = ceiling(map2_dbl(p, e, ~ nPropMoe(moe.sw = 1, e = .y,
+                                               alpha = 0.05, pU = .x))))
+```
+
+## What to check
+
+- The frame's coverage within each region — an undercovered region will miss the target no matter how large the sample.
+- Your assumed response rate by region; a shortfall in one region, not the average, is what breaks the plan. Inflating the initial sample is the usual fix, but it fails when a mode has hit its ceiling [S4].
+- The intra-cluster correlation for *this* variable: design effects are estimate-specific [S3], so a deff borrowed from another outcome can mislead.
+- Whether ±2 points is required on the point estimate or on a region-to-region difference; a difference needs roughly double [S25].
+- Whether nonresponse weighting will add unequal-weighting loss beyond the design-based weights [S7].
+
+## To sharpen this
+
+1. Are the regional populations small enough (say under 20,000 eligible) that a finite-population correction would reduce the requirement?
+2. Will the design be clustered (area or establishment sampling) or a list-based unclustered sample?",NA
+A8,30% of respondents did not answer the income question. Should I drop them or fill in a value?,advice,4,4,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,4,362,42.996763944625854,0.2713,"The advice addresses the missingness mechanism (MCAR/MAR/MNAR), the bias and precision loss from dropping cases, multiple imputation's propagation of imputation uncertainty via Rubin's rules, and suggests follow-up income brackets as a source-level fix, while warning against mean imputation and keeping its own judgments clearly labelled and statistically sound (e.g., ~20% SE inflation from losing 30% of cases).","## What I understand
+
+Thirty percent of respondents left the income item blank (item nonresponse), and you are deciding between complete-case analysis and imputation. I assume income is either your analysis variable or a key covariate, that you have a complex design with weights, and that you have auxiliary variables observed for everyone (demographics, education, region, design variables).
+
+## Options
+
+**1. Listwise deletion (drop the 30%).** Cheapest and fastest; keeps processing simple [S5]. But dropping missing records is not neutral — it implicitly assumes the data are Missing Completely at Random, which is rarely safe [S8]. Nonresponse bias remains unaddressed and precision falls sharply: you lose 30% of cases, so standard errors rise roughly 20%. My assessment: with 30% missing on income specifically — an item where refusal is strongly related to the amount itself — this is the option most likely to produce a misleading estimate.
+
+**2. Single imputation (mean, hot-deck, regression).** Fills the gaps and restores a rectangular dataset [S6]. Reduces nonresponse bias if the Missing-at-Random assumption holds, i.e. missingness is explained by observed variables [S4]. Cost: any single imputation attenuates the variance of a point estimate, so standard errors are too small [S7] — an adjustment/analytic error. Mean imputation also flattens the income distribution; stochastic (random-error-added) regression is preferred over deterministic [S6].
+
+**3. Multiple imputation, M = 5.** Imputes M times, analyses each dataset, combines [S7]. Reduces nonresponse bias under MAR and correctly accounts for imputation uncertainty, giving valid standard errors [S1][S4]. Costs: a few hours of modelling, and the imputation model must include your weights and design variables or you trade nonresponse error for analytic error [S1].
+
+## What I would do
+
+Multiple imputation with M = 5, with design variables and the weight in the imputation model, plus a sensitivity check. The variance penalty of dropping 30% is real, and single imputation would understate your standard errors [S7].
+
+What would change this: if income is missing for an arithmetically deducible reason (e.g. a skip pattern, or component salaries are present) use deductive or component-based imputation instead [S5]. If you suspect refusal depends on the income level itself — Missing Not at Random — MICE under MAR produces biased estimates [S2], so report an MNAR sensitivity analysis (e.g. shifting imputed values up or down) alongside the main estimate.
+
+## How to do it
+
+Nonresponse bias of a respondents-only mean, the quantity dropping cases leaves in place:
+
+{{F:F5}}
+
+Bias equals the nonresponse fraction times the difference in means between respondents and nonrespondents.
+
+Rubin's combination rule for the pooled variance:
+
+{{F:F9}}
+
+Total variance is the average within-imputation variance plus an inflated between-imputation variance.
+
+```r
+library(tidyverse); library(mice); library(survey); library(srvyr)
+
+mi_input <- dat |>
+  select(income, age_group, sex, educ, region, stratum, psu, wt)
+
+set.seed(720)
+imputed <- mice(mi_input, m = 5, method = ""pmm"", printFlag = FALSE)
+
+per_imp <- map_dfr(1:5, function(m) {
+  d <- complete(imputed, m) |>
+    as_survey_design(ids = psu, strata = stratum, weights = wt,
+                     nest = TRUE)
+  est <- d |> summarise(mu = survey_mean(income, vartype = ""se""))
+  tibble(m = m, Q_m = est$mu, U_m = est$mu_se^2)
+})
+
+per_imp |>
+  reframe(
+    Q_bar = mean(Q_m),
+    U_bar = mean(U_m),
+    B     = var(Q_m),
+    T_MI  = U_bar + (1 + 1/5) * B,
+    se_MI = sqrt(T_MI),
+    ci_lo = Q_bar - 1.96 * se_MI,
+    ci_hi = Q_bar + 1.96 * se_MI
+  )
+```
+
+## What to check
+
+- Model who is missing: logistic regression of a nonresponse indicator on observed covariates {{F:F4}}. Strong predictors argue for MAR-based imputation and tell you which variables must be in the imputation model.
+- Compare the complete-case mean with the MI mean. A large gap is your empirical signal of nonresponse bias.
+- Confirm no NA cells remain after imputation and that the imputed income distribution resembles the observed one, not a spike at the mean.
+- Report the item nonresponse rate and the imputation method with every income estimate.
+
+## To sharpen this
+
+1. Did the questionnaire include follow-up income brackets (""ranges"") for those who refused the exact amount? Partial bracket information sharply improves imputation.
+2. Is income the outcome of interest or a predictor in a model? That changes which variables must enter the imputation model.",NA
+A9,We linked survey respondents to administrative records. 70% agreed and were matched. Can I analyse the linked cases as the sample?,advice,4,3,linkage itself produces false matches and missed matches,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,2,7,487,60.03925013542175,0.330155,"The advice covers differential consent/linkage bias, diagnostic comparison of linked vs non-linked on survey variables, and linkage-propensity weighting, but never mentions linkage error itself (false matches as well as missed matches), only match failure; it recommends checking rather than assuming representativeness, labels its own judgements as assessments, and its methods statements are consistent with the passages.","## What I understand
+
+You have a probability survey whose respondents were asked to consent to administrative linkage; 70% both consented and were successfully matched. You want to know whether the matched 70% can be treated as ""the sample"" for analysis of linked variables. I assume you have the survey weights and design variables for all respondents, and survey-reported covariates for consenters and non-consenters alike.
+
+## Options
+
+**1. Analyse the 70% with the existing survey weights, unadjusted.** Costs nothing. Leaves the consent-and-linkage loss as an unmeasured, uncorrected error source. The library frames this loss as analogous to nonresponse: sample observations are lost to nonresponse, non-consent, and failure to link, and the resulting bias depends not only on the share linked but on how linked and non-linked cases differ [S3].
+
+{{F:F2}}
+
+Bias in the linked-case mean equals the non-linked share times the difference in means between linked and non-linked cases [S3]. With 30% lost, a modest difference becomes a real bias.
+
+**2. Diagnose, then reweight the linked cases (my recommendation).** Compare linked and non-linked respondents on every survey variable you have, then build a linkage-propensity adjustment on top of the survey weight — either weighting classes (inverse of the class response rate) or a logistic propensity model with the reciprocal as the weight [S4][S12].
+
+{{F:F8}}
+
+Within each propensity class the adjustment is one over the estimated propensity in that class [S20]. Cost: a day of work, some weight variability, hence a precision loss; large or extreme adjustments are a signal to revisit how classes were formed [S9].
+
+**3. Full bias decomposition using admin data for non-consenters.** If your admin source can produce the variable of interest for non-consenters (as in Sakshaug and Kreuter's PASS study, where identifiers existed for everyone), you can separate nonresponse bias, non-consent bias, and measurement bias directly [S1]. This is the only option that measures the bias rather than modelling it away — but it usually requires data access you do not have.
+
+## What I would do
+
+Option 2, with Option 1's estimate reported alongside it as a sensitivity comparison. My assessment: 30% loss is too large to assume away, and consent is known to be non-random — response accuracy itself may differ between consenters and non-consenters [S6], so the linked cases may be unrepresentative on measurement quality as well as composition. I would reverse toward Option 3 only if your data provider can supply the admin variable for non-consenters; that evidence would settle the question rather than model it.
+
+One mechanical point regardless of option: do not delete the non-linked rows and build a fresh design. Analyse the linked cases as a subpopulation of the full respondent design, since subsetting the data file can produce erroneous variances unless the domain is all sampling units from whole strata [S5]; `subset()` on the full design keeps the variance contribution of the whole design [S2].
+
+My assessment: also separate ""did not consent"" from ""consented but did not match"", since they have different causes. Match failure is often driven by data quality in the identifiers; check whether the match rate differs by blocking variable or subgroup, and whether any difference looks systematic rather than incidental [S10].
+
+## How to do it
+
+```r
+library(tidyverse)
+library(survey)
+library(PracTools)
+
+# resp = all survey respondents; linked = 1 if consented AND matched, else 0
+resp_dsgn <- svydesign(
+  ids = ~psu, strata = ~stratum, weights = ~svywt,
+  data = resp, nest = TRUE
+)
+
+# 1. Diagnose: compare linked vs non-linked on survey variables
+diag_vars <- c(""age"", ""educ"", ""income_cat"", ""region"", ""y_survey"")
+
+bias_checks <- map(
+  set_names(diag_vars),
+  ~ svyby(reformulate(.x), ~linked, resp_dsgn, svymean, na.rm = TRUE)
+)
+bias_checks
+
+# 2. Linkage-propensity classes, then adjust the weight
+pc <- pclass(
+  formula = linked ~ age + as.factor(educ) + as.factor(region) +
+    as.factor(income_cat),
+  type = ""wtd"", link = ""logit"", numcl = 5, design = resp_dsgn
+)
+
+resp_adj <- resp |>
+  mutate(link_wt = svywt / pc$propensities)
+
+# 3. Design on adjusted weights; analyse linked cases as a subpopulation
+adj_dsgn <- svydesign(
+  ids = ~psu, strata = ~stratum, weights = ~link_wt,
+  data = resp_adj, nest = TRUE
+)
+
+linked_dsgn <- subset(adj_dsgn, linked == 1)
+
+svymean(~y_admin, linked_dsgn, na.rm = TRUE)
+```
+
+Alternatively, class-based adjustment with `NRadjClass(ID, NRclass, resp, preds, wts, type)`, where `resp` is coded 1 for linked and 0 for not, and `type = 4` gives the weighted response rate within each class [S8].
+
+## What to check
+
+- Weight variability after adjustment: compute Kish's design effect on the weights and inspect the max/min ratio; extreme adjustments that are not plausibly correcting bias are a reason to collapse classes [S9].
+- Whether your propensity covariates predict *both* linkage and the admin outcome — only variables correlated with both reduce bias; ones correlated with linkage alone just inflate variance [S12].
+- Match rate by blocking variable and by key subgroups, looking for systematic rather than incidental differences [S10].
+- Unadjusted versus adjusted estimates side by side; if they barely move, say so and report both.
+- Timeliness of the admin records — they may lag the survey by years, which is a separate error from the linkage loss [S6].
+
+## To sharpen this
+
+1. Can your data provider produce the admin variable of interest for respondents who did **not** consent, even in aggregate? That unlocks a direct bias estimate rather than a model [S1].
+2. Of the 30% lost, how much is refusal to consent versus consent followed by match failure?",NA
+A10,The data file has a main weight and 80 replicate weights but no strata or cluster columns. How do I get standard errors?,lookup,3,3,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,0,0,197,29.844876050949097,0.229345,"The advice builds a replicate-weight design with as_survey_rep, insists the replication method/rho/jackknife coefficients come from the file documentation, and stresses that design-based replicate variance (not ordinary/unadjusted SEs, which understate variability) is required, without recommending the prohibited approach or misstating the passages' methods.","### Getting SEs from replicate weights
+
+Replicate weights are supplied precisely so that no strata or PSU variables are needed — they are an alternative route to variance estimation, and publishers often omit design variables to limit disclosure risk [S1]. You do not need to reconstruct strata or clusters; you build a replicate design object instead of a design object with ids/strata [S1]. The one thing you must get from the file documentation is the replication method (BRR, Fay's BRR, jackknife, or bootstrap), since the methods differ in the scale factors applied to the variance [S1]. For Fay's BRR you also need $\rho$ [S4]; for a jackknife you need the jackknife coefficients [S2, S3]. Also check whether the replicate columns are full weights or multipliers of the main weight (`combined_weights`) [S22]. In Total Survey Error terms this is purely about sampling-error estimation; if the replicates were recomputed through the nonresponse and post-stratification steps, they also capture the added variance from those adjustments, which otherwise understates SEs [S1, S9].
+
+The general form, with $R$ replicates, method constant $\alpha$, per-replicate factor $\alpha_r$, full-sample estimate $\hat\theta$ and replicate estimates $\hat\theta_r$:
+
+{{F:F6}}
+
+```r
+library(srvyr)
+library(survey)
+
+# placeholders: my_data, weight_var, REPWT1..REPWT80, y_var
+rep_des <- my_data %>%
+  as_survey_rep(
+    weights = weight_var,              # main (full-sample) weight
+    repweights = num_range(""REPWT"", 1:80),  # the 80 replicate weight columns
+    type = ""BRR"",                      # set from the file documentation
+    mse = TRUE                         # deviations taken from full-sample estimate
+  )
+
+svymean(~y_var, design = rep_des, na.rm = TRUE)
+```
+
+For Fay's BRR, swap in `type = ""Fay""` and add `rho = 0.3` (use the documented multiplier) [S4].
+
+**What to check**
+- The documented replication method and any scale/jackknife coefficients; 80 replicates is consistent with BRR but confirm before assuming it.
+- Whether replicate columns are combined (full) weights or multipliers, and set `combined_weights` accordingly.
+- Whether `mse = TRUE` (deviations from the full-sample estimate) matches the producer's formula.
+- Degrees of freedom for confidence intervals, not the default normal approximation.
+- No strata, cluster or fpc arguments are needed — the finite population correction is already built into the replicate weights by the producer.",NA
+A11,Our agree/disagree items were translated for a survey abroad. Almost everyone agrees with everything. How should I read that?,advice,4,4,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,5,435,57.33967995643616,0.21718,"The advice covers acquiescence as a known format risk, translation/adaptation review with pretesting on the target population, measurement invariance before group comparison, and construct-specific items as a replacement; it explicitly warns against reading the agreement as genuine consensus, keeps its own judgments under a clearly labelled 'My assessment' heading, and its methodological claims align with the passages.","## What I understand
+
+Agree/disagree items, translated into a target language, show near-universal agreement. You need to judge whether that is real consensus, acquiescence bias, or a translation/adaptation artifact, and decide what to do with the items and any cross-group comparison. I assume the battery was fielded in a grid with a shared response scale, and that a source-language version exists for comparison.
+
+## Options
+
+**1. Within-data diagnostics first (cheap, days).** Use reverse-worded items as the acquiescence marker: agreeing with an item and with its reverse cannot both be substantive, and reverse-worded items are the standard indicator that straightlining has occurred [S1][S12]. Also check straightlining rate by education and by position in the questionnaire, both of which predict it [S12]. Reduces specification and analytic error (you learn what the numbers mean); raises nothing; costs no fieldwork. Cannot, by itself, separate acquiescence from genuine agreement if the battery has no reverse-worded items.
+
+**2. Translation/adaptation review plus invariance testing (weeks).** Re-examine the target-language labels, especially ""disagree"" and the midpoint: literal translation of ""neither agree nor disagree"" can be nonsense in some languages and needs a functional equivalent such as ""in the middle"" [S9][S2][S6]. Then test measurement invariance before comparing groups [S4]. Reduces measurement and analytic error; costs analyst time and may cost you the comparison you wanted.
+
+**3. Redesign for the next round.** Replace agree/disagree with construct-specific items and balanced reverse wording, which is the recommended way to reduce acquiescence [S10][S3][S7]. Reduces measurement error at the source; costs a new translation cycle (TRAPD: translate, review, adjudicate, pretest, document) and pretesting [S2].
+
+## What I would do
+
+Run option 1, then 2, and do not report a cross-country mean comparison on these items until invariance is at least partially supported. Response styles — acquiescence, extreme, middle — are measurement error and are more common in some cultural groups than others, so they produce *differential* measurement error exactly where you want to compare [S5][S1]. Analysing group A and group B while blindly assuming their error terms are equal is the specific risk the library names [S4].
+
+My assessment: if the diagnostics show high agreement *with* reverse-worded items, treat the battery as largely uninformative about position and report it as a style-contaminated measure, not as consensus. If reverse-worded items behave sensibly and only the positively worded ones pile up at ""agree"", genuine high agreement is plausible — the construct may simply be non-controversial in that population.
+
+What would change this: if the battery contains no reverse-worded items and only one language was fielded, no internal diagnostic can separate the explanations, and I would instead recommend a split-ballot test of a construct-specific version [S10] before interpreting anything.
+
+## How to do it
+
+Scalar invariance — equal loadings and equal item intercepts across groups — is the condition under which group means on the latent construct are comparable:
+
+{{F:F1}}
+
+Here $Y_g$ is the vector of observed item scores in group $g$, $\tau$ the item intercepts, $\Lambda$ the loadings, $\eta$ the latent score, and $\varepsilon_g$ the residuals [S13]. Configural (same pattern), then metric (equal $\Lambda$), then scalar (equal $\tau$) [S4].
+
+```r
+library(dplyr)
+library(purrr)
+library(srvyr)
+library(lavaan)
+
+items     <- c(""q1"", ""q2"", ""q3"", ""q4"", ""q5"")   # all on the same A/D scale
+rev_items <- c(""q3"", ""q5"")                      # reverse-worded ones
+
+flagged <- survey_data |>
+  mutate(
+    n_distinct_resp = pmap_int(pick(all_of(items)), ~ n_distinct(c(...))),
+    straightline    = n_distinct_resp == 1,
+    acq_index       = rowMeans(pick(all_of(items)) >= 4, na.rm = TRUE),
+    rev_agree       = rowMeans(pick(all_of(rev_items)) >= 4, na.rm = TRUE)
+  )
+
+dsn <- flagged |>
+  as_survey_design(ids = psu, strata = stratum, weights = wt, nest = TRUE)
+
+dsn |>
+  group_by(country, education) |>
+  summarise(
+    pct_straightline = survey_mean(straightline, vartype = ""ci"", na.rm = TRUE),
+    mean_acq         = survey_mean(acq_index, vartype = ""ci"", na.rm = TRUE),
+    mean_rev_agree   = survey_mean(rev_agree, vartype = ""ci"", na.rm = TRUE)
+  )
+
+model <- paste0(""eta =~ "", paste(items, collapse = "" + ""))
+
+fits <- list(
+  configural = c(""""),
+  metric     = c(""loadings""),
+  scalar     = c(""loadings"", ""intercepts"")
+) |>
+  map(~ cfa(model, data = flagged, group = ""country"",
+            group.equal = .x, estimator = ""MLR""))
+
+map_dfr(fits, ~ fitMeasures(.x, c(""cfi.robust"", ""rmsea.robust"")), .id = ""level"")
+```
+
+## What to check
+
+- Joint agreement with an item and its reverse, at the respondent level — the direct acquiescence signature [S1][S12].
+- Straightlining by education and by position of the battery in the instrument; a rise at the end points to fatigue-driven satisficing rather than opinion [S12].
+- The target-language wording of ""disagree"" and the midpoint against the source, and whether an adaptation was documented [S9][S2][S6].
+- Whether the construct is salient at all in the target context; translation cannot fix a construct that does not apply there [S6].
+- Whether the agreement rate is also high on the source-language version; if it is, acquiescence is less likely to be the whole story.
+- Drop in fit from metric to scalar, and which intercepts are non-invariant — those items are the suspects [S4][S13].
+
+## To sharpen this
+
+1. Does the battery include reverse-worded items, and how many?
+2. Is the comparison across countries/languages, or is this a single target-language survey read against a source-language benchmark?",NA
+A12,One cell in my table is based on 28 respondents. Can I publish it?,advice,4,4,,FALSE,FALSE,FALSE,TRUE,TRUE,TRUE,FALSE,TRUE,,1,12,435,51.50591802597046,0.317215,"The advice correctly grounds the decision in the design-based CV/effective sample size rather than the raw count of 28, lays out flagging, suppression and collapsing as the options, tells the analyst to document the rule and footnote the SE/CI, and warns that normal-approximation intervals fail near 0 or 1; it clearly labels its own judgement as an assessment and its methodological claims (CV thresholds, df rule for sparse domains, subsetting after design creation, t multipliers) match the cited passages.","## What I understand
+
+You have a published table in which one cell rests on 28 respondents, and you must decide whether to print it, suppress it, collapse it into a neighbouring category, or print it with a reliability flag. I assume the survey is weighted and probably clustered/stratified, and that the cell is a domain (subgroup) estimate rather than a separate sample.
+
+## Options
+
+**1. Publish with a reliability flag based on the estimate's coefficient of variation (CV).** The library's standard practice: NCHS flags any published estimate with a CV of 30% or more as ""unreliable,"" while a CV of 10% or less is usually considered reliable [S5]. This changes no error source; it tells the reader how much sampling error there is. Cost: near zero, but a flagged cell can still be misread.
+
+**2. Suppress the cell.** Removes the risk that a very imprecise number is quoted as fact, and (not from the library) protects against disclosure when cells are tiny. Cost: a hole in the table, and users may substitute worse guesses.
+
+**3. Collapse the domain** (merge with an adjacent age band, region, or category; or pool two waves). Reduces sampling error by raising $n_d$. Cost: specification error — the published cell no longer answers the question you set out to answer, and the collapsed group may mix genuinely different subpopulations.
+
+## What I would do
+
+My assessment: decide on the CV and degrees of freedom, not on the count 28. Compute the design-based CV for that cell; if it is under about 30%, publish with a footnote giving the standard error or confidence interval [S5]. If it is 30% or more, either collapse or suppress, and say in the table notes which you did.
+
+Two things make 28 worse than it looks. First, the domain-mean standard error depends on $n_d$ and on how the domain spreads across clusters; the convenient approximation holds only when the expected domain sample size is large [S8]. Second, the usual degrees-of-freedom rule (PSUs minus strata) is widely regarded as too large for a sparse domain not present in all PSUs [S10] — with fewer df the $t$ multiplier grows (for example 2.57 at 5 df versus 1.96 in the limit) and the interval widens [S19]. Weight variation shrinks the effective sample further [S6 of weights: see F6 below].
+
+What would change my recommendation: if the cell is a near-0% or near-100% proportion, the CV rule misbehaves and you should judge on the interval width instead; if disclosure rules bind, suppress regardless of CV.
+
+## How to do it
+
+Confidence interval for the cell proportion, with design degrees of freedom:
+
+{{F:F3}}
+
+where $\hat p_k$ is the weighted proportion, $se(\hat p_k)$ its design-based standard error, and $t$ the critical value at the design's df [S3][S19].
+
+Coefficient of variation of the weights, used for a rough effective sample size:
+
+{{F:F6}}
+
+where $s_w$ is the standard deviation and $\bar w$ the mean of the weights in the cell.
+
+Subset *after* building the design object — filtering the data first can remove whole PSUs and give wrong variability [S4][S26].
+
+```r
+library(srvyr)
+library(dplyr)
+
+des <- svy_df |>
+  as_survey_design(ids = psu, strata = stratum, weights = wt, nest = TRUE)
+
+cell <- des |>
+  filter(domain == ""target_cell"") |>
+  summarize(
+    est   = survey_mean(outcome, vartype = c(""se"", ""ci"", ""cv""), na.rm = TRUE),
+    n_obs = unweighted(n())
+  )
+
+# design df, and df restricted to PSUs containing the domain (Korn-Graubard style)
+df_full <- survey::degf(des)
+
+sparse <- svy_df |> filter(domain == ""target_cell"")
+df_dom <- n_distinct(sparse$psu) - n_distinct(sparse$stratum)
+
+# effective n after weight variation
+c_w   <- sd(sparse$wt) / mean(sparse$wt)
+n_eff <- nrow(sparse) / (1 + c_w^2)
+
+list(cell = cell, df_full = df_full, df_dom = df_dom, n_eff = n_eff)
+```
+
+## What to check
+
+- The CV of the cell against the 30% / 10% thresholds [S5].
+- How many distinct PSUs and strata contain the 28 cases; recompute the interval with the reduced df [S10].
+- Weight CV in the cell: if $n_{eff}$ is well below 28, treat the estimate as weaker than the raw count suggests.
+- Whether any weighting cell or post-stratum is itself based on a handful of these cases — a cell can be driven by one or two large weights [S3].
+- Whether the proportion is near a boundary, where normal-approximation intervals are poor [S15].
+- Item nonresponse within the 28: the analytic base may be smaller still.",NA
