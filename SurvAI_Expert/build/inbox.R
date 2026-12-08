@@ -6,7 +6,7 @@
 #   SURVAI_PROFILE names the profile (work when unset) and its key_env the key's variable.
 # File names: a course number (SURV625) in the name makes it course material of that course, and a
 #   word such as lecture, assignment, slides or notes its type; otherwise it is an added reading. A
-#   name starting with private_ keeps it on the private side (data/*/private_*, never in git).
+#   name starting with private_ keeps it on the private side: committed in the SURVAI_PRIVATE_REPO clone, never here.
 # PDFs: each page is rendered to an image (pdftools) and converted by the worker, one call a page,
 #   cached in data/build/pages/ so a rerun pays nothing twice. Without pdftools, PDFs are left in the
 #   inbox with a message. A finished file moves to inbox/done/.
@@ -444,6 +444,30 @@ catalog_docs <- function(d, m, key) {
   })
 }
 
+# The private side of the files just added goes to the clone of the private repository named by
+#   SURVAI_PRIVATE_REPO (same layout under SurvAI_Expert/) and is committed there; nothing private is
+#   ever staged in this repository. The originals leave inbox/; with no clone they wait, unstaged, in
+#   data/build/private_inbox/ (data/ is ignored by git) for the next run.
+send_private <- function(todo, rows) {
+  if (!any(todo$private)) return(invisible())
+  local = "data/build/private_inbox"
+  dir.create(local, showWarnings = FALSE, recursive = TRUE)
+  file.rename(todo$path[todo$private], file.path(local, basename(todo$path[todo$private])))
+  repo = Sys.getenv("SURVAI_PRIVATE_REPO")
+  if (!nzchar(repo) || !dir.exists(file.path(repo, ".git")))
+    return(message("SURVAI_PRIVATE_REPO names no git clone: the private originals wait in ", local, "/, unstaged."))
+  orig = list.files(local, full.names = TRUE)
+  from = c(rows$markdown[todo$private], keep(file.path(CAT_DIR, paste0(PRIVATE_PREFIX, c("passages.csv", "formulas.csv", "code.csv", "furniture.csv"))), file.exists), orig)
+  rel = c(head(from, -length(orig)), file.path(INBOX_DONE, basename(orig)))
+  walk(unique(dirname(file.path(repo, "SurvAI_Expert", rel))), dir.create, recursive = TRUE, showWarnings = FALSE)
+  file.copy(from, file.path(repo, "SurvAI_Expert", rel), overwrite = TRUE)
+  git = function(...) system2("git", c("-C", paste0('"', repo, '"'), ...), stdout = TRUE, stderr = TRUE)   # " quotes work in sh and cmd
+  git("add", "-A", "SurvAI_Expert")
+  out = git("commit", "-q", "-m", paste0('"SurvAI inbox: add ', str_remove_all(paste(basename(orig), collapse = ", "), '"'), '"'))
+  if (is.null(attr(out, "status"))) { unlink(orig); message("Private side committed in ", repo, " (not pushed).") }
+  else message("The commit in ", repo, " failed; the originals stay in ", local, "/: ", paste(out, collapse = " "))
+}
+
 inbox_main <- function() {
   t0 = Sys.time()
   files = inbox_files()
@@ -461,8 +485,9 @@ inbox_main <- function() {
   merge_records(MANIFEST_CSV, rows, rows$id)
   catalog_docs(rows |> mutate(ext = todo$ext, private = todo$private, path = todo$path), m, key)
   store_main()
+  send_private(todo, rows)
   dir.create(INBOX_DONE, showWarnings = FALSE, recursive = TRUE)
-  file.rename(todo$path, file.path(INBOX_DONE, basename(todo$path)))
+  file.rename(todo$path[!todo$private], file.path(INBOX_DONE, basename(todo$path[!todo$private])))
   message(sprintf("Inbox done in %.1f min: %d file(s) added; %d worker calls, about %.4f USD.",
                   as.numeric(difftime(Sys.time(), t0, units = "mins")), nrow(todo), .calls$n, .calls$usd))
   invisible(list(added = rows$id, calls = .calls$n, usd = .calls$usd))
