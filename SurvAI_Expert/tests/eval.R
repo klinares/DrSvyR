@@ -276,7 +276,7 @@ main_compare <- function(with_rerank = FALSE) {
 N_PLAN <- 100L
 N_ANSWER <- 40L
 ANSWER_SEED <- 20261116L
-CALL_BUDGET <- 250L
+CALL_BUDGET <- 300L   # the work limit for 4 hours; answers makes 280 with the rerank, 180 without
 NON_QUESTIONS <- c("2637", "8797")   # gold rows that are not questions ("What is the provided text about?", "I'm sorry, ...")
 REPORT_MD <- "tests/eval_report.md"
 HOME_REPORT_MD <- "tests/eval_report_home.md"   # the home run, kept in git, to compare with
@@ -362,6 +362,7 @@ receipt_status <- function(con) {
 main_answers <- function() {
   m = profile_model(MODEL_PROFILE)
   key = Sys.getenv(KEY_ENV)
+  embedder = query_embedder(MODEL_PROFILE)
   g_all = make_gold()
   g = g_all |> filter(!id %in% NON_QUESTIONS) |> mutate(question = as.character(question))
   set.seed(ANSWER_SEED)
@@ -369,11 +370,12 @@ main_answers <- function() {
   kinds = sort(table(g_plan$kind), decreasing = TRUE)
   per = floor(N_ANSWER / length(kinds)) + (seq_along(kinds) <= N_ANSWER %% length(kinds))
   ans_ids = unlist(map2(names(kinds), per, function(k, n) { x = g_plan$id[g_plan$kind == k]; x[sort(sample(length(x), min(n, length(x))))] }))
-  n_calls = nrow(g_plan) + 2L * length(ans_ids)   # a plan per question; an answer and a judge per answered one
+  n_rerank = if (isTRUE(RERANK)) nrow(g_plan) else 0L
+  n_calls = nrow(g_plan) + n_rerank + 2L * length(ans_ids)   # a plan (and a rerank) per question; an answer and a judge per answered one
   message(sprintf("Profile %s (%s). Gold: %d rows, %d unmapped and %d non-questions dropped, %d left.",
                   MODEL_PROFILE, m$id, 108L, 108L - nrow(g_all), length(NON_QUESTIONS), nrow(g)))
-  message(sprintf("This run makes %d model calls: %d plans, %d answers, %d judgements (CALL_BUDGET %d).",
-                  n_calls, nrow(g_plan), length(ans_ids), length(ans_ids), CALL_BUDGET))
+  message(sprintf("This run makes %d model calls: %d plans, %d reranks, %d answers, %d judgements (CALL_BUDGET %d).",
+                  n_calls, nrow(g_plan), n_rerank, length(ans_ids), length(ans_ids), CALL_BUDGET))
   if (n_calls > CALL_BUDGET) stop("That is more than CALL_BUDGET; lower N_PLAN or N_ANSWER.", call. = FALSE)
   con = store_con()
   receipt = receipt_status(con)
@@ -385,10 +387,11 @@ main_answers <- function() {
     p = tryCatch(plan_question(g_plan$question[i], MODEL_PROFILE, key), error = function(e) e)
     if (inherits(p, "error")) { message("  plan failed: ", conditionMessage(p)); return(list(id = g_plan$id[i], error = conditionMessage(p))) }
     t1 = Sys.time()
-    gg = gather(con, p)
+    gg = search_plan(con, p, MODEL_PROFILE, key, embedder = embedder)   # the app's search: embed, rank, rerank
     h = planned_hits(con, gg, g_plan$doc_id[i], al)
     if (i %% 10 == 0) message(sprintf("  %d/%d planned", i, nrow(g_plan)))
     list(id = g_plan$id[i], plan = p, gathered = gg, rank = h$rank, formula_hit = h$formula_hit, usd = attr(p, "usage")$usd,
+         usd_search = sum(gg$retrieval$rerank_usage$usd, gg$retrieval$embed_usd, na.rm = TRUE),
          sec_plan = as.numeric(difftime(t1, t0, units = "secs")), sec_search = as.numeric(difftime(Sys.time(), t1, units = "secs")))
   }) |> set_names(g_plan$id)
   ok = keep(P, function(x) is.null(x$error))
@@ -401,7 +404,7 @@ main_answers <- function() {
   A = map(ans_ids, function(i) {
     row = g_plan[g_plan$id == i, ]
     if (is.null(P[[i]]$plan)) return(tibble(id = i, error = "no plan"))
-    res = tryCatch(ask(row$question, MODEL_PROFILE, key, con, plan = P[[i]]$plan), error = function(e) e)
+    res = tryCatch(ask(row$question, MODEL_PROFILE, key, con, plan = P[[i]]$plan, gathered = P[[i]]$gathered), error = function(e) e)
     if (inherits(res, "error")) return(tibble(id = i, error = conditionMessage(res)))
     j = tryCatch(judge(m, key, con, row, res), error = function(e) e)
     if (inherits(j, "error")) j = list(verdict = NA_character_, unsupported_claims = NA_integer_, wrongly_said_missing = NA, reason = conditionMessage(j))
@@ -413,8 +416,8 @@ main_answers <- function() {
            unverified = paste(ck$unverified, collapse = ";"), n_unverified = length(ck$unverified),
            uncited = ck$uncited, not_from_library = ck$not_from_library, words = ck$words, formulas_given = nrow(res$gathered$formulas),
            verdict = j$verdict, unsupported_claims = as.integer(j$unsupported_claims), wrongly_said_missing = as.logical(j$wrongly_said_missing),
-           reason = j$reason, sec_plan = P[[i]]$sec_plan, sec_search = res$sec[["search"]], sec_answer = res$sec[["answer"]],
-           usd_answer = res$usd - P[[i]]$usd, usd_judge = attr(j, "usage")$usd %||% NA_real_)
+           reason = j$reason, sec_plan = P[[i]]$sec_plan, sec_search = P[[i]]$sec_search, sec_answer = res$sec[["answer"]],
+           usd_answer = res$usd - P[[i]]$usd - P[[i]]$usd_search, usd_judge = attr(j, "usage")$usd %||% NA_real_)
   }) |> bind_rows()
   utils::write.csv(A, ANSWERS_CSV, row.names = FALSE, na = "", fileEncoding = "UTF-8")
 
@@ -427,8 +430,12 @@ main_answers <- function() {
   jud = by_type(okA, function(x) tibble(n = nrow(x), correct = sum(x$verdict %in% "correct"), partly = sum(x$verdict %in% "partly correct"),
                                          incorrect = sum(x$verdict %in% "incorrect"), unsupported_claims = sum(x$unsupported_claims, na.rm = TRUE),
                                          wrongly_said_missing = sum(x$wrongly_said_missing %in% TRUE)))
-  calls_made = length(ok) + 2L * nrow(okA)
-  usd = sum(map_dbl(ok, "usd")) + sum(okA$usd_answer, na.rm = TRUE) + sum(okA$usd_judge, na.rm = TRUE)
+  reranks = sum(map_dbl(ok, function(x) x$gathered$retrieval$rerank_calls))
+  calls_made = length(ok) + reranks + 2L * nrow(okA)
+  usd = sum(map_dbl(ok, "usd")) + sum(map_dbl(ok, "usd_search")) + sum(okA$usd_answer, na.rm = TRUE) + sum(okA$usd_judge, na.rm = TRUE)
+  searched = sprintf("Search: %d of %d questions by words and meaning (the others by words only); %d reranked, %d rerank calls that kept the search order.",
+                     sum(map_lgl(ok, function(x) x$gathered$retrieval$mode == "hybrid")), length(ok),
+                     sum(map_lgl(ok, function(x) x$gathered$retrieval$reranked)), reranks - sum(map_lgl(ok, function(x) x$gathered$retrieval$reranked)))
   times = tibble(step = c("plan", "search", "answer"), median_seconds = c(median(map_dbl(ok, "sec_plan")), median(map_dbl(ok, "sec_search")), median(okA$sec_answer)))
   worst = okA |> mutate(o = match(verdict, c("incorrect", "partly correct", "correct"))) |>
     arrange(o, desc(unsupported_claims), desc(wrongly_said_missing)) |> head(5)
@@ -440,7 +447,8 @@ main_answers <- function() {
           sprintf("Gold: 108 questions; %d unmapped (R scripts not in the store) and %d that are not questions were dropped, leaving %d. %d were planned and %d answered (stratified by type).",
                   108L - nrow(g_all), length(NON_QUESTIONS), nrow(g), nrow(g_plan), nrow(okA)), "",
           "## Retrieval: raw question vs planned search", "",
-          paste("Hit@k: the gold document is among the first k passages. Raw = the question text alone (part 1); planned = the model's plan, fused, at most", GATHER_PER_DOC, "passages per document."), "",
+          paste("Hit@k: the gold document is among the first k passages. Raw = the question text alone, keywords only (part 1); planned = the app's search from the model's plan, at most", GATHER_PER_DOC, "passages per document."), "",
+          searched, "",
           md_table(ret_tab), "",
           sprintf("Equation questions: a formula from the gold document (or its formula group) was among those found for %d of %d.", sum(eq$formula_hit %in% TRUE), nrow(eq)), "",
           "## Answer checks (no model)", "", md_table(chk), "",
@@ -459,7 +467,7 @@ main_answers <- function() {
 # ---- part 3: advice ------------------------------------------------------------------------------------------
 # tests/advice.csv: situations an analyst brings, each with the points a survey methodologist should
 #   raise (must, separated by " | ") and the advice that would be wrong (must_not). Each scenario is
-#   one ask() (the mode left to the plan) and one judge call: 3 calls a scenario.
+#   one ask() (the mode left to the plan) and one judge call: 3 calls a scenario, 4 with the rerank.
 
 ADVICE_CSV <- "tests/advice.csv"
 ADVICE_REPORT_MD <- "tests/advice_report.md"
@@ -497,8 +505,9 @@ main_advice <- function() {
   key = Sys.getenv(KEY_ENV)
   con = store_con()
   sc = read_csv(ADVICE_CSV, col_types = cols(.default = col_character()), locale = locale(encoding = "UTF-8"), progress = FALSE)
-  message(sprintf("Profile %s (%s). %d scenarios, %d model calls (CALL_BUDGET %d).", MODEL_PROFILE, m$id, nrow(sc), 3L * nrow(sc), CALL_BUDGET))
-  if (3L * nrow(sc) > CALL_BUDGET) stop("That is more than CALL_BUDGET.", call. = FALSE)
+  per = 3L + isTRUE(RERANK)
+  message(sprintf("Profile %s (%s). %d scenarios, %d model calls (CALL_BUDGET %d).", MODEL_PROFILE, m$id, nrow(sc), per * nrow(sc), CALL_BUDGET))
+  if (per * nrow(sc) > CALL_BUDGET) stop("That is more than CALL_BUDGET.", call. = FALSE)
   one = function(i) {
     row = sc[i, ]
     res = tryCatch(ask(row$scenario, MODEL_PROFILE, key, con), error = function(e) e)
@@ -512,7 +521,8 @@ main_advice <- function() {
            pass = isTRUE(j$covered / j$points >= ADVICE_PASS) && !isTRUE(j$must_not_given),
            cites_valid = ck$cites_valid, tokens_valid = ck$tokens_valid, display_math = ck$display_math, code_parses = ck$code_parses,
            headings_missing = paste(ck$headings_missing, collapse = "; "), assessments = ck$assessments, uncited = ck$uncited,
-           words = ck$words, sec = sum(res$sec), usd = res$usd + j$usd, reason = j$reason, answer = res$answer, error = NA_character_)
+           words = ck$words, sec = sum(res$sec), usd = res$usd + j$usd, calls = res$calls + 1L, search = res$retrieval$mode,
+           reranked = res$retrieval$reranked, reason = j$reason, answer = res$answer, error = NA_character_)
   }
   A = map(seq_len(nrow(sc)), one) |> list_rbind()
   write_csv(A, ADVICE_ANSWERS_CSV)
@@ -533,7 +543,8 @@ main_advice <- function() {
           "## By scenario", "", md_table(tab), "",
           "## Points missed and the grader's reason", "",
           pmap_chr(list(okA$id, okA$missed, okA$reason), function(i, ms, r) sprintf("- **%s** missed: %s. %s", i, if (nzchar(ms)) ms else "none", r)), "",
-          sprintf("%d model calls, about $%.2f, median %.0f s a scenario.", 3L * nrow(okA), sum(okA$usd, na.rm = TRUE), median(okA$sec)))
+          sprintf("%d model calls, about $%.2f, median %.0f s a scenario.", sum(okA$calls), sum(okA$usd, na.rm = TRUE), median(okA$sec)), "",
+          sprintf("Search: %d of %d by words and meaning, %d reranked.", sum(okA$search == "hybrid"), nrow(okA), sum(okA$reranked)))
   writeLines(rep, ADVICE_REPORT_MD, useBytes = TRUE)
   message("Wrote ", ADVICE_REPORT_MD, " and ", ADVICE_ANSWERS_CSV)
   invisible(A)
