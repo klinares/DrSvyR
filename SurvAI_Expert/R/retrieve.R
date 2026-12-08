@@ -1,24 +1,36 @@
-# Retrieval over data/store/survai.duckdb: BM25 in SQL (tags boost and never filter) and, when the
-#   store has vectors, cosine similarity to the embedded query, the two fused by reciprocal rank.
-# Function definitions and constants only. Used by build/03_store.R, the app and tests/eval.R.
-# Needs dplyr, purrr, stringr, DBI and duckdb attached by the caller.
+# retrieve.R: the library search. Three functions are called from outside this file:
+#   search_library()  passages, formulas and R code for a question, with scores
+#   store_connect()   the DuckDB store, read only, with no extension ever installed or loaded
+#   library_counts()  documents, passages, formulas and code per source
+# (build/store.R also uses tokenize(), weigh_terms() and index_stats(), so that the index is cut into
+#  words exactly as the queries are.)
+# Inside: BM25 in SQL (tags boost and never filter); cosine similarity to each query's embedding over
+#   the FLOAT arrays build/store.R wrote (array_cosine_similarity is built into DuckDB); reciprocal
+#   rank fusion; then one call to the worker model reranks the top RERANK_CANDIDATES. Fallbacks: no
+#   vectors or a failed embedding call -> keywords only; a failed rerank -> the fused order.
+# Function definitions and constants only. Needs dplyr, purrr, stringr, DBI and duckdb attached.
 
-# Tuned by tests/eval.R tune on half of the gold questions (start: heading 3, description 3, topic 2,
-#   formula 2, fn 2, text 1; k1 1.2, b 0.75). Weights stay multiples of 0.5 so sums are exact.
+# Tuned by tests/eval.R on half of the gold questions. Weights stay multiples of 0.5 so sums are exact.
 FIELD_WEIGHTS <- c(heading = 0.5, description = 0.5, topic = 5, formula = 1, fn = 0, text = 0.5)
 TAG_BOOST <- 0.15      # not tuned: the gold questions carry no tags
 BM25_K1 <- 1.2
 BM25_B <- 0.3
-PARENT_WEIGHT <- 0.5   # share of the parent passage's score in find_formulas and find_code
-# Hybrid search: the best HYBRID_BM25_N by keywords and the best HYBRID_VEC_N by meaning, fused by
-#   reciprocal rank: score = sum of 1 / (HYBRID_RRF_K + rank). Tuned by tests/eval.R compare on the
-#   tuning half of the gold questions only.
-HYBRID_RRF_K <- 10
-HYBRID_BM25_N <- 30L
-HYBRID_VEC_N <- 100L
+PARENT_WEIGHT <- 0.5   # share of the parent passage's score in the formula and code keyword scores
+BM25_N <- 30L          # best by keywords per query, before fusion
+VEC_N <- 100L          # best by meaning per query
+RRF_K <- c(keyword = 60, hybrid = 10, vector = 10)   # fusion: score = sum of weight / (RRF_K + rank)
+RAW_WEIGHT <- 3        # the question itself is fused in with this weight (hit@5 0.70 with 0, 0.81 with 3)
+PER_DOC <- 2L          # passages kept per document
+FORMULA_PASSAGES <- 5L # general formulas inside the top passages are added
+SEARCH_K <- c(passages = 10L, formulas = 6L, code = 4L)
+RERANK_CANDIDATES <- 40L
+RERANK_KEEP <- 12L
+RERANK_TEXT_CHARS <- 600L
+RERANK_SCHEMA <- list(type = "object", additionalProperties = FALSE, required = list("best"),
+                      properties = list(best = list(type = "array", items = list(type = "string"))))
 
-# No DuckDB extension is ever installed or loaded, and nothing is written to the shared ~/.duckdb.
-store_connect <- function(path, read_only = TRUE) dbConnect(duckdb(path, read_only = read_only, allow_extensions = FALSE, shared_home = FALSE))
+store_connect <- function(path = STORE_PATH, read_only = TRUE)
+  dbConnect(duckdb(path, read_only = read_only, allow_extensions = FALSE, shared_home = FALSE))
 
 STOP_WORDS <- c(
   "a", "about", "above", "after", "again", "all", "also", "am", "an", "and", "any", "are", "as", "at", "be",
@@ -63,7 +75,6 @@ weigh_terms <- function(con, w = FIELD_WEIGHTS) {
 }
 
 q_values <- function(con, q) paste0("(VALUES ", paste0("(", dbQuoteString(con, q), ")", collapse = ", "), ") AS q(term)")
-q_list <- function(con, x) paste0("[", paste(dbQuoteString(con, x), collapse = ", "), "]")
 
 # SQL for (id, bm25) over one index.
 bm25_sql <- function(con, ix, q, k1 = BM25_K1, b = BM25_B) sprintf(paste(
@@ -81,15 +92,13 @@ tag_where <- function(con, tags) {
         collapse = " OR ")
 }
 
-search_passages <- function(con, query, tags = list(), k = 12, k1 = BM25_K1, b = BM25_B, boost = TAG_BOOST) {
+search_passages <- function(con, query, tags = list(), k = BM25_N) {
   q = query_terms(query)
-  if (!length(q)) q = "\u0001"
   dbGetQuery(con, sprintf(paste(
     "WITH s AS (%s), g AS (SELECT passage_id, count(*) AS ntag FROM passage_tags WHERE %s GROUP BY passage_id)",
-    "SELECT p.passage_id, p.doc_id, p.course, p.heading_path, p.pages, p.description,",
-    "s.bm25 * (1 + %f * coalesce(g.ntag, 0)) AS score, p.text",
-    "FROM s JOIN passages p USING (passage_id) LEFT JOIN g USING (passage_id) ORDER BY score DESC, p.passage_id LIMIT %d"),
-    bm25_sql(con, INDEX$passage, q, k1, b), tag_where(con, tags), boost, as.integer(k))) |> as_tibble()
+    "SELECT passage_id, s.bm25 * (1 + %f * coalesce(g.ntag, 0)) AS score FROM s LEFT JOIN g USING (passage_id)",
+    "ORDER BY score DESC, passage_id LIMIT %d"),
+    bm25_sql(con, INDEX$passage, if (length(q)) q else "\u0001"), tag_where(con, tags), TAG_BOOST, as.integer(k)))$passage_id
 }
 
 # The columns of one formula group (labels are the same on every member): every place it occurs.
@@ -102,29 +111,17 @@ FORMULA_GROUP_SQL <- paste(
   "string_agg(f.doc_id || coalesce(' p. ' || f.page, ' line ' || f.line_from), '; ' ORDER BY f.formula_id) AS places,",
   "list(f.passage_id ORDER BY f.formula_id) AS place_ids")
 
-# One row per formula group: name, symbols and the parent passages all count. Filters: role, design
-#   (any of), topic (of a parent passage), course, general. An empty query lists by number of places.
-find_formulas <- function(con, query, role = NULL, design = NULL, general = TRUE, k = 8, topic = NULL, course = NULL) {
+# Formula groups (general ones) by keywords: name, symbols and the parent passages all count. An
+#   empty query lists them by number of places.
+find_formulas <- function(con, query, k = BM25_N) {
   q = query_terms(query)
-  any_q = length(q) > 0
-  if (!any_q) q = "\u0001"
-  qs = function(x) paste(dbQuoteString(con, x), collapse = ", ")
-  where = c(if (length(role)) sprintf("f.role IN (%s)", qs(role)),
-            if (length(design)) sprintf("list_has_any(string_split(f.f_design, ';'), %s)", q_list(con, design)),
-            if (!is.null(general)) sprintf("f.general = %s", if (isTRUE(general)) "TRUE" else "FALSE"),
-            if (length(course)) sprintf("d.course IN (%s)", qs(course)),
-            if (length(topic)) sprintf(paste("f.group_id IN (SELECT f2.group_id FROM formulas f2 JOIN passage_tags t ON t.passage_id =",
-                                             "coalesce((SELECT a.passage_id FROM passage_aliases a WHERE a.alias_id = f2.passage_id), f2.passage_id)",
-                                             "WHERE t.facet = 'topic' AND t.value IN (%s))"), qs(topic)))
-  sc = if (any_q) sprintf(paste("WITH fs AS (%s), ps AS (%s),",
+  sc = if (length(q)) sprintf(paste("WITH fs AS (%s), ps AS (%s),",
     "pg AS (SELECT f.group_id, max(ps.bm25) AS pb FROM formulas f JOIN ps USING (passage_id) GROUP BY ALL),",
     "sc AS (SELECT group_id, coalesce(fs.bm25, 0) + %f * coalesce(pg.pb, 0) AS score FROM fs FULL JOIN pg USING (group_id))"),
     bm25_sql(con, INDEX$formula, q), bm25_sql(con, INDEX$passage, q), PARENT_WEIGHT) else
     "WITH sc AS (SELECT group_id, count(*) * 1.0 AS score FROM formulas WHERE name <> '' GROUP BY group_id)"
-  dbGetQuery(con, sprintf("%s SELECT %s, sc.score FROM sc JOIN formulas f USING (group_id) JOIN docs d ON d.id = f.doc_id %s
-                          GROUP BY f.group_id, sc.score ORDER BY sc.score DESC, f.group_id LIMIT %d",
-                          sc, FORMULA_GROUP_SQL, if (length(where)) paste("WHERE", paste(where, collapse = " AND ")) else "",
-                          as.integer(k))) |> as_tibble()
+  dbGetQuery(con, sprintf("%s SELECT sc.group_id FROM sc JOIN formulas f USING (group_id) WHERE f.general
+                          GROUP BY sc.group_id, sc.score ORDER BY sc.score DESC, sc.group_id LIMIT %d", sc, as.integer(k)))$group_id
 }
 
 # The formula groups with a member inside the given passages (or a passage they stand for), in the
@@ -135,60 +132,48 @@ formulas_in_passages <- function(con, passage_ids, general = TRUE) {
   r = dbGetQuery(con, sprintf(paste(
     "WITH m AS (SELECT DISTINCT f.group_id, coalesce(a.passage_id, f.passage_id) AS at FROM formulas f",
     "LEFT JOIN passage_aliases a ON a.alias_id = f.passage_id WHERE coalesce(a.passage_id, f.passage_id) IN (%s)%s)",
-    "SELECT %s, list(DISTINCT m.at) AS ats, 0.0 AS score FROM m JOIN formulas f USING (group_id) JOIN docs d ON d.id = f.doc_id GROUP BY f.group_id"),
+    "SELECT %s, list(DISTINCT m.at) AS ats FROM m JOIN formulas f USING (group_id) JOIN docs d ON d.id = f.doc_id GROUP BY f.group_id"),
     ids, if (isTRUE(general)) " AND f.general" else "", FORMULA_GROUP_SQL)) |> as_tibble()
   r |> mutate(at = map_int(ats, function(a) min(match(unlist(a), passage_ids)))) |> arrange(at, group_id) |> select(-at, -ats)
 }
 
-# R examples for a formula, with no model: code from the passages where the formula occurs, then
-#   from the passages just before and after them in the same document (by line), then from
-#   find_code() on the formula's name. Output blocks are left out; at most k, one per block.
-formula_examples <- function(con, place_ids, name, k = 3L) {
-  ids = unique(unlist(place_ids))
-  near = if (length(ids)) dbGetQuery(con, sprintf(paste(
-    "WITH p AS (SELECT passage_id, doc_id FROM passages WHERE passage_id IN (%s)),",
-    "o AS (SELECT passage_id, doc_id, row_number() OVER (PARTITION BY doc_id ORDER BY line_from, passage_id) AS r",
-    "      FROM passages WHERE doc_id IN (SELECT doc_id FROM p)),",
-    "pr AS (SELECT o.doc_id, o.r FROM o JOIN p USING (passage_id)),",
-    "nb AS (SELECT o.passage_id, min(abs(o.r - pr.r)) AS dist FROM o JOIN pr ON o.doc_id = pr.doc_id AND abs(o.r - pr.r) <= 1",
-    "       GROUP BY o.passage_id)",
-    "SELECT c.code_id, c.doc_id, c.passage_id, c.task, c.packages, c.functions, c.code, nb.dist",
-    "FROM code c JOIN nb USING (passage_id) WHERE c.usable ORDER BY nb.dist, c.code_id"),
-    paste(dbQuoteString(con, ids), collapse = ", "))) |> as_tibble() else tibble()
-  found = find_code(con, name %||% "", k = k)
-  bind_rows(near, found) |> distinct(code_id, .keep_all = TRUE) |> head(k)
-}
-
-find_code <- function(con, query, packages = NULL, functions = NULL, k = 8) {
+find_code <- function(con, query, k = BM25_N) {
   q = query_terms(query)
   if (!length(q)) q = "\u0001"
-  where = c(if (length(packages)) sprintf("list_has_any(string_split(c.packages, ';'), %s)", q_list(con, packages)),
-            if (length(functions)) sprintf("list_has_any(string_split(c.functions, ';'), %s)", q_list(con, functions)))
   dbGetQuery(con, sprintf(paste(
-    "WITH cs AS (%s), ps AS (%s),",
-    "sc AS (SELECT c.code_id, coalesce(cs.bm25, 0) + %f * coalesce(ps.bm25, 0) AS score FROM code c",
-    "LEFT JOIN cs USING (code_id) LEFT JOIN ps USING (passage_id) WHERE c.usable AND (cs.bm25 IS NOT NULL OR ps.bm25 IS NOT NULL))",
-    "SELECT c.code_id, c.doc_id, c.passage_id, c.task, c.packages, c.functions, sc.score, c.code",
-    "FROM sc JOIN code c USING (code_id) %s ORDER BY sc.score DESC, c.code_id LIMIT %d"),
-    bm25_sql(con, INDEX$code, q), bm25_sql(con, INDEX$passage, q), PARENT_WEIGHT,
-    if (length(where)) paste("WHERE", paste(where, collapse = " AND ")) else "", as.integer(k))) |> as_tibble()
+    "WITH cs AS (%s), ps AS (%s)",
+    "SELECT c.code_id, coalesce(cs.bm25, 0) + %f * coalesce(ps.bm25, 0) AS score FROM code c",
+    "LEFT JOIN cs USING (code_id) LEFT JOIN ps USING (passage_id) WHERE c.usable AND (cs.bm25 IS NOT NULL OR ps.bm25 IS NOT NULL)",
+    "ORDER BY score DESC, c.code_id LIMIT %d"),
+    bm25_sql(con, INDEX$code, q), bm25_sql(con, INDEX$passage, q), PARENT_WEIGHT, as.integer(k)))$code_id
 }
 
-# What the app's source window shows. An alias id is shown as the passage it duplicates.
-source_card <- function(con, passage_id) {
-  r = dbGetQuery(con, paste(
-    "SELECT p.passage_id, d.markdown, d.title, p.heading_path, p.pages, p.line_from, p.line_to, p.description, p.text",
-    "FROM passages p JOIN docs d ON d.id = p.doc_id",
-    "WHERE p.passage_id = coalesce((SELECT a.passage_id FROM passage_aliases a WHERE a.alias_id = ?), ?)"),
-    params = list(passage_id, passage_id))
-  if (!nrow(r)) return(NULL)
-  as.list(r[1, ])
+id_list <- function(con, ids) paste(dbQuoteString(con, ids), collapse = ", ")
+
+# Rows of the given ids, in their order, with a score column.
+formula_rows <- function(con, ids, score) {
+  if (!length(ids)) return(tibble())
+  r = dbGetQuery(con, sprintf("SELECT %s FROM formulas f JOIN docs d ON d.id = f.doc_id WHERE f.group_id IN (%s) GROUP BY f.group_id",
+                              FORMULA_GROUP_SQL, id_list(con, ids))) |> as_tibble()
+  r[match(ids, r$group_id), ] |> mutate(score = score)
+}
+code_rows <- function(con, ids, score) {
+  if (!length(ids)) return(tibble())
+  r = dbGetQuery(con, sprintf("SELECT code_id, doc_id, passage_id, task, packages, functions, code FROM code WHERE code_id IN (%s)",
+                              id_list(con, ids))) |> as_tibble()
+  r[match(ids, r$code_id), ] |> mutate(score = score)
 }
 
-# ---- vectors and hybrid search ------------------------------------------------------------------------------
-# The vector tables (passage_vec, formula_vec, code_vec) are FLOAT arrays made by build/03_store.R;
-#   array_cosine_similarity is built into DuckDB, so no extension is loaded. Tags boost the keyword
-#   list only.
+# What a source shows, for each id as given (an alias id shows the passage it duplicates).
+passage_cards <- function(con, ids) {
+  if (!length(ids)) return(tibble(id = character(), title = character(), markdown = character(), heading_path = character(),
+                                  pages = character(), description = character(), text = character()))
+  r = dbGetQuery(con, sprintf(paste(
+    "SELECT i.id, d.title, d.markdown, p.heading_path, p.pages, p.description, p.text FROM (SELECT unnest([%s]) AS id) i",
+    "LEFT JOIN passage_aliases a ON a.alias_id = i.id JOIN passages p ON p.passage_id = coalesce(a.passage_id, i.id)",
+    "JOIN docs d ON d.id = p.doc_id"), id_list(con, ids))) |> as_tibble()
+  r[match(ids, r$id), ] |> mutate(id = ids, across(-id, function(x) coalesce(x, "")))
+}
 
 # The model and dimensions of the store's vectors, or NULL when it has none.
 store_vectors <- function(con) {
@@ -199,50 +184,95 @@ store_vectors <- function(con) {
 vec_literal <- function(v) sprintf("[%s]::FLOAT[%d]", paste(formatC(v, digits = 9, format = "g"), collapse = ","), length(v))
 
 # The ids of one vector table, nearest first. where: an SQL condition on the id.
-nearest <- function(con, table, id, qvec, k, where = "TRUE") dbGetQuery(con, sprintf(
+nearest <- function(con, table, id, qvec, k = VEC_N, where = "TRUE") dbGetQuery(con, sprintf(
   "SELECT %2$s AS id, array_cosine_similarity(vec, %3$s) AS sim FROM %1$s WHERE %4$s ORDER BY sim DESC, id LIMIT %5$d",
   table, id, vec_literal(qvec), where, as.integer(k)))$id
 
 # Reciprocal rank fusion of ranked id vectors: a tibble(id, score), best first, ties by id.
-rrf_fuse <- function(lists, weights = rep(1, length(lists)), rrf_k = HYBRID_RRF_K) {
+rrf_fuse <- function(lists, weights = rep(1, length(lists)), rrf_k = RRF_K[["hybrid"]]) {
   x = list_rbind(map2(lists, weights, function(ids, w) tibble(id = as.character(ids), part = w / (rrf_k + seq_along(ids)))))
   if (!nrow(x)) return(tibble(id = character(), score = double()))
   x |> group_by(id) |> summarise(score = sum(part), .groups = "drop") |> arrange(desc(score), id)
 }
 
-# The passages of the given ids, in their order, with the columns search_passages() returns.
-passages_by_id <- function(con, ids, score) {
-  if (!length(ids)) return(search_passages(con, "", k = 0))
-  r = dbGetQuery(con, sprintf("SELECT passage_id, doc_id, course, heading_path, pages, description, text FROM passages WHERE passage_id IN (%s)",
-                              paste(dbQuoteString(con, ids), collapse = ", "))) |> as_tibble()
-  r[match(ids, r$passage_id), ] |> mutate(score = score, .before = text)
+# The embeddings of the search strings: list(v = named by string, mode, note, usd). When there can be
+#   none (no vectors in the store, no embedding model or key, a failed call) mode is "keyword" and
+#   note says why.
+search_vectors <- function(con, texts, mode, profile, key) {
+  keyword = function(note = NULL) {
+    if (!is.null(note)) message("Searching by keywords only: ", note)
+    list(v = NULL, mode = "keyword", note = note, usd = 0)
+  }
+  if (identical(mode, "keyword")) return(keyword())
+  meta = store_vectors(con)
+  if (is.null(meta)) return(keyword("the store has no vectors"))
+  e = query_embedder(profile, key)
+  if (is.null(e)) return(keyword("no embedding model or key"))
+  if (!identical(meta$model, e$model) || isTRUE(meta$dimensions != e$dimensions))
+    return(keyword("the store's vectors were made with another model: run build/store.R"))
+  r = tryCatch(e$run(texts), error = function(err) err)
+  if (inherits(r, "error")) return(keyword(conditionMessage(r)))
+  list(v = set_names(map(seq_along(texts), function(i) r$vectors[i, ]), texts), mode = mode, note = NULL, usd = r$usd)
 }
 
-vector_passages <- function(con, qvec, k = HYBRID_VEC_N) nearest(con, "passage_vec", "passage_id", qvec, k)
+# One call to the worker: the ids it puts first, best first. Never stops a search: on any failure
+#   the order is NULL (the fused order stands) and note says why.
+rerank_ids <- function(con, question, ids, profile, key) tryCatch({
+  p = passage_cards(con, ids)
+  user = paste0("Question:\n", question, "\n\nPassages:\n\n", paste0("[P", seq_along(ids), "] ", p$heading_path, "\nDescription: ",
+                p$description, "\n", str_sub(p$text, 1L, RERANK_TEXT_CHARS), collapse = "\n\n"))
+  r = call_model(call_model_for(profile, "rerank"), "rerank", read_reflex("rerank.md"), user, key, RERANK_SCHEMA)
+  best = tryCatch(as.character(unlist(parse_json_reply(r)$best)), error = function(e) character())
+  n = suppressWarnings(as.integer(str_match(str_trim(best), "^\\[?[Pp](\\d+)\\]?$")[, 2]))
+  n = unique(n[!is.na(n) & n >= 1L & n <= length(ids)])
+  if (!length(n)) message("Rerank: the reply could not be used; keeping the search order.")
+  list(order = if (length(n)) ids[head(n, RERANK_KEEP)], calls = 1L, usd = attr(r, "usage")$usd %||% 0,
+       note = if (!length(n)) "the reranking reply could not be used")
+}, error = function(e) {
+  message("Rerank failed; keeping the search order: ", conditionMessage(e))
+  list(order = NULL, calls = 1L, usd = 0, note = conditionMessage(e))
+})
 
-# search_passages() with the meaning of the query added. qvec: the query's embedding.
-search_hybrid <- function(con, query, qvec, tags = list(), k = 12, n_bm25 = HYBRID_BM25_N, n_vec = HYBRID_VEC_N, rrf_k = HYBRID_RRF_K) {
-  f = rrf_fuse(list(search_passages(con, query, tags = tags, k = n_bm25)$passage_id, vector_passages(con, qvec, n_vec)), rrf_k = rrf_k) |>
-    head(k)
-  passages_by_id(con, f$id, f$score)
-}
-
-# find_formulas() (general formulas) with the meaning of the query added.
-find_formulas_hybrid <- function(con, query, qvec, k = 8) {
+# The search. queries: the strings to search (each with weight 1); question: searched too, with
+#   weight RAW_WEIGHT, and what the rerank judges against. k: passages, or c(passages =, formulas =,
+#   code =). mode: "hybrid", "keyword" or "vector" (the tests). Returns list(passages (with their
+#   text), formulas, code, cards (what each source shows, by passage id), mode, note, reranked,
+#   rerank_note, calls (model calls made: the rerank), usd (embedding and rerank), functions (every
+#   R function in the library's code, for the answer check)).
+search_library <- function(con, queries, k = SEARCH_K, question = queries[1], tags = list(), profile = MODEL_PROFILE,
+                           key = profile_key(profile), mode = RETRIEVAL_MODE, rerank = RERANK) {
+  k = as.list(replace(SEARCH_K, if (is.null(names(k))) "passages" else names(k), k))
+  w = c(set_names(rep(1, length(queries)), queries), set_names(RAW_WEIGHT, question %||% ""))
+  w = w[nzchar(str_squish(names(w))) & !duplicated(names(w))]
+  vx = if (length(w)) search_vectors(con, names(w), mode, profile, key) else list(mode = "keyword", usd = 0)
+  fuse = function(bm, vec) {
+    runs = unlist(imap(w, function(wt, q) map(compact(list(if (vx$mode != "vector") bm(q), if (!is.null(vx$v[[q]])) vec(vx$v[[q]]))),
+                                              function(ids) list(ids = ids, wt = wt))), recursive = FALSE)
+    rrf_fuse(map(runs, "ids"), map_dbl(runs, "wt"), RRF_K[[vx$mode]])
+  }
+  P = fuse(function(q) search_passages(con, q, tags), function(v) nearest(con, "passage_vec", "passage_id", v))
+  rr = if (isTRUE(rerank) && k$passages > 0 && nrow(P) > 1) rerank_ids(con, question, head(P$id, RERANK_CANDIDATES), profile, key)
+  ord = unique(c(rr$order, P$id))
+  P = tibble(passage_id = ord, score = P$score[match(ord, P$id)], doc_id = str_remove(ord, "#[^#]*$")) |>   # file names may hold "#"
+    group_by(doc_id) |> filter(row_number() <= PER_DOC) |> ungroup() |> head(k$passages)
   general = "group_id IN (SELECT group_id FROM formulas WHERE general)"
-  f = rrf_fuse(list(find_formulas(con, query, k = HYBRID_BM25_N)$group_id,
-                    nearest(con, "formula_vec", "group_id", qvec, HYBRID_VEC_N, general))) |> head(k)
-  if (!nrow(f)) return(find_formulas(con, query, k = k))
-  r = dbGetQuery(con, sprintf("SELECT %s FROM formulas f JOIN docs d ON d.id = f.doc_id WHERE f.group_id IN (%s) GROUP BY f.group_id",
-                              FORMULA_GROUP_SQL, paste(dbQuoteString(con, f$id), collapse = ", "))) |> as_tibble()
-  r[match(f$id, r$group_id), ] |> mutate(score = f$score)
+  Fs = if (!length(w)) tibble(id = find_formulas(con, "", k$formulas), score = NA_real_) else if (k$formulas > 0)
+    fuse(function(q) find_formulas(con, q), function(v) nearest(con, "formula_vec", "group_id", v, where = general))
+  inp = if (nrow(P)) formulas_in_passages(con, head(P$passage_id, FORMULA_PASSAGES))[["group_id"]]
+  fid = head(unique(c(head(Fs$id, ceiling(k$formulas * 0.8)), inp, Fs$id)), k$formulas)
+  Ks = if (k$code > 0 && length(w)) fuse(function(q) find_code(con, q), function(v) nearest(con, "code_vec", "code_id", v)) |> head(k$code)
+  Fm = formula_rows(con, fid, Fs$score[match(fid, Fs$id)])
+  Kc = code_rows(con, Ks$id, Ks$score)
+  cards = passage_cards(con, unique(c(P$passage_id, Fm[["passage_id"]], Kc[["passage_id"]])))
+  list(passages = left_join(P, cards, by = c(passage_id = "id")), formulas = Fm, code = Kc, cards = cards, mode = vx$mode,
+       note = vx$note, reranked = !is.null(rr$order), rerank_note = rr$note, calls = rr$calls %||% 0L,
+       usd = sum(vx$usd, rr$usd, na.rm = TRUE), functions = dbGetQuery(con, "SELECT DISTINCT fn FROM code_functions WHERE fn IS NOT NULL")$fn)
 }
 
-# find_code() with the meaning of the query added.
-find_code_hybrid <- function(con, query, qvec, k = 8) {
-  f = rrf_fuse(list(find_code(con, query, k = HYBRID_BM25_N)$code_id, nearest(con, "code_vec", "code_id", qvec, HYBRID_VEC_N))) |> head(k)
-  if (!nrow(f)) return(find_code(con, query, k = k))
-  r = dbGetQuery(con, sprintf("SELECT code_id, doc_id, passage_id, task, packages, functions, code FROM code WHERE code_id IN (%s)",
-                              paste(dbQuoteString(con, f$id), collapse = ", "))) |> as_tibble()
-  r[match(f$id, r$code_id), ] |> mutate(score = f$score, .before = code)
-}
+# Documents, passages, formulas and usable code blocks per source.
+library_counts <- function(con) dbGetQuery(con, paste(
+  "SELECT d.source, count(DISTINCT d.id) AS Documents,",
+  "(SELECT count(*) FROM passages p WHERE p.source = d.source) AS Passages,",
+  "(SELECT count(*) FROM formulas f WHERE f.source = d.source) AS Formulas,",
+  "(SELECT count(*) FROM code c WHERE c.source = d.source AND c.usable) AS \"Code examples\"",
+  "FROM docs d GROUP BY d.source ORDER BY d.source")) |> as_tibble()

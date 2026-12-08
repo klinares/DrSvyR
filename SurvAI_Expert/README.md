@@ -221,3 +221,23 @@ Run from inside `SurvAI_Expert/`, after the store is built.
 `tests/gold.csv` holds the 108 gold questions. `tests/eval_report_home.md` is the home run, kept
 in git as the baseline; each run of the eval prints its name at the end so the two can be
 compared. The three output files are rewritten by every run and are ignored by git.
+
+## Upgrades
+
+**ragnar (checked 2026-12-07, ragnar 0.3.0 with duckdb 1.5.5).** No: ragnar cannot build or query a store
+here without fetching DuckDB extensions at run time. `ragnar_store_connect()` runs
+`INSTALL fts; INSTALL vss; LOAD fts; LOAD vss;`, its keyword search is the `fts` extension's
+`match_bm25()`, and `ragnar_store_build_index()` installs `vss` for its vector index. On a Linux Connect
+server with no internet access, and under this app's rule that no extension is ever installed or
+loaded (`allow_extensions = FALSE` in `store_connect()`), that fails.
+
+What a swap would take, all behind `search_library()` so that nothing else changes:
+1. Put the `fts` and `vss` extension files for the server's DuckDB version and platform in a folder
+   shipped with the app, and connect with `extension_directory` set to it and
+   `autoinstall_known_extensions = false`, dropping `allow_extensions = FALSE` (a rule change to agree
+   with whoever runs the server).
+2. Rebuild the store with `ragnar_store_create()` and `ragnar_store_insert()`, giving it an `embed`
+   function that wraps `embed_texts()` (R/embed.R), so the work endpoint is still the only one called.
+3. Inside `search_library()`, replace the BM25 SQL, `nearest()` and `rrf_fuse()` with
+   `ragnar_retrieve()`, keep the worker rerank, and map its chunks back to passages, formulas and code.
+4. Rerun `tests/eval.R compare rerank` and keep it only if it is at least as good.

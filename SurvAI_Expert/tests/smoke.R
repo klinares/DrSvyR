@@ -9,14 +9,6 @@ ok <- function(what, cond) {
   cat("ok  ", what, "\n", sep = "")
 }
 html_of <- function(x) paste(as.character(if (is.list(x)) x$html else x), collapse = "")
-# Lets promises and the ExtendedTask finish: run later's queue and flush, up to n times (no loop).
-settle <- function(session, done, n = 100) {
-  later::run_now(0.05)
-  session$flushReact()
-  if (isTRUE(done()) || n == 0) return(invisible(isTRUE(done())))
-  settle(session, done, n - 1)
-}
-
 # ---- the app loads, the store opens --------------------------------------------------------------
 
 app <- shiny::shinyAppDir(".")   # loaded the way Connect loads it
@@ -32,8 +24,11 @@ ok("the app reads a key from the environment only through profile_key() (console
    local({ code = unlist(map(c("app.R", list.files("R", full.names = TRUE)), readLines, warn = FALSE))
            all(grepl("SURVAI_PROFILE|profile_key <-", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) }))
 con <- store_connect(STORE_PATH)
+# No calls here: keyword search and no rerank, unless a check stubs them.
+RETRIEVAL_MODE <- "keyword"
+RERANK <- FALSE
 ok("the store opens read only and has passages, formulas and code", local({
-  n = store_counts(con)
+  n = library_counts(con)
   sum(n$Passages) > 1000 && sum(n$Formulas) > 1000 && sum(n$`Code examples`) > 1000 &&
     inherits(tryCatch(dbExecute(con, "CREATE TABLE x (a INTEGER)"), error = function(e) e), "error") }))
 
@@ -70,68 +65,72 @@ ok("sources hidden: the formula is shown, with no citation, no source link, no d
 ok("sources hidden: a Check: sentence no longer names source numbers",
    identical(hide_sources("Check: S2 and S4 give different denominators [S2, S4]."), "Check: the passages give different denominators."))
 
-# Hybrid search with a stand-in embedder (no call): every search string gets the vector of one stored
-#   passage, so the meaning list is known. A store without vectors, a missing key or a failed call
-#   falls back to keywords and says why.
-fake_embedder <- function(qv, model = store_vectors(con)$model, dims = store_vectors(con)$dimensions) list(
+# The search interface with a stand-in embedder (no call): every search string gets the vector of one
+#   stored passage, so the meaning list is known. A store without vectors, a missing key or a failed
+#   call falls back to keywords and says why.
+meta <- if ("embed_meta" %in% dbListTables(con)) dbGetQuery(con, "SELECT model, dimensions FROM embed_meta") else NULL
+fake_embedder <- function(qv, model = meta$model, dims = meta$dimensions) function(profile, key) list(
   model = model, dimensions = dims, run = function(texts) list(vectors = matrix(rep(qv, length(texts)), nrow = length(texts), byrow = TRUE), usd = 0))
-if (!is.null(store_vectors(con))) local({
+with_stub <- function(name, value, code) {
+  real = get(name, envir = globalenv())
+  on.exit(assign(name, real, envir = globalenv()))
+  assign(name, value, envir = globalenv())
+  code
+}
+ok("search_library returns passages with their text, formulas and code, with scores", local({
+  r = search_library(con, "variance of the ratio estimator", mode = "keyword", rerank = FALSE)
+  nrow(r$passages) == 10L && all(nzchar(r$passages$text)) && nrow(r$formulas) >= 1 && nrow(r$code) >= 1 &&
+    all(c("score", "latex") %in% names(r$formulas)) && "score" %in% names(r$code) && r$mode == "keyword" && r$calls == 0L
+}))
+if (!is.null(meta)) local({
   one = dbGetQuery(con, "SELECT passage_id, CAST(vec AS FLOAT[]) AS vec FROM passage_vec ORDER BY passage_id LIMIT 1")
   qv = unlist(one$vec)
-  ok("hybrid: the nearest passage to its own vector is itself", identical(vector_passages(con, qv, 1L), one$passage_id))
-  vx = query_vectors(con, plan, fake_embedder(qv), mode = "hybrid")
-  gh = gather(con, plan, vectors = vx)
-  ok("hybrid: the plan's strings are embedded together and the meaning list reaches the sources",
-     vx$mode == "hybrid" && identical(names(vx$v), plan_texts(plan)) && gh$retrieval$mode == "hybrid" &&
-       one$passage_id %in% gh$sources$passage_id && nrow(gh$formulas) >= 1 && nrow(gh$code) >= 1)
-  fail = list(model = store_vectors(con)$model, dimensions = store_vectors(con)$dimensions, run = function(texts) stop("endpoint down"))
-  down = suppressMessages(query_vectors(con, plan, fail, mode = "hybrid"))
+  with_stub("query_embedder", fake_embedder(qv), {
+    v = search_library(con, "zzzz qqqq", mode = "vector", rerank = FALSE, profile = "test", key = "k")
+    h = search_library(con, plan$queries, question = plan$question, mode = "hybrid", rerank = FALSE, profile = "test", key = "k")
+    ok("hybrid: by meaning the nearest passage to its own vector comes first, and the meaning list reaches the fused list",
+       v$mode == "vector" && identical(v$passages$passage_id[1], one$passage_id) && h$mode == "hybrid" && one$passage_id %in% h$passages$passage_id)
+  })
+  kw = search_library(con, plan$queries, question = plan$question, mode = "keyword", rerank = FALSE)$passages$passage_id
+  down = with_stub("query_embedder", function(profile, key) list(model = meta$model, dimensions = meta$dimensions,
+                                                                 run = function(texts) stop("endpoint down")),
+                   suppressMessages(search_library(con, plan$queries, question = plan$question, mode = "hybrid", rerank = FALSE, profile = "test", key = "k")))
+  other = with_stub("query_embedder", fake_embedder(qv, "other"), suppressMessages(search_library(con, "x", mode = "hybrid", rerank = FALSE, profile = "test", key = "k")))
   ok("hybrid: a failed call, no embedder or another model's vectors fall back to keywords, flagged",
-     down$mode == "keyword" && grepl("endpoint down", down$note) &&
-       identical(gather(con, plan, vectors = down)$sources$passage_id, g$sources$passage_id) &&
-       suppressMessages(query_vectors(con, plan, NULL, mode = "hybrid"))$mode == "keyword" &&
-       grepl("another model", suppressMessages(query_vectors(con, plan, fake_embedder(qv, "other"), mode = "hybrid"))$note) &&
-       is.null(query_vectors(con, plan, fake_embedder(qv), mode = "keyword")$note))
+     down$mode == "keyword" && grepl("endpoint down", down$note) && identical(down$passages$passage_id, kw) &&
+       suppressMessages(search_library(con, "x", mode = "hybrid", rerank = FALSE, profile = "test", key = ""))$mode == "keyword" &&
+       grepl("another model", other$note))
 }) else cat("--   hybrid: this store has no vectors, those checks are skipped\n")
 
 # Rerank, with the model stubbed: the picked passages lead, invented ids are dropped, and a reply
 #   that cannot be used or a failed call keeps the search order. One call either way.
-rerank_check <- function() {
-  real = call_model
-  on.exit(assign("call_model", real, envir = globalenv()))
-  seen = new.env()
-  stub = function(reply) assign("call_model", function(m, kind, system, user, key, schema = NULL) {
-    seen$kind = kind; seen$user = user
-    if (is.null(reply)) stop("HTTP 500")
-    structure(reply, usage = list(tokens = c(input = 1, output = 1, cached = 0), sec = 1, usd = 0.01))
-  }, envir = globalenv())
-  ranked = gather_ranked(con, plan)
-  ids = rerank_ids(ranked)
-  stub('{"best": ["P3", "P99", "P1", "P3"]}')
-  rr = rerank_passages(con, plan, ranked, "test", "k")
-  ok("rerank: the model sees at most 40 passages with heading, description and the start of the text",
-     seen$kind == "rerank" && length(ids) <= RERANK_CANDIDATES && grepl(sprintf("[P%d] ", length(ids)), seen$user, fixed = TRUE) &&
-       !grepl(sprintf("[P%d] ", length(ids) + 1L), seen$user, fixed = TRUE) && grepl("Description: ", seen$user, fixed = TRUE))
-  g3 = gather(con, plan, ranked = ranked, rerank = rr)
-  ok("rerank: the picked passages lead, in order, and an invented id is dropped",
-     identical(rr$order, ids[c(3, 1)]) && identical(head(g3$sources$passage_id, 2), ids[c(3, 1)]) && g3$retrieval$reranked &&
-       g3$retrieval$rerank_calls == 1L)
-  stub("no ids here")
-  bad = suppressMessages(rerank_passages(con, plan, ranked, "test", "k"))
-  stub(NULL)
-  down = suppressMessages(rerank_passages(con, plan, ranked, "test", "k"))
-  g4 = gather(con, plan, ranked = ranked, rerank = down)
-  ok("rerank: a reply that cannot be used, or a failed call, keeps the search order and still counts",
-     is.null(bad$order) && is.null(down$order) && bad$calls == 1L && down$calls == 1L && !g4$retrieval$reranked &&
-       identical(g4$sources$passage_id, g$sources$passage_id))
-  r = ask_result(plan$question, plan, g3, canned, c(plan = 0, search = 0), "ask-open")
-  ok("rerank: the result counts the rerank call and its cost", r$calls == 2L && r$usd == 0.01)
+seen <- new.env()
+stub_model <- function(reply) function(m, kind, system, user, key, schema = NULL) {
+  seen$kind = kind; seen$user = user
+  if (is.null(reply)) stop("HTTP 500")
+  structure(reply, usage = list(tokens = c(input = 1, output = 1, cached = 0), sec = 1, usd = 0.01))
 }
-rerank_check()
+local({
+  base = with_stub("PER_DOC", 100L, search_library(con, plan$queries, k = 60, question = plan$question, rerank = FALSE))$passages$passage_id
+  rr = with_stub("call_model", stub_model('{"best": ["P3", "P99", "P1", "P3"]}'),
+                 with_stub("PER_DOC", 100L, search_library(con, plan$queries, question = plan$question, rerank = TRUE, profile = "test", key = "k")))
+  n = min(length(base), RERANK_CANDIDATES)
+  ok("rerank: the worker sees at most 40 passages with heading, description and the start of the text",
+     seen$kind == "rerank" && grepl(sprintf("[P%d] ", n), seen$user, fixed = TRUE) && !grepl(sprintf("[P%d] ", n + 1L), seen$user, fixed = TRUE) &&
+       grepl("Description: ", seen$user, fixed = TRUE))
+  ok("rerank: the picked passages lead, in order, an invented id is dropped, and the call and its cost are counted",
+     identical(head(rr$passages$passage_id, 2), base[c(3, 1)]) && rr$reranked && rr$calls == 1L && rr$usd == 0.01)
+  keyword = search_library(con, plan$queries, question = plan$question, rerank = FALSE)$passages$passage_id
+  bad = with_stub("call_model", stub_model("no ids here"), suppressMessages(search_library(con, plan$queries, question = plan$question, rerank = TRUE, profile = "test", key = "k")))
+  fail = with_stub("call_model", stub_model(NULL), suppressMessages(search_library(con, plan$queries, question = plan$question, rerank = TRUE, profile = "test", key = "k")))
+  ok("rerank: a reply that cannot be used, or a failed call, keeps the search order and still counts",
+     !bad$reranked && !fail$reranked && bad$calls == 1L && fail$calls == 1L && identical(bad$passages$passage_id, keyword) &&
+       identical(fail$passages$passage_id, keyword) && grepl("HTTP 500", fail$rerank_note))
+})
 
 ok("a formula question also gathers R code, and a pinned formula comes first", local({
-  pin = find_formulas(con, "design effect intraclass correlation", k = 1)
-  gp = gather(con, plan, pin = pin)
+  pin = search_library(con, "design effect intraclass correlation", k = c(passages = 0, formulas = 1, code = 0), rerank = FALSE)$formulas
+  gp = gather(con, plan, pin = select(pin, -score))
   nrow(g$code) > 0 && identical(gp$formulas$group_id[1], pin$group_id) && gp$formulas$fid[1] == "F1"
 }))
 
@@ -150,7 +149,7 @@ ok("an advice plan keeps its mode, decision and known error sources; a plan with
 g_a <- gather(con, plan_a)
 ok("advice gathers at most 12 passages, at most 2 from one document, across its parts, with a formula",
    local({ P = g_a$sources[g_a$sources$kind == "passage", ]
-           nrow(P) >= 6 && nrow(P) <= GATHER_ADVICE_PASSAGES && max(table(P$doc_id)) <= GATHER_PER_DOC && nrow(g_a$formulas) >= 1 }))
+           nrow(P) >= 6 && nrow(P) <= GATHER_PASSAGES[["advice"]] && max(table(P$doc_id)) <= PER_DOC && nrow(g_a$formulas) >= 1 }))
 my_survey <- list(population = "adults in the country", counts = "5,000 selected, 1,400 answered", weight = "wt", strata = "", cluster = "psu")
 ok("the request for advice names the decision, the error sources, the survey and the columns, and does not split into questions",
    local({ u = answer_user(plan_a$question, g_a, NULL, my_survey)
@@ -202,13 +201,13 @@ json_again_check <- function() {
 }
 ok("a reply that is not valid JSON is asked for once more, and both calls are counted", json_again_check())
 
-stub_ask <- function(question, profile, key, con, context, my_data, open_input, on_stage, on_text = function(x) NULL, pin = NULL, mode = NULL) {
-  on_stage("plan"); on_stage("search"); on_stage("answer"); on_text("The ratio estimator")
+stub_ask <- function(question, profile, key, con, context = NULL, my_data = NULL, open_input = NULL, pin = NULL, mode = NULL, on_stage) {
+  on_stage("plan"); on_stage("search"); on_stage("answer")
   .stub$my_data = my_data
   .stub$mode = mode
   .stub$pin = pin
   .stub$question = question
-  promises::promise_resolve(ask_result(question, plan, g, canned, c(plan = 0, search = 0), open_input))
+  ask_result(question, plan, g, canned, c(plan = 0, search = 0), open_input)
 }
 .stub <- new.env()
 
@@ -219,7 +218,6 @@ run_ask <- function(show) {
     set_session_key("not-a-real-key", session$token)
     session$setInputs(question = plan$question, weight = "wt", strata = "strat", cluster = "psu", fpc = "", replicates = "",
                       outcomes = "", design = "", ask = 1)
-    settle(session, function() !is.null(result()))
     h = output$answer$html
     if (show) {
       ok("Ask, sources shown: one collapsed Sources line with only the cited sources, no count of uncited sentences",
@@ -230,10 +228,9 @@ run_ask <- function(show) {
       ok("Ask: left to the tool, no mode is forced; the mode used is shown under the answer",
          is.null(.stub$mode) && grepl("Quick answer, written from the library", h, fixed = TRUE))
       session$setInputs(answer_mode = "advice", population = "adults", ask = 2)
-      settle(session, function() identical(.stub$mode, "advice"))
       ok("Ask: 'Advise me' forces advice, and My survey reaches the question", identical(.stub$mode, "advice") && identical(.stub$my_data$population, "adults"))
       session$setInputs(open = "S1")
-      ok("Ask: clicking a source opens its passage in a window", identical(shown(), "S1"))
+      ok("Ask: clicking a source opens its passage in a window", grepl("Text file", as.character(card_content(as.list(result()$cited[1, ])))))
       session$setInputs(new_topic = 1)
       ok("Ask: New topic clears the follow-up", is.null(context()))
     } else {
@@ -245,6 +242,7 @@ run_ask <- function(show) {
   })
   state
 }
+RERANK <- TRUE   # the call counts the pages show; every search below is stubbed or sets rerank itself
 invisible(run_ask(TRUE))
 my_state <- run_ask(FALSE)
 
@@ -252,7 +250,7 @@ run_formulas <- function(show) {
   SHOW_SOURCES <<- show
   ui = as.character(formulas_ui("formulas"))
   shiny::testServer(formulas_server, args = list(state = my_state, con = con, asker = stub_ask), {
-    session$setInputs(query = "variance of the ratio estimator", role = NULL, design = NULL, topic = NULL, course = NULL, general = TRUE)
+    session$setInputs(query = "variance of the ratio estimator")
     session$elapse(500)
     ok(sprintf("Formulas (sources %s): a search lists formula groups", if (show) "shown" else "hidden"),
        nrow(found()) > 0 && grepl("ratio", html_of(output$results), ignore.case = TRUE))
@@ -263,15 +261,12 @@ run_formulas <- function(show) {
          (grepl("survai-code", d) || grepl("No example in the library for this formula.", d, fixed = TRUE)))
     if (show) {
       ok("Formulas, sources shown: courses, documents and the places of a formula are listed",
-         grepl("Where it occurs", d) && grepl(">Course<", ui) && grepl("text-muted", html_of(output$results)))
-      session$setInputs(open = unlist(found()$place_ids[1])[1])
-      ok("Formulas: a place opens the source card", grepl("Text file", html_of(output$`card-body`)))
+         grepl("Where it occurs", d) && grepl("text-muted", html_of(output$results)))
     } else {
-      ok("Formulas, sources hidden: no course, document or places", !grepl("Where it occurs", d) && !grepl(">Course<", ui) &&
+      ok("Formulas, sources hidden: no course, document or places", !grepl("Where it occurs", d) &&
            !grepl("text-muted", html_of(output$results)))
       set_session_key("not-a-real-key", session$token)
       session$setInputs(how_btn = 1)
-      settle(session, function() !is.null(how()))
       ok("Formulas: Show me how in R asks about this formula, pinned first, with My data from the Ask tab",
          identical(.stub$pin$group_id, found()$group_id[1]) && identical(.stub$my_data$weight, "wt") &&
            grepl(found()$name[1], .stub$question, fixed = TRUE) && grepl("<math", html_of(output$how)))
@@ -280,12 +275,8 @@ run_formulas <- function(show) {
 }
 run_formulas(TRUE)
 run_formulas(FALSE)
-ok("formula_examples: code from the formula's passage or its neighbours, at most 3, no output blocks", local({
-  f = find_formulas(con, "design effect intraclass correlation", k = 1)
-  ex = formula_examples(con, f$place_ids, f$name)
-  nrow(ex) <= 3L && !any(dbGetQuery(con, sprintf("SELECT is_output FROM code WHERE code_id IN (%s)",
-                                                  paste(dbQuoteString(con, c(ex$code_id, "none")), collapse = ", ")))$is_output)
-}))
+ok("Formulas: an empty search lists formulas by number of places, with no model call",
+   nrow(search_library(con, "", k = c(passages = 0, formulas = 5, code = 0))$formulas) == 5L)
 
 # A small PDF with text, made here; and a Word file when a zip program is at hand.
 pdf_file <- tempfile(fileext = ".pdf")
@@ -307,13 +298,12 @@ if (nzchar(Sys.which("zip"))) local({
   ok("Report: text comes out of a Word file", grepl("jackknife", report_text(f, "r.docx")$pages[1]))
 }) else cat("--   Report: no zip program here, the Word check is skipped\n")
 
-stub_read <- function(rep, profile, key) promises::promise_resolve(list(text = "## 1. Survey at a glance\nnot stated (p. 1)", calls = 1L, usd = 0))
+stub_read <- function(rep, profile, key) list(text = "## 1. Survey at a glance\nnot stated (p. 1)", calls = 1L, usd = 0)
 shiny::testServer(report_server, args = list(state = reactiveValues(key_version = 0L, calls = 0L), reader = stub_read), {
   set_session_key("not-a-real-key", session$token)
   session$setInputs(file = data.frame(name = "report.pdf", size = file.size(pdf_file), type = "application/pdf", datapath = pdf_file))
   ok("Report: the page says how many calls it will use", grepl("1 model call", html_of(output$about)))
   session$setInputs(read = 1)
-  settle(session, function() grepl("Survey at a glance", tryCatch(html_of(output$summary), error = function(e) "")))
   ok("Report: the stubbed reading is shown", grepl("Survey at a glance", html_of(output$summary)))
 })
 
@@ -337,12 +327,13 @@ shiny::testServer(methodology_server, args = list(con = con), {
        grepl("The sources of error", page) && grepl("How it keeps answers accurate", page) && grepl("Not from the library", page) &&
        !grepl("click|dotted", page, ignore.case = TRUE))
 })
-ok("a plan of several parts searches each part, without duplicates", local({
+ok("a plan of several parts searches all its parts' strings at once, without duplicates", local({
   p2 = clean_plan(list(intents = list("formula"), tags = list(), more_than_four = FALSE, parts = data.frame(
     question = c("Neyman allocation formula", "design effect for a cluster sample"), formula_query = c("Neyman allocation", "design effect intraclass correlation"),
     code_query = c("", ""), queries = I(list(c("Neyman allocation strata"), c("deff design effect cluster intraclass correlation"))))), read_vocab(), "two questions")
-  g2 = gather(con, p2)
+  g2 = with_stub("RERANK", FALSE, gather(con, p2))
   length(p2$parts) == 2L && !anyDuplicated(g2$sources$passage_id[g2$sources$kind == "passage"]) &&
+    all(c("Neyman allocation strata", "design effect for a cluster sample") %in% plan_queries(p2)) &&
     sum(g2$sources$kind == "passage") <= 12L && nrow(g2$formulas) <= 6L && grepl("2 separate questions", parts_text(p2))
 }))
 dbDisconnect(con)

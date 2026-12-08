@@ -9,14 +9,11 @@ APP_CSS <- paste(
   ".card-body pre { overflow-x: auto; max-width: 100%; }",
   ".tok-com { color: #6a737d; font-style: italic; } .tok-str { color: #22863a; } .tok-fn { color: #005cc5; }",
   ".tok-kw { color: #d73a49; font-weight: 600; } .survai-formula { margin: 0.6em 0; overflow-x: auto; }",
-  ".survai-sources li { margin-bottom: 2px; } .survai-live { white-space: normal; opacity: 0.85; }",
+  ".survai-sources li { margin-bottom: 2px; }",
   ".survai-flags { font-size: 90%; color: var(--bs-warning-text-emphasis, #8a6d3b); }",
   ".survai-uncited { text-decoration: underline dotted; text-decoration-color: var(--bs-secondary-color); text-underline-offset: 3px; }")
 
-# The stream and the progress note are written straight into the page while a question runs.
 APP_JS <- paste(
-  "Shiny.addCustomMessageHandler('survai-html', function(m) {",
-  "  var el = document.getElementById(m.id); if (el) el.innerHTML = m.html; });",
   "function survaiCopy(b) { var c = b.parentElement.querySelector('code'); if (!c) return;",
   "  navigator.clipboard.writeText(c.innerText).then(function() { b.textContent = 'Copied'; });",
   "  setTimeout(function() { b.textContent = 'Copy'; }, 1500); }")
@@ -98,12 +95,7 @@ SOURCE_LABELS <- c(jpsm = "Graduate coursework in survey methodology", practools
                    tidysurvey = "Open books on survey analysis and sampling", sampling = "Open books on survey analysis and sampling",
                    training = "Training material", added = "Papers and documents added later")
 
-store_counts <- function(con) dbGetQuery(con, paste(
-  "SELECT d.source, count(DISTINCT d.id) AS Documents,",
-  "(SELECT count(*) FROM passages p WHERE p.source = d.source) AS Passages,",
-  "(SELECT count(*) FROM formulas f WHERE f.source = d.source) AS Formulas,",
-  "(SELECT count(*) FROM code c WHERE c.source = d.source AND c.usable) AS \"Code examples\"",
-  "FROM docs d GROUP BY d.source")) |>
+library_table <- function(con) library_counts(con) |>
   mutate(` ` = coalesce(unname(SOURCE_LABELS[source]), source)) |>
   group_by(` `) |> summarise(across(c(Documents, Passages, Formulas, `Code examples`), sum)) |>
   arrange(match(` `, unique(SOURCE_LABELS)))
@@ -120,7 +112,7 @@ methodology_ui <- function(id) uiOutput(NS(id, "text"))
 
 methodology_server <- function(id, con) {
   moduleServer(id, function(input, output, session) {
-    output$text = renderUI(md_page(str_replace(read_md(METHODOLOGY_MD), fixed("{{LIBRARY_TABLE}}"), md_table_of(store_counts(con)))))
+    output$text = renderUI(md_page(str_replace(read_md(METHODOLOGY_MD), fixed("{{LIBRARY_TABLE}}"), md_table_of(library_table(con)))))
   })
 }
 
@@ -133,31 +125,14 @@ source_url <- function(markdown) {
   paste0(APP_SOURCE_URL, paste(map_chr(str_split_1(markdown, "/"), function(s) utils::URLencode(s, reserved = TRUE)), collapse = "/"))
 }
 
-card_ui <- function(id)
-  tags$div(style = "position: sticky; top: 8px;",
-           bslib::card(full_screen = TRUE, max_height = "88vh", bslib::card_header(textOutput(NS(id, "head"), inline = TRUE)),
-                       bslib::card_body(uiOutput(NS(id, "body")))))
-
-# What a source card shows: c is a source_card() row.
+# What a source window shows: c is a row of an answer's cited sources.
 card_head <- function(c) paste(discard(c(c$title, c$pages), function(x) !nzchar(x %||% "")), collapse = ", ")
 card_content <- function(c)
-  tagList(if (nzchar(c$heading_path)) tags$p(tags$strong(c$heading_path)), tags$p(tags$em(c$description)),
+  tagList(if (nzchar(c$heading)) tags$p(tags$strong(c$heading)), tags$p(tags$em(c$description)),
           HTML(render_md(c$text)), tags$hr(),
           tags$p(class = "small", "Text file: ", tags$code(c$markdown), " ",
                  if (is.null(source_url(c$markdown))) tags$em("Text file not in the repository")
                  else tags$a("Open the file", href = source_url(c$markdown), target = "_blank", rel = "noopener")))
-
-# passage_id: a reactive holding the passage to show (or NULL).
-card_server <- function(id, con, passage_id, empty = "Click a source to read the passage here.") {
-  moduleServer(id, function(input, output, session) {
-    card = reactive({ p = passage_id(); if (is.null(p)) NULL else source_card(con, p) })
-    output$head = renderText({ c = card(); if (is.null(c)) "Source" else card_head(c) })
-    output$body = renderUI({
-      c = card()
-      if (is.null(c)) tags$p(class = "text-muted small", empty) else card_content(c)
-    })
-  })
-}
 
 # A passage in a window over the page, with a button that fills the screen with it.
 MAXIMIZE_JS <- paste("var d = this.closest('.modal-dialog'); d.classList.toggle('modal-fullscreen');",
@@ -244,11 +219,11 @@ mod_key_server <- function(id, state) {
 
 
 # ==== Ask ====
-# A question runs as an ExtendedTask (plan, search, answer); the answer streams into the page and
-#   is replaced, when complete, by the rendered answer with formulas from the library and its cited
-#   sources renumbered 1, 2, 3 in the order the answer cites them.
+# A question runs as ask() (plan, search, answer) under a progress bar. The answer is rendered with
+#   formulas from the library and its cited sources renumbered 1, 2, 3 in the order the answer cites
+#   them.
 
-STREAM_EVERY_S <- 0.3   # how often the streaming answer is redrawn
+STAGE_NOTE <- c(plan = "Planning the search...", search = "Searching the library...", answer = "Writing the answer...")
 
 MY_SURVEY_HELP <- paste(
   "Optional. Describe the survey once and every answer will take it into account. Fill in only what you know.",
@@ -296,8 +271,6 @@ ask_ui <- function(id) {
     my_data,
     tags$div(style = "margin: 8px 0;", bslib::input_task_button(ns("ask"), "Ask", label_busy = "Working..."),
              actionButton(ns("new_topic"), "New topic"), textOutput(ns("topic"), inline = TRUE)),
-    tags$div(id = ns("progress"), class = "text-muted small"),
-    tags$div(id = ns("live"), class = "survai-live"),
     uiOutput(ns("answer")))
 }
 
@@ -324,77 +297,58 @@ source_lines <- function(cited, open_input)
                 tags$span(class = "text-muted", paste0(" (", doc, ")")))
       })))
 
-ask_server <- function(id, state, con, asker = ask_async) {
+# ask() for a session: checks the key and the call limit, counts the calls and shows the stages.
+#   The result, list(error =) when it failed, or NULL when it was not run (a note says why).
+ask_in_session <- function(session, state, question, asker, ...) {
+  key = session_key(session$token)
+  if (is.null(key)) { showNotification("Paste your API key on Start here first.", type = "warning"); return(NULL) }
+  note = call_limit_note(calls_per_question(), session$token)
+  if (!is.null(note)) { showNotification(note, type = "error", duration = NULL); return(NULL) }
+  add_calls(calls_per_question(), session$token)
+  state$calls = state$calls + 1L
+  withProgress(message = STAGE_NOTE[["plan"]], value = 0, tryCatch(
+    asker(question, MODEL_PROFILE, key, ..., on_stage = function(s) setProgress(c(plan = 0.1, search = 0.4, answer = 0.6)[[s]], STAGE_NOTE[[s]])),
+    error = function(e) list(error = conditionMessage(e))))
+}
+
+# An answer as shown: the text, what the check flagged, the mode line and the sources.
+answer_view <- function(r, open_input, mode_line = TRUE) {
+  if (is.null(r)) return(NULL)
+  if (!is.null(r$error)) return(warn_box(tags$strong("The question could not be answered. "), r$error))
+  notes = flag_notes(r$checks)
+  tagList(HTML(r$html), if (length(notes)) tags$div(class = "survai-flags", map(notes, tags$div)),
+          if (mode_line) tags$div(class = "small text-muted", style = "margin-top: 0.75em;", MODE_LINE[[r$mode %||% "lookup"]]),
+          tags$p(class = "small text-muted", sprintf("Planned in %.0f s, searched in %.1f s, answered in %.0f s.", r$sec[["plan"]], r$sec[["search"]], r$sec[["answer"]])),
+          if (SHOW_SOURCES && nrow(r$cited)) source_lines(r$cited, open_input))
+}
+
+# A cited source (S1, ...) of an answer opens in a window.
+open_source <- function(r, label) {
+  s = r$cited
+  if (is.null(s) || !label %in% s$label) return()
+  showModal(source_modal(as.list(s[s$label == label, ][1, ]), str_remove(label, "^S")))
+}
+
+ask_server <- function(id, state, con, asker = ask) {
   moduleServer(id, function(input, output, session) {
     ns = session$ns
     context = reactiveVal(NULL)
     result = reactiveVal(NULL)
-    shown = reactiveVal(NULL)
-    send = function(el, html) session$sendCustomMessage("survai-html", list(id = ns(el), html = as.character(html)))
-    task = ExtendedTask$new(function(question, key, ctx, my_data, mode) {
-      last = new.env()
-      last$t = Sys.time() - 10
-      asker(question, MODEL_PROFILE, key, con, ctx, my_data, open_input = ns("open"), mode = mode,
-            on_stage = function(s) send("progress", c(plan = "Planning the search...", search = "Searching the library...",
-                                                      answer = "Writing the answer...")[[s]]),
-            on_text = function(txt) if (as.numeric(difftime(Sys.time(), last$t, units = "secs")) > STREAM_EVERY_S) {
-              last$t = Sys.time()
-              send("live", render_md(txt, math = FALSE))
-            })
-    }) |> bslib::bind_task_button("ask")
-
     observe(state$my_data <- map(set_names(names(DATA_FIELDS)), function(f) input[[f]] %||% ""))
-
     observeEvent(input$ask, {
       q = str_squish(input$question %||% "")
-      key = session_key(session$token)
       if (!nzchar(q)) return(showNotification("Type a question first.", type = "warning"))
-      if (is.null(key)) return(showNotification("Paste your API key on Start here first.", type = "warning"))
-      note = call_limit_note(calls_per_question(), session$token)
-      if (!is.null(note)) return(showNotification(note, type = "error", duration = NULL))
-      add_calls(calls_per_question(), session$token)
-      state$calls = state$calls + 1L
-      result(NULL)
-      send("live", "")
-      task$invoke(q, key, context(), map(set_names(names(DATA_FIELDS)), function(f) input[[f]] %||% ""),
-                  if (isTRUE(input$answer_mode %in% MODES)) input$answer_mode else NULL)
+      r = ask_in_session(session, state, q, asker, con = con, context = context(), open_input = ns("open"),
+                         my_data = map(set_names(names(DATA_FIELDS)), function(f) input[[f]] %||% ""),
+                         mode = if (isTRUE(input$answer_mode %in% MODES)) input$answer_mode)
+      if (is.null(r)) return()
+      result(r)
+      if (is.null(r$error)) context(add_turn(context(), r$question, r$answer))
     })
-
-    observeEvent(task$status(), {
-      if (task$status() == "success") {
-        r = task$result()
-        result(r)
-        context(add_turn(context(), r$question, r$answer))
-        send("live", "")
-        send("progress", sprintf("Planned in %.0f s, searched in %.1f s, answered in %.0f s.", r$sec[["plan"]], r$sec[["search"]], r$sec[["answer"]]))
-      } else if (task$status() == "error") {
-        send("live", "")
-        send("progress", "")
-        result(list(error = conditionMessage(tryCatch(task$result(), error = function(e) e))))
-      }
-    })
-
-    observeEvent(input$new_topic, { context(NULL); result(NULL); shown(NULL); send("progress", ""); updateTextAreaInput(session, "question", value = "") })
+    observeEvent(input$new_topic, { context(NULL); result(NULL); updateTextAreaInput(session, "question", value = "") })
     output$topic = renderText(if (is.null(context())) "" else "Follow-up: the last questions and answers are kept.")
-
-    output$answer = renderUI({
-      r = result()
-      if (is.null(r)) return(NULL)
-      if (!is.null(r$error)) return(warn_box(tags$strong("The question could not be answered. "), r$error))
-      notes = flag_notes(r$checks)
-      tagList(HTML(r$html), if (length(notes)) tags$div(class = "survai-flags", map(notes, tags$div)),
-              tags$div(class = "small text-muted", style = "margin-top: 0.75em;", MODE_LINE[[r$mode %||% "lookup"]]),
-              if (SHOW_SOURCES && nrow(r$cited)) source_lines(r$cited, ns("open")))
-    })
-
-    # a source in the list, or a citation in the answer, opens its passage in a window
-    observeEvent(input$open, {
-      s = result()$cited
-      if (is.null(s) || !input$open %in% s$label) return()
-      c = source_card(con, s$passage_id[s$label == input$open][1])
-      shown(input$open)
-      if (!is.null(c)) showModal(source_modal(c, str_remove(input$open, "^S")))
-    })
+    output$answer = renderUI(answer_view(result(), ns("open")))
+    observeEvent(input$open, open_source(result(), input$open))
   })
 }
 
@@ -407,22 +361,14 @@ FORMULA_EXAMPLES <- 3L
 
 formulas_ui <- function(id) {
   ns = NS(id)
-  v = read_vocab()
-  pick = function(name, label, choices) selectizeInput(ns(name), label, choices = choices, multiple = TRUE, width = "100%")
-  search = tagList(
+  tags$div(style = "max-width: 900px;",
     textInput(ns("query"), "Search formulas", width = "100%", placeholder = "e.g. variance of the ratio estimator"),
-    if (SHOW_SOURCES) bslib::layout_columns(col_widths = c(3, 3, 3, 3),
-      pick("role", "Role", v$value[v$facet == "role"]), pick("design", "Design", v$value[v$facet == "design"]),
-      pick("topic", "Topic", v$value[v$facet == "topic"]), pick("course", "Course", character()))   # courses: from the server
-    else bslib::layout_columns(col_widths = c(4, 4, 4),
-      pick("role", "Role", v$value[v$facet == "role"]), pick("design", "Design", v$value[v$facet == "design"]),
-      pick("topic", "Topic", v$value[v$facet == "topic"])),
-    checkboxInput(ns("general"), "General formulas only", value = TRUE),
-    uiOutput(ns("results")), uiOutput(ns("detail")),
-    tags$div(id = ns("how_progress"), class = "text-muted small"), uiOutput(ns("how")))
-  if (SHOW_SOURCES) bslib::layout_columns(col_widths = c(7, 5), search, card_ui(ns("card")))
-  else tags$div(style = "max-width: 900px;", search)
+    uiOutput(ns("results")), uiOutput(ns("detail")), uiOutput(ns("how")))
 }
+
+# Formulas and code by keywords only: the Formulas page makes no model call and needs no key.
+library_lookup <- function(con, query, k) search_library(con, query, k = replace(c(passages = 0L, formulas = 0L, code = 0L), names(k), k),
+                                                          mode = "keyword", rerank = FALSE)
 
 symbol_table <- function(symbols) {
   s = str_trim(unlist(str_split(symbols %||% "", ";")))
@@ -449,16 +395,11 @@ examples_box <- function(ex)
 
 formula_question <- function(name) sprintf("How do I compute %s in R?", name)
 
-formulas_server <- function(id, state, con, asker = ask_async) {
+formulas_server <- function(id, state, con, asker = ask) {
   moduleServer(id, function(input, output, session) {
     ns = session$ns
-    send = function(el, html) session$sendCustomMessage("survai-html", list(id = ns(el), html = as.character(html)))
-    if (SHOW_SOURCES) updateSelectizeInput(session, "course", choices = dbGetQuery(con, "SELECT DISTINCT course FROM docs WHERE course <> '' ORDER BY course")$course)
-    found = reactive(find_formulas(con, input$query %||% "", role = input$role, design = input$design,
-                                   general = if (isTRUE(input$general)) TRUE else NULL, k = FORMULA_RESULTS,
-                                   topic = input$topic, course = if (SHOW_SOURCES) input$course)) |> debounce(400)
+    found = reactive(library_lookup(con, input$query %||% "", c(formulas = FORMULA_RESULTS))$formulas) |> debounce(400)
     picked = reactiveVal(NULL)
-    shown = reactiveVal(NULL)
     how = reactiveVal(NULL)
     output$results = renderUI({
       f = found()
@@ -467,7 +408,7 @@ formulas_server <- function(id, state, con, asker = ask_async) {
         tags$li(HTML(open_link(ns("pick"), f$group_id[i], htmltools::htmlEscape(f$name[i]))),
                 if (SHOW_SOURCES) tags$span(class = "text-muted", paste0(" (", f$course[i], ", ", f$title[i], ")"))))))
     })
-    observeEvent(input$pick, { picked(input$pick); how(NULL); send("how_progress", "") })
+    observeEvent(input$pick, { picked(input$pick); how(NULL) })
     row = reactive({
       g = picked()
       f = found()
@@ -476,64 +417,26 @@ formulas_server <- function(id, state, con, asker = ask_async) {
     output$detail = renderUI({
       r = row()
       if (is.null(r)) return(NULL)
-      ids = unlist(r$place_ids)
-      places = str_split_1(r$places, "; ")
       tagList(tags$hr(), tags$h5(r$name),
               tags$div(class = "survai-formula", HTML(kx(r$latex, TRUE) %|NA% htmltools::htmlEscape(r$latex))),
               tags$p(class = "small", tags$strong("Role: "), r$role, "; ", tags$strong("design: "), r$design),
               symbol_table(r$symbols),
               if (nzchar(r$condition %||% "")) tags$p(class = "small", tags$strong("Condition: "), r$condition),
-              if (SHOW_SOURCES) tagList(
-                tags$p(class = "small", tags$strong(sprintf("Where it occurs (%d):", length(ids)))),
-                tags$ul(class = "small", map2(ids, places, function(p, lab) tags$li(HTML(open_link(ns("open"), p, htmltools::htmlEscape(lab))))))),
-              examples_box(formula_examples(con, r$place_ids, r$name, FORMULA_EXAMPLES)),
+              if (SHOW_SOURCES) tags$p(class = "small", tags$strong(sprintf("Where it occurs (%d): ", r$places_n)), r$places),
+              examples_box(library_lookup(con, r$name, c(code = FORMULA_EXAMPLES))$code),
               tags$div(style = "margin-top: 0.8em;",
                        bslib::input_task_button(ns("how_btn"), "Show me how in R", label_busy = "Working..."),
                        tags$span(class = "small text-muted", sprintf(" Uses %d model calls and needs your key (Start here).", calls_per_question()))))
     })
-
     # "Show me how in R": ask() with this formula given first, and My data from the Ask tab
-    task = ExtendedTask$new(function(question, key, my_data, pin) {
-      asker(question, MODEL_PROFILE, key, con, NULL, my_data, open_input = ns("how_open"), pin = pin,
-                on_stage = function(s) send("how_progress", c(plan = "Planning the search...", search = "Searching the library...",
-                                                            answer = "Writing the answer...")[[s]]))
-    }) |> bslib::bind_task_button("how_btn")
     observeEvent(input$how_btn, {
       r = row()
-      key = session_key(session$token)
       if (is.null(r)) return()
-      if (is.null(key)) return(showNotification("Paste your API key on Start here first.", type = "warning"))
-      note = call_limit_note(calls_per_question(), session$token)
-      if (!is.null(note)) return(showNotification(note, type = "error", duration = NULL))
-      add_calls(calls_per_question(), session$token)
-      state$calls = state$calls + 1L
-      how(NULL)
-      task$invoke(formula_question(r$name), key, state$my_data, r)
+      how(ask_in_session(session, state, formula_question(r$name), asker, con = con, my_data = state$my_data,
+                         pin = select(r, -score), open_input = ns("how_open")))
     })
-    observeEvent(task$status(), {
-      if (task$status() == "success") { how(task$result()); send("how_progress", "") }
-      else if (task$status() == "error") {
-        send("how_progress", "")
-        how(list(error = conditionMessage(tryCatch(task$result(), error = function(e) e))))
-      }
-    })
-    output$how = renderUI({
-      r = how()
-      if (is.null(r)) return(NULL)
-      if (!is.null(r$error)) return(warn_box(tags$strong("The question could not be answered. "), r$error))
-      notes = flag_notes(r$checks)
-      tagList(tags$hr(), tags$h6(r$question), HTML(r$html), if (length(notes)) tags$div(class = "survai-flags", map(notes, tags$div)),
-              if (SHOW_SOURCES && nrow(r$cited)) source_lines(r$cited, ns("how_open")))
-    })
-    observeEvent(input$how_open, {
-      s = how()$cited
-      if (is.null(s) || !input$how_open %in% s$label) return()
-      c = source_card(con, s$passage_id[s$label == input$how_open][1])
-      if (!is.null(c)) showModal(source_modal(c, str_remove(input$how_open, "^S")))
-    })
-
-    observeEvent(input$open, shown(input$open))
-    if (SHOW_SOURCES) card_server("card", con, shown, empty = "Pick a formula, then a place where it occurs, to read the passage here.")
+    output$how = renderUI({ r = how(); if (!is.null(r)) tagList(tags$hr(), tags$h6(r$question), answer_view(r, ns("how_open"), FALSE)) })
+    observeEvent(input$how_open, open_source(how(), input$how_open))
   })
 }
 
@@ -551,7 +454,7 @@ report_ui <- function(id) {
     tags$div(style = "margin-top: 1em;", uiOutput(ns("summary"))))
 }
 
-report_server <- function(id, state, reader = read_report_async) {
+report_server <- function(id, state, reader = read_report) {
   moduleServer(id, function(input, output, session) {
     rep = reactive({ req(input$file); report_text(input$file$datapath, input$file$name) })
     output$about = renderUI({
@@ -564,7 +467,7 @@ report_server <- function(id, state, reader = read_report_async) {
                      format(chars, big.mark = ","), calls, if (calls == 1) "" else "s",
                      if (calls > 1) sprintf(" (it is split into %d parts, then combined)", calls - 1L) else ""))
     })
-    task = ExtendedTask$new(function(r, key) reader(r, MODEL_PROFILE, key)) |> bslib::bind_task_button("read")
+    summary = reactiveVal(NULL)
     observeEvent(input$read, {
       r = rep()
       key = session_key(session$token)
@@ -575,13 +478,12 @@ report_server <- function(id, state, reader = read_report_async) {
       if (!is.null(note)) return(showNotification(note, type = "error", duration = NULL))
       add_calls(n, session$token)
       state$calls = state$calls + 1L
-      task$invoke(r, key)
+      summary(withProgress(message = "Reading the report...", tryCatch(reader(r, MODEL_PROFILE, key), error = function(e) list(error = conditionMessage(e)))))
     })
     output$summary = renderUI({
-      if (task$status() == "error") return(warn_box(tags$strong("The report could not be read. "),
-                                                    conditionMessage(tryCatch(task$result(), error = function(e) e))))
-      if (task$status() != "success") return(NULL)
-      x = task$result()
+      x = summary()
+      if (is.null(x)) return(NULL)
+      if (!is.null(x$error)) return(warn_box(tags$strong("The report could not be read. "), x$error))
       tagList(HTML(render_md(x$text)), tags$p(class = "small text-muted", sprintf("%d model call%s.", x$calls, if (x$calls == 1) "" else "s")))
     })
   })

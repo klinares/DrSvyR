@@ -1,4 +1,4 @@
-# report.R: the Report reader. Text from a PDF (pdftools, page by page) or a Word file (its
+# report.R: the Report reader. Text from a PDF (pdftools, when installed) or a Word file (its
 #   word/document.xml read with xml2); one model call when the text fits, else one per part and one
 #   to combine. No retrieval from the store. Function definitions and constants only.
 
@@ -10,6 +10,8 @@ REPORT_MIN_CHARS <- 200L      # less text than this in a PDF: taken to be a scan
 report_text <- function(path, name) {
   ext = tolower(tools::file_ext(name))
   if (ext == "pdf") {
+    if (!requireNamespace("pdftools", quietly = TRUE))
+      return(list(pages = character(), paged = TRUE, note = "Reading a PDF needs the pdftools package, which is not installed here. Upload the Word version."))
     p = tryCatch(pdftools::pdf_text(path), error = function(e) character())
     if (sum(nchar(str_squish(p))) < REPORT_MIN_CHARS)
       return(list(pages = character(), paged = TRUE, note = "This PDF has no text layer (it looks like a scan), so it cannot be read here."))
@@ -49,19 +51,22 @@ PART_NOTE <- paste("This is part %d of %d of the report (pages %d to %d). Fill t
 COMBINE_NOTE <- paste("Below are summaries of the parts of one report, each in the same structure. Combine them into one,",
                       "keeping every page number; an item is \"not stated\" only when no part states it.")
 
-# Resolves to list(text, calls, usd).
-read_report_async <- function(rep, profile, key) {
-  m = profile_model(profile)
+# list(text, calls, usd): one call per part, and one to combine the parts when there are several.
+read_report <- function(rep, profile = MODEL_PROFILE, key = profile_key(profile)) {
+  m = call_model_for(profile, "report")
   sys = read_reflex("report.md")
   parts = report_parts(rep$pages)
-  one = function(i) call_model_async(m, "report", if (length(parts) > 1) paste0(sys, "\n\n", sprintf(PART_NOTE, i, length(parts),
-                                       min(parts[[i]]), max(parts[[i]]))) else sys,
-                                     page_text(rep$pages[parts[[i]]], rep$paged), key)
-  usd = function(x) sum(map_dbl(x, function(r) attr(r, "usage")$usd %||% NA_real_))
-  if (length(parts) == 1L) return(promises::then(one(1L), function(r) list(text = as.character(r), calls = 1L, usd = usd(list(r)))))
-  chain = reduce(seq_along(parts), function(p, i) promises::then(p, function(acc) promises::then(one(i), function(r) c(acc, list(r)))),
-                 .init = promises::promise_resolve(list()))
-  promises::then(chain, function(rs) promises::then(
-    call_model_async(m, "report", paste0(sys, "\n\n", COMBINE_NOTE), paste(map_chr(rs, as.character), collapse = "\n\n---\n\n"), key),
-    function(r) list(text = as.character(r), calls = length(rs) + 1L, usd = usd(c(rs, list(r))))))
+  note = function(i) if (length(parts) > 1) paste0("
+
+", sprintf(PART_NOTE, i, length(parts), min(parts[[i]]), max(parts[[i]]))) else ""
+  rs = map(seq_along(parts), function(i) call_model(m, "report", paste0(sys, note(i)), page_text(rep$pages[parts[[i]]], rep$paged), key))
+  if (length(parts) > 1)
+    rs = c(rs, list(call_model(m, "report", paste0(sys, "
+
+", COMBINE_NOTE), paste(map_chr(rs, as.character), collapse = "
+
+---
+
+"), key)))
+  list(text = as.character(rs[[length(rs)]]), calls = length(rs), usd = sum(map_dbl(rs, function(r) attr(r, "usage")$usd %||% NA_real_)))
 }

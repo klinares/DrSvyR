@@ -102,7 +102,7 @@ library(DBI)
 library(duckdb)
 
 # Called as pkg::fn() in R/ and never attached; a missing one stops here, by name.
-APP_PACKAGES <- c("commonmark", "coro", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "later", "pdftools", "promises", "tidyr", "xml2")
+APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "tidyr", "xml2")   # pdftools is optional (the Report reader reads PDFs with it)
 local({
   missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
   if (length(missing)) stop("Not installed, so the app cannot start: ", paste(missing, collapse = ", "), call. = FALSE)
