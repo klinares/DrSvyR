@@ -6,7 +6,8 @@
 #  words exactly as the queries are.)
 # Inside: BM25 in SQL (tags boost and never filter); cosine similarity to each query's embedding over
 #   the FLOAT arrays build/store.R wrote (array_cosine_similarity is built into DuckDB); reciprocal
-#   rank fusion; then one call to the worker model reranks the top RERANK_CANDIDATES. Fallbacks: no
+#   rank fusion; then one call to the worker model reranks the top RERANK_CANDIDATES, and its order is
+#   fused with the search order. Fallbacks: no
 #   vectors or a failed embedding call -> keywords only; a failed rerank -> the fused order.
 # Function definitions and constants only. Needs dplyr, purrr, stringr, DBI and duckdb attached.
 
@@ -20,6 +21,8 @@ BM25_N <- 30L          # best by keywords per query, before fusion
 VEC_N <- 100L          # best by meaning per query
 RRF_K <- c(keyword = 60, hybrid = 10, vector = 10)   # fusion: score = sum of weight / (RRF_K + rank)
 RAW_WEIGHT <- 3        # the question itself is fused in with this weight (hit@5 0.70 with 0, 0.81 with 3)
+KEYWORD_WEIGHT <- 4    # a keyword run's weight in the fusion, against 1 for a vector run
+RERANK_WEIGHT <- 0.5   # the rerank's order is fused with the search order (weight 1), not put first
 PER_DOC <- 2L          # passages kept per document
 FORMULA_PASSAGES <- 5L # general formulas inside the top passages are added
 SEARCH_K <- c(passages = 10L, formulas = 6L, code = 4L)
@@ -246,14 +249,14 @@ search_library <- function(con, queries, k = SEARCH_K, question = queries[1], ta
   w = w[nzchar(str_squish(names(w))) & !duplicated(names(w))]
   vx = if (length(w)) search_vectors(con, names(w), mode, profile, key) else list(mode = "keyword", usd = 0)
   fuse = function(bm, vec) {
-    runs = unlist(imap(w, function(wt, q) map(compact(list(if (vx$mode != "vector") bm(q), if (!is.null(vx$v[[q]])) vec(vx$v[[q]]))),
-                                              function(ids) list(ids = ids, wt = wt))), recursive = FALSE)
+    runs = unlist(imap(w, function(wt, q) compact(list(if (vx$mode != "vector") list(ids = bm(q), wt = wt * KEYWORD_WEIGHT),
+                                                       if (!is.null(vx$v[[q]])) list(ids = vec(vx$v[[q]]), wt = wt)))), recursive = FALSE)
     rrf_fuse(map(runs, "ids"), map_dbl(runs, "wt"), RRF_K[[vx$mode]])
   }
   P = fuse(function(q) search_passages(con, q, tags), function(v) nearest(con, "passage_vec", "passage_id", v))
   rr = if (isTRUE(rerank) && k$passages > 0 && nrow(P) > 1) rerank_ids(con, question, head(P$id, RERANK_CANDIDATES), profile, key)
-  ord = unique(c(rr$order, P$id))
-  P = tibble(passage_id = ord, score = P$score[match(ord, P$id)], doc_id = str_remove(ord, "#[^#]*$")) |>   # file names may hold "#"
+  if (length(rr$order)) P = rrf_fuse(list(P$id, rr$order), c(1, RERANK_WEIGHT), RRF_K[[vx$mode]])
+  P = tibble(passage_id = P$id, score = P$score, doc_id = str_remove(P$id, "#[^#]*$")) |>   # file names may hold "#"
     group_by(doc_id) |> filter(row_number() <= PER_DOC) |> ungroup() |> head(k$passages)
   general = "group_id IN (SELECT group_id FROM formulas WHERE general)"
   Fs = if (!length(w)) tibble(id = find_formulas(con, "", k$formulas), score = NA_real_) else if (k$formulas > 0)

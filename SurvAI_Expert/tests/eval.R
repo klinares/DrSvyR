@@ -128,8 +128,9 @@ main_compare <- function(with_rerank = FALSE) {
           sprintf(paste("All %d gold questions of `tests/gold.csv`, the question text alone, no search plan, through `search_library()`",
                         "as the app calls it (at most %d passages per document). Hit@k: the question's source document is among the",
                         "first k passages. MRR: mean reciprocal rank over the first %d."), nrow(g), PER_DOC, DEPTH), "",
-          sprintf("Embeddings: `%s`, %s dimensions. Fusion: reciprocal rank, constant %g, best %d by keywords and %d by vector per query (tuned on the tuning half).",
-                  e$id, e$dimensions, RRF_K[["hybrid"]], BM25_N, VEC_N), "",
+          sprintf(paste("Embeddings: `%s`, %s dimensions. Fusion: reciprocal rank, constant %g, best %d by keywords (weight %g) and %d by vector",
+                        "(weight 1) per query; the rerank's order fused with that order at weight %g (tuned on the tuning half)."),
+                  e$id, e$dimensions, RRF_K[["hybrid"]], BM25_N, KEYWORD_WEIGHT, VEC_N, RERANK_WEIGHT), "",
           "## hit@5", "", wide_table(m, "hit5"), "", "## hit@10", "", wide_table(m, "hit10"), "", "## MRR", "", wide_table(m, "mrr"),
           extra)
   writeLines(out, COMPARE_MD, useBytes = TRUE)

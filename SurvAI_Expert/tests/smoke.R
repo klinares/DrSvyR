@@ -87,7 +87,7 @@ if (!is.null(meta)) local({
   qv = unlist(one$vec)
   with_stub("query_embedder", fake_embedder(qv), {
     v = search_library(con, "zzzz qqqq", mode = "vector", rerank = FALSE, profile = "test", key = "k")
-    h = search_library(con, plan$queries, question = plan$question, mode = "hybrid", rerank = FALSE, profile = "test", key = "k")
+    h = search_library(con, plan$queries, question = plan$question, k = 50, mode = "hybrid", rerank = FALSE, profile = "test", key = "k")
     ok("hybrid: by meaning the nearest passage to its own vector comes first, and the meaning list reaches the fused list",
        v$mode == "vector" && identical(v$passages$passage_id[1], one$passage_id) && h$mode == "hybrid" && one$passage_id %in% h$passages$passage_id)
   })
@@ -102,7 +102,8 @@ if (!is.null(meta)) local({
        grepl("another model", other$note))
 }) else cat("--   hybrid: this store has no vectors, those checks are skipped\n")
 
-# Rerank, with the model stubbed: the picked passages lead, invented ids are dropped, and a reply
+# Rerank, with the model stubbed: the picked passages rise (the rerank's order is fused with the search
+#   order, weight RERANK_WEIGHT), invented ids are dropped, and a reply
 #   that cannot be used or a failed call keeps the search order. One call either way.
 seen <- new.env()
 stub_model <- function(reply) function(m, kind, system, user, key, schema = NULL) {
@@ -118,8 +119,8 @@ local({
   ok("rerank: the worker sees at most 40 passages with heading, description and the start of the text",
      seen$kind == "rerank" && grepl(sprintf("[P%d] ", n), seen$user, fixed = TRUE) && !grepl(sprintf("[P%d] ", n + 1L), seen$user, fixed = TRUE) &&
        grepl("Description: ", seen$user, fixed = TRUE))
-  ok("rerank: the picked passages lead, in order, an invented id is dropped, and the call and its cost are counted",
-     identical(head(rr$passages$passage_id, 2), base[c(3, 1)]) && rr$reranked && rr$calls == 1L && rr$usd == 0.01)
+  ok("rerank: its order is fused with the search order (picked P3 rises above P2), an invented id is dropped, and the call and its cost are counted",
+     identical(head(rr$passages$passage_id, 3), base[c(1, 3, 2)]) && rr$reranked && rr$calls == 1L && rr$usd == 0.01)
   keyword = search_library(con, plan$queries, question = plan$question, rerank = FALSE)$passages$passage_id
   bad = with_stub("call_model", stub_model("no ids here"), suppressMessages(search_library(con, plan$queries, question = plan$question, rerank = TRUE, profile = "test", key = "k")))
   fail = with_stub("call_model", stub_model(NULL), suppressMessages(search_library(con, plan$queries, question = plan$question, rerank = TRUE, profile = "test", key = "k")))
