@@ -297,6 +297,11 @@ JUDGE_SCHEMA <- list(type = "object", additionalProperties = FALSE,
                     unsupported_claims = list(type = "integer"), wrongly_said_missing = list(type = "boolean"),
                     reason = list(type = "string")))
 
+# A refused key or credit fails every later call too: the run stops there instead of going on.
+FATAL_RX <- "credit|balance|quota|insufficient|HTTP 40[123]"
+stop_if_fatal <- function(msg) if (grepl(FATAL_RX, msg, ignore.case = TRUE))
+  stop("The endpoint refused the key or the credit, so the run stops: ", msg, call. = FALSE)
+
 gold_passages <- function(con, q, doc) {
   hit = search_passages(con, q, k = 200) |> filter(doc_id == doc) |> head(2)
   t = if (nrow(hit)) hit$text else dbGetQuery(con, "SELECT text FROM passages WHERE doc_id = ? ORDER BY passage_id LIMIT 2", params = list(doc))$text
@@ -385,7 +390,7 @@ main_answers <- function() {
   P = map(seq_len(nrow(g_plan)), function(i) {
     t0 = Sys.time()
     p = tryCatch(plan_question(g_plan$question[i], MODEL_PROFILE, key), error = function(e) e)
-    if (inherits(p, "error")) { message("  plan failed: ", conditionMessage(p)); return(list(id = g_plan$id[i], error = conditionMessage(p))) }
+    if (inherits(p, "error")) { stop_if_fatal(conditionMessage(p)); message("  plan failed: ", conditionMessage(p)); return(list(id = g_plan$id[i], error = conditionMessage(p))) }
     t1 = Sys.time()
     gg = search_plan(con, p, MODEL_PROFILE, key, embedder = embedder)   # the app's search: embed, rank, rerank
     h = planned_hits(con, gg, g_plan$doc_id[i], al)
@@ -405,7 +410,7 @@ main_answers <- function() {
     row = g_plan[g_plan$id == i, ]
     if (is.null(P[[i]]$plan)) return(tibble(id = i, error = "no plan"))
     res = tryCatch(ask(row$question, MODEL_PROFILE, key, con, plan = P[[i]]$plan, gathered = P[[i]]$gathered), error = function(e) e)
-    if (inherits(res, "error")) return(tibble(id = i, error = conditionMessage(res)))
+    if (inherits(res, "error")) { stop_if_fatal(conditionMessage(res)); return(tibble(id = i, error = conditionMessage(res))) }
     j = tryCatch(judge(m, key, con, row, res), error = function(e) e)
     if (inherits(j, "error")) j = list(verdict = NA_character_, unsupported_claims = NA_integer_, wrongly_said_missing = NA, reason = conditionMessage(j))
     message(sprintf("  answered %s (%s): %s", i, row$kind, j$verdict))
@@ -423,6 +428,7 @@ main_answers <- function() {
 
   okA = if ("error" %in% names(A)) A |> filter(is.na(error)) else A
   if ("error" %in% names(A)) walk(A$error[!is.na(A$error)], function(e) message("  answer failed: ", e))
+  if (!nrow(okA)) stop("No answer came back, so there is nothing to report.", call. = FALSE)
   chk = by_type(okA, function(x) tibble(n = nrow(x), citations_valid = mean(x$cites_valid), formula_tokens_valid = mean(x$tokens_valid),
                                          no_display_math = mean(!x$display_math), with_code = sum(x$code_blocks > 0),
                                          code_parses = mean(x$code_parses), unverified_functions = sum(x$n_unverified),
@@ -511,7 +517,7 @@ main_advice <- function() {
   one = function(i) {
     row = sc[i, ]
     res = tryCatch(ask(row$scenario, MODEL_PROFILE, key, con), error = function(e) e)
-    if (inherits(res, "error")) return(tibble(id = row$id, error = conditionMessage(res)))
+    if (inherits(res, "error")) { stop_if_fatal(conditionMessage(res)); return(tibble(id = row$id, error = conditionMessage(res))) }
     j = tryCatch(judge_advice(m, key, row, res), error = function(e) list(points = NA_integer_, covered = NA_integer_, missed = "",
       must_not_given = NA, assessment_as_fact = NA, contradicts = NA, reason = paste("judge failed:", conditionMessage(e)), usd = 0))
     ck = res$checks
