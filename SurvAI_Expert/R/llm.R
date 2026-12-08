@@ -4,6 +4,7 @@
 #   as credentials and never kept. Function definitions and constants only.
 
 LLM_MAX_TOKENS <- c(plan = 4000L, answer = 16000L, judge = 6000L, report = 32000L)   # thinking counts against these
+LLM_ROLE <- c(plan = "retrieve", answer = "answer", judge = "answer", report = "answer")   # the profile entry each kind of call uses
 LLM_TIMEOUT_S <- 600
 INTENTS <- c("formula", "code", "advice", "concept")
 MODES <- c("lookup", "advice")   # lookup: the answer is in the library; advice: a situation to weigh (www/reflexes/advise.md)
@@ -33,15 +34,19 @@ store_con <- function() {
   .store$con
 }
 
-# The profile's model; a profile still holding <placeholders> stops with a plain message.
-profile_model <- function(profile = MODEL_PROFILE) {
-  m = MODEL_PROFILES[[profile]]
-  if (is.null(m)) stop("There is no profile '", profile, "' in MODEL_PROFILES (app.R).", call. = FALSE)
-  ph = names(keep(m, function(v) is.character(v) && length(v) == 1L && grepl("^<.+>$", v)))
-  if (length(ph)) stop("The '", profile, "' profile is not filled in yet: set ", paste(ph, collapse = ", "),
+# One entry of the profile ("retrieve", "answer" or "embed"); an entry still holding <placeholders>
+#   stops with a plain message.
+profile_model <- function(profile = MODEL_PROFILE, role = "answer") {
+  m = MODEL_PROFILES[[profile]][[role]]
+  if (is.null(m)) stop("There is no '", role, "' entry for profile '", profile, "' in MODEL_PROFILES (app.R).", call. = FALSE)
+  ph = placeholders(m)
+  if (length(ph)) stop("The '", profile, "' profile is not filled in yet: set ", paste0(role, "$", ph, collapse = ", "),
                        " in MODEL_PROFILES in app.R.", call. = FALSE)
   m
 }
+
+# The model a kind of call uses.
+call_model_for <- function(profile, kind) profile_model(profile, LLM_ROLE[[kind]])
 
 read_reflex <- function(name) paste(readLines(file.path(REFLEX_DIR, name), warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 read_vocab <- function() utils::read.csv(VOCAB_CSV, colClasses = "character", encoding = "UTF-8")
@@ -173,7 +178,7 @@ call_json <- function(m, kind, system, user, key, schema = NULL) {
 
 plan_question <- function(question, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), context = NULL, my_data = NULL) {
   req = plan_request(question, context, my_data)
-  j = call_json(profile_model(profile), "plan", req$system, req$user, key, req$schema)
+  j = call_json(call_model_for(profile, "plan"), "plan", req$system, req$user, key, req$schema)
   structure(clean_plan(j, req$v, question), usage = attr(j, "usage"))
 }
 
@@ -392,7 +397,7 @@ call_model_async <- function(m, kind, system, user, key, schema = NULL) {
 
 plan_question_async <- function(question, profile, key, context = NULL, my_data = NULL) {
   req = plan_request(question, context, my_data)
-  m = profile_model(profile)
+  m = call_model_for(profile, "plan")
   promises::then(call_model_async(m, "plan", req$system, req$user, key, req$schema), function(r)
     tryCatch(plan_from_reply(r, req, question), error = function(e)
       promises::then(call_model_async(m, "plan", req$system, paste0(req$user, JSON_AGAIN), key, req$schema),

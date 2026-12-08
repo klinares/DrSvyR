@@ -34,7 +34,7 @@
 
 # The build profile, chosen by the environment variable SURVAI_PROFILE as app.R chooses its own:
 #   home (the default): HOME_MODEL, an OpenRouter endpoint, key in OPENROUTER_API_KEY.
-#   work: the work entry of MODEL_PROFILES in app.R, called through ellmer as app.R calls it, key in
+#   work: the work profile's `answer` model in MODEL_PROFILES (app.R), called through ellmer as app.R calls it, key in
 #     the variable app.R names in KEY_ENV.
 #   Nothing else in this script names a provider or a model. The key is held in a closure for the
 #   call and never written to a file, the log or the console.
@@ -54,7 +54,7 @@ app_setting <- function(name) {
 }
 
 if (!BUILD_PROFILE %in% c("home", "work")) stop("SURVAI_PROFILE is '", BUILD_PROFILE, "'; it must be home or work.", call. = FALSE)
-BUILD_MODEL <- if (BUILD_PROFILE == "work") app_setting("MODEL_PROFILES")$work else HOME_MODEL
+BUILD_MODEL <- if (BUILD_PROFILE == "work") app_setting("MODEL_PROFILES")$work$answer else HOME_MODEL
 BUILD_KEY_VAR <- if (BUILD_PROFILE == "work") app_setting("KEY_ENV") else HOME_KEY_VAR
 
 # Model calls one run may make (both build scripts together, retries included): BUILD_CALL_CAP in

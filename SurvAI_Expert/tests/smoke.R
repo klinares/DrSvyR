@@ -23,9 +23,13 @@ app <- shiny::shinyAppDir(".")   # loaded the way Connect loads it
 ok("app.R loads as a Shiny app directory", inherits(app, "shiny.appobj"))
 ok("the settings R/ reads are in the global environment",
    all(c("APP_CLASSIFICATION", "MODEL_PROFILE", "APP_SOURCE_URL", "CALLS_PER_WINDOW", "STORE_PATH") %in% ls(globalenv())))
-ok("two profiles; home is Claude Sonnet 5.5; work stops with a plain message until filled in",
-   identical(names(MODEL_PROFILES), c("home", "work")) && identical(MODEL_PROFILES$home$id, "claude-sonnet-5-5") &&
-     grepl("not filled in", tryCatch(profile_model("work"), error = conditionMessage)))
+ok("two profiles of three entries; home answers with Claude Sonnet 5.5; work stops with a plain message until filled in",
+   identical(names(MODEL_PROFILES), c("home", "work")) &&
+     all(map_lgl(MODEL_PROFILES, function(p) identical(names(p), c("retrieve", "answer", "embed")))) &&
+     identical(MODEL_PROFILES$home$retrieve$id, "claude-sonnet-5-5") && identical(MODEL_PROFILES$home$answer$id, "claude-sonnet-5-5") &&
+     all(map_lgl(c("retrieve", "answer", "embed"), function(r) grepl("not filled in", tryCatch(profile_model("work", r), error = conditionMessage)))))
+ok("plan calls use the retrieve model; answer, judge and report the answer model",
+   identical(unname(LLM_ROLE[c("plan", "answer", "judge", "report")]), c("retrieve", "answer", "answer", "answer")))
 ok("no file the app runs reads a key from the environment",
    local({ code = unlist(map(c("app.R", list.files("R", full.names = TRUE)), readLines, warn = FALSE))
            all(grepl("SURVAI_PROFILE|KEY_ENV", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) }))
@@ -124,8 +128,9 @@ ok("a refused call says which profile setting to change, and never shows the key
    local({ e = call_error(simpleError("HTTP 400: 'response_format' is not supported; key sk-123"), "sk-123")
            grepl("json = \"prompt\"", e, fixed = TRUE) && !grepl("sk-123", e) && grepl("stream = FALSE", call_error(simpleError("stream not allowed"), "k")) &&
              identical(call_error(simpleError("timeout"), "k"), "timeout") }))
-ok("the work profile is OpenAI-compatible with the settings every endpoint accepts",
-   with(MODEL_PROFILES$work, api == "openai" && json == "prompt" && isFALSE(stream) && is.null(effort)))
+ok("the work chat models are OpenAI-compatible with the settings every endpoint accepts, on one endpoint with embeddings",
+   all(map_lgl(MODEL_PROFILES$work[c("retrieve", "answer")], function(m) with(m, api == "openai" && json == "prompt" && isFALSE(stream) && is.null(effort)))) &&
+     length(unique(map_chr(MODEL_PROFILES$work, "base_url"))) == 1L)
 json_again_check <- function() {
   real = call_model
   on.exit(assign("call_model", real, envir = globalenv()))

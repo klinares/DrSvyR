@@ -13,7 +13,12 @@ APP_CLASSIFICATION <- "UNCLASSIFIED"
 APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
 
-# The model per profile, called through ellmer only. Each question uses two calls.
+# The models per profile. Chat calls go through ellmer only; each profile has three entries:
+#   retrieve   the cheaper model: plans the search and reranks what it finds
+#   answer     the stronger model: answer, advice, report reader, and the tests' judge
+#   embed      the embedding model, which turns a text into numbers so that passages can be found by
+#              meaning as well as by words (called with httr2: ellmer has no embeddings function)
+# retrieve and answer:
 #   api        "anthropic" (ellmer::chat_anthropic) or "openai" (ellmer::chat_openai_compatible)
 #   base_url   where it is called; id: what the endpoint names the model
 #   effort     reasoning effort per kind of call; NULL sends no such argument at all
@@ -23,17 +28,40 @@ APP_OFFICE <- ""
 #   stream     TRUE: the answer appears as it is written; FALSE: one call, shown when complete
 #              (for an endpoint that cannot stream). Left out means TRUE.
 #   price      USD per million tokens (input, output, cached input), for the cost lines; NA when unknown
-#   work: an OpenAI-compatible endpoint. Fill in base_url and id (the angle brackets). It starts
-#     with the settings every such endpoint accepts (json "prompt", stream FALSE, effort NULL);
-#     once the first question works, each can be turned up, one at a time. If a call is refused,
-#     the error says which of the three to change back.
+# embed:
+#   base_url   an OpenAI-compatible endpoint; its /embeddings route is called
+#   id         what the endpoint names the model
+#   dimensions length of the vectors to ask for; NA asks for none and takes the model's own
+#   batch      texts per call
+#   key_env    the environment variable holding its key; NULL means the one KEY_ENV names. In the app,
+#              when embed and answer share a base_url the key pasted on Start here is used instead.
+#   max_chars  longer texts are cut here, to stay inside the model's input limit
+#   price      USD per million tokens, used when the endpoint reports no cost
+#   work: one OpenAI-compatible endpoint for all three. Fill in the angle brackets. The chat
+#     models start with the settings every such endpoint accepts (json "prompt", stream FALSE,
+#     effort NULL); once the first question works, each can be turned up, one at a time. If a call
+#     is refused, the error says which of the three to change back.
 MODEL_PROFILES <- list(
-  home = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-5-5",
-              effort = c(plan = "low", answer = "medium", judge = "medium", report = "medium"), json = "output_config",
-              stream = TRUE, price = c(input = 2, output = 10, cached = 0.10)),
-  work = list(api = "openai", base_url = "<work base url, ending before /chat/completions>", id = "<Opus 5 id at work>",
-              effort = NULL, json = "prompt", stream = FALSE,
-              price = c(input = NA, output = NA, cached = NA)))
+  home = local({
+    chat = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-5-5",
+                json = "output_config", stream = TRUE, price = c(input = 2, output = 10, cached = 0.10))
+    list(retrieve = c(chat, list(effort = c(plan = "low", rerank = "low"))),
+         answer = c(chat, list(effort = c(answer = "medium", judge = "medium", report = "medium"))),
+         embed = list(base_url = "https://openrouter.ai/api/v1", id = "openai/text-embedding-3-large",
+                      dimensions = 1536L, batch = 64L, key_env = "OPENROUTER_API_KEY", max_chars = 24000L, price = 0.13))
+  }),
+  work = local({
+    url = "<work base url, ending before /chat/completions>"
+    chat = list(api = "openai", base_url = url, effort = NULL, json = "prompt", stream = FALSE,
+                price = c(input = NA, output = NA, cached = NA))
+    list(retrieve = c(list(id = "<Sonnet 5.5 id at work>"), chat),
+         answer = c(list(id = "<Opus 5 id at work>"), chat),
+         embed = list(base_url = url, id = "<embedding model id at work>", dimensions = NA_integer_,
+                      batch = 64L, key_env = NULL, max_chars = 24000L, price = NA_real_))
+  }))
+
+# Embedding calls allowed per minute (a call holds up to `batch` texts).
+EMBED_PER_MINUTE <- 600
 
 # The profile used when the environment variable SURVAI_PROFILE is not set: "home" or "work".
 MODEL_PROFILE <- local({
@@ -82,7 +110,7 @@ library(DBI)
 library(duckdb)
 
 # Called as pkg::fn() in R/ and never attached; a missing one stops here, by name.
-APP_PACKAGES <- c("commonmark", "coro", "ellmer", "htmltools", "jsonlite", "katex", "later", "pdftools", "promises", "tidyr", "xml2")
+APP_PACKAGES <- c("commonmark", "coro", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "later", "pdftools", "promises", "tidyr", "xml2")
 local({
   missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
   if (length(missing)) stop("Not installed, so the app cannot start: ", paste(missing, collapse = ", "), call. = FALSE)
@@ -116,7 +144,7 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE,
               APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
-              VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, KEY_ENV = KEY_ENV), envir = globalenv())
+              VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, KEY_ENV = KEY_ENV, EMBED_PER_MINUTE = EMBED_PER_MINUTE), envir = globalenv())
 
 
 # ---- 4. process settings ----------------------------------------------------
