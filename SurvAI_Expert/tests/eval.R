@@ -146,7 +146,7 @@ CALL_BUDGET <- 300L   # the work limit for 4 hours; answers makes 280 with the r
 NON_QUESTIONS <- c("2637", "8797")   # gold rows that are not questions ("What is the provided text about?", "I'm sorry, ...")
 # Outputs. The test profile's go to files of their own (answers and advice in one report), so a work
 #   run's are never overwritten: out_file("tests/eval_report.md") is tests/eval_report_test.md there.
-out_file <- function(f) if (identical(MODEL_PROFILE, "test")) sub("([.][a-z]+)$", "_test\1", f) else f
+out_file <- function(f) if (identical(MODEL_PROFILE, "test")) sub("([.][a-z]+)$", "_test\\1", f) else f
 REPORT_MD <- "tests/eval_report.md"
 ANSWERS_CSV <- "tests/eval_answers.csv"
 
