@@ -21,7 +21,7 @@ BM25_N <- 30L          # best by keywords per query, before fusion
 VEC_N <- 100L          # best by meaning per query
 RRF_K <- c(keyword = 60, hybrid = 10, vector = 10)   # fusion: score = sum of weight / (RRF_K + rank)
 RAW_WEIGHT <- 3        # the question itself is fused in with this weight (hit@5 0.70 with 0, 0.81 with 3)
-KEYWORD_WEIGHT <- 4    # a keyword run's weight in the fusion, against 1 for a vector run
+KEYWORD_WEIGHT <- 6    # a keyword run's weight in the fusion, against 1 for a vector run
 RERANK_WEIGHT <- 0.5   # the rerank's order is fused with the search order (weight 1), not put first
 PER_DOC <- 2L          # passages kept per document
 FORMULA_PASSAGES <- 5L # general formulas inside the top passages are added
