@@ -95,39 +95,16 @@ tibble(Statistic = c('Artimetic', "Harmonic", "Geometric"),
   kable(caption ="Statistics for Different Mean Estimators")
 ```
 
-### Relvariance of estimated total of a proportion under stratified SRS
-
-$$
-\operatorname{relvar}(\hat{t}_P) = \frac{1}{t_P^2}
-  \sum_{h=1}^{H} N_h \left(\frac{N_h}{n_h} - 1\right) S_h^2,
-  \quad S_h^2 = \frac{P_h(1 - P_h)\, N_h}{N_h - 1}
-$$
-
-Symbols: N_h = population size in stratum h; n_h = sample size in stratum h; S_h^2 = variance in stratum h; P_h = proportion in stratum h; t_P = true population total of a proportion; \hat{t}_P = estimated population total of a proportion.
-Source: [jpsm/PracTools_SURV745/assignments/SURV745_Assign_4_Linares#p0001] (in 2 documents).
-
-R pattern (Calculates the required sample size for simple random sampling with and without replacement.; [jpsm/applied_sampling_SURV625/midterm/midterm#p0002]):
-
-```r
-project_SRS_sample_fun <- function(z, p, e){
-# we take the proportion, divide by half to get e
-# compute SRSWR
-  n_0 = (z^2 * (p*(1-p)) ) / e^2
-  n = n_0 / ( 1 + (n_0/Total))
-# compute SRS
-cat(str_c("The SRSWR sample size is "), round(n_0), 
-    "\n and SRS is ",  round(n))
-}
-
-project_SRS_sample_fun(z = 1.96, # use 1.96 for 95% CI
-  p = p, # estimated proportion
-  e = moe)
-
-```
-
 ## Checks a methodologist makes
 
-- (none written: the call failed; rerun build/skills.R)
+- Audit the frame for under-coverage, ineligible units, duplicates, and clustering, since each error type biases estimates differently. [jpsm/fund_data_coll_1_SURV621/lectures/Lecture_2_Errors_of_representation#p0007]
+- Verify the area frame's residence rule counts each person once and only once, avoiding double counts of students and movers. [jpsm/fund_data_coll_1_SURV621/lectures/Lecture_2_Errors_of_representation#p0011]
+- Confirm each sampled unit's membership in other frames is identified, because selection probabilities depend on that cross-frame information. [jpsm/total_survey_error_SURV720/lectures/Class_03_2025#p0013]
+- State which allocation was used—proportionate, equal, Neyman, or optimum—since allocation choice drives variance and cost. [jpsm/sampling_1_SURV626/lectures/SURV_626_-_Unit_3_Stratification#p0033]
+- Compute zone size as total MOS divided by clusters, since systematic PPeS implicitly stratifies by selecting one subsample per zone. [jpsm/sampling_1_SURV626/lectures/Unit_6_Unequal_sized_clusters#p0080]
+- Flag undersize clusters whose MOS falls below the minimum size, where all elements must be selected or linked onward. [jpsm/applied_sampling_SURV625/lectures/Lecture8#p0025]
+- Treat achieved sample size as random under unequal clusters; assuming it fixed understates the sampling variance. [jpsm/applied_sampling_SURV625/lectures/Lecture6#p0010]
+- Justify multistage selection only when no elementary-unit list exists, compiling lists within selected clusters instead of the whole frame. [jpsm/PracTools_SURV745/lectures/PracTools_Chapter_9#p0004]
 
 ## Search for more
 

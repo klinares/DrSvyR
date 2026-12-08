@@ -101,13 +101,14 @@ means
 
 ## Checks a methodologist makes
 
-- Verify that cognitive interview mode mimics the intended survey mode to avoid underestimating challenges. [jpsm/fund_data_coll_1_SURV621/lectures/Lecture_09-30-2024_Cognitive_interviewing_(Beatty)_edited#p0027]
-- Check if response scales use a consensus of 5-7 numbers to ensure respondents can remember them. [jpsm/cog_comm_surv_measurement_SURV632/lectures/Class_03#p0044]
-- Verify that race-related questions are evaluated for potential Race of Interviewer effects. [jpsm/fund_data_coll_1_SURV621/lectures/lecture_13_Interviewers_and_Interviewing_II#p0030]
-- Ensure different modes are used for different questionnaire parts to reduce social desirability bias. [jpsm/fund_data_coll_1_SURV621/lectures/Lecture_11_Mixed_Mode_including_Self-administration_in_Interviews#p0011]
-- Verify that IVR questionnaires are concise, clear, and avoid complex sentence structures or abbreviations. [jpsm/fund_data_coll_1_SURV621/reading_notes#p0011]
-- Verify that the coding process uses high-quality instructions to ensure validity. [jpsm/total_survey_error_SURV720/lectures/Class_10_2025#p0051]
-- Check for primacy effects in visual presentations and recency effects in spoken presentations. [jpsm/cog_comm_surv_measurement_SURV632/lectures/Class_08_Notes#p0019]
+- Check interviewer race effects only on race-relevant items, and expect them stronger in face-to-face than telephone interviews. [jpsm/fund_data_coll_1_SURV621/lectures/lecture_13_Interviewers_and_Interviewing_II#p0030]
+- Verify interviewer variance after controlling PSU-level covariates, since area effects and nonresponse, not only measurement error, can drive it. [jpsm/applications_stats_modeling_SURV617/reading_notes#p0063]
+- Confirm random measurement error's pattern: variance rises, means hold, correlations attenuate by the reliability ratio. [jpsm/total_survey_error_SURV720/final/final_study_guide_720#p0008]
+- Verify mode-effect estimates unconfound nonrandom mode selection, using regression controls or mixture-distribution methods. [jpsm/fund_data_coll_1_SURV621/lectures/Lecture_11_Mixed_Mode_including_Self-administration_in_Interviews#p0086]
+- Check presentation mode when designing response lists: visual formats invite primacy, spoken formats recency. [jpsm/cog_comm_surv_measurement_SURV632/lectures/Class_08_Notes#p0019]
+- Limit numbered response categories to about five to seven and test agreement scales for acquiescence, extreme, and middle biases. [jpsm/cog_comm_surv_measurement_SURV632/lecture_notes#p0005]
+- Check sensitive items assume the behavior, use face-saving wording, and employ forgiving long introductions in respondents' own terms. [training/questionnaire_design_iass_wss/Quex_Design_Session1#p0049]
+- Match cognitive interviewing mode to the intended survey mode, since in-person testing understates self-administered items' problems. [jpsm/fund_data_coll_1_SURV621/lectures/Lecture_09-30-2024_Cognitive_interviewing_(Beatty)_edited#p0027]
 
 ## Search for more
 

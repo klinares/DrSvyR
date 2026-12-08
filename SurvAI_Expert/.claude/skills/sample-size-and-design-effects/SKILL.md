@@ -34,32 +34,6 @@ R pattern (Prints the calculated optimum subsample size rounded to the nearest w
 cat(str_c("The optimum subsample size is ", round(m_opt, 0)))
 ```
 
-### Variance of the p-expanded with replacement mean estimator
-
-$$
-V(\hat{\bar{y}}_{pwr}) = \frac{1}{N^2 n} \sum_U p_i \left(\frac{y_i}{p_i} - t_U\right)^2 \equiv \frac{V_1}{N^2 n}
-$$
-
-Symbols: \hat{\bar{y}}_{pwr} = p-expanded with replacement estimator of the mean; y_i = response variable for unit i; t_U = population total of y; n = sample size.
-Source: [jpsm/PracTools_SURV745/assignments/SURV745_Assign_2_Linares#p0007] (in 2 documents).
-
-R pattern (Calculates the Mean Squared Error (MSE) and summarizes the performance of different mean estimators in a table.; [jpsm/Fund_Infe_SURV740/assignments/HW4#p0010]):
-
-```r
-MSE <- biases^2 + variances |> 
-  rename(MSE_arith=1, MSE_harm=2, MSE_geom=3)
-
-
-# put the estimates in one table
-tibble(Statistic = c('Artimetic', "Harmonic", "Geometric"),
-       Means = means |> as.numeric(),
-       Biases = biases |> as.numeric(),
-       Variances = variances |> as.numeric(),
-       MSE = MSE |> as.numeric()
-       ) |> 
-  kable(caption ="Statistics for Different Mean Estimators")
-```
-
 ### Sample size for two-sample test with partially overlapping samples
 
 $$
@@ -69,12 +43,11 @@ $$
 Symbols: n_1 = sample size at time 1; \delta = difference in means to detect; \rho = correlation between weights at the beginning and end of the year; \gamma = proportion of initial sample retained.
 Source: [jpsm/PracTools_SURV745/labs/Class3Lab#p0003] (in 2 documents).
 
-R pattern (Calculates the required sample size for a two-sample comparison of means with overlapping samples.; [practools/practical_tools_textbook#p0193]):
+R pattern (Determines the required sample size for a dependent two-sample t-test.; [jpsm/PracTools_SURV745/labs/Class3Lab#p0003]):
 
 ```r
-nDep2sam(S2x=200, S2y=200, g=0.75, r=1, rho= 0.9,
-         alt="two.sided", del=5, sig.level=0.05,
-         pow=0.80)
+nDep2sam(S2x=200, S2y=200, g=0.75, r=1, rho=0.9,
+         alt="one.sided", del=5, sig.level=0.05, pow=0.80)
 ```
 
 ### Sample mean and population total estimators under SRS
@@ -111,9 +84,53 @@ cat(str_c("The estimated total number of births in fragile families is ",
          scales::comma(t_hat), " \nwith a standard error of ", scales::comma(se_t)))
 ```
 
+### Squared coefficient of variation of the sample mean under SRS
+
+$$
+CV^2(\bar{y}_s) = \frac{V(\bar{y}_s)}{\bar{y}_s^2} = \left(\frac{1}{n} - \frac{1}{N}\right) \frac{S_U^2}{\bar{y}_s^2} \qquad (3.3)
+$$
+
+Symbols: CV^2 = relvariance (square of the coefficient of variation); \bar{y}_s = estimated mean in SRS; n = sample size; N = population size; S_U^2 = element variance (population variance).
+Source: [jpsm/PracTools_SURV745/lecture_notes#p0003] (in 2 documents).
+
+R pattern (Calculates the required sample size to achieve a specific coefficient of variation.; [jpsm/PracTools_SURV745/labs/Class2Lab#p0004]):
+
+```r
+# Estimate of sigma squared
+sig2 <- m$deviance/m$df.residual
+
+# Sample size n for CV = 0.15
+n <- mean(sqrt(x))^2 / (0.15^2 * mean(y)^2 / sig2 + mean(x)/N)
+ceiling(n)
+```
+
+### Required sample size for a target CV under SRS
+
+$$
+n = \frac{\frac{S_U^2}{\bar{y}_U^2}}{CV_0^2 + \frac{S_U^2}{N \bar{y}_U^2}} \qquad (3.4)
+$$
+
+Symbols: n = required sample size; S_U^2 = population element variance; \bar{y}_U = population mean; \frac{S_U^2}{\bar{y}_U^2} = population relvariance; CV_0^2 = target relvariance (squared coefficient of variation); N = population size.
+Source: [jpsm/PracTools_SURV745/lecture_notes#p0003] (in 2 documents).
+
+R pattern (Calculates the required sample size for a mean estimate based on a specified coefficient of variation.; [jpsm/sampling_1_SURV626/assignments/Linares_K_HW2#p0004]):
+
+```r
+cv <- .025
+s_sqrd / ((y_bar * cv)^2 + (s_sqrd/N))
+
+```
+
 ## Checks a methodologist makes
 
-- (none written: the call failed; rerun build/skills.R)
+- Verify the cost model separates cost per cluster from cost per element before solving for the optimum subsample size. [jpsm/applied_sampling_SURV625/lectures/Lecture5#p0039]
+- Divide planned n by the design effect to report effective sample size, since deff reduces power and precision. [jpsm/fund_data_coll_1_SURV621/lectures/lecture_13_Interviewers_and_Interviewing_II#p0023]
+- Confirm the required information for SRS sample size is documented, since complex-design sample size builds on that SRS figure. [jpsm/applied_sampling_SURV625/lectures/Lecture12#p0025]
+- Treat design effects as estimate-specific, because rho is variable-specific and clusters are defined before you can change rho. [jpsm/applied_sampling_SURV625/lectures/Lecture5#p0032]
+- Secure a pilot or previous-study estimate of population variance, because the precision-based sample size formula has no other input. [jpsm/Fund_Infe_SURV740/lectures/SurvMeth740_Module8_Fall2025#p0017]
+- Check rho's stated range and deff endpoints, since rho = 0 or 1 changes the sample's SRS equivalence. [jpsm/sampling_1_SURV626/lectures/Unit_5_Clusters#p0014]
+- Test whether the cost model transfers, since cost structures can break down across organizations, survey lengths, or major design changes. [jpsm/total_survey_error_SURV720/lectures/Class_02_2025#p0019]
+- Confirm staffing decisions cover size, content, expertise, and outsourcing, balanced against quality, time, and budget constraints. [jpsm/design_seminar_SURV670/lectures/Week_4#p0022]
 
 ## Search for more
 
@@ -126,6 +143,6 @@ Rscript --no-init-file build/ask.R search "intraclass correlation"
 Rscript --no-init-file build/ask.R search "cost models"
 Rscript --no-init-file build/ask.R search "survey management and costs"
 Rscript --no-init-file build/ask.R search "Optimum subsample size in two-stage cluster sampling"
-Rscript --no-init-file build/ask.R search "Variance of the p-expanded with replacement mean estimator"
 Rscript --no-init-file build/ask.R search "Sample size for two-sample test with partially overlapping samples"
+Rscript --no-init-file build/ask.R search "Sample mean and population total estimators under SRS"
 ```

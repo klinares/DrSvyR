@@ -99,40 +99,16 @@ ucl<-(betaiptw[2]+1.96*SE[2])
 c(lcl,causalrd,ucl)
 ```
 
-### Positivity assumption for treatment assignment
-
-$$
-0 < P(A = a) < 1
-$$
-
-Symbols: A = intervention (1 = treated, 0 = not treated); a = treatment level.
-Source: [jpsm/Fund_Infe_SURV740/lecture_notes#p0003] (in 2 documents).
-
-R pattern (Calculates the conditional probability of a positive outcome given the stratum and treatment assignment.; [jpsm/Fund_Infe_SURV740/assignments/HW2#p0012]):
-
-```r
-stratum_prob_y_1  <- df |> 
-  group_by(L, A, Y) |>
-  count() |> 
-  ungroup() |> 
-  group_by(L, A) |> 
-  mutate(Pr = n/sum(n)) |> 
-  filter(Y==1) |> 
-  select(L, A, Pr)
-
-stratum_prob_y_1 |> kable()
-```
-
 ## Checks a methodologist makes
 
-- Use K-fold cross-validation instead of simple split-sample validation to improve model validation quality. [jpsm/intro_ML_big_data_SURV751/lectures/PredictionandMachineLearningNotesSVY751#p0018]
-- Apply the 1-SE Rule during cross-validation to select the smallest model within one standard error of the minimum error. [jpsm/ML_social_science_SURV613/lectures/02-03-DataSplitting#p0005]
-- Standardize features before applying Ridge or Lasso regression to ensure penalty term contributions are not scale-dependent. [jpsm/ML_social_science_SURV613/lectures/05-02-ElasticNetGroupLasso#p0003]
-- Verify if the desired fairness metric is based on disparate representation or disparate errors of the system. [jpsm/ML_social_science_SURV613/lectures/11-02-MLFairness#p0004]
-- Standardize variables and use eigen-decomposition to extract principal components for better data understanding or dimensionality reduction. [jpsm/fund_comp_data_display_SURV727/lectures/Comp_11#p0020]
-- Select K-Means if you need a specific number of clusters or Hierarchical clustering to compare cluster solutions. [jpsm/stat_mod_ML_2_SURV616/lectures/Kmeans_slides#p0036]
-- Check if the number of nodes is between the number of output nodes and the number of input features. [jpsm/stat_mod_ML_2_SURV616/lectures/10_Neural_networks_slides_2025#p0016]
-- Assess the- trade-off between false positives and false negatives when setting algorithmic fairness and decision-making parameters. [jpsm/Fund_data_collection_SURV622/lectures/Lecture-ML#p0066]
+- Verify the causal analysis names its tools—matching, propensity scores, marginal structural models—since these are the listed options. [jpsm/Fund_Infe_SURV740/lectures/Module_Causal_Inf2_YL#p0037]
+- Check that treatment structure and design structure—randomization, balanced assignment, nesting—are specified, since they determine valid comparisons. [jpsm/stat_mod_ML_1_SURV615/lectures/Class13_Lecture#p0014]
+- Verify tuning uses k-fold cross-validated error, applying the 1-SE rule and stratified splits when classes are imbalanced. [jpsm/ML_social_science_SURV613/lectures/02-03-DataSplitting#p0005]
+- Avoid reporting accuracy alone under class imbalance, since with 99.9% non-fraudulent accounts it is a misleading measure. [jpsm/Fund_data_collection_SURV622/lectures/Lecture-ML#p0037]
+- Standardize features before ridge or lasso penalties, since penalty contributions depend on scale; use group lasso for related features. [jpsm/ML_social_science_SURV613/lectures/05-02-ElasticNetGroupLasso#p0003]
+- Check standardization, dissimilarity, linkage, and outliers before trusting clusters, since noise and forced-in outliers can distort apparent subgroups. [jpsm/fund_comp_data_display_SURV727/lectures/Comp_11#p0016]
+- Verify hidden node counts fall between output and input node counts, using their mean as the rule of thumb. [jpsm/stat_mod_ML_2_SURV616/lectures/10_Neural_networks_slides_2025#p0016]
+- Resolve representation versus error fairness, label trust, and punitive versus assistive interventions before selecting a fairness metric. [jpsm/ML_social_science_SURV613/lectures/11-02-MLFairness#p0004]
 
 ## Search for more
 

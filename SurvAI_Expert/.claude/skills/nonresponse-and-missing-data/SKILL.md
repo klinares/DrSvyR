@@ -100,35 +100,16 @@ response_rates <- results_1_b |>
 response_rates |> kable()
 ```
 
-### Mean squared error decomposition into squared bias and variance
-
-$$
-MSE = Bias^2 + Variance
-$$
-
-Symbols: MSE = Mean Squared Error; Bias = systematic, non-compensating errors that push estimates in one direction; Variance = random, compensating errors creating spread around an expected value.
-Source: [jpsm/Fund_Infe_SURV740/lectures/SurvMeth740_Module7_Fall2025#p0037] (in 2 documents).
-
-R pattern (Calculates the Mean Squared Error (MSE) and summarizes the performance of different mean estimators in a table.; [jpsm/Fund_Infe_SURV740/assignments/HW4#p0010]):
-
-```r
-MSE <- biases^2 + variances |> 
-  rename(MSE_arith=1, MSE_harm=2, MSE_geom=3)
-
-
-# put the estimates in one table
-tibble(Statistic = c('Artimetic', "Harmonic", "Geometric"),
-       Means = means |> as.numeric(),
-       Biases = biases |> as.numeric(),
-       Variances = variances |> as.numeric(),
-       MSE = MSE |> as.numeric()
-       ) |> 
-  kable(caption ="Statistics for Different Mean Estimators")
-```
-
 ## Checks a methodologist makes
 
-- (none written: the call failed; rerun build/skills.R)
+- Verify each imputation approach rests on the MAR assumption, since post-survey handling of item nonresponse depends on it. [jpsm/total_survey_error_SURV720/midterm/midterm_study_guide_720#p0013]
+- Check for at least five separately created imputed datasets, because repeated imputation is what captures imputation variance. [jpsm/applied_sampling_SURV625/lectures/Lecture12#p0022]
+- Confirm variance is inflated to offset imputation, since single imputation attenuates variance; note weighting is not the issue. [jpsm/complex_sample_data_SURV701/lectures/Module_11#p0026]
+- Identify the missingness mechanism before imputing, because chained equations assume MAR and yield biased estimates under MNAR. [jpsm/total_survey_error_II_SURV721/project/Assignment_1_Linares_proposal#p0001]
+- Avoid using response rate alone as a bias indicator; empirical correlations with nonresponse bias are generally weak. [jpsm/total_survey_error_SURV720/lectures/Class_05_2025#p0013]
+- Verify paradata quality before nonresponse adjustment, because error-prone paradata or unreliable interviewer judgments can bias adjustments. [jpsm/total_survey_error_SURV720/lectures/Class_06_2025#p0033]
+- Verify incentives and follow-up jointly, since initial incentive effects shrink after telephone follow-up yet raise response rates. [jpsm/fund_data_coll_1_SURV621/lectures/Lecture_11_Mixed_Mode_including_Self-administration_in_Interviews#p0059]
+- Confirm predicted response and item-missingness classifications are available to tailor interventions mitigating nonresponse consequences. [jpsm/applications_stats_modeling_SURV617/lectures/Module3_Lecture2_Fall2025#p0033]
 
 ## Search for more
 

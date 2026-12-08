@@ -80,13 +80,14 @@ $$
 Symbols: \bar{Y} = mean Y; N = target population size; U = not covered units; C = covered units; \bar{Y}_C = mean Y for covered units; \bar{Y}_U = mean Y for not covered units.
 Source: [jpsm/total_survey_error_SURV720/lecture_notes#p0006] (in 2 documents).
 
-R pattern (Simulates undercoverage by randomly removing portions of the population based on specified coverage probabilities.; [practools/practical_tools_textbook#p0566]):
+R pattern (Simulates undercoverage by randomly removing units from the frame based on specified probabilities for different poststrata.; [jpsm/PracTools_SURV745/labs/Class11Lab#p0005]):
 
 ```r
-        # create frame with undercoverage
-        # 75% coverage of Hispanics and non-Hispanic Black &
-        # Other. These correspond to poststrata
-        #      1,3,4,6,7,9,10,12,13, and 15.
+# Create frame with undercoverage
+# 75% coverage of Hispanics and non-Hispanic Black & Other.
+# These correspond to poststrata
+# 1,3,4,6,7,9,10,12,13, and 15.
+
 PS.prob <- rep(c(0.75, 1, 0.75), 5)
 cov.prob <- PS.prob[nhis.large1$PS]
 N <- nrow(nhis.large1)
@@ -96,7 +97,14 @@ nhis.cov <- nhis.large1[rn <= cov.prob, ]
 
 ## Checks a methodologist makes
 
-- (none written: the call failed; rerun build/skills.R)
+- Decompose total survey error into components and target major sources, since optimal resource allocation to minimize MSE requires knowing where error lies. [jpsm/total_survey_error_SURV720/lectures/Class_01_2025#p0023]
+- Check estimates specify both squared bias and variance, because an accurate estimate requires small bias and small variance, not one alone. [jpsm/total_survey_error_SURV720/lectures/Class_01_2025#p0016]
+- Weigh interviewer variance against record-matched accuracy inside MSE before ranking modes, since higher IIC can be outweighed by better accuracy. [jpsm/Fund_data_collection_SURV622/lectures/Lecture_#11_Evaluating_Measurement_Quality#p0008]
+- Verify each record linkage use claimed matches listed applications, since frame deduplication, undercoverage estimates, validation, and imputation differ in feasibility. [jpsm/Fund_data_collection_SURV622/lectures/Lec3_Record_Linkage_I#p0002]
+- Check that administrative data define the population well and that linked respondents granted permission, otherwise coverage and usable-case claims fail. [jpsm/fund_data_coll_1_SURV621/lectures/Lecture_3_Errors_of_representation_(continued)#p0027]
+- Confirm the editing approach, exhaustive accountant's search versus significance-based selective editing, fits resources and still catches significant errors. [jpsm/total_survey_error_SURV720/lectures/Class_10_2025#p0019]
+- Assess disclosure control's injected noise for utility-versus-risk tradeoffs and detectable inconsistencies, since these degrade measurement quality. [jpsm/Fund_data_collection_SURV622/lectures/Lecture_4__Privacy_and_Confidentiality_I#p0020]
+- Check robots.txt, terms, or API availability before scraping, since some sites prohibit scraping while others explicitly permit it. [jpsm/fund_comp_data_display_SURV727/lectures/Comp_06#p0016]
 
 ## Search for more
 

@@ -44,52 +44,6 @@ var_srs <- (1-f)*((p_hat * (1-p_hat)) / (n-1))
 var_srs |>  kable(col.name = c("Variance"), caption ="SRS")
 ```
 
-### Variance of the p-expanded with replacement mean estimator
-
-$$
-V(\hat{\bar{y}}_{pwr}) = \frac{1}{N^2 n} \sum_U p_i \left(\frac{y_i}{p_i} - t_U\right)^2 \equiv \frac{V_1}{N^2 n}
-$$
-
-Symbols: \hat{\bar{y}}_{pwr} = p-expanded with replacement estimator of the mean; y_i = response variable for unit i; t_U = population total of y; n = sample size.
-Source: [jpsm/PracTools_SURV745/assignments/SURV745_Assign_2_Linares#p0007] (in 2 documents).
-
-R pattern (Calculates the Mean Squared Error (MSE) and summarizes the performance of different mean estimators in a table.; [jpsm/Fund_Infe_SURV740/assignments/HW4#p0010]):
-
-```r
-MSE <- biases^2 + variances |> 
-  rename(MSE_arith=1, MSE_harm=2, MSE_geom=3)
-
-
-# put the estimates in one table
-tibble(Statistic = c('Artimetic', "Harmonic", "Geometric"),
-       Means = means |> as.numeric(),
-       Biases = biases |> as.numeric(),
-       Variances = variances |> as.numeric(),
-       MSE = MSE |> as.numeric()
-       ) |> 
-  kable(caption ="Statistics for Different Mean Estimators")
-```
-
-### Optimal PPS selection probability for the general regression estimator
-
-$$
-\pi_i = \frac{n v_i^{1/2}}{N \bar{v}_U^{(1/2)}}
-$$
-
-Symbols: \pi_i = optimal selection probability for unit i; v_i = positive value in the model variance of y_i.
-Source: [jpsm/PracTools_SURV745/lectures/PracTools_Chapter_3#p0043] (in 2 documents).
-
-R pattern (Computes and compares selection probabilities for PPS sampling against stratified sampling.; [jpsm/PracTools_SURV745/labs/Class2Lab#p0002]):
-
-```r
-# selection probabilities for pp(sqrt(x^g))
-pps.selprobs <- H*nh*xg / sum(xg)
-round(cbind(Nh = Nh,
-            stsrs = str.selprobs,
-            pps.means = by(pps.selprobs,strata,mean)),
-      4)
-```
-
 ### Population mean as weighted sum of stratum means
 
 $$
@@ -130,9 +84,40 @@ cat("Both methods yield identical variance estimates of", var_srs,
     "to the textbook SRS variance estimator.")
 ```
 
+### Approximate variance of the ratio estimator
+
+$$
+\text{var}(r) \approx \frac{1}{x^2} \left[ \text{var}(y) + r^2 \text{var}(x) - 2r \text{cov}(y, x) \right]
+$$
+
+Symbols: r = ratio estimator; y = total of y across strata and SECUs; x = total of x across strata and SECUs.
+Source: [jpsm/applied_sampling_SURV625/lectures/Lecture6#p0034] (in 2 documents).
+
+R pattern (Estimates the population total for volume using the ratio estimator.; [jpsm/applied_sampling_SURV625/assignments/HW3#p0006]):
+
+```r
+t_yr <- B_hat * T_diam; t_yr
+```
+
+### Variance of a proportion under simple random sampling
+
+$$
+var_{srs} = \frac{p(1-p)}{n-1}
+$$
+
+Symbols: p = estimated proportion; n = sample size (total number of elements under SRS).
+Source: [jpsm/applied_sampling_SURV625/midterm/midterm#p0005] (in 2 documents).
+
 ## Checks a methodologist makes
 
-- (none written: the call failed; rerun build/skills.R)
+- Verify the Horvitz-Thompson mean is sum(d * y) / N using design weights only, since it must not rely on a model. [jpsm/Fund_Infe_SURV740/class_examples/Module12_Model_Assisted_Inference_Guide#p0004]
+- Check whether sample size varies randomly or population size is unknown, since those conditions are what justify using ratio estimation. [jpsm/applied_sampling_SURV625/lectures/Lecture4#p0005]
+- Verify Taylor linearization variance includes the 2AB Cov(x, z) term, since ratio statistics have correlated numerator and denominator. [jpsm/complex_sample_data_SURV701/midterm/Module4&5&6_701_review_on_VarEstPctl#p0001]
+- Verify degrees of freedom equal primary-stage clusters minus primary-stage strata, because confidence intervals and test statistics rely on that rule. [jpsm/applied_sampling_SURV625/lectures/Lecture10#p0014]
+- Confirm expansion and poststratified variance estimates both apply the finite population correction (1 - n/N), as required for totals. [jpsm/PracTools_SURV745/assignments/SURV745_Assign_11_Linares#p0007]
+- Avoid requesting quantiles of 0 and 1, since respondent minima and maxima cannot be extrapolated to the population. [tidysurvey/05-descriptive-analysis#p0022]
+- Use subpop() rather than over() for domains, since Stata then examines the design and drops strata with no cases. [jpsm/complex_sample_data_SURV701/lectures/Module_6#p0008]
+- Verify the replication method is not the jackknife for quantile variances, since Kovar et al. (1988) suggest avoiding it. [jpsm/complex_sample_data_SURV701/labs/Module_5_SAS_supplement#p0024]
 
 ## Search for more
 

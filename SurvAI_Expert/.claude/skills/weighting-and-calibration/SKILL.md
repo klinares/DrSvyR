@@ -107,7 +107,14 @@ s_sqr_w <- dat |>
 
 ## Checks a methodologist makes
 
-- (none written: the call failed; rerun build/skills.R)
+- Verify selection probabilities fall in (0, 1], base weights sum to population size, and subgroup weight sums look plausible, catching scaling errors. [jpsm/PracTools_SURV745/lectures/PracTools_Chapter_13#p0017]
+- Confirm the questionnaire captured every variable planned for nonresponse adjustment and calibration, ensuring gaps surface before fielding. [training/questionnaire_design_iass_wss/Quex_Design_Session2#p0008]
+- Check that weighting-class variables both predict nonresponse and associate with survey outcomes, since bias reduction requires both. [jpsm/complex_sample_data_SURV701/lectures/Module_2#p0023]
+- Confirm nonresponse weights invert predicted response probabilities from a regression of the response indicator, matching the prescribed procedure. [jpsm/total_survey_error_SURV720/lectures/Class_06_2025#p0010]
+- Check that poststrata are defined for every sampled element, with population totals available and an approximate variance estimator recalculated. [jpsm/applied_sampling_SURV625/lectures/Lecture3#p0033]
+- Verify poststrata are homogeneous in the target variable and response probabilities; otherwise poststratification leaves residual bias. [jpsm/applied_sampling_SURV625/lectures/Lecture12#p0014]
+- Check raking suitability: only marginal controls available, negligible interaction effects, reliable convergence, and no extreme weights causing instability. [jpsm/Fund_Infe_SURV740/lectures/Module11_Fall2025_auxl#p0017]
+- Identify the distance function minimized during calibration, since least squares yields GREG while the log-form yields raking estimates. [jpsm/PracTools_SURV745/lectures/PracTools_Chapter_14#p0011]
 
 ## Search for more
 

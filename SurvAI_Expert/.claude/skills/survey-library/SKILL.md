@@ -5,9 +5,9 @@ description: "Search the SurvAI survey methodology library from a shell (build/a
 
 # Searching the SurvAI survey methodology library
 
-The library holds 473 public documents (course lectures, assignments, books and articles on
-survey methodology and statistics) cut into 10,214 passages, 4,228 formulas (LaTeX with
-their symbols) and 4,215 usable R code blocks. Search it before answering a survey methodology
+The library holds 466 public documents (course lectures, assignments, books and articles on
+survey methodology and statistics) cut into 8,803 passages, 3,662 formulas (LaTeX with
+their symbols) and 3,986 usable R code blocks. Search it before answering a survey methodology
 question from memory, and build answers and R code from what it returns.
 
 Run from the `SurvAI_Expert/` folder. The profile is `SURVAI_PROFILE` (default `work`) and the key is

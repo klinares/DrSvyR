@@ -102,40 +102,16 @@ mod_edu_no_int <- lm(Income ~ Education + 0, data = dat)
 summary(mod_edu_no_int)
 ```
 
-### Variance estimator for the log-odds ratio
-
-$$
-\hat{V}\{ \ln(\hat{\theta}) \} = \frac{1}{n_{11}} + 
- \frac{1}{n_{12}} + 
-  \frac{1}{n_{21}} + 
-   \frac{1}{n_{22}}
-$$
-
-Symbols: \hat{\theta} = estimated odds ratio.
-Source: [jpsm/stat_mod_ML_2_SURV616/assignments/HW_2#p0003] (in 4 documents).
-
-R pattern (Computes the odds ratio and its 95% confidence interval based on a contingency table.; [jpsm/stat_mod_ML_2_SURV616/assignments/HW_3#p0002]):
-
-```r
-# compute OR 
-OR <- (a*d)/(b*c)
-print(str_c("Printing Odds Ratio . . . ", OR))
-
-# calculate variance for odds ratio
-var_OR <- (1/matrix_ct[1, 1]) + (1/matrix_ct[1, 2]) +
-(1/matrix_ct[2, 1]) + (1/matrix_ct[2, 2])
-
-# calculate 95% CI
-lower <- exp(log(OR) - 1.96 * sqrt(var_OR))
-upper <- exp(log(OR) + 1.96 * sqrt(var_OR))
-print(str_c("Printing 95% CI . . . [", lower, ", ", upper, "]")) 
-
-
-```
-
 ## Checks a methodologist makes
 
-- (none written: the call failed; rerun build/skills.R)
+- Verify the outcome is binary and independent variables relate linearly to log odds; svyglm's survey logistic assumptions depend on both. [tidysurvey/07-modeling#p0019]
+- Reject linear models for dichotomous outcomes; verify predictions stay within 0-1 and errors are not normal or heteroscedastic. [jpsm/complex_sample_data_SURV701/labs/Module_10_SAS_supplement#p0002]
+- Confirm variance estimation uses Taylor series or replication methods, since complex samples need stratified cluster formulas, not plain OLS assumptions. [jpsm/complex_sample_data_SURV701/lectures/Module_10#p0002]
+- Verify the reported effect scale: Stata svy: logistic defaults to odds ratios, svy: logit to coefficients; add options to switch. [jpsm/complex_sample_data_SURV701/lectures/Module_10#p0027]
+- Inspect residual and random-effect Q-Q plots in every multilevel model, and recode missing codes like ESS 88/888 before fitting. [jpsm/applications_stats_modeling_SURV617/lecture_notes#p0006]
+- Confirm the model is approximately correct before using unweighted or GLM estimators, since misspecification correction costs variance. [jpsm/Fund_Infe_SURV740/lectures/Module12_Fall2025#p0007]
+- Check poststratification cell counts for sparsity; use model-based MRP because simple poststratification gives unstable estimates in thin cells. [jpsm/PracTools_SURV745/lectures/PracTools_Chapter_18#p0025]
+- Evaluate model fit and test how sensitive conclusions are to prior and likelihood choices after conditioning on observed data. [jpsm/Fund_Infe_SURV740/lectures/SurvMeth740_Module9_Fall2025#p0044]
 
 ## Search for more
 
