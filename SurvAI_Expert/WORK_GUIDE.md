@@ -1,315 +1,303 @@
 # SurvAI Expert at work: guide for Claude Code
 
-Read this file in full before doing anything in `SurvAI_Expert/` at work. Then read `README.md` in
-this folder and `CLAUDE.md` at the repository root. Where this guide and `README.md` disagree on a
-command, this guide wins at work; where they disagree on what the app does, `README.md` wins.
-
-Everything here was built and tested at home. Your job at work is to get it running on the work
-machine and on Posit Connect, check it, and later add new documents. It is not to redesign it.
-
-
-## 1. What the tool is
-
-SurvAI Expert is a Shiny app for survey researchers: applied sampling design, survey estimation,
-measurement, and data science with survey and found data. The Total Survey Error framework is at
-its heart: the tool helps anyone producing a survey estimate think about each source of error.
-
-Its knowledge comes from a library of text, not from the model's memory:
-
-- graduate coursework from the Joint Program in Survey Methodology (18 courses: lecture notes,
-  slides, assignments, exams, R code), converted to markdown;
-- two open survey books (the Tidy Survey Book; Sampling and Survey Techniques);
-- the IASS-WSS questionnaire design training decks (Sessions 1 to 3);
-- on the private side only: the Practical Tools textbook and six published papers on AI in
-  questionnaire design.
-
-Every display formula in that library has been cataloged and checked to render. Every passage and
-code block has been labelled. All of it is plain text in two flat folders, so it can be uploaded
-file by file.
-
-### The five tabs
-
-| Tab | What it does | Model calls |
-| --- | --- | --- |
-| Start here | What the tool is for, two figures, the key box and the call count | 0 |
-| Ask | A question, or a situation to get advice on (options, trade-offs by source of error, a recommendation), with optional details of the analyst's survey ("My survey") | 2 per question |
-| Formulas | Searches the stored formulas; each shows its symbols, R examples from the library, and a "Show me how in R" button | 0; 2 for the button |
-| Report reader | Reads a survey's technical report (PDF or Word) into an analyst's checklist | 1, or one per part plus 1 for a long report |
-| Methodology | Sources of error, what the library holds, how answers are produced and checked, how it was tested, limits | 0 |
-
-### How an answer is made
-
-1. **Plan** (model call 1): the model reads the question and writes a search plan; it also decides
-   whether the message is a lookup or a request for advice.
-2. **Gather** (no model): keyword search (BM25 in SQL) over the DuckDB store returns passages,
-   formulas and R code.
-3. **Answer** (model call 2): the model writes from the gathered material only. Formulas are
-   inserted as stored, never retyped by the model; each formula is followed by an R example built
-   from the library's code.
-4. **Check** (no model): R checks the answer's citations against what was retrieved before it is
-   shown. `SHOW_SOURCES <- FALSE` hides citations from users but they are still checked.
-
-What the model is told lives in `www/reflexes/` (`plan.md`, `answer.md`, `advise.md`,
-`report.md`). These are plain text and are the place to change the model's behaviour.
+Read this file in full before doing anything in `SurvAI_Expert/` at work. It is complete on its own:
+`README.md` only points here. Everything was built and tested at home under the `test` profile, through
+exactly the code the `work` profile uses. Your job at work is to get it running on the Linux build
+machine and on Posit Connect, check it, add documents, and keep the skills bank current. It is not to
+redesign it.
 
 
-## 2. The environment at work, and its limits
+## 1. What the tool is, and how an answer is made
 
-- **Model access.** Only through `ellmer`, to one OpenAI-compatible endpoint. Do not add other
-  providers or call an API by hand.
-- **Models.** The app uses Opus 5 (the `work` entry of `MODEL_PROFILES` in `app.R`). The build
-  scripts use the same `work` entry.
-- **Call limit.** 300 model calls per 4 hours. Count before you spend. Ask Kevin before any step
-  that will use more than 20 calls, and say how many.
-- **Uploads.** Kevin can upload files, not folders. Never ask him to carry a folder tree; the
-  library is in two flat folders for this reason.
-- **The store is built here.** `data/store/survai.duckdb` is never copied between machines. It is
-  rebuilt from the text, with no model and no network, in about 20 seconds.
-- **No home paths.** The `SOURCES` list in `build/01_convert.R` names folders on Kevin's home PC
-  (`D:/...`). Never run the modes that use it (`dry`, `pilot`, `all`, `jpsm` or any source name,
-  `rewrite`, `figures`, `flatten`). At work only `inbox` and `inbox dry` are used.
-- **Private files.** Files whose names start with `private_` must never be uploaded to a public
-  place or committed to the public repository.
+SurvAI Expert is a Shiny app for survey researchers: sampling design, weighting, variance estimation,
+nonresponse, measurement and questionnaire design, modelling with survey data. The Total Survey Error
+framework is its lens. Its knowledge comes from a library of text, not from the model's memory:
+graduate coursework from the Joint Program in Survey Methodology (18 courses: lectures, slides,
+assignments, exams, R code), two open survey books, the IASS-WSS questionnaire design decks and, on the
+private side only, the Practical Tools textbook and six papers on AI in questionnaire design. The
+library is plain text in two flat folders (`data/markdown/`, `data/catalog/`): about 470 documents,
+9,000 passages, 4,700 formulas with their symbols, 5,000 R code blocks.
+
+An answer is made in five stages:
+
+1. **Plan** (1 call, worker model): reads the question, writes search strings and tags, and decides
+   whether it is a lookup or a request for advice.
+2. **Hybrid search** (no chat call; 1 embedding request): BM25 keyword search in SQL and cosine
+   similarity over the stored embeddings, fused by reciprocal rank (`R/retrieve.R`).
+3. **Rerank** (1 call, worker model): the worker reads the top 40 passages and names the best 12; its
+   order is fused with the search order. If the call fails, the search order stands.
+4. **Answer** (1 call, adviser model): written from the passages, formulas and code found, with
+   citations. Formulas are inserted from the catalog, never retyped by the model; each is followed by
+   R code built from the library's code.
+5. **Check** (no call): R checks citations, formula tokens, that code parses and that its functions
+   exist, before the answer is shown.
+
+So a question costs 3 chat calls. What the models are told lives in `www/reflexes/`.
 
 
-## 3. Repository rules (from the root `CLAUDE.md`)
+## 2. The work limits
+
+- **ellmer only.** Every chat call goes through `ellmer::chat_openai_compatible()` to one
+  OpenAI-compatible endpoint; embeddings go to that endpoint's `/embeddings` route through `httr2`
+  (`R/embed.R`; ellmer 0.4.2 has no embedding function). Add no provider and no other client.
+- **Three model roles** in `MODEL_PROFILES$work` (`app.R`): `worker` (Sonnet 5.5: plan, rerank,
+  labels, page conversion), `adviser` (Opus 5: answers, advice, report reader, judge), `embed` (the
+  endpoint's embedding model).
+- **Call limit: 300 chat calls per 4 hours.** Count before you spend and tell Kevin the number before
+  any step over 20 calls. Ask Kevin whether embedding requests count against the same limit; until he
+  says, treat them as if they do. `EMBED_PER_MINUTE` (default 600) throttles embedding requests.
+- **Files, not folders.** Kevin uploads files one by one. The library is in two flat folders so that
+  this works; never ask him to carry a folder tree.
+- **Linux build machine, Linux Connect.** The store (`data/store/survai.duckdb`) is built on the build
+  machine from the text and never copied between machines. No DuckDB extension is ever installed or
+  loaded (`allow_extensions = FALSE`); vector search uses `array_cosine_similarity`, which is built in.
+- **Private files.** Names starting with `private_` are the private side. They are never uploaded to a
+  public place and never committed to the public repository (DrSvyR). They reach work through the
+  private repository; the inbox commits new ones there (section 7).
+
+
+## 3. Repository rules (root `CLAUDE.md`)
 
 1. Tidyverse style. Never `for` or `while`; use purrr.
-2. Files in `R/` hold only function definitions and constants. No top-level calls, no
-   `library()`. No name defined twice. Test with `shiny::shinyAppDir()`, not `source("app.R")`.
+2. Files in `R/` hold only function definitions and constants: no top-level calls, no `library()`, no
+   name defined twice. Test the app with `shiny::shinyAppDir()`.
 3. No parallelism (no future, furrr, parallel, mirai).
-4. No package scaffolding.
-5. Assets only in `www/` or `data/`.
-6. Do not invent package functions or arguments: check the installed help.
-7. Small commits with clear messages. Never force-push. Ask before pushing.
-
-Run R as `Rscript --no-init-file ...` from inside `SurvAI_Expert/`, so a personal `.Rprofile`
-stays out, as on Connect.
+4. No new packages beyond those `tests/check_env.R` lists.
+5. Do not invent package functions or arguments: check the installed help.
+6. Small commits with clear messages. Never force-push. Ask before pushing.
+7. Run R as `Rscript --no-init-file ...` from inside `SurvAI_Expert/`, as Connect does.
 
 
-## 4. Files
+## 4. File map
 
-```
-SurvAI_Expert/
-  app.R              settings (top of file), packages, layout, server
-  R/                 retrieve.R, llm.R, render.R, report.R, ui.R (+ _disable_autoload.R)
-  www/               start_here.md, methodology.md, reflexes/, fw_tse.svg, what_it_does.svg, logo/
-  data/markdown/     the library: one flat folder of .md files (public + private_*)
-  data/catalog/      one flat folder of .csv files: manifest, passages, formulas, code,
-                     furniture, vocabulary, receipt (+ private_* versions)
-  data/store/        survai.duckdb, built here (not in git)
-  data/build/        caches made by the inbox (not in git, not deployed)
-  build/             01_convert.R, 02_catalog.R, 03_store.R (not deployed)
-  inbox/             new files to add (not in git, not deployed)
-  tests/             smoke.R, eval.R, gold.csv, advice.csv, eval_report_home.md (not deployed)
-```
-
-Markdown file names are `<prefix>_<doc_type>_<name>.md`: the prefix is the course (`SURV625`) for
-coursework, otherwise the source (`tidysurvey`, `sampling`, `training`, `added`), or `private_` for
-the private side. Each file starts with a YAML header (id, source, course, doc_type, title,
-original, pages, sha256). The store finds files through `data/catalog/manifest.csv`, column
-`markdown`; passages, formulas and code are keyed by `doc_id`. Never rename a markdown file without
-updating the manifest.
-
-
-## 5. First set-up at work
-
-Work through these in order. Stop at the first step that fails and report it to Kevin with the
-exact error. Record each step's outcome in `WORK_STATUS.md` (create it in this folder; it is a
-log for Kevin, one dated line per step).
-
-### Step 1. Files present
-
-Check, from inside `SurvAI_Expert/`:
-
-- `data/markdown/` holds about 475 `.md` files, all at the top level (no subfolders), including
-  `private_*` files if Kevin uploaded the private side;
-- `data/catalog/` holds `manifest.csv`, `passages.csv`, `formulas.csv`, `code.csv`,
-  `furniture.csv`, `vocabulary.csv`, `receipt.csv`, and their `private_*` versions;
-- every `markdown` path in `manifest.csv` exists, except private ones if the private side is
-  absent. List any missing file by name.
-
-### Step 2. Packages
-
-```r
-need <- c("shiny", "bslib", "dplyr", "purrr", "stringr", "tibble", "tidyverse", "DBI", "duckdb",
-          "commonmark", "coro", "ellmer", "htmltools", "jsonlite", "katex", "later", "pdftools",
-          "promises", "tidyr", "xml2", "digest", "S7", "rsconnect")
-setdiff(need, rownames(installed.packages()))
-packageVersion("ellmer")   # 0.4.2 or later
-packageVersion("duckdb")   # home build used 1.5.5
-```
-
-Tell Kevin what is missing; do not install system libraries yourself.
-
-### Step 3. Build the store (no model calls)
-
-```
-Rscript --no-init-file build/03_store.R
-```
-
-It ends with a receipt check against `data/catalog/receipt.csv`. "Receipt: identical" is the
-goal. Without the private side, the `practools` and private `added` rows are missing; that is
-expected. If every table differs, a different DuckDB version is the likely cause: report the row
-counts, which should still match.
-
-### Step 4. Fill the work profile
-
-In `app.R`, section 1:
-
-- `MODEL_PROFILES$work$base_url`: the endpoint, ending before `/chat/completions`;
-- `MODEL_PROFILES$work$id`: the endpoint's name for Opus 5;
-- leave `json = "prompt"`, `stream = FALSE`, `effort = NULL` for now;
-- `CALLS_PER_WINDOW <- 300`;
-- `KEY_ENV`: the name of the environment variable that holds the work key;
-- `APP_CLASSIFICATION`, `APP_OFFICE`, and the logo in `www/logo/` named as `APP_LOGO`;
-- `APP_SOURCE_URL`: the internal copy of the repository, if there is one.
-
-Kevin sets `SURVAI_PROFILE=work` and the key variable in `.Renviron`. Never print, log or write
-the key anywhere.
-
-### Step 5. Tests with no model calls
-
-```
-Rscript --no-init-file tests/smoke.R     # every line "ok"
-Rscript --no-init-file tests/eval.R      # search test
-```
-
-Compare the search figures with `tests/eval_report_home.md` (hit@5, hit@10, MRR, by source and by
-question type). A small difference is expected if the private side is absent. Report the two side
-by side.
-
-### Step 6. Two console questions (4 calls)
-
-```r
-setwd("SurvAI_Expert"); source("app.R")
-ask("What is the design effect from unequal weighting?")$answer
-ask("After raking, my weights run from 0.1 to 25. Should I trim them?")$answer
-```
-
-The first should give a formula and an R example. The second should have the headings "What I
-understand", "Options", "What I would do" and "What to check". If a call is refused, the error
-names the setting to change. Once both work, try one at a time: `stream = TRUE`, then
-`json = "response_format"`. Keep whichever the endpoint accepts.
-
-### Step 7. Advice test (about 36 calls; ask first)
-
-```
-Rscript --no-init-file tests/eval.R advice
-```
-
-Report from `tests/advice_report.md`: situations passed out of 12, and the points missed.
-
-### Step 8. Accuracy test (about 180 calls, about 25 minutes; ask first)
-
-```
-Rscript --no-init-file tests/eval.R answers
-```
-
-Steps 6 to 8 together use about 220 calls, so run them in one 4-hour window while nobody uses the
-app. Compare `tests/eval_report.md` with `tests/eval_report_home.md`. The top of each report is
-written for reporting upward: give Kevin those lines.
-
-### Step 9. Try the app
-
-`shiny::runApp("SurvAI_Expert")`. Kevin pastes the key on Start here, asks a question, asks for
-advice with "My survey" filled in, looks up a formula, and uploads one real technical report to
-the Report reader.
-
-### Step 10. Deploy
-
-```r
-rsconnect::deployApp("SurvAI_Expert", appName = "SurvAI_Expert")
-```
-
-`.rscignore` leaves out `build/`, `tests/`, `inbox/`, `data/build/`, `README.md` and this guide.
-The store, `data/markdown/` and `data/catalog/` go with the app; the bundle is well under 500 MB.
-Check that the deployed app starts and answers one question.
+| File | What it is |
+| --- | --- |
+| `app.R` | Settings (section 1: profiles, limits, classification), package checks, layout, server |
+| `R/_disable_autoload.R` | Empty; stops Shiny loading `R/` twice. Keep it |
+| `R/retrieve.R` | The search: `search_library()`, `store_connect()`, `library_counts()`; BM25, vectors, fusion, rerank |
+| `R/embed.R` | Embeddings through `httr2`: `embed_texts()`, `query_embedder()` |
+| `R/llm.R` | Model calls through ellmer; plan, gather, answer, `ask()` |
+| `R/render.R` | Answer check and rendering (markdown, KaTeX) |
+| `R/report.R` | The Report reader |
+| `R/ui.R` | The tabs, the key box and the call counter |
+| `www/start_here.md`, `www/methodology.md` | The Start here and Methodology pages |
+| `www/fw_tse.svg`, `www/what_it_does.svg` | The two figures on Start here |
+| `www/reflexes/plan.md` | What the worker is told when planning a search |
+| `www/reflexes/rerank.md` | What the worker is told when reranking |
+| `www/reflexes/answer.md` | What the adviser is told for a lookup answer |
+| `www/reflexes/advise.md` | What the adviser is told for advice |
+| `www/reflexes/report.md` | What the adviser is told when reading a technical report |
+| `data/markdown/*.md` | The library, one flat folder (public and `private_*`) |
+| `data/catalog/manifest.csv` | One row per document: id, source, course, type, markdown path |
+| `data/catalog/passages.csv`, `formulas.csv`, `code.csv`, `furniture.csv` | Passages with labels, formulas with symbols, code blocks, repeated page furniture |
+| `data/catalog/vocabulary.csv` | The label vocabulary: topics, error sources, roles |
+| `data/catalog/receipt.csv` | Row counts and checksums the store build compares against |
+| `data/store/survai.duckdb` | The store, built on the build machine (not in git) |
+| `data/build/` | Caches: embeddings, converted pages, waiting private originals (not in git) |
+| `build/store.R` | Builds the store and its embeddings |
+| `build/inbox.R` | Adds files from `inbox/`: convert, catalog, label, manifest, store |
+| `build/ask.R` | The library from a shell: `search` and `ask` |
+| `build/skills.R` | Writes the skills bank in `.claude/skills/` |
+| `build/skills/*.md` | Templates for the survey-library and survey-methodologist skills |
+| `build/home/` | Home only (full-library conversion, `D:/` paths). Delete at work (step 11) |
+| `.claude/skills/*/SKILL.md` | The skills bank Claude Code loads (section 9) |
+| `inbox/` | Files waiting to be added; finished public files move to `inbox/done/` |
+| `tests/check_env.R` | Machine check: packages, V8, poppler, DuckDB |
+| `tests/smoke.R` | No-call tests of the app, search and rendering |
+| `tests/eval.R` | Retrieval comparison (`compare`), accuracy (`answers`), advice (`advice`) |
+| `tests/gold.csv`, `tests/advice.csv` | The gold questions and the 12 advice situations |
+| `tests/retrieval_compare.md` | Home comparison: keyword, vector, hybrid, hybrid + rerank |
+| `tests/eval_report_home.md`, `tests/eval_report_test.md` | Home answer reports (`_test`: test-profile models) |
 
 
-## 6. Adding documents at work
+## 5. Set-up at work
 
-New PDFs, R scripts, `.qmd`, `.Rmd` or `.md` files go into `SurvAI_Expert/inbox/` (flat). The file
-name carries the metadata:
+Work through the steps in order. Stop at the first that fails and report it to Kevin with the exact
+error. Log each step's outcome in `WORK_STATUS.md` in this folder, one dated line per step.
 
-- `SURV###` anywhere: that course (source `jpsm`); otherwise source `added`;
-- one of the words lecture, assignment, lab, notes, reading, slides, book: the document type
-  (default `reading`);
-- `private_` at the start: the private side.
+| Step | Chat calls | Embedding requests |
+| --- | --- | --- |
+| 1 files present | 0 | 0 |
+| 2 environment check | 0 | 0 |
+| 3 fill the work profile | 0 | 0 |
+| 4 build the store with embeddings | 0 | about 285 (18,100 texts in batches of 64) |
+| 5 smoke and search tests | 0 | 2 |
+| 6 two console questions | 6 | 2 |
+| 7 advice test | 48 | 12 |
+| 8 accuracy test | 280 | about 140 |
+| 9 try the app | 3 per question | 1 per question |
+| 10 deploy | 0 | 0 |
+| 11 clean-up | 0 | 0 |
 
-For example `SURV625_lecture_week3.pdf` becomes `data/markdown/SURV625_lecture_week3.md`.
+The accuracy test needs a 4-hour window to itself (280 of 300). Steps 6 and 7 fit together in another
+window. If embedding requests count against the limit, step 4 also needs a window of its own.
 
-Always estimate first:
+**1. Files present.** From inside `SurvAI_Expert/`: `data/markdown/` holds about 470 `.md` files at the
+top level, `data/catalog/` holds the seven catalog files above (plus their `private_*` versions if the
+private side was uploaded), and every `markdown` path in `manifest.csv` exists, except private ones when
+the private side is absent. *Pass:* no missing file, or only `private_*` ones and Kevin knows.
 
-```
-Rscript --no-init-file build/01_convert.R inbox dry
-```
+**2. Environment check.** `Rscript --no-init-file tests/check_env.R`. It checks the packages, ellmer
+0.4.2 or later, KaTeX through V8, poppler for pdftools (optional: without it PDFs are skipped by the
+inbox and the Report reader), DuckDB with extensions off and `array_cosine_similarity`. Do not install
+system libraries yourself; tell Kevin what is missing. *Pass:* the last line is "Environment ready."
 
-This prints pages and the estimate in calls (pages, plus about one label call per ten passages,
-plus one image test). Tell Kevin the number of calls before running:
+**3. Fill the work profile.** In `app.R`, section 1, `MODEL_PROFILES$work`: `base_url` (ending before
+`/chat/completions`), `key_env` (the name of the variable holding the key), `worker$id` (the endpoint's
+name for Sonnet 5.5), `adviser$id` (Opus 5), `embed$id` and `embed$dimensions` (the embedding model and
+its vector size). Leave `json = "prompt"` and `effort = NULL` for now. Set `CALLS_PER_WINDOW <- 300`,
+`APP_CLASSIFICATION`, `APP_OFFICE`, the logo named by `APP_LOGO` in `www/logo/`, and `APP_SOURCE_URL`.
+Kevin sets `SURVAI_PROFILE=work` and the key variable in `.Renviron`. Never print, log or write the key.
+*Pass:* `grep -n "<" app.R` shows no angle-bracket placeholder left in the work profile.
 
-```
-Rscript --no-init-file build/01_convert.R inbox
-```
+**4. Build the store with embeddings.** `Rscript --no-init-file build/store.R`. The keyword store is
+built first with no network; then every passage, formula group and code block is embedded and cached in
+`data/build/embed_cache/`, so an interrupted run carries on where it stopped. *Pass:* it ends
+"Receipt: identical" (without the private side the `practools` and private `added` rows are missing,
+which is expected) and reports the vectors stored with the work embedding model.
 
-What it does, in one run:
+**5. Smoke and search tests.** `Rscript --no-init-file tests/smoke.R`, then
+`Rscript --no-init-file build/ask.R search "design effect of cluster sampling"` and
+`... search "trim raked weights"`. *Pass:* smoke ends "All checks passed."; each search says
+"Mode: hybrid" and prints passages, formulas with LaTeX and R code. "keyword" means the embedding call
+failed: read the message it printed.
 
-1. **Image test.** Before the first PDF it sends one page as an image. If the endpoint refuses
-   images, PDFs are read as plain text instead (no maths, no tables) and every page is listed in
-   `data/build/convert_problems.csv`. Tell Kevin if this happens: slides with formulas then need
-   converting at home.
-2. **Convert.** PDFs page by page with the work model; R code into fenced blocks with no model;
-   `.qmd`/`.Rmd` with no model.
-3. **Write** the flat markdown file with its header, and its manifest row.
-4. **Catalog and label** the new documents only (`02_catalog.R ids`, run for you).
-5. **Rebuild the store** (`03_store.R`).
-6. **Move** each finished file to `inbox/done/`. A failed file stays in `inbox/`, with the reason
-   in `convert_problems.csv`.
+**6. Two console questions.**
+`Rscript --no-init-file build/ask.R ask "What is the design effect from unequal weighting?"` and
+`... ask "After raking, my weights run from 0.1 to 25. Should I trim them?"`. *Pass:* the first gives a
+formula and an R example with sources; the second has the headings What I understand, Options, What I
+would do, What to check; both say "search: hybrid + rerank". If a call is refused, the error names the
+setting; once both work, try `json = "response_format"` for each role and keep it if accepted.
 
-The run stops cleanly before `BUILD_CALL_CAP` calls (250 at work by default; set the variable to
-change it). Pages and labels already paid for are cached in `data/build/`, so running it again in
-the next window carries on. It ends by printing the calls used and the calls left.
+**7. Advice test.** `Rscript --no-init-file tests/eval.R advice` (48 calls; ask first). *Pass:* the
+report says how many of the 12 situations passed; give Kevin the summary lines and the points missed,
+side by side with `tests/eval_report_home.md`.
 
-After adding documents: run `tests/smoke.R` and `tests/eval.R` again, compare the search figures
-with the previous run, then redeploy. A new document can push older passages down the rankings;
-if hit@10 falls by more than 2 points, report the questions affected and do not tune retrieval
-without Kevin.
+**8. Accuracy test.** `Rscript --no-init-file tests/eval.R answers` (280 calls, a whole window; ask
+first). *Pass:* `tests/eval_report.md` is written; give Kevin its top lines next to the home report.
 
-Never delete `data/build/` while an inbox run is unfinished: it holds the paid page cache.
+**9. Try the app.** `shiny::runApp()` from inside `SurvAI_Expert/`. Kevin pastes the key on Start here,
+asks a question, asks for advice with "My survey" filled in, looks up a formula, and gives the Report
+reader one real technical report. *Pass:* each works and the call counter moves by 3 per question.
 
+**10. Deploy.** `rsconnect::deployApp(appDir = ".", appFiles = c("app.R", list.files("R", full.names =
+TRUE), list.files("www", recursive = TRUE, full.names = TRUE), list.files("data/markdown", full.names =
+TRUE), list.files("data/catalog", full.names = TRUE), "data/store/survai.duckdb"), appName =
+"SurvAI_Expert")`. Listing the files keeps `build/`, `tests/`, `inbox/`, `data/build/` and the guides
+out (there is no `.rscignore`). *Pass:* the deployed app starts and answers one question.
 
-## 7. Changing behaviour
-
-- Model instructions: `www/reflexes/*.md`. Edit the text; no code change.
-- Start here and Methodology text: `www/start_here.md`, `www/methodology.md`. Start here must
-  speak to a lay audience: users will not know what JPSM or an R package is.
-- The two figures: `www/fw_tse.svg`, `www/what_it_does.svg`. Keep each file name and the
-  `<title>` inside it.
-- Sources shown to users: `SHOW_SOURCES` in `app.R` (keep `FALSE` unless Kevin asks).
-
-After any change, run `tests/smoke.R`. After a change to a reflex file, also run
-`tests/eval.R advice` (36 calls; ask first).
+**11. Clean-up.** Delete `build/home/` if it was uploaded. Delete the `test` entry of `MODEL_PROFILES`
+in `app.R`. Delete `tests/eval_report_test.md`. Then confirm nothing home-specific is left:
+`grep -rIn -i -E "D:/|openrouter" --exclude-dir=data . | grep -v WORK_GUIDE.md` prints nothing (this
+guide names them only to tell you to remove them; `data/` is left out because it holds the binary store
+and course text). Rerun `tests/smoke.R`. *Pass:* the grep
+is empty and smoke ends "All checks passed."
 
 
-## 8. What not to do
+## 6. Day to day
 
-- Do not run the home conversion modes of `01_convert.R` (section 2).
-- Do not copy or commit the store.
-- Do not change retrieval weights, chunking or the store schema to fix one question.
-- Do not let the model retype formulas: they are always inserted from the catalog.
-- Do not publish or commit any `private_*` file.
+- Questions from the console: `build/ask.R ask "..."` (3 calls) or, in R, `source("app.R"); ask("...")`.
+- After any change to `R/`, `www/` or `app.R`: `tests/smoke.R`. After a change to a reflex file, also
+  `tests/eval.R advice` (48 calls; ask first).
+
+
+## 7. Adding documents (the inbox)
+
+Put new `.pdf`, `.R`, `.qmd`, `.Rmd` or `.md` files in `inbox/` (flat). The name carries the metadata:
+`SURV###` anywhere makes it that course's material (source `jpsm`), otherwise an added reading; one of
+lecture, assignment, lab, notes, reading, slides, book sets the type; `private_` at the start puts it on
+the private side.
+
+Estimate first: one worker call per PDF page (count pages with `pdftools::pdf_info(f)$pages`), plus about
+one label call per 10 passages, 8 formulas or 10 code blocks, plus embedding requests for the new texts.
+Tell Kevin the number, then run `Rscript --no-init-file build/inbox.R`.
+
+In one run it converts each file (PDF pages rendered to images and read by the worker, cached in
+`data/build/pages/`; R and Quarto files with no model), writes the markdown and its manifest row, cuts
+passages, formulas and code, labels them with the worker, merges the catalog, rebuilds the store with
+the new embeddings, and moves each finished public file to `inbox/done/`. It ends with the calls used and
+the cost. A rerun pays nothing twice.
+
+Private files: after the store is rebuilt, the private markdown, the `private_*` catalog files and the
+original are copied into the clone of the private repository named by `SURVAI_PRIVATE_REPO` (same layout
+under `SurvAI_Expert/`) and committed there; push that repository yourself after Kevin agrees. Without
+the variable, the originals wait in `data/build/private_inbox/` (ignored by git). Never stage a
+`private_*` file in DrSvyR: before any commit, `git status --short | grep private_` must print nothing.
+
+After adding documents: `tests/smoke.R`, then regenerate the skills (section 8), then redeploy.
+
+
+## 8. Regenerating the skills bank
+
+`Rscript --no-init-file build/skills.R` rewrites `.claude/skills/`: `survey-library` (how to search the
+library from a shell), `survey-methodologist` (written from `www/reflexes/answer.md` and `advise.md`, so
+there is one source of truth) and nine topic skills (sampling design; sample size and design effects;
+estimation and variance; weighting and calibration; nonresponse and missing data; measurement and
+questionnaire design; total survey error and data quality; modelling survey data; causal inference and
+machine learning). Topic skills use the public catalog only and stop the run if a private document
+reaches one. It makes 9 worker calls (the checks of each area) and prints the line count of each skill;
+each topic skill stays under 150 lines. Rerun it after the library or the reflex files change, and
+commit the result.
+
+
+## 9. Using the skills bank from Claude Code
+
+Claude Code loads project skills from `.claude/skills/<name>/SKILL.md`. Start Claude Code in
+`SurvAI_Expert/` (or, from the repository root, open a file in `SurvAI_Expert/` once, or run
+`/add-dir SurvAI_Expert`) and the skills appear in the `/` menu. Use `survey-library` to search before
+answering a survey methodology question or writing survey R code: `build/ask.R search` costs one
+embedding request and no chat call; `build/ask.R ask` runs the full pipeline (3 calls). Cite passage ids
+as printed. Use `survey-methodologist` for how to answer and advise, and the topic skills for the key
+formulas, R patterns, checks and searches of an area.
+
+
+## 10. What to edit to change behaviour
+
+| To change | Edit |
+| --- | --- |
+| What the models are told | `www/reflexes/*.md` (then rerun `build/skills.R`) |
+| Start here and Methodology text | `www/start_here.md`, `www/methodology.md` (Start here speaks to a lay audience) |
+| The models, endpoint, call limit | `app.R`, section 1 |
+| Whether citations show to users | `SHOW_SOURCES` in `app.R` (keep `FALSE` unless Kevin asks) |
+| Keyword search only, or no rerank | `RETRIEVAL_MODE <- "keyword"`, `RERANK <- FALSE` in `app.R` |
+| The topic skills' areas | `SKILL_AREAS` in `build/skills.R` |
+
+
+## 11. What not to do
+
+- Do not run anything in `build/home/`: it names home folders and home models.
+- Do not copy or commit the store, `data/build/` or any `private_*` file.
+- Do not change retrieval weights, passage cutting or the store schema to fix one question; the weights
+  were tuned on half of the gold questions and checked on the other half.
+- Do not let a model retype formulas; they are always inserted from the catalog.
 - Do not spend more than 20 calls without telling Kevin first.
+- Do not install a DuckDB extension or a package that is not in `tests/check_env.R`.
 
 
-## 9. When something goes wrong
+## 12. Troubleshooting
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| `The store ... is missing` | Store not built | Step 3 |
-| Every receipt table differs | Different DuckDB version | Compare row counts; report |
-| A call refused naming `json`, `stream` or `effort` | Endpoint does not support it | Set that one back to the safe value |
-| `Set the environment variable ...` | Key variable unset or wrong name | Check `KEY_ENV` and `.Renviron` |
-| Inbox stops at the cap | Call limit reached | Wait for the window; run again |
-| Inbox reads PDFs as plain text | Endpoint refuses images | Tell Kevin; convert at home |
-| Formulas show as raw TeX | `katex` missing or failed | Check the package; run `tests/smoke.R` |
-| A command makes no progress for 5 minutes | Hung call or file | Stop it, find the file or call, write it in `WORK_STATUS.md` before retrying |
+| `check_env.R` FAIL on packages | Package missing | Tell Kevin which; he installs them |
+| `... is not filled in` | A `<placeholder>` left in the work profile | Step 3 |
+| `No key: set the variable ...` | `key_env` names an unset variable | Check `.Renviron` and `key_env` |
+| Search says "Mode: keyword" | Embedding call failed, no vectors, or vectors from another model | Read the message; rerun `build/store.R` after changing `embed` |
+| Every receipt table differs | Different DuckDB version | Compare the row counts; report |
+| A call refused naming `json` or `effort` | Endpoint does not support it | Set it back to `"prompt"` or `NULL` |
+| "Rerank failed; keeping the search order" | Worker call failed | Answers still work; check the worker id |
+| 429 errors on embeddings | Rate limit | Lower `EMBED_PER_MINUTE` in `app.R`; rerun (cached) |
+| PDFs left in the inbox | pdftools or poppler missing | Install them, or convert at home |
+| Formulas show as raw TeX | `katex` or V8 missing | `tests/check_env.R` |
+| A command makes no progress for 5 minutes | Hung call or file | Stop it, write down which file or call in `WORK_STATUS.md`, then retry |
+
+
+## 13. Upgrades
+
+**ragnar (checked 2026-12-07, ragnar 0.3.0 with duckdb 1.5.5).** Not usable as it stands: its
+`ragnar_store_connect()` runs `INSTALL fts; INSTALL vss; LOAD fts; LOAD vss;`, so it downloads DuckDB
+extensions at run time, which a Linux Connect server without internet and this app's no-extension rule
+both forbid. A swap behind `search_library()` would need the extension files shipped with the app and
+loaded from a local `extension_directory` (a rule change to agree with the server's owner), the store
+rebuilt with ragnar using `embed_texts()` as its embedding function, `ragnar_retrieve()` in place of the
+BM25 SQL, `nearest()` and `rrf_fuse()` with the worker rerank kept, and `tests/eval.R compare rerank`
+rerun to show it is at least as good. Details in `README.md`.

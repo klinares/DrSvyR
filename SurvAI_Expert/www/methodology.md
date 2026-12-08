@@ -49,9 +49,11 @@ came from, so that each statement in an answer can be traced to the original.
 
 1. Your question is turned into a search: the key terms, other ways of saying
    them, and the topics it concerns. A message with several questions is split
-   into parts, and each part is searched on its own.
-2. The library is searched, and the passages, formulas and examples that
-   match best are kept.
+   into parts, and every part is searched.
+2. The library is searched both by the words of the search and by their
+   meaning, so a passage that says the same thing in other words is found
+   too. The language model then reads the best passages found and puts the
+   most relevant first.
 3. The answer is written from what was found, and each statement is tied to
    the passage it came from.
 4. The answer is checked before you see it: every source it points to must
@@ -60,8 +62,10 @@ came from, so that each statement in an answer can be traced to the original.
 
 <details><summary>More detail</summary>
 
-- The search looks for the words of your question and of the search terms,
-  giving more weight to rare words and to the topic labels. Your own wording
+- The word search looks for the words of your question and of the search
+  terms, giving more weight to rare words and to the topic labels. The
+  meaning search compares your question with every passage as a whole. The
+  two lists are combined, the word search counting more. Your own wording
   is always part of the search, because it often matches the original
   document best.
 - At most two passages are taken from any one document, so that one long
@@ -71,8 +75,9 @@ came from, so that each statement in an answer can be traced to the original.
   place.
 - When a formula is shown, a short example in R that computes it follows,
   built from the worked examples in the library.
-- Each question uses two calls to the language model: one to plan the
-  search and one to write the answer.
+- Each question uses three calls to the language model: one to plan the
+  search, one to put the passages found in order of relevance, and one to
+  write the answer.
 
 </details>
 

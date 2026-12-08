@@ -332,7 +332,7 @@ main_answers <- function() {
           "## Five worst answers", "",
           pmap_chr(list(worst$question, worst$verdict, worst$reason, worst$unsupported_claims), function(q, v, r, u)
             sprintf("- **%s** (%s, %s unsupported claims): %s", str_trunc(str_squish(q), 140), v, u, r)))
-  writeLines(c(if (identical(MODEL_PROFILE, "test")) "*Test profile: OpenRouter models at home, not the work models.*
+  writeLines(c(if (identical(MODEL_PROFILE, "test")) "*Test profile: the home test models, not the work models.*
 ", rep), out_file(REPORT_MD), useBytes = TRUE)
   message("Wrote ", out_file(REPORT_MD), " and ", out_file(ANSWERS_CSV), "; ", calls_made, " calls, about $", round(usd, 2))
   invisible(list(ret = ret, answers = A))
