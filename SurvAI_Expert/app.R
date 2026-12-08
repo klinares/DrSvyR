@@ -42,7 +42,7 @@ MODEL_PROFILES <- list(
     embed = list(id = "<embedding model id>", dimensions = NA_integer_, batch = 64L, max_chars = 24000L, price = NA_real_)),
   test = list(
     base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
-    worker = list(id = "google/gemma-4-26b-a4b-it", effort = NULL, json = "response_format", price = c(input = 0.045, output = 0.163)),
+    worker = list(id = "meta-llama/llama-4-maverick", effort = NULL, json = "response_format", price = c(input = 0.35, output = 1.00)),
     adviser = list(id = "qwen/qwen4-35b-a3b", effort = c(answer = "medium", judge = "low", report = "medium"),
                    json = "response_format", price = c(input = 0.06, output = 0.36)),
     embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)))
