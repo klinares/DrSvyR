@@ -4,8 +4,8 @@
 #   called through ellmer only; the key is passed to each call as credentials and never kept.
 #   Function definitions and constants only.
 
-LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L, report = 32000L, convert = 8000L, label = 8000L)   # thinking counts against these
-LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser", convert = "worker", label = "worker")   # the profile entry each kind of call uses
+LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L, report = 32000L, convert = 8000L, label = 8000L, skill = 8000L)   # thinking counts against these
+LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser", convert = "worker", label = "worker", skill = "worker")   # the profile entry each kind of call uses
 LLM_TIMEOUT_S <- 600
 INTENTS <- c("formula", "code", "advice", "concept")
 MODES <- c("lookup", "advice")   # lookup: the answer is in the library; advice: a situation to weigh (www/reflexes/advise.md)
@@ -51,7 +51,7 @@ read_vocab <- function() utils::read.csv(VOCAB_CSV, colClasses = "character", en
 model_chat <- function(m, kind, system, key, schema = NULL) {
   if (is.null(key) || !nzchar(key)) stop("No key: set the variable the profile's key_env names, or pass key =.", call. = FALSE)
   ellmer::chat_openai_compatible(
-    base_url = m$base_url, name = sub("^[a-z]+://([^/]+).*$", "\1", m$base_url), system_prompt = system,
+    base_url = m$base_url, name = sub("^[a-z]+://([^/]+).*$", "\\1", m$base_url), system_prompt = system,
     credentials = function() key, model = m$id, params = ellmer::params(max_tokens = LLM_MAX_TOKENS[[kind]]), echo = "none",
     api_args = compact(list(reasoning_effort = if (is.na(m$effort[kind] %||% NA)) NULL else unname(m$effort[kind]),
                             response_format = if (!is.null(schema) && identical(m$json, "response_format"))
