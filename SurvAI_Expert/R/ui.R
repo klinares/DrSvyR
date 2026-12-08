@@ -80,7 +80,8 @@ start_server <- function(id, state) {
     output$text = renderUI(md_page(with_figures(read_md(START_MD))))
     output$calls = renderText({
       state$calls
-      paste0("Each question uses 2 model calls (a plan and an answer). ",
+      paste0("Each question uses ", calls_per_question(), " model calls (",
+             if (isTRUE(RERANK)) "a plan, a ranking of what was found and an answer" else "a plan and an answer", "). ",
              sprintf("This session has used %d calls in the last %s hours.", calls_in_window(session$token), CALLS_WINDOW_HOURS),
              if (!is.na(CALLS_PER_WINDOW)) sprintf(" The limit of %d is per person, so your other sessions count too.", CALLS_PER_WINDOW))
     })
@@ -191,6 +192,9 @@ add_calls <- function(n, token = session_token()) .sessions$calls[[token]] <- c(
 calls_made <- function(token = session_token()) length(.sessions$calls[[token]])
 calls_in_window <- function(token = session_token())
   sum(.sessions$calls[[token]] > Sys.time() - CALLS_WINDOW_HOURS * 3600)
+
+# Model calls a question makes: the plan, the rerank when it is on, and the answer.
+calls_per_question <- function() 2L + isTRUE(RERANK)
 
 # NULL when n more calls are allowed, else the message to show.
 call_limit_note <- function(n, token = session_token(), limit = CALLS_PER_WINDOW) {
@@ -346,9 +350,9 @@ ask_server <- function(id, state, con, asker = ask_async) {
       key = session_key(session$token)
       if (!nzchar(q)) return(showNotification("Type a question first.", type = "warning"))
       if (is.null(key)) return(showNotification("Paste your API key on Start here first.", type = "warning"))
-      note = call_limit_note(2L, session$token)
+      note = call_limit_note(calls_per_question(), session$token)
       if (!is.null(note)) return(showNotification(note, type = "error", duration = NULL))
-      add_calls(2L, session$token)
+      add_calls(calls_per_question(), session$token)
       state$calls = state$calls + 1L
       result(NULL)
       send("live", "")
@@ -396,7 +400,7 @@ ask_server <- function(id, state, con, asker = ask_async) {
 
 
 # ==== Formulas ====
-# Searches the stored formulas; no model calls, except "Show me how in R" (2 calls, the key needed).
+# Searches the stored formulas; no model calls, except "Show me how in R" (a question's calls, the key needed).
 
 FORMULA_RESULTS <- 40L
 FORMULA_EXAMPLES <- 3L
@@ -485,7 +489,7 @@ formulas_server <- function(id, state, con, asker = ask_async) {
               examples_box(formula_examples(con, r$place_ids, r$name, FORMULA_EXAMPLES)),
               tags$div(style = "margin-top: 0.8em;",
                        bslib::input_task_button(ns("how_btn"), "Show me how in R", label_busy = "Working..."),
-                       tags$span(class = "small text-muted", " Uses 2 model calls and needs your key (Start here).")))
+                       tags$span(class = "small text-muted", sprintf(" Uses %d model calls and needs your key (Start here).", calls_per_question()))))
     })
 
     # "Show me how in R": ask() with this formula given first, and My data from the Ask tab
@@ -499,9 +503,9 @@ formulas_server <- function(id, state, con, asker = ask_async) {
       key = session_key(session$token)
       if (is.null(r)) return()
       if (is.null(key)) return(showNotification("Paste your API key on Start here first.", type = "warning"))
-      note = call_limit_note(2L, session$token)
+      note = call_limit_note(calls_per_question(), session$token)
       if (!is.null(note)) return(showNotification(note, type = "error", duration = NULL))
-      add_calls(2L, session$token)
+      add_calls(calls_per_question(), session$token)
       state$calls = state$calls + 1L
       how(NULL)
       task$invoke(formula_question(r$name), key, state$my_data, r)

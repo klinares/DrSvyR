@@ -65,6 +65,10 @@ MODEL_PROFILES <- list(
 #   vectors, the key or the call are not there.
 RETRIEVAL_MODE <- "hybrid"
 
+# TRUE: after the search, one call to the profile's retrieve model puts the best passages first (a
+#   question then makes three chat calls). FALSE: the search order stands.
+RERANK <- TRUE
+
 # Embedding calls allowed per minute (a call holds up to `batch` texts).
 EMBED_PER_MINUTE <- 600
 
@@ -150,7 +154,7 @@ list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PR
               APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
               VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, KEY_ENV = KEY_ENV, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
-              RETRIEVAL_MODE = RETRIEVAL_MODE), envir = globalenv())
+              RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK), envir = globalenv())
 
 
 # ---- 4. process settings ----------------------------------------------------

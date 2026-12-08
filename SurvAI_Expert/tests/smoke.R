@@ -28,8 +28,8 @@ ok("two profiles of three entries; home answers with Claude Sonnet 5.5; work sto
      all(map_lgl(MODEL_PROFILES, function(p) identical(names(p), c("retrieve", "answer", "embed")))) &&
      identical(MODEL_PROFILES$home$retrieve$id, "claude-sonnet-5-5") && identical(MODEL_PROFILES$home$answer$id, "claude-sonnet-5-5") &&
      all(map_lgl(c("retrieve", "answer", "embed"), function(r) grepl("not filled in", tryCatch(profile_model("work", r), error = conditionMessage)))))
-ok("plan calls use the retrieve model; answer, judge and report the answer model",
-   identical(unname(LLM_ROLE[c("plan", "answer", "judge", "report")]), c("retrieve", "answer", "answer", "answer")))
+ok("plan and rerank calls use the retrieve model; answer, judge and report the answer model",
+   identical(unname(LLM_ROLE[c("plan", "rerank", "answer", "judge", "report")]), c("retrieve", "retrieve", "answer", "answer", "answer")))
 ok("no file the app runs reads a key from the environment",
    local({ code = unlist(map(c("app.R", list.files("R", full.names = TRUE)), readLines, warn = FALSE))
            all(grepl("SURVAI_PROFILE|KEY_ENV", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) }))
@@ -95,6 +95,41 @@ if (!is.null(store_vectors(con))) local({
        grepl("another model", suppressMessages(query_vectors(con, plan, fake_embedder(qv, "other"), mode = "hybrid"))$note) &&
        is.null(query_vectors(con, plan, fake_embedder(qv), mode = "keyword")$note))
 }) else cat("--   hybrid: this store has no vectors, those checks are skipped\n")
+
+# Rerank, with the model stubbed: the picked passages lead, invented ids are dropped, and a reply
+#   that cannot be used or a failed call keeps the search order. One call either way.
+rerank_check <- function() {
+  real = call_model
+  on.exit(assign("call_model", real, envir = globalenv()))
+  seen = new.env()
+  stub = function(reply) assign("call_model", function(m, kind, system, user, key, schema = NULL) {
+    seen$kind = kind; seen$user = user
+    if (is.null(reply)) stop("HTTP 500")
+    structure(reply, usage = list(tokens = c(input = 1, output = 1, cached = 0), sec = 1, usd = 0.01))
+  }, envir = globalenv())
+  ranked = gather_ranked(con, plan)
+  ids = rerank_ids(ranked)
+  stub('{"best": ["P3", "P99", "P1", "P3"]}')
+  rr = rerank_passages(con, plan, ranked, "home", "k")
+  ok("rerank: the model sees at most 40 passages with heading, description and the start of the text",
+     seen$kind == "rerank" && length(ids) <= RERANK_CANDIDATES && grepl(sprintf("[P%d] ", length(ids)), seen$user, fixed = TRUE) &&
+       !grepl(sprintf("[P%d] ", length(ids) + 1L), seen$user, fixed = TRUE) && grepl("Description: ", seen$user, fixed = TRUE))
+  g3 = gather(con, plan, ranked = ranked, rerank = rr)
+  ok("rerank: the picked passages lead, in order, and an invented id is dropped",
+     identical(rr$order, ids[c(3, 1)]) && identical(head(g3$sources$passage_id, 2), ids[c(3, 1)]) && g3$retrieval$reranked &&
+       g3$retrieval$rerank_calls == 1L)
+  stub("no ids here")
+  bad = suppressMessages(rerank_passages(con, plan, ranked, "home", "k"))
+  stub(NULL)
+  down = suppressMessages(rerank_passages(con, plan, ranked, "home", "k"))
+  g4 = gather(con, plan, ranked = ranked, rerank = down)
+  ok("rerank: a reply that cannot be used, or a failed call, keeps the search order and still counts",
+     is.null(bad$order) && is.null(down$order) && bad$calls == 1L && down$calls == 1L && !g4$retrieval$reranked &&
+       identical(g4$sources$passage_id, g$sources$passage_id))
+  r = ask_result(plan$question, plan, g3, canned, c(plan = 0, search = 0), "ask-open")
+  ok("rerank: the result counts the rerank call and its cost", r$calls == 2L && r$usd == 0.01)
+}
+rerank_check()
 
 ok("a formula question also gathers R code, and a pinned formula comes first", local({
   pin = find_formulas(con, "design effect intraclass correlation", k = 1)
@@ -193,7 +228,7 @@ run_ask <- function(show) {
       ok("Ask, sources shown: one collapsed Sources line with only the cited sources, no count of uncited sentences",
          grepl("<math", h) && grepl(sprintf("<summary>Sources (%d)</summary>", nrow(result()$cited)), h, fixed = TRUE) &&
            nrow(result()$cited) < nrow(g$sources) && !grepl("no citation", h))
-      ok("Ask: two calls counted for the session", calls_made(session$token) == 2L)
+      ok("Ask: a question's three calls are counted for the session", calls_per_question() == 3L && calls_made(session$token) == 3L)
       ok("Ask: the answer is kept for a follow-up", identical(context()$turns[[1]]$question, plan$question))
       ok("Ask: left to the tool, no mode is forced; the mode used is shown under the answer",
          is.null(.stub$mode) && grepl("Quick answer, written from the library", h, fixed = TRUE))
@@ -227,7 +262,7 @@ run_formulas <- function(show) {
     session$setInputs(pick = found()$group_id[1])
     d = html_of(output$detail)
     ok(sprintf("Formulas (sources %s): a formula shows its MathML, symbols, R examples and the Show me how button", if (show) "shown" else "hidden"),
-       grepl("<math", d) && grepl("R examples from the library", d) && grepl("Show me how in R", d) && grepl("2 model calls", d) &&
+       grepl("<math", d) && grepl("R examples from the library", d) && grepl("Show me how in R", d) && grepl("3 model calls", d) &&
          (grepl("survai-code", d) || grepl("No example in the library for this formula.", d, fixed = TRUE)))
     if (show) {
       ok("Formulas, sources shown: courses, documents and the places of a formula are listed",
@@ -293,7 +328,7 @@ shiny::testServer(start_server, args = list(state = reactiveValues(key_version =
   ok("Start here: the text with both figures in place (title as alt text), the call line, no jargon",
      grepl("Total\\s+Survey\\s+Error", page) && grepl("How it was built", page) && !grepl("[TSE figure]", page, fixed = TRUE) &&
        all(map_lgl(START_FIGURES, function(f) grepl(sprintf("<img src=\"%s\" alt=\"%s\"", f, svg_title(f)), page, fixed = TRUE))) &&
-       grepl("2 model calls", output$calls) && !grepl(JARGON_RX, gsub("<img[^>]*>", "", page)))
+       grepl("3 model calls", output$calls) && !grepl(JARGON_RX, gsub("<img[^>]*>", "", page)))
   session$setInputs(`key-key` = "not-a-real-key", `key-save` = 1)
   ok("Start here: a pasted key is held for the session", identical(session_key(session$token), "not-a-real-key"))
 })

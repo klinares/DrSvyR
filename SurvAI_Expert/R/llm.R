@@ -1,10 +1,14 @@
 # llm.R: the question-answering logic. plan_question() (one model call), query_vectors() (one
-#   embedding call), gather() (the store, no model), answer_question() (one model call) and ask(), which runs them with the check and the
+#   embedding call), gather_ranked() (the store, no model), rerank_passages() (one model call),
+#   gather() (what the answer is given), answer_question() (one model call) and ask(), which runs them with the check and the
 #   rendering of R/render.R. The model is called through ellmer only; the key is passed to each call
 #   as credentials and never kept. Function definitions and constants only.
 
-LLM_MAX_TOKENS <- c(plan = 4000L, answer = 16000L, judge = 6000L, report = 32000L)   # thinking counts against these
-LLM_ROLE <- c(plan = "retrieve", answer = "answer", judge = "answer", report = "answer")   # the profile entry each kind of call uses
+LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L, report = 32000L)   # thinking counts against these
+LLM_ROLE <- c(plan = "retrieve", rerank = "retrieve", answer = "answer", judge = "answer", report = "answer")   # the profile entry each kind of call uses
+RERANK_CANDIDATES <- 40L   # passages the reranking model sees
+RERANK_KEEP <- 12L         # passages it picks, best first; the others keep the fused order after them
+RERANK_TEXT_CHARS <- 600L  # of each passage's text
 LLM_TIMEOUT_S <- 600
 INTENTS <- c("formula", "code", "advice", "concept")
 MODES <- c("lookup", "advice")   # lookup: the answer is in the library; advice: a situation to weigh (www/reflexes/advise.md)
@@ -263,26 +267,99 @@ part_code <- function(con, part, n, want, want_f, Fm, v = NULL) {
   bind_rows(if (want) find(q, v[[q]], GATHER_CODE[[n]]), if (want_f) find(fq, v[[f]], GATHER_FORMULA_CODE))
 }
 
+# Each part's passages, ranked in full. Advice raises guidance, worked examples and definitions
+#   (never filters).
+gather_ranked <- function(con, plan, vectors = NULL, raw_weight = GATHER_RAW_WEIGHT) {
+  tags = if (identical(plan$mode, "advice")) c(plan$tags, list(kind = ADVICE_KINDS)) else plan$tags
+  map(plan_parts(plan), function(pt) part_ranked(con, pt, tags, raw_weight, vectors$v))
+}
+
+# ---- rerank -------------------------------------------------------------------------------------------------
+
+# The passages the reranking model sees: the parts' rankings taking turns, no passage twice.
+rerank_ids <- function(ranked) {
+  x = list_rbind(map(ranked, function(r) tibble(passage_id = r$passage_id, turn = seq_len(nrow(r)))))
+  if (!nrow(x)) return(character())
+  head(unique(x$passage_id[order(x$turn)]), RERANK_CANDIDATES)
+}
+
+rerank_request <- function(con, question, ids, context = NULL) {
+  p = passages_by_id(con, ids, 0)
+  blocks = paste0("[P", seq_along(ids), "] ", p$heading_path, "\nDescription: ", p$description, "\n", str_sub(p$text, 1L, RERANK_TEXT_CHARS))
+  list(ids = ids, system = read_reflex("rerank.md"),
+       schema = list(type = "object", additionalProperties = FALSE, required = list("best"),
+                     properties = list(best = list(type = "array", items = list(type = "string")))),
+       user = paste0(if (nzchar(context_text(context))) context_text(context) else "Question:\n", question,
+                     "\n\nPassages:\n\n", paste(blocks, collapse = "\n\n")))
+}
+
+# The passage ids the reply picked, best first. An id that was not shown is dropped; NULL when the
+#   reply holds nothing usable.
+rerank_order <- function(reply, ids) {
+  best = tryCatch(as.character(unlist(parse_json_reply(reply)$best)), error = function(e) character())
+  n = suppressWarnings(as.integer(str_match(str_trim(best), "^\\[?[Pp](\\d+)\\]?$")[, 2]))
+  n = unique(n[!is.na(n) & n >= 1L & n <= length(ids)])
+  if (length(n)) ids[head(n, RERANK_KEEP)] else NULL
+}
+
+# What gather() is told about a rerank: the order (NULL keeps the fused one), the calls made, usage.
+rerank_result <- function(reply, req) {
+  force(reply)   # the call is made here, so that its failure is a failure and not an unusable reply
+  order = rerank_order(reply, req$ids)
+  if (is.null(order)) message("Rerank: the reply could not be used; keeping the search order.")
+  list(order = order, calls = 1L, usage = attr(reply, "usage"), note = if (is.null(order)) "the reranking reply could not be used")
+}
+rerank_failed <- function(e) {
+  message("Rerank failed; keeping the search order: ", conditionMessage(e))
+  list(order = NULL, calls = 1L, usage = NULL, note = conditionMessage(e))
+}
+
+# One call per question to the retrieve model. Never stops a question: on any failure the fused
+#   order stands.
+rerank_passages <- function(con, plan, ranked, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), context = NULL) {
+  ids = rerank_ids(ranked)
+  if (length(ids) < 2L) return(NULL)
+  tryCatch({
+    req = rerank_request(con, plan$question, ids, context)
+    rerank_result(call_model(call_model_for(profile, "rerank"), "rerank", req$system, req$user, key, req$schema), req)
+  }, error = rerank_failed)
+}
+
+rerank_passages_async <- function(con, plan, ranked, profile, key, context = NULL) {
+  ids = rerank_ids(ranked)
+  if (length(ids) < 2L) return(promises::promise_resolve(NULL))
+  req = rerank_request(con, plan$question, ids, context)
+  promises::catch(
+    promises::then(call_model_async(call_model_for(profile, "rerank"), "rerank", req$system, req$user, key, req$schema),
+                   function(r) rerank_result(r, req)),
+    rerank_failed)
+}
+
+# The picked passages first, in the picked order; the rest as they were.
+apply_order <- function(P, order) if (is.null(order)) P else arrange(P, coalesce(match(passage_id, order), length(order) + 1L))
+
+# ---- what the answer is given -------------------------------------------------------------------------------
+
 # Each part is searched separately (GATHER_PASSAGES etc. per part), then duplicates are removed.
 #   pin: a formula group (a row of find_formulas()) given first, as F1, whatever the search finds.
-#   vectors: query_vectors(); NULL searches by keywords.
-gather <- function(con, plan, raw_weight = GATHER_RAW_WEIGHT, pin = NULL, vectors = NULL) {
+#   vectors: query_vectors(); NULL searches by keywords. ranked: gather_ranked(), made here when not
+#   given. rerank: rerank_passages(), or NULL.
+gather <- function(con, plan, raw_weight = GATHER_RAW_WEIGHT, pin = NULL, vectors = NULL, ranked = NULL, rerank = NULL) {
   v = vectors$v
   parts = plan_parts(plan)
   n = if (length(parts) == 1L) "one" else "part"
   one = n == "one"
-  # advice: the parts are the angles of one decision; guidance, worked examples and definitions are
-  #   raised (never filtered), and GATHER_ADVICE_PASSAGES are kept in all, the parts taking turns and
-  #   GATHER_PER_DOC holding across the parts (each part searches for all of them, so the turns can fill
-  #   what one document's cap leaves)
+  # advice: the parts are the angles of one decision; GATHER_ADVICE_PASSAGES are kept in all, the
+  #   reranked ones first and then the parts taking turns, GATHER_PER_DOC holding across the parts (each
+  #   part searches for all of them, so the turns can fill what one document's cap leaves)
   advice = identical(plan$mode, "advice")
-  tags = if (advice) c(plan$tags, list(kind = ADVICE_KINDS)) else plan$tags
+  ranked = ranked %||% gather_ranked(con, plan, vectors, raw_weight)
   kp = if (advice) GATHER_ADVICE_PASSAGES else GATHER_PASSAGES[[n]]
   want_f = map_lgl(parts, function(pt) if (one) "formula" %in% plan$intents || !is.null(pin) || (advice && nzchar(pt$formula_query)) else nzchar(pt$formula_query))
-  Ps = map(parts, function(pt) keep_passages(part_ranked(con, pt, tags, raw_weight, v), kp))
+  Ps = map(ranked, function(r) keep_passages(apply_order(r, rerank$order), kp))
   P = bind_rows(map(Ps, function(x) mutate(x, turn = row_number()))) |> distinct(passage_id, .keep_all = TRUE)
-  if (advice) P = P |> arrange(turn) |> group_by(doc_id) |> filter(row_number() <= GATHER_PER_DOC) |> ungroup() |>
-    head(GATHER_ADVICE_PASSAGES)
+  if (advice) P = P |> arrange(turn) |> apply_order(rerank$order) |> group_by(doc_id) |>
+    filter(row_number() <= GATHER_PER_DOC) |> ungroup() |> head(GATHER_ADVICE_PASSAGES)
   Fp = pmap(list(parts, Ps, want_f), function(pt, pp, w) part_formulas(con, pt, pp, n, w, v))
   Fm = bind_rows(pin, Fp)
   Fm = if (nrow(Fm)) Fm |> distinct(group_id, .keep_all = TRUE) |> mutate(fid = paste0("F", row_number())) else tibble()
@@ -300,7 +377,9 @@ gather <- function(con, plan, raw_weight = GATHER_RAW_WEIGHT, pin = NULL, vector
                       pages = map_chr(cards, function(x) x$pages %||% ""), description = map_chr(cards, function(x) x$description %||% ""),
                       text = map_chr(cards, function(x) x$text %||% ""))
   list(plan = plan, sources = src, formulas = Fm, code = Kc,
-       retrieval = list(mode = vectors$mode %||% "keyword", note = vectors$note, embed_usd = vectors$usd %||% 0),
+       retrieval = list(mode = vectors$mode %||% "keyword", note = vectors$note, embed_usd = vectors$usd %||% 0,
+                        reranked = !is.null(rerank$order), rerank_note = rerank$note, rerank_calls = rerank$calls %||% 0L,
+                        rerank_usage = rerank$usage),
        known_fns = dbGetQuery(con, "SELECT DISTINCT fn FROM code_functions WHERE fn IS NOT NULL")$fn)
 }
 
@@ -400,14 +479,24 @@ answer_question <- function(question, gathered, profile = MODEL_PROFILE, key = S
   call_model(m, "answer", answer_reflex(gathered$plan), user, key)
 }
 
+# The whole search of a plan: embed its strings, rank, rerank, gather.
+search_plan <- function(con, plan, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), context = NULL, pin = NULL,
+                        embedder = query_embedder(profile), rerank = RERANK) {
+  vx = query_vectors(con, plan, embedder)
+  ranked = gather_ranked(con, plan, vx)
+  rr = if (isTRUE(rerank)) rerank_passages(con, plan, ranked, profile, key, context)
+  gather(con, plan, pin = pin, vectors = vx, ranked = ranked, rerank = rr)
+}
+
 # pin: a formula group to give first (the Formulas tab's "Show me how in R").
 #   mode: "lookup" or "advice" to choose; NULL lets the plan decide.
+#   gathered: a search_plan() already made for this plan (the tests), so it is not paid for twice.
 ask <- function(question, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), con = store_con(), plan = NULL,
-                context = NULL, my_data = NULL, pin = NULL, mode = NULL, embedder = query_embedder(profile)) {
+                context = NULL, my_data = NULL, pin = NULL, mode = NULL, embedder = query_embedder(profile), gathered = NULL) {
   t0 = Sys.time()
   plan = force_mode(plan %||% plan_question(question, profile, key, context, my_data), mode)
   t1 = Sys.time()
-  g = gather(con, plan, pin = pin, vectors = query_vectors(con, plan, embedder))
+  g = gathered %||% search_plan(con, plan, profile, key, context, pin, embedder)
   t2 = Sys.time()
   a = answer_question(question, g, profile, key, context = context, my_data = my_data)
   ask_result(question, plan, g, a, c(plan = as.numeric(difftime(t1, t0, units = "secs")), search = as.numeric(difftime(t2, t1, units = "secs"))))
@@ -419,9 +508,11 @@ ask_result <- function(question, plan, g, a, sec, open_input = NULL) {
   rn = renumber_sources(a, g)
   r = render_answer(rn$answer, rn$gathered, open_input)
   use = compact(list(plan = attr(plan, "usage"), answer = attr(a, "usage")))
+  also = g$retrieval   # the rerank call (counted even when it failed) and the embedding of the searches
   list(question = question, plan = plan, mode = plan$mode %||% "lookup", gathered = g, answer = as.character(a), checks = check_answer(a, g),
        html = r$html, cited = rn$cited, retrieval = g$retrieval, sec = c(sec, answer = attr(a, "usage")$sec %||% NA_real_),
-       usd = sum(map_dbl(use, "usd")), calls = length(use))
+       usd = sum(map_dbl(use, "usd"), also$rerank_usage$usd, also$embed_usd, na.rm = TRUE),
+       calls = length(use) + (also$rerank_calls %||% 0L))
 }
 
 
@@ -467,7 +558,8 @@ answer_stream_async <- function(question, gathered, profile, key, on_text = func
   promises::catch(pump(), function(e) stop(call_error(e, key), call. = FALSE))
 }
 
-# plan, search, answer; on_stage("plan" | "search" | "answer") as each starts. Resolves to ask_result().
+# plan, search (with its rerank), answer; on_stage("plan" | "search" | "answer") as each starts.
+#   Resolves to ask_result().
 ask_async <- function(question, profile, key, con, context = NULL, my_data = NULL, open_input = NULL,
                       on_stage = function(s) NULL, on_text = function(x) NULL, pin = NULL, mode = NULL) {
   t0 = Sys.time()
@@ -476,11 +568,16 @@ ask_async <- function(question, profile, key, con, context = NULL, my_data = NUL
     plan = force_mode(plan, mode)
     t1 = Sys.time()
     on_stage("search")
-    g = gather(con, plan, pin = pin, vectors = query_vectors(con, plan, query_embedder(profile, key)))
-    t2 = Sys.time()
-    on_stage("answer")
-    promises::then(answer_stream_async(question, g, profile, key, on_text, context, my_data), function(a)
-      ask_result(question, plan, g, a, c(plan = as.numeric(difftime(t1, t0, units = "secs")),
-                                         search = as.numeric(difftime(t2, t1, units = "secs"))), open_input))
+    vx = query_vectors(con, plan, query_embedder(profile, key))
+    ranked = gather_ranked(con, plan, vx)
+    rr = if (isTRUE(RERANK)) rerank_passages_async(con, plan, ranked, profile, key, context) else promises::promise_resolve(NULL)
+    promises::then(rr, function(rr) {
+      g = gather(con, plan, pin = pin, vectors = vx, ranked = ranked, rerank = rr)
+      t2 = Sys.time()
+      on_stage("answer")
+      promises::then(answer_stream_async(question, g, profile, key, on_text, context, my_data), function(a)
+        ask_result(question, plan, g, a, c(plan = as.numeric(difftime(t1, t0, units = "secs")),
+                                           search = as.numeric(difftime(t2, t1, units = "secs"))), open_input))
+    })
   })
 }
