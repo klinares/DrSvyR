@@ -13,9 +13,9 @@ PARENT_WEIGHT <- 0.5   # share of the parent passage's score in find_formulas an
 # Hybrid search: the best HYBRID_BM25_N by keywords and the best HYBRID_VEC_N by meaning, fused by
 #   reciprocal rank: score = sum of 1 / (HYBRID_RRF_K + rank). Tuned by tests/eval.R compare on the
 #   tuning half of the gold questions only.
-HYBRID_RRF_K <- 60
-HYBRID_BM25_N <- 50L
-HYBRID_VEC_N <- 50L
+HYBRID_RRF_K <- 10
+HYBRID_BM25_N <- 30L
+HYBRID_VEC_N <- 100L
 
 # No DuckDB extension is ever installed or loaded, and nothing is written to the shared ~/.duckdb.
 store_connect <- function(path, read_only = TRUE) dbConnect(duckdb(path, read_only = read_only, allow_extensions = FALSE, shared_home = FALSE))

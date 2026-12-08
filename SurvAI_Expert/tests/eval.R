@@ -3,6 +3,10 @@
 #   Rscript --no-init-file tests/eval.R tune     part 1, also tuning field weights, k1 and b on a random half
 #   Rscript --no-init-file tests/eval.R answers  part 2, planned retrieval, answers, checks and a judge (model
 #                                                calls; profile SURVAI_PROFILE, key from the variable KEY_ENV names)
+#   Rscript --no-init-file tests/eval.R compare         keyword, vector and hybrid search side by side, tuning the
+#                                                       fusion on the tuning half; embedding calls only
+#   Rscript --no-init-file tests/eval.R compare rerank  the same and hybrid + rerank, one chat call a question.
+#                                                       Both write tests/retrieval_compare.md
 # Reads tests/gold.csv (and tests/advice.csv for part 3: Rscript --no-init-file tests/eval.R advice, which writes
 #   tests/advice_report.md and tests/advice_answers.csv). Writes tests/eval_retrieval.csv, and for part 2 tests/eval_report.md and
 #   tests/eval_answers.csv (outputs, not in git); the home run to compare with is tests/eval_report_home.md.
@@ -90,6 +94,13 @@ tune <- function(g_tune) {
   best
 }
 
+# The gold questions without the non-questions, each marked as in the tuning half or held out.
+gold_halves <- function() {
+  g = make_gold() |> filter(!id %in% NON_QUESTIONS)
+  set.seed(SEED)
+  g |> mutate(half = if_else(seq_len(nrow(g)) %in% sample(nrow(g), floor(nrow(g) / 2)), "tune", "held out"))
+}
+
 # Share of questions where the gold document's topics meet the top-5 results' topics ("other" left out).
 tag_check <- function(con, res, g) {
   top = res |> select(id, top5_ids) |> unnest(top5_ids)
@@ -107,9 +118,7 @@ tag_check <- function(con, res, g) {
 }
 
 main <- function(mode = "eval") {
-  g = make_gold() |> filter(!id %in% NON_QUESTIONS)
-  set.seed(SEED)
-  g$half = if_else(seq_len(nrow(g)) %in% sample(nrow(g), floor(nrow(g) / 2)), "tune", "held out")
+  g = gold_halves()
   best = if (mode == "tune") tune(g |> filter(half == "tune")) else list(w = FIELD_WEIGHTS, k1 = BM25_K1, b = BM25_B)
   con = store_connect(STORE)
   on.exit(dbDisconnect(con, shutdown = TRUE), add = TRUE)
@@ -133,6 +142,134 @@ main <- function(mode = "eval") {
   invisible(res)
 }
 
+
+# ==== the comparison: a keyword, b vector, c hybrid, d hybrid + rerank ====
+# Each on the question text alone, as part 1, so that a is part 1's baseline. The rank is that of the
+#   first passage from the gold document among the first DEPTH. Needs app.R sourced (the embed model,
+#   and for d the retrieve model).
+
+COMPARE_MD <- "tests/retrieval_compare.md"
+VARIANTS <- c(a = "keyword", b = "vector", c = "hybrid", d = "hybrid + rerank")
+PASS_FALL <- 0.01   # no question type may fall by more than this
+# The only things tuned: the fusion constant and the two candidate counts. The first of each is where
+#   tuning starts, and wins a tie.
+HYBRID_GRID <- list(rrf_k = c(60, 10, 20, 40, 100), n_bm25 = c(50L, 20L, 30L, 100L), n_vec = c(50L, 20L, 30L, 100L))
+
+# The documents each passage stands for.
+passage_docs <- function(con) {
+  x = dbGetQuery(con, paste("SELECT passage_id, doc_id FROM passages UNION SELECT passage_id, alias_doc_id AS doc_id FROM passage_aliases"))
+  split(x$doc_id, x$passage_id)
+}
+gold_rank <- function(ids, doc, docs_of) {
+  hit = which(map_lgl(docs_of[ids], function(d) doc %in% d))
+  if (length(hit)) hit[1] else NA_integer_
+}
+
+fused_ids <- function(bm, vec, rrf_k, n_bm25, n_vec) head(rrf_fuse(list(head(bm, n_bm25), head(vec, n_vec)), rrf_k = rrf_k)$id, DEPTH)
+
+variant_ranks <- function(g, ids, docs_of) tibble(id = g$id, rank = map2_int(ids, g$doc_id, gold_rank, docs_of = docs_of))
+
+# hit@5, hit@10 and MRR of every variant, overall, by source and by question type.
+compare_metrics <- function(R, g) {
+  x = left_join(R, g |> select(id, kind, doc_id, half), by = "id") |> mutate(source = str_extract(doc_id, "^[^/]+"))
+  one = function(d, group) d |> group_by(variant) |> group_modify(function(v, k) metrics(v)) |> ungroup() |> mutate(group = group, .before = 1)
+  bind_rows(one(x, "all"),
+            map(sort(unique(x$source)), function(s) one(filter(x, source == s), paste("source:", s))),
+            map(sort(unique(x$kind)), function(k) one(filter(x, kind == k), paste("type:", k))),
+            one(filter(x, half == "tune"), "tuning half"), one(filter(x, half == "held out"), "held-out half"))
+}
+
+wide_table <- function(m, col) {
+  w = m |> select(group, n, variant, value = all_of(col)) |> mutate(value = sprintf("%.3f", value)) |>
+    pivot_wider(names_from = variant, values_from = value)
+  names(w)[-(1:2)] = paste0(names(w)[-(1:2)], ". ", VARIANTS[names(w)[-(1:2)]])
+  md_table(w)
+}
+
+# Pass: d beats a on hit@5 and MRR overall and on formula (equation) questions, and no question type
+#   falls by more than PASS_FALL on hit@5, hit@10 or MRR.
+pass_checks <- function(m) {
+  v = function(g, var, col) m[[col]][m$group == g & m$variant == var]
+  beats = expand_grid(group = c("all", "type: equation"), col = c("hit5", "mrr")) |>
+    mutate(a = map2_dbl(group, col, v, var = "a"), d = map2_dbl(group, col, v, var = "d"),
+           check = paste(group, col, "beats keyword"), ok = d > a)
+  falls = expand_grid(group = unique(m$group[str_starts(m$group, "type:")]), col = c("hit5", "hit10", "mrr")) |>
+    mutate(a = map2_dbl(group, col, function(g, c) v(g, "a", c)), d = map2_dbl(group, col, function(g, c) v(g, "d", c)),
+           check = paste(group, col, "does not fall more than 1 point"), ok = d - a >= -PASS_FALL - 1e-9)
+  bind_rows(beats, falls) |> select(check, a, d, ok)
+}
+
+main_compare <- function(with_rerank = FALSE) {
+  g = gold_halves() |> mutate(question = as.character(question))
+  con = store_connect(STORE)
+  on.exit(dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  e = profile_model(MODEL_PROFILE, "embed")
+  meta = store_vectors(con)
+  if (is.null(meta) || !identical(meta$model, e$id)) stop("The store has no vectors from ", e$id, ": run build/03_store.R embed.", call. = FALSE)
+  emb = embed_texts(g$question, e, embed_key(e), EMBED_PER_MINUTE)
+  docs_of = passage_docs(con)
+  depth = max(HYBRID_GRID$n_bm25, HYBRID_GRID$n_vec, DEPTH)
+  bm = map(g$question, function(q) search_passages(con, q, k = depth)$passage_id)
+  vec = map(seq_len(nrow(g)), function(i) vector_passages(con, emb$vectors[i, ], depth))
+
+  tune_i = which(g$half == "tune")
+  grid = expand.grid(HYBRID_GRID)
+  grid$score = pmap_dbl(grid, function(rrf_k, n_bm25, n_vec) {
+    ids = map(tune_i, function(i) fused_ids(bm[[i]], vec[[i]], rrf_k, n_bm25, n_vec))
+    m = metrics(variant_ranks(g[tune_i, ], ids, docs_of))
+    m$mrr + m$hit5 / 100
+  })
+  best = grid[which.max(grid$score), ]
+  now = grid[grid$rrf_k == HYBRID_RRF_K & grid$n_bm25 == HYBRID_BM25_N & grid$n_vec == HYBRID_VEC_N, ]
+  message(sprintf("Tuning half, MRR + hit5/100: best %.4f at rrf_k = %g, n_bm25 = %d, n_vec = %d; R/retrieve.R now has %g, %d, %d (%.4f).",
+                  best$score, best$rrf_k, best$n_bm25, best$n_vec, HYBRID_RRF_K, HYBRID_BM25_N, HYBRID_VEC_N,
+                  if (nrow(now)) now$score else NA))
+  if (with_rerank && (!nrow(now) || best$score > now$score + 1e-9))
+    stop("Set the tuned values in R/retrieve.R first, so that the rerank is paid for once.", call. = FALSE)
+
+  ids = list(a = map(bm, head, DEPTH), b = map(vec, head, DEPTH),
+             c = map(seq_len(nrow(g)), function(i) fused_ids(bm[[i]], vec[[i]], HYBRID_RRF_K, HYBRID_BM25_N, HYBRID_VEC_N)))
+  rr = NULL
+  if (with_rerank) {
+    key = Sys.getenv(KEY_ENV)
+    message(sprintf("Reranking %d questions: one call each to %s.", nrow(g), profile_model(MODEL_PROFILE, "retrieve")$id))
+    rr = map(seq_len(nrow(g)), function(i) {
+      r = rerank_passages(con, list(question = g$question[i]), list(tibble(passage_id = ids$c[[i]])), MODEL_PROFILE, key)
+      if (i %% 20 == 0) message(sprintf("  %d/%d reranked", i, nrow(g)))
+      r
+    })
+    ids$d = map2(ids$c, rr, function(x, r) head(c(r$order, setdiff(x, r$order)), DEPTH))
+  }
+  R = imap(ids, function(x, v) variant_ranks(g, x, docs_of) |> mutate(variant = v)) |> list_rbind()
+  m = compare_metrics(R, g)
+  print(as.data.frame(m |> mutate(across(hit1:mrr, function(v) round(v, 3)))))
+
+  extra = if (with_rerank) {
+    chk = pass_checks(m)
+    usd = sum(map_dbl(rr, function(r) r$usage$usd %||% 0), na.rm = TRUE)
+    failed = sum(map_lgl(rr, function(r) is.null(r$order)))
+    wide = R |> mutate(top5 = rank %in% 1:5) |> select(id, variant, top5) |> pivot_wider(names_from = variant, values_from = top5)
+    c("", "## Pass rule", "",
+      paste("Hybrid + rerank must beat keyword search on hit@5 and MRR, overall and on formula (equation) questions,",
+            "and no question type may fall by more than 1 point."), "",
+      md_table(chk |> mutate(ok = if_else(ok, "yes", "NO"))), "",
+      sprintf("**%s**", if (all(chk$ok)) "Passed." else "Did not pass."), "",
+      sprintf("Against keyword search, %d question(s) gained a place in the first 5 and %d lost it.",
+              sum(wide$d & !wide$a), sum(wide$a & !wide$d)), "",
+      sprintf("Rerank: %d calls to `%s`, %d kept the search order (reply unusable or call failed), about $%.2f.",
+              length(rr), profile_model(MODEL_PROFILE, "retrieve")$id, failed, usd))
+  }
+  out = c(paste0("# Retrieval comparison, ", format(Sys.Date())), "",
+          sprintf(paste("All %d gold questions of `tests/gold.csv`, the question text alone, no search plan. Hit@k: the question's",
+                        "source document is among the first k passages. MRR: mean reciprocal rank over the first %d."), nrow(g), DEPTH), "",
+          sprintf("Embeddings: `%s`, %d dimensions. Fusion: reciprocal rank, constant %g, best %d by keywords and %d by vector, chosen on the tuning half (%d questions) from %d settings.",
+                  meta$model, meta$dimensions, HYBRID_RRF_K, HYBRID_BM25_N, HYBRID_VEC_N, length(tune_i), nrow(grid)), "",
+          "## hit@5", "", wide_table(m, "hit5"), "", "## hit@10", "", wide_table(m, "hit10"), "", "## MRR", "", wide_table(m, "mrr"),
+          extra)
+  writeLines(out, COMPARE_MD, useBytes = TRUE)
+  message("Wrote ", COMPARE_MD)
+  invisible(list(ranks = R, metrics = m, rerank = rr, best = best))
+}
 
 # ==== part 2: planned retrieval, answers, checks and a judge (model calls) ====
 
@@ -403,9 +540,10 @@ main_advice <- function() {
 }
 
 if (sys.nframe() == 0L) {
-  mode = head(c(commandArgs(trailingOnly = TRUE), "eval"), 1)
-  if (mode %in% c("answers", "advice")) {   # parts 2 and 3 use the app's question answering
+  args = commandArgs(trailingOnly = TRUE)
+  mode = head(c(args, "eval"), 1)
+  if (mode %in% c("answers", "advice", "compare")) {   # these use the app's settings and functions
     source("app.R")
-    if (mode == "answers") main_answers() else main_advice()
+    switch(mode, answers = main_answers(), advice = main_advice(), compare = invisible(main_compare("rerank" %in% args)))
   } else main(mode)
 }
