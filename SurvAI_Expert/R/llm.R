@@ -4,8 +4,8 @@
 #   called through ellmer only; the key is passed to each call as credentials and never kept.
 #   Function definitions and constants only.
 
-LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L, report = 32000L)   # thinking counts against these
-LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser")   # the profile entry each kind of call uses
+LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L, report = 32000L, convert = 8000L, label = 8000L)   # thinking counts against these
+LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser", convert = "worker", label = "worker")   # the profile entry each kind of call uses
 LLM_TIMEOUT_S <- 600
 INTENTS <- c("formula", "code", "advice", "concept")
 MODES <- c("lookup", "advice")   # lookup: the answer is in the library; advice: a situation to weigh (www/reflexes/advise.md)

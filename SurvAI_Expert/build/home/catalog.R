@@ -1,14 +1,14 @@
 # Not needed to build the store or run the app.
-# 02_catalog.R -- .rscignore keeps build/ off Connect. Step 2 of the SurvAI_Expert
-#   build: the converted markdown (data/markdown/, from 01_convert.R) is cut into passages, and its
+# build/home/catalog.R -- home only, never needed at work (delete build/home/ there). Step 2 of the SurvAI_Expert
+#   build: the converted markdown (data/markdown/, from home/convert.R) is cut into passages, and its
 #   display equations and code blocks are listed; then a model labels them. Run from SurvAI_Expert/:
 #
-#     Rscript --no-init-file build/02_catalog.R parse   # B-D on every document, no model call;
+#     Rscript --no-init-file build/home/catalog.R parse   # B-D on every document, no model call;
 #                                                       #   labels already in the cache are kept
-#     Rscript --no-init-file build/02_catalog.R label   # B-D, then E (labels) on LABEL_SCOPE
-#     Rscript --no-init-file build/02_catalog.R ids <doc_id> ...
+#     Rscript --no-init-file build/home/catalog.R label   # B-D, then E (labels) on LABEL_SCOPE
+#     Rscript --no-init-file build/home/catalog.R ids <doc_id> ...
 #                                                       # B-E for these documents only, merged into the
-#                                                       #   catalog files (01_convert.R inbox runs this)
+#                                                       #   catalog files (home/convert.R inbox runs this)
 #
 #   B passages  data/catalog/passages.csv   line ranges into the markdown, no text copied
 #     furniture data/catalog/furniture.csv  recurring lines and setup chunks left out of passages
@@ -18,7 +18,7 @@
 #   Rows of private documents (markdown named private_*) go to data/catalog/private_<name>.csv
 #   instead (git-ignored).
 #   Helpers shared with step 1 (katex check, maths patterns, reply facts, the build profile, the
-#   call tally and cap) are read from 01_convert.R, which is not run. The profile is chosen by
+#   call tally and cap) are read from home/convert.R, which is not run. The profile is chosen by
 #   SURVAI_PROFILE: home, the models below; work, the work profile of app.R for every label.
 
 suppressPackageStartupMessages({
@@ -33,7 +33,7 @@ suppressPackageStartupMessages({
 # ---- 1. settings ----------------------------------------------------------------------------------
 
 # Home: passages and code labelled by BUILD_MODEL; formulas by a stronger model (the one of step 1).
-#   Work: both are the work profile (set below, once 01_convert.R is read).
+#   Work: both are the work profile (set below, once home/convert.R is read).
 BUILD_MODEL <- list(api = "openai", base_url = "https://openrouter.ai/api/v1", id = "google/gemma-4-31b-it")
 BUILD_KEY_VAR <- "OPENROUTER_API_KEY"
 # Formula labels: one call per formula group.
@@ -41,9 +41,9 @@ FORMULA_MODEL <- list(api = "openai", base_url = "https://openrouter.ai/api/v1",
 BUILD_TEMPERATURE <- 0
 BUILD_MAX_TOKENS <- 4096L
 
-# The whole of step 2: these labels plus the figure lines of 01_convert.R (data/build/figures/).
+# The whole of step 2: these labels plus the figure lines of home/convert.R (data/build/figures/).
 COST_CAP_USD <- 15.5
-# The ids mode (01_convert.R inbox) counts only its own spend, against this cap.
+# The ids mode (home/convert.R inbox) counts only its own spend, against this cap.
 IDS_COST_CAP_USD <- 2
 EST_USD_CALL <- 0.002        # until 10 calls have been paid
 FORMULA_EST_USD <- 0.007     # the same for formula calls (FORMULA_MODEL)
@@ -86,7 +86,7 @@ CAT_DIR <- "data/catalog"
 CACHE_DIR <- "data/build/catalog_cache"
 PROBLEMS_CSV <- "data/build/catalog_problems.csv"
 FORMULA_PROBLEMS_CSV <- "data/build/formula_problems.csv"
-CONVERT_R <- "build/01_convert.R"
+CONVERT_R <- "build/home/convert.R"
 
 cv <- new.env()
 sys.source(CONVERT_R, envir = cv)   # definitions only: its main() runs only from Rscript
@@ -423,7 +423,7 @@ model_key <- function() {
   k
 }
 
-# The chat as 01_convert.R builds it for the profile (home: temperature 0, max_tokens in the body,
+# The chat as home/convert.R builds it for the profile (home: temperature 0, max_tokens in the body,
 #   OpenRouter's usage report; work: as app.R's work calls go).
 model_chat <- function(system, key, m = BUILD_MODEL) cv$build_chat(m, key, system)
 
@@ -760,7 +760,7 @@ in_scope <- function(p) {
 
 # ---- 9. writing ------------------------------------------------------------------------------------------
 
-# The private side: documents whose markdown file name starts with cv$PRIVATE_PREFIX (01_convert.R).
+# The private side: documents whose markdown file name starts with cv$PRIVATE_PREFIX (home/convert.R).
 private_ids <- function(man = utils::read.csv(MANIFEST_CSV, stringsAsFactors = FALSE, colClasses = "character"))
   man$id[str_starts(basename(man$markdown), fixed(cv$PRIVATE_PREFIX))]
 private_csv <- function(name) file.path(CAT_DIR, paste0(cv$PRIVATE_PREFIX, name))
@@ -787,7 +787,7 @@ EMPTY_K <- tibble(code_id = character(), passage_id = character(), doc_id = char
 EMPTY_FUR <- tibble(doc_id = character(), kind = character(), text = character(), norm = character(), pages_with = integer(),
                     pages_total = integer(), share = numeric(), lines = character())
 
-# B-E for these documents only (01_convert.R inbox): their passages, code and formulas are labelled
+# B-E for these documents only (home/convert.R inbox): their passages, code and formulas are labelled
 #   (a formula group the catalog has already labelled keeps its label), then their rows replace
 #   theirs in the catalog files, public or private, and every other row stays as it is. Spend counts
 #   against IDS_COST_CAP_USD (this run only) and the call cap.

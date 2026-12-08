@@ -3,7 +3,7 @@
 #   Run:     shiny::runApp("SurvAI_Expert")
 #   Console: setwd("SurvAI_Expert"); source("app.R"); ask("How do I compute a design effect for a cluster sample?")
 #            ask("Only 12% answered our web survey. Can I use it?", mode = "advice")
-#   The store is data/store/survai.duckdb, built by build/03_store.R. README.md says how to set it up.
+#   The store is data/store/survai.duckdb, built by build/store.R. README.md says how to set it up.
 
 
 # ---- 1. settings an administrator may change -------------------------------
@@ -142,7 +142,7 @@ list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PR
 # ---- 4. process settings ----------------------------------------------------
 
 options(bitmapType = "cairo", ellmer_timeout_s = LLM_TIMEOUT_S)
-if (!file.exists(STORE_PATH)) stop("The store ", STORE_PATH, " is missing: run build/03_store.R first.", call. = FALSE)
+if (!file.exists(STORE_PATH)) stop("The store ", STORE_PATH, " is missing: run build/store.R first.", call. = FALSE)
 
 
 # ---- 5. layout --------------------------------------------------------------

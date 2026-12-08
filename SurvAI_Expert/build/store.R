@@ -1,10 +1,8 @@
-# Step 3: data/store/survai.duckdb from data/markdown/ and data/catalog/, two flat folders (with the
-#   private side, data/catalog/private_*.csv and data/markdown/private_*.md, when present). No
-#   DuckDB extension. The keyword store needs no model and no network; the vectors need the embedding
-#   model of the profile (SURVAI_PROFILE) and its key, and are added when both are there. Runs at
-#   home and at work.
-# Run from SurvAI_Expert/:  Rscript --no-init-file build/03_store.R          the store, then its vectors
-#                           Rscript --no-init-file build/03_store.R embed    vectors only, store as it is
+# data/store/survai.duckdb from data/markdown/ and data/catalog/, two flat folders (with the private
+#   side, data/catalog/private_*.csv and data/markdown/private_*.md, when present). No DuckDB
+#   extension. The keyword store needs no model and no network; the vectors need the embedding model
+#   of the profile (SURVAI_PROFILE, work when unset) and its key, and are added when both are there.
+# Run from SurvAI_Expert/:  Rscript --no-init-file build/store.R
 # Writes data/catalog/receipt.csv (rows and an md5 checksum per source and table) and compares it
 #   with the receipt already there.
 
@@ -13,7 +11,7 @@ source("R/retrieve.R")
 source("R/embed.R")
 
 CAT_DIR <- "data/catalog"
-PRIVATE_PREFIX <- "private_"   # the private side: file names starting with this (as in 01_convert.R)
+PRIVATE_PREFIX <- "private_"   # the private side: file names starting with this 
 STORE <- "data/store/survai.duckdb"
 RECEIPT_CSV <- file.path(CAT_DIR, "receipt.csv")
 MARKER_RX <- "^<!-- page \\d+ -->$"
@@ -91,7 +89,7 @@ repair_block <- function(x) {
   if (is.null(hit)) list(repair = "", code = x, ok = FALSE) else list(repair = hit, code = REPAIRS[[hit]](x), ok = TRUE)
 }
 
-# Function and package names of code that parses (as build/02_catalog.R reads them).
+# Function and package names of code that parses (as build/inbox.R reads them).
 parsed_names <- function(x) {
   pd = utils::getParseData(parse(text = x, keep.source = TRUE))
   lib = str_match_all(x, "(?:library|require)\\(\\s*['\"]?([A-Za-z][A-Za-z0-9.]*)")[[1]][, 2]
@@ -340,18 +338,7 @@ add_vectors <- function(con, setup) {
   invisible(list(texts = length(hash), new = sum(need), calls = r$calls, tokens = r$tokens, usd = r$usd, sec = sec, dimensions = d))
 }
 
-embed_main <- function() {
-  if (!file.exists(STORE)) stop("The store ", STORE, " is missing: run build/03_store.R first.", call. = FALSE)
-  setup = embed_setup()
-  if (!is.null(setup$why)) stop("No vectors: ", setup$why, ".", call. = FALSE)
-  con = store_connect(STORE, read_only = FALSE)
-  on.exit(dbDisconnect(con, shutdown = TRUE), add = TRUE)
-  add_vectors(con, setup)
-}
-
-main <- function(mode = "build") {
-  mode = match.arg(mode, c("build", "embed"))
-  if (mode == "embed") return(invisible(embed_main()))
+store_main <- function() {
   t0 = Sys.time()
   dir.create(dirname(STORE), showWarnings = FALSE, recursive = TRUE)
   unlink(c(STORE, paste0(STORE, ".wal")))
@@ -367,10 +354,10 @@ main <- function(mode = "build") {
   print(as.data.frame(counts))
   message(sprintf("Built in %.1f s.", as.numeric(difftime(Sys.time(), t0, units = "secs"))))
   setup = embed_setup()
-  keyword_only = function(why) message("Keyword-only store (no vectors): ", why, ".\n  To add them later: Rscript --no-init-file build/03_store.R embed")
+  keyword_only = function(why) message("Keyword-only store (no vectors): ", why, ". To add them, set the key and run build/store.R again.")
   if (!is.null(setup$why)) keyword_only(setup$why) else
     tryCatch(add_vectors(con, setup), error = function(e) keyword_only(conditionMessage(e)))
   message(sprintf("%s is %.1f MB.", STORE, file.size(STORE) / 2^20))
 }
 
-if (sys.nframe() == 0L) main(head(c(commandArgs(trailingOnly = TRUE), "build"), 1))
+if (sys.nframe() == 0L) store_main()

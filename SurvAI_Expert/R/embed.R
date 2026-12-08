@@ -1,5 +1,5 @@
 # embed.R: embeddings from the /embeddings route of an OpenAI-compatible endpoint, called with httr2
-#   (ellmer 0.4.2 exports no embeddings function). Used by build/03_store.R, the app and tests/.
+#   (ellmer 0.4.2 exports no embeddings function). Used by build/store.R, build/inbox.R, the app and tests/.
 #   Function definitions and constants only. Needs purrr and stringr attached by the caller.
 
 EMBED_TRIES <- 6L          # attempts per call when the endpoint says to slow down (429) or fails (5xx)

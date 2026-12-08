@@ -1,19 +1,16 @@
 # Not needed to build the store or run the app.
-# 01_convert.R -- .rscignore keeps build/ off Connect. Step 1 of the SurvAI_Expert build: every
-#   source document becomes one markdown file in data/markdown/, a flat folder
-#   (data/markdown/<prefix>_<doc_type>_<stem>.md; see flat_out()). The SOURCES modes run at home;
-#   the inbox mode runs at home and at work. Run from inside SurvAI_Expert/:
+# build/home/convert.R -- home only, never needed at work (delete build/home/ there). The full-library
+#   conversion: every source document in SOURCES (folders on the home PC) becomes one markdown file in
+#   data/markdown/ (data/markdown/<prefix>_<doc_type>_<stem>.md; see flat_out()). New files, at home
+#   or at work, go through build/inbox.R instead. Run from inside SurvAI_Expert/:
 #
-#     Rscript --no-init-file build/01_convert.R dry     # what would be converted, pages, cost; no model call
-#     Rscript --no-init-file build/01_convert.R pilot   # PILOT_FOLDER only (PDFs and its .qmd/.Rmd)
-#     Rscript --no-init-file build/01_convert.R all     # every source
-#     Rscript --no-init-file build/01_convert.R jpsm    # one source (any name in SOURCES)
-#     Rscript --no-init-file build/01_convert.R rewrite # every document again from the cache; no model call
-#     Rscript --no-init-file build/01_convert.R figures # describe figures on candidate pages (FIGURE_CAP_USD)
-#     Rscript --no-init-file build/01_convert.R flatten # once: the old data/markdown/<source>/ layout to the flat folder
-#     Rscript --no-init-file build/01_convert.R inbox   # every file in inbox/: converted, catalogued, labelled,
-#                                                       #   then the store; "inbox dry" estimates only,
-#                                                       #   "inbox go" runs past INBOX_ASK_USD
+#     Rscript --no-init-file build/home/convert.R dry     # what would be converted, pages, cost; no model call
+#     Rscript --no-init-file build/home/convert.R pilot   # PILOT_FOLDER only (PDFs and its .qmd/.Rmd)
+#     Rscript --no-init-file build/home/convert.R all     # every source
+#     Rscript --no-init-file build/home/convert.R jpsm    # one source (any name in SOURCES)
+#     Rscript --no-init-file build/home/convert.R rewrite # every document again from the cache; no model call
+#     Rscript --no-init-file build/home/convert.R figures # describe figures on candidate pages (FIGURE_CAP_USD)
+#     Rscript --no-init-file build/home/convert.R flatten # once: the old data/markdown/<source>/ layout to the flat folder
 #
 #   The SOURCES modes run at home; their output reaches work as text, through git. The inbox runs
 #   wherever new files arrive (at work: SURVAI_PROFILE=work, under BUILD_CALL_CAP).
@@ -228,7 +225,7 @@ local({
 })
 
 stopifnot(identical(map, purrr::map), identical(filter, dplyr::filter))
-if (!file.exists("build/01_convert.R")) stop("Run this from inside SurvAI_Expert/.", call. = FALSE)
+if (!file.exists("build/home/convert.R")) stop("Run this from inside SurvAI_Expert/.", call. = FALSE)
 
 
 # ---- 3. what each source holds -------------------------------------------------------------------
@@ -923,7 +920,7 @@ csv_records <- function(f) {
 }
 
 # The rows of documents ids in a CSV file (the manifest, a catalog file) replaced by new (the file is made if missing); every
-#   other record is kept as it is (line endings become LF; 03_store.R drops every \r anyway), so the
+#   other record is kept as it is (line endings become LF; build/store.R drops every \r anyway), so the
 #   merge changes nothing else.
 merge_records <- function(f, new, ids) {
   tmp = tempfile(fileext = ".csv")
@@ -1041,178 +1038,9 @@ flatten <- function() {
   invisible(here)
 }
 
-# ---- 11. inbox: new files at home or at work --------------------------------------------------------------
-
-# Course titles from the markdown headers already written, by course.
-known_course_titles <- function() {
-  if (!file.exists(MANIFEST_CSV)) return(character())
-  m = utils::read.csv(MANIFEST_CSV, stringsAsFactors = FALSE, colClasses = "character") |>
-    filter(nzchar(course), file.exists(markdown)) |> distinct(course, .keep_all = TRUE)
-  set_names(map_chr(m$markdown, function(f) {
-    v = str_match(readLines(f, n = 20, warn = FALSE, encoding = "UTF-8"), "^course_title: \"(.*)\"$")[, 2]
-    coalesce(v[!is.na(v)][1], "")
-  }), m$course)
-}
-
-# One row per file in the inbox, with its metadata from the file name (see INBOX_DIR above).
-inbox_files <- function() {
-  f = list.files(INBOX_DIR)
-  f = f[!dir.exists(file.path(INBOX_DIR, f))]
-  if (!length(f)) return(NULL)
-  name = str_remove(sub("[.][^.]+$", "", f), paste0("^", PRIVATE_PREFIX))
-  course = str_match(toupper(name), "SURV[ _-]?(\\d{3})")[, 2]
-  course = if_else(is.na(course), "", paste0("SURV", course))
-  doc_type = map_chr(str_split(tolower(name), "[^a-z]+"), function(t) detect(t, function(x) x %in% INBOX_DOC_TYPES) %||% "reading")
-  source = if_else(nzchar(course), "jpsm", "added")
-  prefix = if_else(nzchar(course), course, source)
-  # a file already named by the convention (SURV625_lecture_week3.pdf) is not named twice
-  stem = str_remove(str_remove(flat_stem(f), paste0("^", PRIVATE_PREFIX)), paste0("^", prefix, "_", doc_type, "_"))
-  titles = known_course_titles()
-  private = str_starts(f, fixed(PRIVATE_PREFIX))
-  tibble(source = source, path = file.path(INBOX_DIR, f), rel = f, ext = file_ext(f),
-         skip = case_when(!file_ext(f) %in% INBOX_EXT ~ "file type not handled (only .pdf, .R, .qmd, .Rmd, .md)",
-                          !nzchar(stem) ~ "no name left once the private_ prefix is taken off", .default = NA_character_),
-         course = course, course_title = unname(coalesce(titles[course], "")), doc_type = doc_type, private = private,
-         id = paste0(source, "/", if_else(nzchar(course), paste0(course, "/"), ""), stem),
-         out = flat_out(source, course, doc_type, stem, private))
-}
-
-# The files SOURCES lists by name (the textbook, the training slides) that are on this machine.
-listed_files <- function() {
-  s = keep(list(list_files_of(SOURCES$practools, "textbook"), list_files_of(SOURCES$training, "slides")),
-           function(x) dir.exists(dirname(x$path[1])))
-  bind_rows(s) |> filter(is.na(skip)) |>
-    mutate(out = flat_out(source, course, doc_type, flat_stem(rel)), id = doc_id(source, rel), private = source %in% PRIVATE_SOURCES)
-}
-
-# Page count and the cost before any call: conversion at the model test's price per page (home),
-#   labels at step 2's rate per page. At work the price is unknown: calls only.
-inbox_estimate <- function(todo, same) {
-  pdf = todo$ext == "pdf" & !same
-  cached = map2_int(todo$sha256, todo$pages, function(sha, n) if (is.na(n)) 0L else sum(file.exists(page_file(sha, seq_len(n), "md"))))
-  to_send = sum((todo$pages - cached)[pdf], na.rm = TRUE)
-  pages_eq = sum(if_else(todo$ext == "pdf", as.numeric(todo$pages), file.size(todo$path) / CHARS_PER_PAGE), na.rm = TRUE)
-  cost = page_cost()
-  per_page = cost$usd
-  k = est_calls(to_send, pages_eq)
-  out = list(pages = sum(todo$pages[todo$ext == "pdf"], na.rm = TRUE), to_send = to_send, calls = k$total,
-             usd = to_send * per_page + pages_eq * LABEL_USD_PER_PAGE, per_page = per_page)
-  print(as.data.frame(todo |> transmute(file = str_trunc(basename(path), 50), pages, to = basename(out), id = str_trunc(id, 50))))
-  message(sprintf("Inbox: %d files; %d PDF pages, %d not in the page cache.", nrow(todo), out$pages, out$to_send))
-  message("Price per page: ", cost$how, ".")
-  if (!is.na(per_page))
-    message(sprintf("Estimate: %.2f USD (%.2f for %d pages at %.4f a page, %.2f for labels).",
-                    out$usd, out$to_send * per_page, out$to_send, per_page, pages_eq * LABEL_USD_PER_PAGE))
-  message(calls_message(k))
-  out
-}
-
-# One page of one PDF sent as an image: does the endpoint take it? A refused key stops the run.
-image_test <- function(pdf, key) {
-  png = tempfile(fileext = ".png")
-  on.exit(unlink(png), add = TRUE)
-  pdftools::pdf_convert(pdf, format = "png", pages = 1, filenames = png, dpi = BUILD_DPI, verbose = FALSE)
-  r = send_pages(png, key, IMAGE_TEST_PROMPT)[[1]]
-  if (isTRUE(str_detect(r$error %||% "", "HTTP 40[12]"))) stop("The endpoint refused the key or the credit: ", r$error, call. = FALSE)
-  ok = is.null(r$error) && nzchar(str_trim(r$text %||% ""))
-  message(sprintf("Image test (%s, page 1 of %s): %s", BUILD_MODEL$id, basename(pdf),
-                  if (ok) sprintf("ACCEPTED; reply \"%s\" (%.4f USD)", str_trunc(str_squish(r$text), 80), r$usd %||% 0)
-                  else paste("REFUSED:", r$error %||% "an empty reply")))
-  ok
-}
-
-# 02_catalog.R's ids mode, in this R process (it reads this file again for its helpers).
-catalog_ids <- function(ids) {
-  e = new.env()
-  sys.source("build/02_catalog.R", envir = e)
-  e$catalog_ids(ids)
-}
-
-# A finished file goes to inbox/done/; one there already of that name is kept with a date.
-to_done <- function(path) {
-  to = file.path(INBOX_DONE, basename(path))
-  if (file.exists(to)) file.rename(to, file.path(INBOX_DONE, paste0(format(Sys.time(), "%Y%m%d-%H%M%S_"), basename(path))))
-  file.rename(path, to)
-}
-
-# Every file in the inbox: converted (PDF pages by the model, with the page cache), written as flat
-#   markdown with its manifest row, parsed and labelled (02_catalog.R ids), then the store is built
-#   (03_store.R). args: "dry" estimates only; "go" runs past INBOX_ASK_USD.
-inbox <- function(args = character()) {
-  t0 = Sys.time()
-  dir.create(INBOX_DONE, recursive = TRUE, showWarnings = FALSE)
-  all = inbox_files()
-  if (is.null(all)) return(message("The inbox, ", INBOX_DIR, "/, is empty."))
-  todo = all |> filter(is.na(skip)) |> file_facts()
-  # a file SOURCES lists keeps the identity a full rebuild gives it, matched by content
-  listed = listed_files()
-  if (nrow(listed) && nrow(todo)) {
-    listed = file_facts(listed) |> select(sha256, l_source = source, l_rel = rel, l_doc_type = doc_type, l_course = course, l_id = id, l_out = out) |>
-      distinct(sha256, .keep_all = TRUE)
-    todo = todo |> left_join(listed, by = "sha256") |>
-      mutate(hit = !is.na(l_id), source = if_else(hit, l_source, source), rel = if_else(hit, l_rel, rel),
-             doc_type = if_else(hit, l_doc_type, doc_type), course = if_else(hit, l_course, course), id = if_else(hit, l_id, id),
-             out = if_else(hit, l_out, out), private = if_else(hit, source %in% PRIVATE_SOURCES, private)) |>
-      select(-starts_with("l_"), -hit)
-  }
-  man = if (file.exists(MANIFEST_CSV)) utils::read.csv(MANIFEST_CSV, stringsAsFactors = FALSE, colClasses = "character") else tibble(id = character(), markdown = character())
-  others = man |> filter(!id %in% todo$id)
-  stop_on_clash(c(others$id, todo$id), c(others$markdown, todo$out))
-  bad = bind_rows(all |> filter(!is.na(skip)),
-                  todo |> filter(ext == "pdf", is.na(pages) | pages == 0L) |> mutate(skip = "PDF unreadable or with no pages"))
-  todo = todo |> filter(!path %in% bad$path)
-  if (nrow(bad)) message("Left in the inbox: ", paste0(basename(bad$path), " (", bad$skip, ")", collapse = "; "))
-  same = unchanged(todo)
-  est = inbox_estimate(todo, same)
-  if ("dry" %in% args || !nrow(todo)) return(invisible(todo))
-  if (!"go" %in% args && !is.na(est$usd) && est$usd > INBOX_ASK_USD)
-    stop(sprintf("The estimate, %.2f USD, is over %.0f USD: look at it, then run `01_convert.R inbox go` to go ahead.", est$usd, INBOX_ASK_USD), call. = FALSE)
-
-  key = model_key()
-  pdfs = todo |> filter(ext == "pdf", !same)
-  text_only = FALSE
-  if (est$to_send > 0) {
-    if (calls_left() < 1) stop("No calls left under the cap (", BUILD_CALL_CAP, ").", call. = FALSE)
-    text_only = !image_test(pdfs$path[1], key)
-  }
-  todo$text_only = text_only & todo$ext == "pdf"
-  res = if (text_only) {
-    message("Images refused: every PDF of this run is converted from its pdftools text.")
-    list(text = set_names(map(pdfs$path, function(p) tryCatch(pdftools::pdf_text(p), error = function(e) character(0))), pdfs$path),
-         run = list(stopped = FALSE, capped = FALSE, paid_usd = 0, paid_pages = 0L))
-  } else convert_pdf_pages(pdfs, key, coalesce(est$per_page, 0), spent0 = 0, cap = max(INBOX_ASK_USD, 2 * coalesce(est$usd, 0)))
-  written = write_documents(todo[!same, ], res$text)
-  # finished: written (or written by an earlier run), with no page whose calls failed
-  failed_calls = if (file.exists(PROBLEMS_CSV)) utils::read.csv(PROBLEMS_CSV, colClasses = "character") |> filter(check == "call") |> pull(file) else character()
-  ids = c(written$id, todo$id[same])
-  lab = if (length(ids)) catalog_ids(ids) else list(stopped = FALSE)
-  if (length(ids)) {
-    message("\nBuilding the store (03_store.R) ...")
-    if (system2(file.path(R.home("bin"), "Rscript"), c("--no-init-file", "build/03_store.R")) != 0L) message("03_store.R failed: see above.")
-  }
-  done = todo |> filter(id %in% ids, !id %in% failed_calls, !lab$stopped)
-  walk(done$path, to_done)
-  fatal = res$run$fatal %||% NA_character_
-  left = todo |> filter(!path %in% done$path) |>
-    mutate(skip = case_when(!id %in% ids & !is.na(fatal) ~ paste("the endpoint refused the key or the credit before all its pages were converted:", fatal),
-                            !id %in% ids & isTRUE(res$run$capped) ~ "stopped at the call cap before all its pages were converted: run inbox again",
-                            !id %in% ids ~ "not all its pages were converted (a cap was reached): run inbox again",
-                            id %in% failed_calls ~ "some pages failed twice at the endpoint: run inbox again",
-                            lab$stopped ~ "labelling stopped at a cap: run inbox again", .default = "not finished"))
-  left = bind_rows(bad, left)
-  merge_csv(tibble(file = basename(left$path), page = NA_character_, check = "inbox", detail = left$skip), PROBLEMS_CSV,
-            basename(all$path), "file", empty = tibble(file = character(), page = character(), check = character(), detail = character()))
-  message(sprintf("\nInbox done in %.1f min: %d files to inbox/done/, %d left in inbox/ (reasons in %s); %.3f USD on pages, %.3f USD on labels.",
-                  as.numeric(difftime(Sys.time(), t0, units = "mins")), nrow(done), nrow(left), PROBLEMS_CSV,
-                  res$run$paid_usd, lab$usd %||% 0))
-  message(calls_line())
-  invisible(list(done = done, left = left))
-}
-
 main <- function(mode = "dry", args = character()) {
-  mode = match.arg(mode, c("dry", "pilot", "all", "rewrite", "figures", "flatten", "inbox", names(SOURCES)))
+  mode = match.arg(mode, c("dry", "pilot", "all", "rewrite", "figures", "flatten", names(SOURCES)))
   if (mode == "flatten") return(flatten())
-  if (mode == "inbox") return(inbox(args))
   t0 = Sys.time()
   all = list_sources()
   todo = all |> filter(is.na(skip))
