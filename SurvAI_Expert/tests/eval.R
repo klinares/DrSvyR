@@ -2,7 +2,7 @@
 #   Rscript --no-init-file tests/eval.R          part 1, retrieval, no model calls
 #   Rscript --no-init-file tests/eval.R tune     part 1, also tuning field weights, k1 and b on a random half
 #   Rscript --no-init-file tests/eval.R answers  part 2, planned retrieval, answers, checks and a judge (model
-#                                                calls; profile SURVAI_PROFILE, key from the variable KEY_ENV names)
+#                                                calls; profile SURVAI_PROFILE, key from the variable the profile's key_env names)
 #   Rscript --no-init-file tests/eval.R compare         keyword, vector and hybrid search side by side, tuning the
 #                                                       fusion on the tuning half; embedding calls only
 #   Rscript --no-init-file tests/eval.R compare rerank  the same and hybrid + rerank, one chat call a question.
@@ -146,7 +146,7 @@ main <- function(mode = "eval") {
 # ==== the comparison: a keyword, b vector, c hybrid, d hybrid + rerank ====
 # Each on the question text alone, as part 1, so that a is part 1's baseline. The rank is that of the
 #   first passage from the gold document among the first DEPTH. Needs app.R sourced (the embed model,
-#   and for d the retrieve model).
+#   and for d the worker model).
 
 COMPARE_MD <- "tests/retrieval_compare.md"
 VARIANTS <- c(a = "keyword", b = "vector", c = "hybrid", d = "hybrid + rerank")
@@ -231,8 +231,8 @@ main_compare <- function(with_rerank = FALSE) {
              c = map(seq_len(nrow(g)), function(i) fused_ids(bm[[i]], vec[[i]], HYBRID_RRF_K, HYBRID_BM25_N, HYBRID_VEC_N)))
   rr = NULL
   if (with_rerank) {
-    key = Sys.getenv(KEY_ENV)
-    message(sprintf("Reranking %d questions: one call each to %s.", nrow(g), profile_model(MODEL_PROFILE, "retrieve")$id))
+    key = profile_key()
+    message(sprintf("Reranking %d questions: one call each to %s.", nrow(g), profile_model(MODEL_PROFILE, "worker")$id))
     rr = map(seq_len(nrow(g)), function(i) {
       r = rerank_passages(con, list(question = g$question[i]), list(tibble(passage_id = ids$c[[i]])), MODEL_PROFILE, key)
       if (i %% 20 == 0) message(sprintf("  %d/%d reranked", i, nrow(g)))
@@ -257,7 +257,7 @@ main_compare <- function(with_rerank = FALSE) {
       sprintf("Against keyword search, %d question(s) gained a place in the first 5 and %d lost it.",
               sum(wide$d & !wide$a), sum(wide$a & !wide$d)), "",
       sprintf("Rerank: %d calls to `%s`, %d kept the search order (reply unusable or call failed), about $%.2f.",
-              length(rr), profile_model(MODEL_PROFILE, "retrieve")$id, failed, usd))
+              length(rr), profile_model(MODEL_PROFILE, "worker")$id, failed, usd))
   }
   out = c(paste0("# Retrieval comparison, ", format(Sys.Date())), "",
           sprintf(paste("All %d gold questions of `tests/gold.csv`, the question text alone, no search plan. Hit@k: the question's",
@@ -366,7 +366,7 @@ receipt_status <- function(con) {
 
 main_answers <- function() {
   m = profile_model(MODEL_PROFILE)
-  key = Sys.getenv(KEY_ENV)
+  key = profile_key()
   embedder = query_embedder(MODEL_PROFILE)
   g_all = make_gold()
   g = g_all |> filter(!id %in% NON_QUESTIONS) |> mutate(question = as.character(question))
@@ -449,7 +449,7 @@ main_answers <- function() {
   rep = c(paste0("# SurvAI_Expert evaluation, ", format(Sys.Date())), "",
           report_summary(nrow(g), nrow(g_plan), okA, ret), "", HOW_TO_READ, "",
           sprintf("Profile **%s**: plan model `%s`, answer and judge model `%s`. Store receipt: %s.", MODEL_PROFILE,
-                  profile_model(MODEL_PROFILE, "retrieve")$id, m$id, receipt), "",
+                  profile_model(MODEL_PROFILE, "worker")$id, m$id, receipt), "",
           sprintf("Gold: 108 questions; %d unmapped (R scripts not in the store) and %d that are not questions were dropped, leaving %d. %d were planned and %d answered (stratified by type).",
                   108L - nrow(g_all), length(NON_QUESTIONS), nrow(g), nrow(g_plan), nrow(okA)), "",
           "## Retrieval: raw question vs planned search", "",
@@ -508,7 +508,7 @@ judge_advice <- function(m, key, row, res) {
 
 main_advice <- function() {
   m = profile_model(MODEL_PROFILE)
-  key = Sys.getenv(KEY_ENV)
+  key = profile_key()
   con = store_con()
   sc = read_csv(ADVICE_CSV, col_types = cols(.default = col_character()), locale = locale(encoding = "UTF-8"), progress = FALSE)
   per = 3L + isTRUE(RERANK)
@@ -545,7 +545,7 @@ main_advice <- function() {
                   sum(okA$must_not_given %in% TRUE), sum(okA$contradicts %in% TRUE)),
           sprintf("- It treated %d of %d as a request for advice on its own.", sum(okA$mode == "advice"), nrow(okA)), "",
           sprintf("Profile **%s**: plan model `%s`, answer and judge model `%s`. %d scenarios did not run.", MODEL_PROFILE,
-                  profile_model(MODEL_PROFILE, "retrieve")$id, m$id, sum(!is.na(A$error))), "",
+                  profile_model(MODEL_PROFILE, "worker")$id, m$id, sum(!is.na(A$error))), "",
           "## By scenario", "", md_table(tab), "",
           "## Points missed and the grader's reason", "",
           pmap_chr(list(okA$id, okA$missed, okA$reason), function(i, ms, r) sprintf("- **%s** missed: %s. %s", i, if (nzchar(ms)) ms else "none", r)), "",

@@ -54,8 +54,8 @@ app_setting <- function(name) {
 }
 
 if (!BUILD_PROFILE %in% c("home", "work")) stop("SURVAI_PROFILE is '", BUILD_PROFILE, "'; it must be home or work.", call. = FALSE)
-BUILD_MODEL <- if (BUILD_PROFILE == "work") app_setting("MODEL_PROFILES")$work$answer else HOME_MODEL
-BUILD_KEY_VAR <- if (BUILD_PROFILE == "work") app_setting("KEY_ENV") else HOME_KEY_VAR
+BUILD_MODEL <- if (BUILD_PROFILE == "work") with(app_setting("MODEL_PROFILES")$work, c(worker, list(api = "openai", base_url = base_url))) else HOME_MODEL
+BUILD_KEY_VAR <- if (BUILD_PROFILE == "work") app_setting("MODEL_PROFILES")$work$key_env else HOME_KEY_VAR
 
 # Model calls one run may make (both build scripts together, retries included): BUILD_CALL_CAP in
 #   the environment, else 250 at work and no cap at home. A run stops cleanly before it would pass

@@ -13,69 +13,56 @@ APP_CLASSIFICATION <- "UNCLASSIFIED"
 APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
 
-# The models per profile. Chat calls go through ellmer only; each profile has three entries:
-#   retrieve   the cheaper model: plans the search and reranks what it finds
-#   answer     the stronger model: answer, advice, report reader, and the tests' judge
-#   embed      the embedding model, which turns a text into numbers so that passages can be found by
-#              meaning as well as by words (called with httr2: ellmer has no embeddings function)
-# retrieve and answer:
-#   api        "anthropic" (ellmer::chat_anthropic) or "openai" (ellmer::chat_openai_compatible)
-#   base_url   where it is called; id: what the endpoint names the model
-#   effort     reasoning effort per kind of call; NULL sends no such argument at all
-#   json       how a reply is held to a JSON schema: "output_config" (Anthropic structured
-#              output), "response_format" (OpenAI style), or "prompt" (asked for in words; the reply
-#              is parsed and checked in R, and asked for once more if it is not valid JSON)
-#   stream     TRUE: the answer appears as it is written; FALSE: one call, shown when complete
-#              (for an endpoint that cannot stream). Left out means TRUE.
-#   price      USD per million tokens (input, output, cached input), for the cost lines; NA when unknown
+# The models per profile. All calls go to one OpenAI-compatible endpoint per profile, chat calls
+#   through ellmer::chat_openai_compatible only. A profile names its base_url, the environment
+#   variable that holds its key (key_env; in the app the key pasted on Start here is used instead),
+#   and three roles:
+#   worker    the cheaper model: plans the search, reranks what it finds, labels and converts files
+#   adviser   the stronger model: answer, advice, report reader, and the tests' judge
+#   embed     the embedding model, which turns a text into numbers so that passages can be found by
+#             meaning as well as by words (its /embeddings route is called with httr2)
+# worker and adviser:
+#   id        what the endpoint names the model
+#   effort    reasoning effort per kind of call; NULL sends no such argument at all
+#   json      "response_format" (the reply held to a JSON schema by the endpoint) or "prompt" (asked
+#             for in words, parsed and checked in R, and asked for once more if it is not valid JSON)
+#   price     USD per million tokens (input, output), for the cost lines; NA when unknown
 # embed:
-#   base_url   an OpenAI-compatible endpoint; its /embeddings route is called
-#   id         what the endpoint names the model
 #   dimensions length of the vectors to ask for; NA asks for none and takes the model's own
-#   batch      texts per call
-#   key_env    the environment variable holding its key; NULL means the one KEY_ENV names. In the app,
-#              when embed and answer share a base_url the key pasted on Start here is used instead.
-#   max_chars  longer texts are cut here, to stay inside the model's input limit
-#   price      USD per million tokens, used when the endpoint reports no cost
-#   work: one OpenAI-compatible endpoint for all three. Fill in the angle brackets. The chat
-#     models start with the settings every such endpoint accepts (json "prompt", stream FALSE,
-#     effort NULL); once the first question works, each can be turned up, one at a time. If a call
-#     is refused, the error says which of the three to change back.
+#   batch      texts per call; max_chars: longer texts are cut here; price: USD per million tokens
+# work: fill in the angle brackets. The chat models start with the settings every such endpoint
+#   accepts (json "prompt", effort NULL); once the first question works, each can be turned up. If a
+#   call is refused, the error says which setting to change back.
+# test: OpenRouter, used at home only, through exactly the code work uses. Delete it at work.
 MODEL_PROFILES <- list(
-  home = local({
-    chat = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-5-5",
-                json = "output_config", stream = TRUE, price = c(input = 2, output = 10, cached = 0.10))
-    list(retrieve = c(chat, list(effort = c(plan = "low", rerank = "low"))),
-         answer = c(chat, list(effort = c(answer = "medium", judge = "medium", report = "medium"))),
-         embed = list(base_url = "https://openrouter.ai/api/v1", id = "openai/text-embedding-3-large",
-                      dimensions = 1536L, batch = 64L, key_env = "OPENROUTER_API_KEY", max_chars = 24000L, price = 0.13))
-  }),
-  work = local({
-    url = "<work base url, ending before /chat/completions>"
-    chat = list(api = "openai", base_url = url, effort = NULL, json = "prompt", stream = FALSE,
-                price = c(input = NA, output = NA, cached = NA))
-    list(retrieve = c(list(id = "<Sonnet 5.5 id at work>"), chat),
-         answer = c(list(id = "<Opus 5 id at work>"), chat),
-         embed = list(base_url = url, id = "<embedding model id at work>", dimensions = NA_integer_,
-                      batch = 64L, key_env = NULL, max_chars = 24000L, price = NA_real_))
-  }))
+  work = list(
+    base_url = "<work base url, ending before /chat/completions>", key_env = "<work key variable>",
+    worker = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
+    adviser = list(id = "<Opus 5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
+    embed = list(id = "<embedding model id>", dimensions = NA_integer_, batch = 64L, max_chars = 24000L, price = NA_real_)),
+  test = list(
+    base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
+    worker = list(id = "google/gemma-4-26b-a4b-it", effort = NULL, json = "response_format", price = c(input = 0.045, output = 0.163)),
+    adviser = list(id = "qwen/qwen4-35b-a3b", effort = c(answer = "medium", judge = "low", report = "medium"),
+                   json = "response_format", price = c(input = 0.06, output = 0.36)),
+    embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)))
 
 # How the library is searched: "hybrid" (by words and by meaning, which needs vectors in the store
 #   and the embed model) or "keyword" (words only). Hybrid falls back to keywords on its own when the
 #   vectors, the key or the call are not there.
 RETRIEVAL_MODE <- "hybrid"
 
-# TRUE: after the search, one call to the profile's retrieve model puts the best passages first (a
+# TRUE: after the search, one call to the profile's worker model puts the best passages first (a
 #   question then makes three chat calls). FALSE: the search order stands.
 RERANK <- TRUE
 
 # Embedding calls allowed per minute (a call holds up to `batch` texts).
 EMBED_PER_MINUTE <- 600
 
-# The profile used when the environment variable SURVAI_PROFILE is not set: "home" or "work".
+# The profile: the environment variable SURVAI_PROFILE, or "work" when it is not set.
 MODEL_PROFILE <- local({
   p = tolower(trimws(Sys.getenv("SURVAI_PROFILE")))
-  if (nzchar(p)) p else "home"
+  if (nzchar(p)) p else "work"
 })
 
 # Where a source's markdown file opens: the full base, branch included, to which its path under
@@ -97,10 +84,6 @@ CALLS_WINDOW_HOURS <- 4
 STORE_PATH <- "data/store/survai.duckdb"
 VOCAB_CSV <- "data/catalog/vocabulary.csv"
 REFLEX_DIR <- "www/reflexes"
-
-# Console use and tests only: the environment variable the key is read from. In the app, the key is
-#   the one pasted on Start here, held for the session; the environment is not read for it.
-KEY_ENV <- "ANTHROPIC_API_KEY"
 
 if (!MODEL_PROFILE %in% names(MODEL_PROFILES))
   stop("The profile is '", MODEL_PROFILE, "' (SURVAI_PROFILE); it must be one of: ",
@@ -127,8 +110,7 @@ local({
 
 # The ellmer functions and arguments R/llm.R calls; built and tested with ellmer 0.4.2.
 local({
-  calls = list(chat_anthropic = c("system_prompt", "params", "model", "api_args", "base_url", "credentials", "echo"),
-               chat_openai_compatible = c("base_url", "name", "system_prompt", "credentials", "model", "params", "api_args", "echo"),
+  calls = list(chat_openai_compatible = c("base_url", "name", "system_prompt", "credentials", "model", "params", "api_args", "echo"),
                params = "max_tokens")
   gone = unlist(imap(calls, function(args, fn) {
     if (!fn %in% getNamespaceExports("ellmer")) return(fn)
@@ -153,7 +135,7 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE,
               APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
-              VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, KEY_ENV = KEY_ENV, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
+              VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
               RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK), envir = globalenv())
 
 

@@ -54,19 +54,11 @@ embed_texts <- function(texts, e, key, per_minute = 600, tries = EMBED_TRIES, ti
   list(vectors = do.call(rbind, map(out, "vectors")), calls = length(out), tokens = sum(map_dbl(out, "tokens")), usd = sum(map_dbl(out, "usd")))
 }
 
-# The key of the embedding model. In the app the pasted session key is used when embeddings go to
-#   the same endpoint as the answers; otherwise, and from the console, the profile's variable.
-embed_key <- function(e, session_key = NULL, answer_url = NULL) {
-  if (!is.null(session_key) && identical(e$base_url, answer_url)) return(session_key)
-  Sys.getenv(e$key_env %||% KEY_ENV)
-}
-
-# function(texts) for a question's own searches, or NULL when the profile has no usable embed entry.
-query_embedder <- function(profile, session_key = NULL) {
-  e = MODEL_PROFILES[[profile]]$embed
-  if (is.null(e) || length(placeholders(e))) return(NULL)
-  key = embed_key(e, session_key, MODEL_PROFILES[[profile]]$answer$base_url)
-  if (!nzchar(key)) return(NULL)
+# function(texts) for a question's own searches, or NULL when the profile has no usable embed role or
+#   key. key: the session key in the app; the profile's variable from the console.
+query_embedder <- function(profile, key = profile_key(profile)) {
+  e = tryCatch(profile_model(profile, "embed"), error = function(err) NULL)
+  if (is.null(e) || !nzchar(key %||% "")) return(NULL)
   per_minute = EMBED_PER_MINUTE
   list(model = e$id, dimensions = e$dimensions,
        run = function(texts) embed_texts(texts, e, key, per_minute, EMBED_QUERY_TRIES, EMBED_QUERY_TIMEOUT_S))

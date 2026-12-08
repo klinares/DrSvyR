@@ -23,16 +23,14 @@ app <- shiny::shinyAppDir(".")   # loaded the way Connect loads it
 ok("app.R loads as a Shiny app directory", inherits(app, "shiny.appobj"))
 ok("the settings R/ reads are in the global environment",
    all(c("APP_CLASSIFICATION", "MODEL_PROFILE", "APP_SOURCE_URL", "CALLS_PER_WINDOW", "STORE_PATH") %in% ls(globalenv())))
-ok("two profiles of three entries; home answers with Claude Sonnet 5.5; work stops with a plain message until filled in",
-   identical(names(MODEL_PROFILES), c("home", "work")) &&
-     all(map_lgl(MODEL_PROFILES, function(p) identical(names(p), c("retrieve", "answer", "embed")))) &&
-     identical(MODEL_PROFILES$home$retrieve$id, "claude-sonnet-5-5") && identical(MODEL_PROFILES$home$answer$id, "claude-sonnet-5-5") &&
-     all(map_lgl(c("retrieve", "answer", "embed"), function(r) grepl("not filled in", tryCatch(profile_model("work", r), error = conditionMessage)))))
-ok("plan and rerank calls use the retrieve model; answer, judge and report the answer model",
-   identical(unname(LLM_ROLE[c("plan", "rerank", "answer", "judge", "report")]), c("retrieve", "retrieve", "answer", "answer", "answer")))
-ok("no file the app runs reads a key from the environment",
+ok("profiles hold worker, adviser and embed on one endpoint; work stops with a plain message until filled in",
+   all(map_lgl(MODEL_PROFILES, function(p) all(c("base_url", "key_env", "worker", "adviser", "embed") %in% names(p)))) &&
+     all(map_lgl(c("worker", "adviser", "embed"), function(r) grepl("not filled in", tryCatch(profile_model("work", r), error = conditionMessage)))))
+ok("plan and rerank calls use the worker; answer, judge and report the adviser",
+   identical(unname(LLM_ROLE[c("plan", "rerank", "answer", "judge", "report")]), c("worker", "worker", "adviser", "adviser", "adviser")))
+ok("the app reads a key from the environment only through profile_key() (console and tests)",
    local({ code = unlist(map(c("app.R", list.files("R", full.names = TRUE)), readLines, warn = FALSE))
-           all(grepl("SURVAI_PROFILE|KEY_ENV", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) }))
+           all(grepl("SURVAI_PROFILE|profile_key <-", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) }))
 con <- store_connect(STORE_PATH)
 ok("the store opens read only and has passages, formulas and code", local({
   n = store_counts(con)
@@ -110,7 +108,7 @@ rerank_check <- function() {
   ranked = gather_ranked(con, plan)
   ids = rerank_ids(ranked)
   stub('{"best": ["P3", "P99", "P1", "P3"]}')
-  rr = rerank_passages(con, plan, ranked, "home", "k")
+  rr = rerank_passages(con, plan, ranked, "test", "k")
   ok("rerank: the model sees at most 40 passages with heading, description and the start of the text",
      seen$kind == "rerank" && length(ids) <= RERANK_CANDIDATES && grepl(sprintf("[P%d] ", length(ids)), seen$user, fixed = TRUE) &&
        !grepl(sprintf("[P%d] ", length(ids) + 1L), seen$user, fixed = TRUE) && grepl("Description: ", seen$user, fixed = TRUE))
@@ -119,9 +117,9 @@ rerank_check <- function() {
      identical(rr$order, ids[c(3, 1)]) && identical(head(g3$sources$passage_id, 2), ids[c(3, 1)]) && g3$retrieval$reranked &&
        g3$retrieval$rerank_calls == 1L)
   stub("no ids here")
-  bad = suppressMessages(rerank_passages(con, plan, ranked, "home", "k"))
+  bad = suppressMessages(rerank_passages(con, plan, ranked, "test", "k"))
   stub(NULL)
-  down = suppressMessages(rerank_passages(con, plan, ranked, "home", "k"))
+  down = suppressMessages(rerank_passages(con, plan, ranked, "test", "k"))
   g4 = gather(con, plan, ranked = ranked, rerank = down)
   ok("rerank: a reply that cannot be used, or a failed call, keeps the search order and still counts",
      is.null(bad$order) && is.null(down$order) && bad$calls == 1L && down$calls == 1L && !g4$retrieval$reranked &&
@@ -185,11 +183,10 @@ ok("follow-ups keep the last three exchanges, oldest dropped; the older single e
              context_text(NULL) == "" }))
 ok("a refused call says which profile setting to change, and never shows the key",
    local({ e = call_error(simpleError("HTTP 400: 'response_format' is not supported; key sk-123"), "sk-123")
-           grepl("json = \"prompt\"", e, fixed = TRUE) && !grepl("sk-123", e) && grepl("stream = FALSE", call_error(simpleError("stream not allowed"), "k")) &&
+           grepl("json = \"prompt\"", e, fixed = TRUE) && !grepl("sk-123", e) && grepl("effort = NULL", call_error(simpleError("reasoning_effort not allowed"), "k")) &&
              identical(call_error(simpleError("timeout"), "k"), "timeout") }))
 ok("the work chat models are OpenAI-compatible with the settings every endpoint accepts, on one endpoint with embeddings",
-   all(map_lgl(MODEL_PROFILES$work[c("retrieve", "answer")], function(m) with(m, api == "openai" && json == "prompt" && isFALSE(stream) && is.null(effort)))) &&
-     length(unique(map_chr(MODEL_PROFILES$work, "base_url"))) == 1L)
+   all(map_lgl(MODEL_PROFILES$work[c("worker", "adviser")], function(m) with(m, json == "prompt" && is.null(effort)))))
 json_again_check <- function() {
   real = call_model
   on.exit(assign("call_model", real, envir = globalenv()))

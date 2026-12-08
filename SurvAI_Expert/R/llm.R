@@ -5,7 +5,7 @@
 #   as credentials and never kept. Function definitions and constants only.
 
 LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L, report = 32000L)   # thinking counts against these
-LLM_ROLE <- c(plan = "retrieve", rerank = "retrieve", answer = "answer", judge = "answer", report = "answer")   # the profile entry each kind of call uses
+LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser")   # the profile entry each kind of call uses
 RERANK_CANDIDATES <- 40L   # passages the reranking model sees
 RERANK_KEEP <- 12L         # passages it picks, best first; the others keep the fused order after them
 RERANK_TEXT_CHARS <- 600L  # of each passage's text
@@ -38,57 +38,51 @@ store_con <- function() {
   .store$con
 }
 
-# One entry of the profile ("retrieve", "answer" or "embed"); an entry still holding <placeholders>
-#   stops with a plain message.
-profile_model <- function(profile = MODEL_PROFILE, role = "answer") {
-  m = MODEL_PROFILES[[profile]][[role]]
-  if (is.null(m)) stop("There is no '", role, "' entry for profile '", profile, "' in MODEL_PROFILES (app.R).", call. = FALSE)
-  ph = placeholders(m)
-  if (length(ph)) stop("The '", profile, "' profile is not filled in yet: set ", paste0(role, "$", ph, collapse = ", "),
+# One role of the profile ("worker", "adviser" or "embed") with the profile's base_url; a setting
+#   still holding a <placeholder> stops with a plain message.
+profile_model <- function(profile = MODEL_PROFILE, role = "adviser") {
+  p = MODEL_PROFILES[[profile]]
+  m = p[[role]]
+  if (is.null(m)) stop("There is no '", role, "' role in profile '", profile, "' in MODEL_PROFILES (app.R).", call. = FALSE)
+  ph = c(placeholders(p[c("base_url", "key_env")]), paste0(role, "$", placeholders(m))[length(placeholders(m)) > 0])
+  if (length(ph)) stop("The '", profile, "' profile is not filled in yet: set ", paste(ph, collapse = ", "),
                        " in MODEL_PROFILES in app.R.", call. = FALSE)
-  m
+  c(m, list(base_url = p$base_url))
 }
+
+# The key of a profile, from the environment variable it names (console, tests, build).
+profile_key <- function(profile = MODEL_PROFILE) Sys.getenv(MODEL_PROFILES[[profile]]$key_env %||% "")
 
 # The model a kind of call uses.
 call_model_for <- function(profile, kind) profile_model(profile, LLM_ROLE[[kind]])
 
-read_reflex <- function(name) paste(readLines(file.path(REFLEX_DIR, name), warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+read_reflex <- function(name) paste(readLines(file.path(REFLEX_DIR, name), warn = FALSE, encoding = "UTF-8"), collapse = "
+")
 read_vocab <- function() utils::read.csv(VOCAB_CSV, colClasses = "character", encoding = "UTF-8")
 
-# The ellmer chat for one kind of call. Anthropic structured output goes in output_config: ellmer
-#   0.4.2's chat_structured() forces a tool choice, which Claude Sonnet 5.5 refuses (HTTP 400).
+# The ellmer chat for one kind of call.
 model_chat <- function(m, kind, system, key, schema = NULL) {
-  if (is.null(key) || !nzchar(key)) stop("No key: set ", KEY_ENV, " or pass key =.", call. = FALSE)
-  effort = if (is.na(m$effort[kind] %||% NA)) NULL else unname(m$effort[kind])
-  params = ellmer::params(max_tokens = LLM_MAX_TOKENS[[kind]])
-  switch(m$api,
-    anthropic = {
-      oc = compact(list(effort = effort, format = if (!is.null(schema) && m$json == "output_config") list(type = "json_schema", schema = schema)))
-      ellmer::chat_anthropic(system_prompt = system, model = m$id, base_url = m$base_url, params = params,
-                             api_args = compact(list(output_config = if (length(oc)) oc)), credentials = function() key, echo = "none")
-    },
-    openai = ellmer::chat_openai_compatible(
-      base_url = m$base_url, name = sub("^[a-z]+://([^/]+).*$", "\\1", m$base_url), system_prompt = system,
-      credentials = function() key, model = m$id, params = params, echo = "none",
-      api_args = compact(list(reasoning_effort = effort,
-                              response_format = if (!is.null(schema) && m$json == "response_format")
-                                list(type = "json_schema", json_schema = list(name = "reply", schema = schema, strict = TRUE))))),
-    stop("The profile's api is '", m$api, "'; it must be 'anthropic' or 'openai'.", call. = FALSE))
+  if (is.null(key) || !nzchar(key)) stop("No key: set the variable the profile's key_env names, or pass key =.", call. = FALSE)
+  ellmer::chat_openai_compatible(
+    base_url = m$base_url, name = sub("^[a-z]+://([^/]+).*$", "\1", m$base_url), system_prompt = system,
+    credentials = function() key, model = m$id, params = ellmer::params(max_tokens = LLM_MAX_TOKENS[[kind]]), echo = "none",
+    api_args = compact(list(reasoning_effort = if (is.na(m$effort[kind] %||% NA)) NULL else unname(m$effort[kind]),
+                            response_format = if (!is.null(schema) && identical(m$json, "response_format"))
+                              list(type = "json_schema", json_schema = list(name = "reply", schema = schema, strict = TRUE)))))
 }
 
 # Tokens, seconds and an approximate cost of a finished chat.
 chat_usage <- function(chat, m, t0) {
   tk = chat$get_tokens()
   tok = c(input = sum(tk$input), output = sum(tk$output), cached = sum(tk$cached_input))
-  list(tokens = tok, sec = as.numeric(difftime(Sys.time(), t0, units = "secs")), usd = sum(tok * m$price[names(tok)]) / 1e6)
+  list(tokens = tok, sec = as.numeric(difftime(Sys.time(), t0, units = "secs")), usd = sum(tok[c("input", "output")] * m$price[c("input", "output")]) / 1e6)
 }
 
 # A failed call's message with the key removed. When the endpoint refuses a feature, say which of the
 #   profile's three settings to change (app.R): nothing is switched off silently.
 call_error <- function(e, key) {
   msg = gsub(key, "[key]", conditionMessage(e), fixed = TRUE)
-  hint = c("response_format|json_schema|output_config|structured" = "set json = \"prompt\"",
-           "stream" = "set stream = FALSE", "reasoning|effort" = "set effort = NULL")
+  hint = c("response_format|json_schema|structured" = "set json = \"prompt\"", "reasoning|effort" = "set effort = NULL")
   h = hint[map_lgl(names(hint), function(rx) grepl(rx, msg, ignore.case = TRUE))]
   if (length(h)) paste0(msg, "\nIf the endpoint does not support this, ", paste(h, collapse = " or "), " in this profile in app.R.") else msg
 }
@@ -152,8 +146,7 @@ clean_plan <- function(p, v, question) {
        dropped = unlist(imap(tags, function(x, f) if (length(setdiff(x, ok[[f]]))) paste0(f, ": ", setdiff(x, ok[[f]])))))
 }
 
-# No sampling setting is sent: ellmer's params(temperature =) exists, but Claude Sonnet 5.5 refuses a
-#   non-default temperature (HTTP 400), and API version 2026-10-21 refuses it on every model.
+# No sampling setting is sent: some endpoints refuse a non-default temperature.
 plan_request <- function(question, context = NULL, my_data = NULL) {
   v = read_vocab()
   w = v[v$facet %in% names(PLAN_LIMITS), ]
@@ -180,7 +173,7 @@ call_json <- function(m, kind, system, user, key, schema = NULL) {
   })
 }
 
-plan_question <- function(question, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), context = NULL, my_data = NULL) {
+plan_question <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), context = NULL, my_data = NULL) {
   req = plan_request(question, context, my_data)
   j = call_json(call_model_for(profile, "plan"), "plan", req$system, req$user, key, req$schema)
   structure(clean_plan(j, req$v, question), usage = attr(j, "usage"))
@@ -314,9 +307,9 @@ rerank_failed <- function(e) {
   list(order = NULL, calls = 1L, usage = NULL, note = conditionMessage(e))
 }
 
-# One call per question to the retrieve model. Never stops a question: on any failure the fused
+# One call per question to the worker model. Never stops a question: on any failure the fused
 #   order stands.
-rerank_passages <- function(con, plan, ranked, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), context = NULL) {
+rerank_passages <- function(con, plan, ranked, profile = MODEL_PROFILE, key = profile_key(profile), context = NULL) {
   ids = rerank_ids(ranked)
   if (length(ids) < 2L) return(NULL)
   tryCatch({
@@ -471,7 +464,7 @@ answer_user <- function(question, gathered, context = NULL, my_data = NULL) {
 }
 
 # stream = TRUE returns ellmer's stream generator (chunks of text) with the chat as attribute "chat".
-answer_question <- function(question, gathered, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), stream = FALSE,
+answer_question <- function(question, gathered, profile = MODEL_PROFILE, key = profile_key(profile), stream = FALSE,
                             context = NULL, my_data = NULL) {
   m = profile_model(profile)
   user = answer_user(question, gathered, context, my_data)
@@ -480,7 +473,7 @@ answer_question <- function(question, gathered, profile = MODEL_PROFILE, key = S
 }
 
 # The whole search of a plan: embed its strings, rank, rerank, gather.
-search_plan <- function(con, plan, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), context = NULL, pin = NULL,
+search_plan <- function(con, plan, profile = MODEL_PROFILE, key = profile_key(profile), context = NULL, pin = NULL,
                         embedder = query_embedder(profile), rerank = RERANK) {
   vx = query_vectors(con, plan, embedder)
   ranked = gather_ranked(con, plan, vx)
@@ -491,7 +484,7 @@ search_plan <- function(con, plan, profile = MODEL_PROFILE, key = Sys.getenv(KEY
 # pin: a formula group to give first (the Formulas tab's "Show me how in R").
 #   mode: "lookup" or "advice" to choose; NULL lets the plan decide.
 #   gathered: a search_plan() already made for this plan (the tests), so it is not paid for twice.
-ask <- function(question, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), con = store_con(), plan = NULL,
+ask <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), con = store_con(), plan = NULL,
                 context = NULL, my_data = NULL, pin = NULL, mode = NULL, embedder = query_embedder(profile), gathered = NULL) {
   t0 = Sys.time()
   plan = force_mode(plan %||% plan_question(question, profile, key, context, my_data), mode)
