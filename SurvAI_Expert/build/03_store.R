@@ -1,12 +1,16 @@
 # Step 3: data/store/survai.duckdb from data/markdown/ and data/catalog/, two flat folders (with the
-#   private side, data/catalog/private_*.csv and data/markdown/private_*.md, when present). No model,
-#   no network, no DuckDB extension. Runs at home and at work.
-# Run from SurvAI_Expert/:  Rscript --no-init-file build/03_store.R
+#   private side, data/catalog/private_*.csv and data/markdown/private_*.md, when present). No
+#   DuckDB extension. The keyword store needs no model and no network; the vectors need the embedding
+#   model of the profile (SURVAI_PROFILE) and its key, and are added when both are there. Runs at
+#   home and at work.
+# Run from SurvAI_Expert/:  Rscript --no-init-file build/03_store.R          the store, then its vectors
+#                           Rscript --no-init-file build/03_store.R embed    vectors only, store as it is
 # Writes data/catalog/receipt.csv (rows and an md5 checksum per source and table) and compares it
 #   with the receipt already there.
 
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb) })
 source("R/retrieve.R")
+source("R/embed.R")
 
 CAT_DIR <- "data/catalog"
 PRIVATE_PREFIX <- "private_"   # the private side: file names starting with this (as in 01_convert.R)
@@ -16,6 +20,9 @@ MARKER_RX <- "^<!-- page \\d+ -->$"
 FENCE_RX <- "^\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)?`{3,}"
 CODE_WEIGHTS <- c(task = 2, functions = 2, packages = 1, code = 1)
 FORMULA_WEIGHTS <- c(name = 2, symbols = 1)
+# Vectors paid for, one file per text, keyed by sha256 of the model id, dimensions and text: a rebuild
+#   embeds only what changed. data/build/ is not in git, so vectors are made on each machine.
+EMBED_CACHE <- "data/build/embed_cache"
 
 # ---- reading: UTF-8, every \r stripped, so a CRLF checkout builds the same store ----------------------------
 
@@ -253,7 +260,97 @@ compare_receipt <- function(new) {
   walk(seq_len(nrow(d)), function(i) message(sprintf("  %s / %s: rows %s -> %s", d$source[i], d$tbl[i], d$rows_old[i], d$rows_new[i])))
 }
 
-main <- function() {
+# ---- vectors: every passage, formula group and usable code block, from the profile's embed model ------------
+
+# A setting of app.R, read without running app.R: the value of its top-level `name <- ...`.
+store_setting <- function(name) {
+  hit = Find(function(e) is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name(name)),
+             as.list(parse("app.R", keep.source = FALSE)))
+  if (is.null(hit)) stop("app.R has no setting ", name, call. = FALSE)
+  eval(hit[[3]], new.env(parent = baseenv()))
+}
+
+# list(embed, key, per_minute), or list(why = ...) when there can be no vectors here.
+embed_setup <- function() {
+  profile = tolower(trimws(Sys.getenv("SURVAI_PROFILE")))
+  if (!nzchar(profile)) profile = "home"
+  e = store_setting("MODEL_PROFILES")[[profile]]$embed
+  if (is.null(e)) return(list(why = paste0("the ", profile, " profile has no embed entry")))
+  ph = placeholders(e)
+  if (length(ph)) return(list(why = paste0("the ", profile, " profile's embed ", paste(ph, collapse = ", "), " is not filled in (app.R)")))
+  var = e$key_env %||% store_setting("KEY_ENV")
+  if (!nzchar(Sys.getenv(var))) return(list(why = paste0("the environment variable ", var, " is not set")))
+  list(embed = e, key = Sys.getenv(var), per_minute = store_setting("EMBED_PER_MINUTE"), profile = profile)
+}
+
+join_text <- function(...) pmap_chr(list(...), function(...) { x = c(...); paste(x[!is.na(x) & nzchar(x)], collapse = "\n") })
+
+# The texts to embed: for each vector table, its id column, ids and texts.
+embed_sources <- function(con) {
+  P = dbGetQuery(con, "SELECT passage_id AS id, heading_path, description, text FROM passages ORDER BY passage_id")
+  G = dbGetQuery(con, paste(
+    "WITH g AS (SELECT group_id, first(name ORDER BY formula_id) AS name, first(symbols ORDER BY formula_id) AS symbols,",
+    "first(passage_id ORDER BY formula_id) AS pid FROM formulas GROUP BY group_id)",
+    "SELECT g.group_id AS id, g.name, g.symbols, p.description FROM g LEFT JOIN passage_aliases a ON a.alias_id = g.pid",
+    "LEFT JOIN passages p ON p.passage_id = coalesce(a.passage_id, g.pid) ORDER BY g.group_id"))
+  K = dbGetQuery(con, "SELECT code_id AS id, task, functions, code FROM code WHERE usable ORDER BY code_id")
+  list(passage_vec = list(key = "passage_id", id = P$id, text = join_text(P$heading_path, P$description, P$text)),
+       formula_vec = list(key = "group_id", id = G$id, text = join_text(G$name, G$symbols, G$description)),
+       code_vec = list(key = "code_id", id = K$id, text = join_text(K$task, str_replace_all(coalesce(K$functions, ""), ";", " "), K$code)))
+}
+
+vector_hash <- function(text, e) map_chr(paste(e$id, e$dimensions, text, sep = "\n\u0001\n"), digest::digest, algo = "sha256", serialize = FALSE)
+cache_file <- function(hash) file.path(EMBED_CACHE, paste0(hash, ".f32"))
+write_vector <- function(v, f) { tmp = paste0(f, ".part"); writeBin(as.numeric(v), tmp, size = 4L); file.rename(tmp, f) }
+read_vector <- function(f) readBin(f, "numeric", n = file.size(f) / 4, size = 4L)
+
+# Adds passage_vec, formula_vec, code_vec (FLOAT arrays) and embed_meta to the store. Vectors not in
+#   the cache are asked for in batches and cached as each batch arrives, so a stopped run loses nothing.
+add_vectors <- function(con, setup) {
+  t0 = Sys.time()
+  e = setup$embed
+  dir.create(EMBED_CACHE, showWarnings = FALSE, recursive = TRUE)
+  src = embed_sources(con)
+  src = map(src, function(s) { s$hash = vector_hash(embed_input(s$text, e), e); s })
+  hash = unlist(map(src, "hash"), use.names = FALSE)
+  text = unlist(map(src, "text"), use.names = FALSE)
+  need = !duplicated(hash) & !file.exists(cache_file(hash))
+  message(sprintf("Vectors (%s): %d texts (%d passages, %d formulas, %d code blocks), %d not in the cache.", e$id, length(hash),
+                  length(src$passage_vec$id), length(src$formula_vec$id), length(src$code_vec$id), sum(need)))
+  new = hash[need]
+  r = if (!any(need)) list(calls = 0L, tokens = 0, usd = 0) else
+    embed_texts(text[need], e, setup$key, setup$per_minute, on_batch = function(i, b) {
+      walk(seq_along(b$index), function(j) write_vector(b$vectors[j, ], cache_file(new[b$index[j]])))
+      if (i %% 25 == 0 || i == b$of) message(sprintf("  call %d of %d, %.0f s", i, b$of, as.numeric(difftime(Sys.time(), t0, units = "secs"))))
+    })
+  d = length(read_vector(cache_file(hash[1])))
+  iwalk(src, function(s, table) {
+    x = data.frame(id = s$id)
+    x$vec = map(cache_file(s$hash), read_vector)
+    dbWriteTable(con, "vec_load", x, overwrite = TRUE, temporary = TRUE)   # not in the file: its space would never be freed
+    dbExecute(con, sprintf("CREATE OR REPLACE TABLE %s AS SELECT id AS %s, CAST(vec AS FLOAT[%d]) AS vec FROM vec_load ORDER BY id", table, s$key, d))
+    dbExecute(con, "DROP TABLE vec_load")
+  })
+  dbWriteTable(con, "embed_meta", data.frame(model = e$id, dimensions = d, texts = length(hash), built = format(Sys.Date())), overwrite = TRUE)
+  dbExecute(con, "CHECKPOINT")
+  sec = as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  message(sprintf("Vectors done: %d texts of %d dimensions; %d calls, %.0f tokens, %.0f s, %s.", length(hash), d, r$calls, r$tokens, sec,
+                  if (is.na(r$usd)) "cost unknown (no price in app.R)" else sprintf("%.4f USD", r$usd)))
+  invisible(list(texts = length(hash), new = sum(need), calls = r$calls, tokens = r$tokens, usd = r$usd, sec = sec, dimensions = d))
+}
+
+embed_main <- function() {
+  if (!file.exists(STORE)) stop("The store ", STORE, " is missing: run build/03_store.R first.", call. = FALSE)
+  setup = embed_setup()
+  if (!is.null(setup$why)) stop("No vectors: ", setup$why, ".", call. = FALSE)
+  con = store_connect(STORE, read_only = FALSE)
+  on.exit(dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  add_vectors(con, setup)
+}
+
+main <- function(mode = "build") {
+  mode = match.arg(mode, c("build", "embed"))
+  if (mode == "embed") return(invisible(embed_main()))
   t0 = Sys.time()
   dir.create(dirname(STORE), showWarnings = FALSE, recursive = TRUE)
   unlink(c(STORE, paste0(STORE, ".wal")))
@@ -267,7 +364,12 @@ main <- function() {
   counts = r |> filter(tbl %in% c("docs", "passages", "passage_aliases", "formulas", "code", "code_aliases", "terms")) |>
     select(tbl, source, rows) |> pivot_wider(names_from = tbl, values_from = rows, values_fill = 0L)
   print(as.data.frame(counts))
-  message(sprintf("Built in %.1f s; %s is %.1f MB.", as.numeric(difftime(Sys.time(), t0, units = "secs")), STORE, file.size(STORE) / 2^20))
+  message(sprintf("Built in %.1f s.", as.numeric(difftime(Sys.time(), t0, units = "secs"))))
+  setup = embed_setup()
+  keyword_only = function(why) message("Keyword-only store (no vectors): ", why, ".\n  To add them later: Rscript --no-init-file build/03_store.R embed")
+  if (!is.null(setup$why)) keyword_only(setup$why) else
+    tryCatch(add_vectors(con, setup), error = function(e) keyword_only(conditionMessage(e)))
+  message(sprintf("%s is %.1f MB.", STORE, file.size(STORE) / 2^20))
 }
 
-if (sys.nframe() == 0L) main()
+if (sys.nframe() == 0L) main(head(c(commandArgs(trailingOnly = TRUE), "build"), 1))
