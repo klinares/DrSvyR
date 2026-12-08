@@ -1,4 +1,5 @@
-# Keyword retrieval over data/store/survai.duckdb: BM25 in SQL, tags boost and never filter.
+# Retrieval over data/store/survai.duckdb: BM25 in SQL (tags boost and never filter) and, when the
+#   store has vectors, cosine similarity to the embedded query, the two fused by reciprocal rank.
 # Function definitions and constants only. Used by build/03_store.R, the app and tests/eval.R.
 # Needs dplyr, purrr, stringr, DBI and duckdb attached by the caller.
 
@@ -9,6 +10,12 @@ TAG_BOOST <- 0.15      # not tuned: the gold questions carry no tags
 BM25_K1 <- 1.2
 BM25_B <- 0.3
 PARENT_WEIGHT <- 0.5   # share of the parent passage's score in find_formulas and find_code
+# Hybrid search: the best HYBRID_BM25_N by keywords and the best HYBRID_VEC_N by meaning, fused by
+#   reciprocal rank: score = sum of 1 / (HYBRID_RRF_K + rank). Tuned by tests/eval.R compare on the
+#   tuning half of the gold questions only.
+HYBRID_RRF_K <- 60
+HYBRID_BM25_N <- 50L
+HYBRID_VEC_N <- 50L
 
 # No DuckDB extension is ever installed or loaded, and nothing is written to the shared ~/.duckdb.
 store_connect <- function(path, read_only = TRUE) dbConnect(duckdb(path, read_only = read_only, allow_extensions = FALSE, shared_home = FALSE))
@@ -176,4 +183,66 @@ source_card <- function(con, passage_id) {
     params = list(passage_id, passage_id))
   if (!nrow(r)) return(NULL)
   as.list(r[1, ])
+}
+
+# ---- vectors and hybrid search ------------------------------------------------------------------------------
+# The vector tables (passage_vec, formula_vec, code_vec) are FLOAT arrays made by build/03_store.R;
+#   array_cosine_similarity is built into DuckDB, so no extension is loaded. Tags boost the keyword
+#   list only.
+
+# The model and dimensions of the store's vectors, or NULL when it has none.
+store_vectors <- function(con) {
+  if (!"embed_meta" %in% dbListTables(con)) return(NULL)
+  as.list(dbGetQuery(con, "SELECT model, dimensions FROM embed_meta")[1, ])
+}
+
+vec_literal <- function(v) sprintf("[%s]::FLOAT[%d]", paste(formatC(v, digits = 9, format = "g"), collapse = ","), length(v))
+
+# The ids of one vector table, nearest first. where: an SQL condition on the id.
+nearest <- function(con, table, id, qvec, k, where = "TRUE") dbGetQuery(con, sprintf(
+  "SELECT %2$s AS id, array_cosine_similarity(vec, %3$s) AS sim FROM %1$s WHERE %4$s ORDER BY sim DESC, id LIMIT %5$d",
+  table, id, vec_literal(qvec), where, as.integer(k)))$id
+
+# Reciprocal rank fusion of ranked id vectors: a tibble(id, score), best first, ties by id.
+rrf_fuse <- function(lists, weights = rep(1, length(lists)), rrf_k = HYBRID_RRF_K) {
+  x = list_rbind(map2(lists, weights, function(ids, w) tibble(id = as.character(ids), part = w / (rrf_k + seq_along(ids)))))
+  if (!nrow(x)) return(tibble(id = character(), score = double()))
+  x |> group_by(id) |> summarise(score = sum(part), .groups = "drop") |> arrange(desc(score), id)
+}
+
+# The passages of the given ids, in their order, with the columns search_passages() returns.
+passages_by_id <- function(con, ids, score) {
+  if (!length(ids)) return(search_passages(con, "", k = 0))
+  r = dbGetQuery(con, sprintf("SELECT passage_id, doc_id, course, heading_path, pages, description, text FROM passages WHERE passage_id IN (%s)",
+                              paste(dbQuoteString(con, ids), collapse = ", "))) |> as_tibble()
+  r[match(ids, r$passage_id), ] |> mutate(score = score, .before = text)
+}
+
+vector_passages <- function(con, qvec, k = HYBRID_VEC_N) nearest(con, "passage_vec", "passage_id", qvec, k)
+
+# search_passages() with the meaning of the query added. qvec: the query's embedding.
+search_hybrid <- function(con, query, qvec, tags = list(), k = 12, n_bm25 = HYBRID_BM25_N, n_vec = HYBRID_VEC_N, rrf_k = HYBRID_RRF_K) {
+  f = rrf_fuse(list(search_passages(con, query, tags = tags, k = n_bm25)$passage_id, vector_passages(con, qvec, n_vec)), rrf_k = rrf_k) |>
+    head(k)
+  passages_by_id(con, f$id, f$score)
+}
+
+# find_formulas() (general formulas) with the meaning of the query added.
+find_formulas_hybrid <- function(con, query, qvec, k = 8) {
+  general = "group_id IN (SELECT group_id FROM formulas WHERE general)"
+  f = rrf_fuse(list(find_formulas(con, query, k = HYBRID_BM25_N)$group_id,
+                    nearest(con, "formula_vec", "group_id", qvec, HYBRID_VEC_N, general))) |> head(k)
+  if (!nrow(f)) return(find_formulas(con, query, k = k))
+  r = dbGetQuery(con, sprintf("SELECT %s FROM formulas f JOIN docs d ON d.id = f.doc_id WHERE f.group_id IN (%s) GROUP BY f.group_id",
+                              FORMULA_GROUP_SQL, paste(dbQuoteString(con, f$id), collapse = ", "))) |> as_tibble()
+  r[match(f$id, r$group_id), ] |> mutate(score = f$score)
+}
+
+# find_code() with the meaning of the query added.
+find_code_hybrid <- function(con, query, qvec, k = 8) {
+  f = rrf_fuse(list(find_code(con, query, k = HYBRID_BM25_N)$code_id, nearest(con, "code_vec", "code_id", qvec, HYBRID_VEC_N))) |> head(k)
+  if (!nrow(f)) return(find_code(con, query, k = k))
+  r = dbGetQuery(con, sprintf("SELECT code_id, doc_id, passage_id, task, packages, functions, code FROM code WHERE code_id IN (%s)",
+                              paste(dbQuoteString(con, f$id), collapse = ", "))) |> as_tibble()
+  r[match(f$id, r$code_id), ] |> mutate(score = f$score, .before = code)
 }

@@ -1,5 +1,5 @@
-# llm.R: the question-answering logic. plan_question() (one model call), gather() (the store, no
-#   model), answer_question() (one model call) and ask(), which runs them with the check and the
+# llm.R: the question-answering logic. plan_question() (one model call), query_vectors() (one
+#   embedding call), gather() (the store, no model), answer_question() (one model call) and ask(), which runs them with the check and the
 #   rendering of R/render.R. The model is called through ellmer only; the key is passed to each call
 #   as credentials and never kept. Function definitions and constants only.
 
@@ -194,39 +194,80 @@ force_mode <- function(plan, mode = NULL) {
 plan_parts <- function(plan) plan$parts %||%
   list(list(question = plan$question, queries = plan$queries, formula_query = plan$formula_query %||% "", code_query = plan$code_query %||% ""))
 
-# One part's passages: its queries and its own question (its words find the document it came from
-#   best, so it is always searched, with weight raw_weight), fused, at most GATHER_PER_DOC per document.
-part_passages <- function(con, part, tags, k, raw_weight) {
+# The strings a part searches formulas and code with.
+part_formula_query <- function(part) if (nzchar(part$formula_query)) part$formula_query else paste(part$queries, collapse = " ")
+part_code_query <- function(part) if (nzchar(part$code_query)) part$code_query else paste(part$queries, collapse = " ")
+
+# Every string of a plan that is searched by meaning, so that one call embeds them all.
+plan_texts <- function(plan) {
+  x = unlist(map(plan_parts(plan), function(p) c(p$queries, p$question, part_formula_query(p), part_code_query(p))))
+  unique(x[nzchar(x)])
+}
+
+# The embeddings of a plan's searches: list(v = named by search string, mode, note, usd). When there
+#   can be none (the store has no vectors, no embedding model or key, or the call fails) mode is
+#   "keyword" and note says why: the question is still answered. embedder: query_embedder().
+query_vectors <- function(con, plan, embedder = NULL, mode = RETRIEVAL_MODE) {
+  keyword = function(note = NULL) {
+    if (!is.null(note)) message("Searching by keywords only: ", note)
+    list(v = NULL, mode = "keyword", note = note, usd = 0)
+  }
+  if (!identical(mode, "hybrid")) return(keyword())
+  meta = store_vectors(con)
+  if (is.null(meta)) return(keyword("the store has no vectors"))
+  if (is.null(embedder)) return(keyword("no embedding model or key"))
+  if (!identical(meta$model, embedder$model) || isTRUE(meta$dimensions != embedder$dimensions))
+    return(keyword("the store's vectors were made with another model: run build/03_store.R embed"))
+  texts = plan_texts(plan)
+  r = tryCatch(embedder$run(texts), error = function(e) e)
+  if (inherits(r, "error")) return(keyword(conditionMessage(r)))
+  list(v = set_names(map(seq_len(nrow(r$vectors)), function(i) r$vectors[i, ]), texts), mode = "hybrid", note = NULL, usd = r$usd)
+}
+
+# One part's passages, ranked: its queries and its own question (its words find the document it came
+#   from best, so it is always searched, with weight raw_weight), fused. With vectors, each string
+#   brings a keyword list and a meaning list.
+part_ranked <- function(con, part, tags, raw_weight, v = NULL) {
   w = c(set_names(rep(1, length(part$queries)), part$queries), set_names(max(1, raw_weight), part$question))
   w = w[nzchar(names(w)) & !duplicated(names(w))]
-  runs = imap(w, function(wt, q) search_passages(con, q, tags = tags, k = SEARCH_DEPTH) |> mutate(rank = row_number(), wt = wt))
-  bind_rows(runs) |> group_by(passage_id) |> summarise(rrf = sum(wt / (RRF_K + rank)), doc_id = first(doc_id), .groups = "drop") |>
-    arrange(desc(rrf), passage_id) |> group_by(doc_id) |> filter(row_number() <= GATHER_PER_DOC) |> ungroup() |>
-    arrange(desc(rrf), passage_id) |> head(k)
+  runs = unlist(imap(w, function(wt, q) {
+    hybrid = !is.null(v[[q]])
+    bm = search_passages(con, q, tags = tags, k = if (hybrid) HYBRID_BM25_N else SEARCH_DEPTH)$passage_id
+    map(c(list(bm), if (hybrid) list(vector_passages(con, v[[q]], HYBRID_VEC_N))), function(ids) list(ids = ids, wt = wt))
+  }), recursive = FALSE)
+  f = rrf_fuse(map(runs, "ids"), map_dbl(runs, "wt"), if (is.null(v)) RRF_K else HYBRID_RRF_K)
+  tibble(passage_id = f$id, rrf = f$score, doc_id = str_remove(f$id, "#[^#]*$"))   # file names may hold a "#"
 }
+
+# The passages kept from a part's ranking: at most GATHER_PER_DOC per document, the first k.
+keep_passages <- function(ranked, k) ranked |> group_by(doc_id) |> filter(row_number() <= GATHER_PER_DOC) |> ungroup() |> head(k)
 
 # One part's formulas: those found by its formula query, then the general ones inside its top
 #   passages, one per group. With one part the formula query runs when the plan wants a formula
 #   (falling back on the queries); with several, for each part that has a formula query.
-part_formulas <- function(con, part, P, n, want) {
-  q = if (nzchar(part$formula_query)) part$formula_query else paste(part$queries, collapse = " ")
-  Fm = bind_rows(if (want) find_formulas(con, q, k = GATHER_FORMULAS[[n]]),
+part_formulas <- function(con, part, P, n, want, v = NULL) {
+  q = part_formula_query(part)
+  Fm = bind_rows(if (want) { if (is.null(v[[q]])) find_formulas(con, q, k = GATHER_FORMULAS[[n]]) else
+                             find_formulas_hybrid(con, q, v[[q]], k = GATHER_FORMULAS[[n]]) },
                  formulas_in_passages(con, head(P$passage_id, GATHER_FORMULA_PASSAGES[[n]])))
   if (nrow(Fm)) Fm |> distinct(group_id, .keep_all = TRUE) |> head(GATHER_FORMULAS_MAX[[n]]) else Fm
 }
 
 # One part's code: by its code query when it wants code, and, when it wants a formula, by the
 #   formula query and the names of the formulas found (GATHER_FORMULA_CODE blocks).
-part_code <- function(con, part, n, want, want_f, Fm) {
-  q = if (nzchar(part$code_query)) part$code_query else paste(part$queries, collapse = " ")
-  fq = paste(c(if (nzchar(part$formula_query)) part$formula_query else paste(part$queries, collapse = " "),
-               if (nrow(Fm)) Fm$name), collapse = " ")
-  bind_rows(if (want) find_code(con, q, k = GATHER_CODE[[n]]), if (want_f) find_code(con, fq, k = GATHER_FORMULA_CODE))
+part_code <- function(con, part, n, want, want_f, Fm, v = NULL) {
+  q = part_code_query(part)
+  f = part_formula_query(part)
+  fq = paste(c(f, if (nrow(Fm)) Fm$name), collapse = " ")   # by meaning, the formula query stands for it
+  find = function(query, qvec, k) if (is.null(qvec)) find_code(con, query, k = k) else find_code_hybrid(con, query, qvec, k = k)
+  bind_rows(if (want) find(q, v[[q]], GATHER_CODE[[n]]), if (want_f) find(fq, v[[f]], GATHER_FORMULA_CODE))
 }
 
 # Each part is searched separately (GATHER_PASSAGES etc. per part), then duplicates are removed.
 #   pin: a formula group (a row of find_formulas()) given first, as F1, whatever the search finds.
-gather <- function(con, plan, raw_weight = GATHER_RAW_WEIGHT, pin = NULL) {
+#   vectors: query_vectors(); NULL searches by keywords.
+gather <- function(con, plan, raw_weight = GATHER_RAW_WEIGHT, pin = NULL, vectors = NULL) {
+  v = vectors$v
   parts = plan_parts(plan)
   n = if (length(parts) == 1L) "one" else "part"
   one = n == "one"
@@ -238,15 +279,15 @@ gather <- function(con, plan, raw_weight = GATHER_RAW_WEIGHT, pin = NULL) {
   tags = if (advice) c(plan$tags, list(kind = ADVICE_KINDS)) else plan$tags
   kp = if (advice) GATHER_ADVICE_PASSAGES else GATHER_PASSAGES[[n]]
   want_f = map_lgl(parts, function(pt) if (one) "formula" %in% plan$intents || !is.null(pin) || (advice && nzchar(pt$formula_query)) else nzchar(pt$formula_query))
-  Ps = map(parts, function(pt) part_passages(con, pt, tags, kp, raw_weight))
+  Ps = map(parts, function(pt) keep_passages(part_ranked(con, pt, tags, raw_weight, v), kp))
   P = bind_rows(map(Ps, function(x) mutate(x, turn = row_number()))) |> distinct(passage_id, .keep_all = TRUE)
   if (advice) P = P |> arrange(turn) |> group_by(doc_id) |> filter(row_number() <= GATHER_PER_DOC) |> ungroup() |>
     head(GATHER_ADVICE_PASSAGES)
-  Fp = pmap(list(parts, Ps, want_f), function(pt, pp, w) part_formulas(con, pt, pp, n, w))
+  Fp = pmap(list(parts, Ps, want_f), function(pt, pp, w) part_formulas(con, pt, pp, n, w, v))
   Fm = bind_rows(pin, Fp)
   Fm = if (nrow(Fm)) Fm |> distinct(group_id, .keep_all = TRUE) |> mutate(fid = paste0("F", row_number())) else tibble()
   Kc = bind_rows(pmap(list(parts, want_f, Fp), function(pt, w, f)
-    part_code(con, pt, n, if (one) "code" %in% plan$intents else nzchar(pt$code_query), w, bind_rows(pin, f))))
+    part_code(con, pt, n, if (one) "code" %in% plan$intents else nzchar(pt$code_query), w, bind_rows(pin, f), v)))
   if (nrow(Kc)) Kc = Kc |> distinct(code_id, .keep_all = TRUE) |> mutate(cid = paste0("C", row_number()))
   col = function(d, x) if (x %in% names(d)) d[[x]] else character()
   src = bind_rows(tibble(kind = "passage", passage_id = P$passage_id, ref = P$passage_id),
@@ -259,6 +300,7 @@ gather <- function(con, plan, raw_weight = GATHER_RAW_WEIGHT, pin = NULL) {
                       pages = map_chr(cards, function(x) x$pages %||% ""), description = map_chr(cards, function(x) x$description %||% ""),
                       text = map_chr(cards, function(x) x$text %||% ""))
   list(plan = plan, sources = src, formulas = Fm, code = Kc,
+       retrieval = list(mode = vectors$mode %||% "keyword", note = vectors$note, embed_usd = vectors$usd %||% 0),
        known_fns = dbGetQuery(con, "SELECT DISTINCT fn FROM code_functions WHERE fn IS NOT NULL")$fn)
 }
 
@@ -361,11 +403,11 @@ answer_question <- function(question, gathered, profile = MODEL_PROFILE, key = S
 # pin: a formula group to give first (the Formulas tab's "Show me how in R").
 #   mode: "lookup" or "advice" to choose; NULL lets the plan decide.
 ask <- function(question, profile = MODEL_PROFILE, key = Sys.getenv(KEY_ENV), con = store_con(), plan = NULL,
-                context = NULL, my_data = NULL, pin = NULL, mode = NULL) {
+                context = NULL, my_data = NULL, pin = NULL, mode = NULL, embedder = query_embedder(profile)) {
   t0 = Sys.time()
   plan = force_mode(plan %||% plan_question(question, profile, key, context, my_data), mode)
   t1 = Sys.time()
-  g = gather(con, plan, pin = pin)
+  g = gather(con, plan, pin = pin, vectors = query_vectors(con, plan, embedder))
   t2 = Sys.time()
   a = answer_question(question, g, profile, key, context = context, my_data = my_data)
   ask_result(question, plan, g, a, c(plan = as.numeric(difftime(t1, t0, units = "secs")), search = as.numeric(difftime(t2, t1, units = "secs"))))
@@ -378,7 +420,7 @@ ask_result <- function(question, plan, g, a, sec, open_input = NULL) {
   r = render_answer(rn$answer, rn$gathered, open_input)
   use = compact(list(plan = attr(plan, "usage"), answer = attr(a, "usage")))
   list(question = question, plan = plan, mode = plan$mode %||% "lookup", gathered = g, answer = as.character(a), checks = check_answer(a, g),
-       html = r$html, cited = rn$cited, sec = c(sec, answer = attr(a, "usage")$sec %||% NA_real_),
+       html = r$html, cited = rn$cited, retrieval = g$retrieval, sec = c(sec, answer = attr(a, "usage")$sec %||% NA_real_),
        usd = sum(map_dbl(use, "usd")), calls = length(use))
 }
 
@@ -434,7 +476,7 @@ ask_async <- function(question, profile, key, con, context = NULL, my_data = NUL
     plan = force_mode(plan, mode)
     t1 = Sys.time()
     on_stage("search")
-    g = gather(con, plan, pin = pin)
+    g = gather(con, plan, pin = pin, vectors = query_vectors(con, plan, query_embedder(profile, key)))
     t2 = Sys.time()
     on_stage("answer")
     promises::then(answer_stream_async(question, g, profile, key, on_text, context, my_data), function(a)

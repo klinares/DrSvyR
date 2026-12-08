@@ -60,6 +60,11 @@ MODEL_PROFILES <- list(
                       batch = 64L, key_env = NULL, max_chars = 24000L, price = NA_real_))
   }))
 
+# How the library is searched: "hybrid" (by words and by meaning, which needs vectors in the store
+#   and the embed model) or "keyword" (words only). Hybrid falls back to keywords on its own when the
+#   vectors, the key or the call are not there.
+RETRIEVAL_MODE <- "hybrid"
+
 # Embedding calls allowed per minute (a call holds up to `batch` texts).
 EMBED_PER_MINUTE <- 600
 
@@ -144,7 +149,8 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE,
               APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
-              VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, KEY_ENV = KEY_ENV, EMBED_PER_MINUTE = EMBED_PER_MINUTE), envir = globalenv())
+              VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, KEY_ENV = KEY_ENV, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
+              RETRIEVAL_MODE = RETRIEVAL_MODE), envir = globalenv())
 
 
 # ---- 4. process settings ----------------------------------------------------

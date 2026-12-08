@@ -72,6 +72,30 @@ ok("sources hidden: the formula is shown, with no citation, no source link, no d
 ok("sources hidden: a Check: sentence no longer names source numbers",
    identical(hide_sources("Check: S2 and S4 give different denominators [S2, S4]."), "Check: the passages give different denominators."))
 
+# Hybrid search with a stand-in embedder (no call): every search string gets the vector of one stored
+#   passage, so the meaning list is known. A store without vectors, a missing key or a failed call
+#   falls back to keywords and says why.
+fake_embedder <- function(qv, model = store_vectors(con)$model, dims = store_vectors(con)$dimensions) list(
+  model = model, dimensions = dims, run = function(texts) list(vectors = matrix(rep(qv, length(texts)), nrow = length(texts), byrow = TRUE), usd = 0))
+if (!is.null(store_vectors(con))) local({
+  one = dbGetQuery(con, "SELECT passage_id, CAST(vec AS FLOAT[]) AS vec FROM passage_vec ORDER BY passage_id LIMIT 1")
+  qv = unlist(one$vec)
+  ok("hybrid: the nearest passage to its own vector is itself", identical(vector_passages(con, qv, 1L), one$passage_id))
+  vx = query_vectors(con, plan, fake_embedder(qv), mode = "hybrid")
+  gh = gather(con, plan, vectors = vx)
+  ok("hybrid: the plan's strings are embedded together and the meaning list reaches the sources",
+     vx$mode == "hybrid" && identical(names(vx$v), plan_texts(plan)) && gh$retrieval$mode == "hybrid" &&
+       one$passage_id %in% gh$sources$passage_id && nrow(gh$formulas) >= 1 && nrow(gh$code) >= 1)
+  fail = list(model = store_vectors(con)$model, dimensions = store_vectors(con)$dimensions, run = function(texts) stop("endpoint down"))
+  down = suppressMessages(query_vectors(con, plan, fail, mode = "hybrid"))
+  ok("hybrid: a failed call, no embedder or another model's vectors fall back to keywords, flagged",
+     down$mode == "keyword" && grepl("endpoint down", down$note) &&
+       identical(gather(con, plan, vectors = down)$sources$passage_id, g$sources$passage_id) &&
+       suppressMessages(query_vectors(con, plan, NULL, mode = "hybrid"))$mode == "keyword" &&
+       grepl("another model", suppressMessages(query_vectors(con, plan, fake_embedder(qv, "other"), mode = "hybrid"))$note) &&
+       is.null(query_vectors(con, plan, fake_embedder(qv), mode = "keyword")$note))
+}) else cat("--   hybrid: this store has no vectors, those checks are skipped\n")
+
 ok("a formula question also gathers R code, and a pinned formula comes first", local({
   pin = find_formulas(con, "design effect intraclass correlation", k = 1)
   gp = gather(con, plan, pin = pin)
