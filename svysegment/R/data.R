@@ -473,7 +473,8 @@ design_words <- function(kind = "documented", quota = FALSE, n_psu, n_strata = 1
   w$estimator_label = if (quota) "Model-based" else "Design-based"
   w$technical = w$technical %||% w$method
   w$claim = w$claim %||% "Every standard error comes from one replicate set"
-  w$narrower = w$narrower %||% "The design-based intervals are the narrower ones here."
+  w$narrower = sub("design-based", w$estimator,
+                   w$narrower %||% "The design-based intervals are the narrower ones here.")
   w$strata = isTRUE(w$strata)
   w$basis = paste0("One ", w$name, " replicate set drives the measurement ",
                    "model, the domain estimates and the corrections. Built on ",
@@ -491,6 +492,10 @@ design_words <- function(kind = "documented", quota = FALSE, n_psu, n_strata = 1
     collapse = " ")
   w
 }
+
+# Display text worded for the run's estimator; the "Design-based" key stays.
+estimator_words <- function(txt, w)
+  gsub("design-based", w$estimator, gsub("Design-based", w$estimator_label, txt))
 
 # The words for the design frozen in the configuration, counted on the frame.
 cfg_design_words <- function(state) {
@@ -837,22 +842,22 @@ cut_map <- function(x, breaks, labels, na_codes = numeric(0)) {
 #   a level's segment mix carries an interval too wide to report.
 RECODE_MIN_N <- 30L
 
-# DESIGN section 6, rules 1 to 6. Returns every failure, each naming its rule;
-#   an empty vector means the map may be applied. map is named by the value
-#   labels as value_table() shows them; "" leaves a value without a label.
-#   rep_w is the current design's replicate weights, rows as x, with rows
-#   outside the estimates set to zero. "Not stated" is exempt from rule 6: it
-#   is made by rule 2, not by the map, and the analyst cannot merge it away.
+# DESIGN section 6, rules 1 to 6: every failure, each naming its rule; none
+#   means the map may be applied. map is named by value_table()'s labels; NA
+#   excludes a value on purpose, "" is an empty box. rep_w: the design's
+#   replicate weights; keep: the scored rows, which rule 6 counts. "Not
+#   stated" is exempt from rule 6: rule 2 makes it, and it cannot be merged.
 check_map <- function(map, x, na_codes, w, rep_w, ordered = FALSE,
-                      min_n = RECODE_MIN_N) {
+                      min_n = RECODE_MIN_N, keep = rep(TRUE, length(x))) {
   vt = value_table(x, w, na_codes)
   sub = vt$value[!vt$nonresponse]
   nr = vt$value[vt$nonresponse]
-  map = trimws(dplyr::coalesce(map, ""))
+  excl = names(map)[is.na(map)]
+  map[is.na(map)] = ""; map = trimws(map)   # coalesce() would drop the NA's name
   fail = function(rule, what, vals) if (length(vals))
     paste0("Rule ", rule, ": ", what, ": ", paste(shQuote(vals), collapse = ", "))
 
-  given = map[names(map) %in% sub]
+  given = map[names(map) %in% setdiff(sub, excl)]
   tgt = given[nzchar(given)]
   pos = match(names(tgt), sub)
   runs = purrr::keep(split(pos, tgt), function(p) max(p) - min(p) + 1L != length(p))
@@ -860,17 +865,21 @@ check_map <- function(map, x, na_codes, w, rep_w, ordered = FALSE,
   folded = split(unique(tgt), tolower(unique(tgt)))
 
   # Rules 5 and 6 need the map applied; a map rule 1 rejects cannot be.
-  out = tryCatch(apply_map(x, map[!duplicated(names(map))], na_codes),
+  #   Excluded respondents come back NA and stay in the data and the design.
+  m = rlang::set_names(ifelse(names(map) %in% excl, NA_character_, map), names(map))
+  out = tryCatch(apply_map(x, m[!duplicated(names(m))], na_codes),
                  error = function(e) NULL)
-  kept = !is.na(out %||% NA)
+  src = as.character(haven::as_factor(x))
+  kept = !is.na(out %||% NA) | src %in% excl
   lv = if (is.null(out)) character(0) else setdiff(unique(tgt), NOT_STATED)
-  small = purrr::keep(lv, function(l) sum(out == l, na.rm = TRUE) < min_n)
+  small = purrr::keep(lv, function(l) sum(out == l & keep, na.rm = TRUE) < min_n)
   empty = purrr::keep(lv, function(l)
-    any(colSums(rep_w[out %in% l, , drop = FALSE]) <= 0))
+    any(colSums(rep_w[out %in% l & keep, , drop = FALSE]) <= 0))
 
-  c(fail(1, "no new category for", setdiff(sub, names(map))),
+  c(fail(1, "neither mapped nor excluded", setdiff(sub, names(map))),
     fail(1, "mapped more than once", unique(names(map)[duplicated(names(map))])),
     fail(1, "not a value in the data", setdiff(names(map), vt$value)),
+    if (!is.null(out) && !length(lv)) "Rule 1: every value is excluded, so nothing is compared",
     fail(2, "nonresponse must stay missing", names(map)[names(map) %in% nr & nzchar(map)]),
     if (ordered) fail(3, "merges values that are not neighbours", names(runs)),
     fail(4, "no new label for", blank),
@@ -879,10 +888,10 @@ check_map <- function(map, x, na_codes, w, rep_w, ordered = FALSE,
     fail(4, "reserved label", intersect(unique(tgt), NOT_STATED)),
     if (!is.null(out) && (sum(kept) != length(x) ||
                           !isTRUE(all.equal(sum(w[kept]), sum(w)))))
-      paste0("Rule 5: totals change: ", sum(kept), " of ", length(x),
-             " interviews and ", sprintf("%.1f%%", 100 * sum(w[kept]) / sum(w)),
-             " of the weight remain"),
-    fail(6, paste("fewer than", min_n, "interviews"), small),
+      paste0("Rule 5: mapped and excluded do not add up: ", sum(kept), " of ",
+             length(x), " interviews and ", sprintf("%.1f%%", 100 * sum(w[kept]) / sum(w)),
+             " of the weight"),
+    fail(6, paste("fewer than", min_n, "scored interviews"), small),
     fail(6, "empty in at least one replicate", empty))
 }
 
@@ -919,13 +928,14 @@ apply_map <- function(x, map, na_codes) {
   out = rep(NA_character_, length(src))
   hit = !is.na(src)
   out[hit] = unname(map[src[hit]])
-  out[!is.na(out) & !nzchar(out)] = NA_character_
+  blank = !is.na(out) & !nzchar(out)
+  out[blank] = NA_character_
 
   # A category left blank whose label reads as nonresponse (an undeclared DK
   #   or refusal code the analyst saw on the recode screen) is nonresponse.
-  #   Anything else left blank is the analyst excluding a real category, and
-  #   stays out.
-  undeclared = hit & is.na(out) & grepl(NA_LABEL_PATTERNS, tolower(src))
+  #   NA is a category excluded from this comparison on purpose: those
+  #   respondents are carried as missing, never dropped.
+  undeclared = blank & grepl(NA_LABEL_PATTERNS, tolower(src))
   out[nonresp | undeclared] = NOT_STATED
   out
 }
