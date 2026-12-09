@@ -35,3 +35,4 @@ dict/
 QuestionR/tests/review30.json
 QuestionR/tests/write_run.json
 QuestionR/Claude outputs/
+!/svysegment/tests/reference_phase2.rds
