@@ -91,6 +91,23 @@ item_ranks <- function(diag, top = 3L) {
        pairs = utils::head(paste(diag$bvr$item_a, "and", diag$bvr$item_b), top))
 }
 
+# Every paragraph a model drafted for the report, with the evidence it was
+#   drafted from: the summary, what it does not answer, and each domain's
+#   reading.
+prose_items <- function(state) {
+  item = function(key, heading, text, evidence)
+    if (nzchar(text %||% "")) list(list(key = key, heading = heading, text = text,
+                                        evidence = evidence))
+  doms = purrr::imap(state$domain_reads %||% list(), function(r, v) c(
+    item(paste0(v, "|finding"), aux_heading(state, v), r$finding, r$evidence),
+    item(paste0(v, "|caution"), paste0(aux_heading(state, v), ": what the design changed"),
+         r$caution, r$evidence)))
+  c(item("summary", "Summary", state$report_summary, state$report_evidence),
+    item("not_answered", "What this does not answer", state$report_not_answered,
+         state$report_evidence),
+    unlist(unname(doms), recursive = FALSE))
+}
+
 # The layout of every card: chart left, findings and decision right, the
 #   evidence underneath behind a disclosure.
 ws_card <- function(note, chart, findings, evidence)
@@ -184,6 +201,7 @@ mod_workspace_server <- function(id, state) {
       state$scored <- NULL; state$score_design <- NULL; state$coverage <- NULL
       state$quality <- NULL; state$shares <- NULL; state$domains <- NULL
       state$domain_reads <- NULL; state$domain_draft <- NULL
+      state$report_summary <- NULL; state$report_not_answered <- NULL
       cl = isolate(state$ws_cleared) %||% list()
       cl[gone] = why
       state$ws_cleared <- cl
@@ -243,31 +261,108 @@ mod_workspace_server <- function(id, state) {
     })
 
     output$download <- renderUI(
-      downloadButton(ns("report"), "Download report", class = paste(
+      actionButton(ns("review"), "Download report", class = paste(
         "btn-sm", if (decided()[["c3"]]) "btn-success" else "btn-secondary disabled")))
 
-    # The one thing that leaves the session. The report carries every table,
-    #   figure, the decision log and the specification. With a key, any domain
-    #   not read yet is read and the summary written first.
+    # The one thing that leaves the session. Download opens a review of every
+    #   paragraph a model drafted: with a key, any domain not read yet is read
+    #   and the summary written first (the same calls as before), then each
+    #   paragraph is shown, editable, and number-checked when saved. What the
+    #   analyst has not confirmed is marked in the report.
+    draft_prose <- function() {
+      if (!keyed() || !length(state$domains)) return()
+      withProgress(message = "Reading the domains", value = 0.2,
+                   walk(setdiff(names(state$domains), names(state$domain_reads)), read_one))
+      doms = sort(names(state$domain_reads))
+      if (!is.null(state$report_summary) && identical(state$report_summary_for, doms)) return()
+      prompt = prompt_report_summary(state)
+      s = try(withProgress(message = "Writing the summary", value = 0.6,
+                           llm_write(prompt, c("summary", "not_answered"))), silent = TRUE)
+      if (wise_failed(s, "Summary skipped: ")) return()
+      state$report_summary <- s$summary
+      state$report_not_answered <- s$not_answered
+      state$report_evidence <- paste(ai_reflexes_prompt(), prompt)
+      state$report_summary_for <- doms
+      state$prose_reviewed <- purrr::list_modify(state$prose_reviewed %||% list(),
+                                                 summary = FALSE, not_answered = FALSE)
+    }
+
+    prose_checks <- reactiveVal(NULL)
+
+    observeEvent(input$review, {
+      req(state$scored)
+      draft_prose()
+      items = prose_items(state)
+      prose_checks(NULL)
+      showModal(modalDialog(
+        title = "Review the drafted prose", size = "l", easyClose = TRUE,
+        if (!length(items))
+          tags$p("Nothing in this report was drafted by AI. Every table and figure is in it.")
+        else tagList(
+          tags$p(class = "small", "Each paragraph was drafted by AI. Edit it if it needs it ",
+                 "and tick Reviewed. R checks every number in it against the figures it ",
+                 "was drafted from. A paragraph not reviewed, or whose numbers fail, is ",
+                 "marked \u201cdrafted by AI, not reviewed\u201d in the report."),
+          purrr::imap(items, function(it, i) div(class = "border-top pt-2",
+            tags$h6(it$heading),
+            textAreaInput(ns(paste0("prose_", i)), NULL, it$text, rows = 4, width = "100%"),
+            checkboxInput(ns(paste0("ok_", i)), "Reviewed",
+                          isTRUE(state$prose_reviewed[[it$key]])))),
+          uiOutput(ns("prose_out"))),
+        footer = tagList(modalButton("Close"),
+                         if (length(items)) actionButton(ns("check_prose"), "Save and check"),
+                         downloadButton(ns("report"), "Download report", class = "btn-success"))))
+    })
+
+    # The edits are saved into state; reviewed only if ticked and every number
+    #   is in the figures. Returns the problems found.
+    save_prose <- function() {
+      items = prose_items(state)
+      rev = state$prose_reviewed %||% list()
+      probs = purrr::imap(items, function(it, i) {
+        txt = input[[paste0("prose_", i)]] %||% it$text
+        bad = unknown_numbers(txt, it$evidence %||% "")
+        set_prose(it$key, txt)
+        rev[[it$key]] <<- isTRUE(input[[paste0("ok_", i)]]) && !length(bad)
+        if (length(bad)) paste0(it$heading, ": not in the figures it was drafted from: ",
+                                paste(bad, collapse = ", "))
+      })
+      state$prose_reviewed <- rev
+      unlist(probs)
+    }
+
+    set_prose <- function(key, txt) {
+      if (key == "summary") return(state$report_summary <- txt)
+      if (key == "not_answered") return(state$report_not_answered <- txt)
+      v = sub("[|].*$", "", key)
+      reads = state$domain_reads
+      reads[[v]][[sub("^.*[|]", "", key)]] = txt
+      state$domain_reads <- reads
+    }
+
+    observeEvent(input$check_prose, prose_checks(list(save_prose())))
+
+    output$prose_out <- renderUI({
+      r = prose_checks()
+      req(r)
+      if (!length(r[[1]])) tags$p(class = "text-success", "Saved. Every number is in the figures.")
+      else warn_box(tags$strong("Saved, but these are not marked reviewed:"),
+                    tags$ul(purrr::map(r[[1]], tags$li)))
+    })
+
     output$report <- downloadHandler(
       filename = function() paste0("svysegment_", fs::path_ext_remove(fs::path_file(
         state$data_file %||% "survey")), "_", format(Sys.Date(), "%Y%m%d"), ".html"),
       content = function(file) {
         req(state$scored)
-        s = NULL
-        if (keyed() && length(state$domains)) {
-          withProgress(message = "Reading the domains", value = 0.2,
-                       walk(setdiff(names(state$domains), names(state$domain_reads)), read_one))
-          s = try(withProgress(message = "Writing the summary", value = 0.6,
-                               llm_write(prompt_report_summary(state),
-                                         c("summary", "not_answered"))), silent = TRUE)
-          if (wise_failed(s, "Summary skipped: ")) s = NULL
-        }
-        state$report_summary <- s$summary
-        state$report_not_answered <- s$not_answered
-        path = build_report_html(state, s$summary, s$not_answered, APP_CLASSIFICATION)
+        save_prose()
+        path = build_report_html(state, state$report_summary, state$report_not_answered,
+                                 APP_CLASSIFICATION)
+        n_rev = sum(unlist(state$prose_reviewed %||% list()))
         log_decision("labels", "Report downloaded",
-                     decision = paste0(length(state$domains), " domain(s) in the report."))
+                     decision = paste0(length(state$domains), " domain(s) in the report; ",
+                                       length(prose_items(state)), " drafted paragraph(s), ",
+                                       n_rev, " reviewed by the analyst."))
         fs::file_copy(path, file, overwrite = TRUE)
       }, contentType = "text/html")
 
@@ -465,7 +560,7 @@ mod_workspace_server <- function(id, state) {
         help_box("diagnostics"),
         tags$p(tags$strong("Separation: "), round(d$entropy, 3)),
         plotOutput(ns("disc_plot"), height = "320px"),
-        ws_table(dplyr::select(d$discrimination, -dplyr::any_of("flag"))),
+        ws_table(d$discrimination),
         tags$h6("Residual pairs"), ws_table(d$bvr),
         help_box("level_pattern"), ws_table(d$ratio),
         help_box("measurement_variance"),
@@ -651,8 +746,9 @@ mod_workspace_server <- function(id, state) {
           textInput(ns("bands"), "Band names", placeholder = "one fewer than cut points", width = "100%"))
         else tagList(
           checkboxInput(ns("ordered"), "The values are in order: merge only neighbours"),
-          purrr::map(seq_len(nrow(sub)), function(i)
-            textInput(ns(paste0("map_", i)), sub$value[i], value = sub$value[i], width = "100%")),
+          purrr::map(seq_len(nrow(sub)), function(i) div(
+            textInput(ns(paste0("map_", i)), sub$value[i], value = sub$value[i], width = "100%"),
+            checkboxInput(ns(paste0("excl_", i)), "Exclude from this comparison"))),
           if (keyed()) actionButton(ns("suggest"), "Suggest groupings")),
         if (length(d$failed))
           warn_box(tags$strong("Could not recode this."), " The suggestion failed the checks ",
@@ -671,15 +767,17 @@ mod_workspace_server <- function(id, state) {
           return(rlang::set_names(rep("", nrow(sub)), sub$value))
         return(cut_map(state$raw[[d$variable]], brk, bands, na()))
       }
+      # An excluded value is NA, never a blank box.
       rlang::set_names(purrr::map_chr(seq_len(nrow(sub)), function(i)
-        input[[paste0("map_", i)]] %||% ""), sub$value)
+        if (isTRUE(input[[paste0("excl_", i)]])) NA_character_
+        else input[[paste0("map_", i)]] %||% ""), sub$value)
     }
 
     run_check <- function(map) {
       d = state$domain_draft
       rep_w = weights(state$score_design$rep_des, type = "analysis") * state$score_design$keep
       check_map(map, state$raw[[d$variable]], na(), wts(), rep_w,
-                ordered = d$cut || isTRUE(input$ordered))
+                ordered = d$cut || isTRUE(input$ordered), keep = state$score_design$keep)
     }
 
     # One call, and if the map fails the checks, one more with the failures.
@@ -706,8 +804,10 @@ mod_workspace_server <- function(id, state) {
       d$failed = res$failed
       if (!length(res$failed)) {
         d$proposed = TRUE
-        walk(seq_len(nrow(sub)), function(i)
-          updateTextInput(session, paste0("map_", i), value = unname(res$map[sub$value[i]])))
+        walk(seq_len(nrow(sub)), function(i) {
+          updateTextInput(session, paste0("map_", i), value = unname(res$map[sub$value[i]]))
+          updateCheckboxInput(session, paste0("excl_", i), value = FALSE)
+        })
       }
       state$domain_draft <- d
     })
@@ -729,13 +829,16 @@ mod_workspace_server <- function(id, state) {
                         tags$ul(purrr::map(r$failed, tags$li))))
       d = state$domain_draft
       after = dplyr::filter(d$values, !nonresponse) |>
-        dplyr::mutate(Becomes = unname(r$map[value]))
+        dplyr::mutate(Becomes = dplyr::coalesce(unname(r$map[value]), "(excluded)"))
+      ns_n = sum(d$values$n[d$values$nonresponse])
       tagList(
         tags$h6("Before and after"),
         ws_table(transmute(after, Value = value, Interviews = n,
                            `Weighted share` = sprintf("%.1f%%", 100 * weighted), Becomes)),
-        if (any(d$values$nonresponse))
-          tags$p(class = "small text-muted", "Nonresponse values become ", NOT_STATED, "."),
+        if (ns_n > 0)
+          tags$p(class = "small text-muted", "Nonresponse values become ", NOT_STATED, " (",
+                 ns_n, " interviews). It is shown but not tested."),
+        if (anyNA(r$map)) tags$p(class = "small text-muted", "Excluded respondents stay in the design, carried as missing on this variable."),
         actionButton(ns("apply"), "Apply", class = "btn-success"))
     })
 
@@ -753,6 +856,8 @@ mod_workspace_server <- function(id, state) {
         c(out, list(label = label, hypothesis = d$hypothesis, levels = levels(x),
                     map = r$map, proposed_by = if (d$proposed) "model, approved by the analyst"
                                               else "analyst",
+                    excluded = dplyr::filter(d$values, value %in% names(r$map)[is.na(r$map)]) |>
+                      dplyr::select(value, n, weighted),
                     audit = recode_audit(state$raw, tibble::tibble(!!v := x), spec)))
       }), "Estimating this domain")
       if (wise_failed(res)) return()
@@ -762,7 +867,10 @@ mod_workspace_server <- function(id, state) {
       state$domain_draft <- NULL
       log_decision("recodes", paste0("Domain added: ", label, " (", v, ")"),
                    decision = paste0("Hypothesis: ", d$hypothesis, " Recode proposed by the ",
-                                     res$proposed_by, "."),
+                                     res$proposed_by, ".",
+                                     if (nrow(res$excluded)) paste0(" Excluded from this comparison: ",
+                                       paste0(res$excluded$value, " (", res$excluded$n, ")",
+                                              collapse = ", "), ".")),
                    evidence = log_table(res$audit))
     })
 
@@ -772,6 +880,9 @@ mod_workspace_server <- function(id, state) {
       reads = state$domain_reads %||% list()
       reads[[v]] = res
       state$domain_reads <- reads
+      rev = state$prose_reviewed %||% list()
+      rev[paste0(v, c("|finding", "|caution"))] = list(FALSE)
+      state$prose_reviewed <- rev
     }
     observeEvent(input$read_dom, read_one(input$read_dom))
 
@@ -826,9 +937,10 @@ mod_workspace_server <- function(id, state) {
       x = pick_estimator(d, "Design-based") |> arrange(variable, segment, level)
       y = pick_estimator(d, "Corrected") |> arrange(variable, segment, level)
       ratio = x$se / w$se
-      est = cfg_design_words(state)$estimator
+      dw = cfg_design_words(state)
+      est = dw$estimator
       tagList(
-        help_box("domains"), help_box("invariance"), help_box("estimator_gap"),
+        help_box("domains", dw), help_box("invariance"), help_box("estimator_gap", dw),
         ws_table(tibble(
           Quantity = c("Median shift from weighting", "Median shift from the correction",
                        "Largest shift from the correction",
@@ -839,7 +951,7 @@ mod_workspace_server <- function(id, state) {
                     sprintf("%.4f", max(abs(y$p - x$p), na.rm = TRUE)),
                     sprintf("%.4f", median(x$se, na.rm = TRUE)),
                     sprintf("%.2f times", median(ratio[is.finite(ratio)]))))),
-        help_box("resolved"),
+        help_box("resolved", dw),
         tags$p(class = "small text-muted", state$domains_examined %||% 0L,
                " domain(s) examined this session, including any removed."))
     })

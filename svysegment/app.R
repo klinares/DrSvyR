@@ -47,7 +47,7 @@ library(dplyr)
 #   the app here, by name, rather than three screens later.
 APP_PACKAGES <- c(
   "base64enc", "clue", "digest", "ellmer", "fs", "janitor", "jsonlite", "knitr",
-  "matrixStats", "MetBrewer", "readr", "rlang", "viridis", "yaml")
+  "matrixStats", "MetBrewer", "readr", "rlang", "viridis")
 
 local({
   missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
@@ -117,7 +117,10 @@ new_state <- function() {
     #   written; and how many were examined, removed ones included.
     domains = NULL, domain_reads = NULL, domain_draft = NULL,
     domains_examined = 0L,
-    report_summary = NULL, report_not_answered = NULL,
+    # The report's drafted prose: the summary, the figures it was drafted
+    #   from, which domain readings it saw, and what the analyst reviewed.
+    report_summary = NULL, report_not_answered = NULL, report_evidence = NULL,
+    report_summary_for = NULL, prose_reviewed = NULL,
     ws_cleared = NULL, key_version = 0L,
     goto = NULL)
 }

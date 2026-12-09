@@ -654,14 +654,10 @@ diagnostic_sentences <- function(state) {
     if (e >= 0.8) "sharply" else if (e >= 0.6) "reasonably well"
     else "only loosely", e))
 
-  weak = d$discrimination$item[!is.na(d$discrimination$flag)]
-  out = c(out, if (length(weak))
-    paste0("Of the ", length(state$cfg$items), " questions, ",
-           n_verb(length(weak), "contributes", "contribute"),
-           " little to telling the segments apart (",
-           paste(weak, collapse = ", "), ").")
-    else paste0("All ", length(state$cfg$items),
-                " questions contribute to telling the segments apart."))
+  # A rank, not a verdict: discrimination has no threshold (DESIGN 4).
+  out = c(out, paste0(
+    "Ranked by how far they separate the segments, the ", length(state$cfg$items),
+    " questions run: ", paste(d$discrimination$item, collapse = ", "), "."))
 
   if (!is.null(state$measure$failed) && state$measure$failed > 0)
     out = c(out, sprintf(
@@ -734,7 +730,8 @@ status_table <- function(w) {
     "Untested here",
     "Standard three-step practice. The classification table is recomputed in every replicate, but the posteriors and the modal assignment are not. Propagating step-one uncertainty widens the intervals; the reference implementation measured that at roughly a factor of two on one demographic."
   ) |>
-    dplyr::filter(!is.na(Claim))
+    dplyr::filter(!is.na(Claim)) |>
+    dplyr::mutate(Claim = estimator_words(Claim, w), Basis = estimator_words(Basis, w))
 }
 
 
@@ -747,18 +744,27 @@ status_table <- function(w) {
 
 # One domain's written reading. Used by card 4 and, for any domain not read
 #   there, by the report download, so the two cannot differ.
+#   The evidence it was written from travels with it, so an edit made on the
+#   review step can be number-checked against the same figures.
 read_domain <- function(state, v) {
   d = state$domains[[v]]
-  llm_write(
-    prompt_domain_read(
-      d$dom, d$marg, v,
-      labels = state$labels$Label,
-      context = state$context %||% "",
-      values_header = d$values_header,
-      est = "Design-based", wald = d$wald,
-      var_label = aux_label(state, v)),
-    c("finding", "caution"))
+  prompt = prompt_domain_read(
+    d$dom, d$marg, v,
+    labels = state$labels$Label,
+    context = state$context %||% "",
+    values_header = d$values_header,
+    est = "Design-based", wald = d$wald,
+    var_label = aux_label(state, v))
+  res = llm_write(prompt, c("finding", "caution"))
+  res$evidence = paste(ai_reflexes_prompt(), prompt)
+  res
 }
+
+# Drafted prose the analyst has not confirmed on the review step says so in
+#   the report. key is "summary", "not_answered" or "<variable>|<field>".
+prose <- function(state, key, text)
+  if (isTRUE(state$prose_reviewed[[key]])) text else
+    paste(text, "[Drafted by AI, not reviewed.]")
 
 # Everything the analysis produced, as the report writer reads it: the design
 #   and its replicates, the battery, the search, the chosen model and its
@@ -879,7 +885,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
 
   if (!is.null(summary_text)) {
     add(blk("h2", "Summary"))
-    add(blk("p", summary_text))
+    add(blk("p", prose(state, "summary", summary_text)))
   }
 
   # ---- what was done, in two registers --------------------------------------
@@ -1013,9 +1019,9 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
   purrr::walk(names(state$domains), function(v) {
     add(blk("h3", aux_heading(state, v)))
     if (!is.null(state$domain_reads[[v]])) {
-      add(blk("p", state$domain_reads[[v]]$finding))
+      add(blk("p", prose(state, paste0(v, "|finding"), state$domain_reads[[v]]$finding)))
       add(blk("p", paste("What accounting for the design changed:",
-                         state$domain_reads[[v]]$caution)))
+                         prose(state, paste0(v, "|caution"), state$domain_reads[[v]]$caution))))
     }
     purrr::walk(strsplit(resolved_pairs(state$domains[[v]], v, labs), "\n")[[1]],
                 function(t) {
@@ -1038,7 +1044,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
   #   carry it now, so the first branch is what runs; the second is kept
   #   because the fallback is still reachable and a report that describes a
   #   test which did not run is worse than one that describes a weaker rule.
-  add(blk("box", if (!is.null(state$domains[[1]]$wald)) paste(
+  add(blk("box", estimator_words(w = dw, if (!is.null(state$domains[[1]]$wald)) paste(
     "Technical. Pairs are separated by a design-based Wald test on the",
     "difference, using the replicate covariance between the two estimates and",
     "Holm-adjusted within each domain. The tests run on the design-based",
@@ -1058,7 +1064,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
     "some real differences are left unlisted. It is used here because the",
     "replicate covariance between the domain estimates was not available for",
     "this run, and a test needs the covariance, not just the two standard",
-    "errors.")))
+    "errors."))))
   }
 
   # ---- confidence -----------------------------------------------------------
@@ -1097,7 +1103,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
 
   if (!is.null(not_answered) && nzchar(not_answered)) {
     add(blk("h2", "What this does not answer"))
-    add(blk("p", not_answered))
+    add(blk("p", prose(state, "not_answered", not_answered)))
   }
 
   add(blk("h2", "What not to overclaim"))

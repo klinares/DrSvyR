@@ -470,18 +470,24 @@ validate_all <- function(...) {
 #   (0.312 in a table may be written 31% or 31.2%). "At the precision written"
 #   means within half a unit of the last digit, so 0.345 may be 35% or 34%:
 #   round() would refuse one of them, since R rounds a half to even.
-validate_numbers <- function(evidence) {
+# The numbers in txt that the evidence does not hold. Also run on the
+#   analyst's edits on the review step.
+unknown_numbers <- function(txt, evidence) {
   num = "-?[0-9]+([.][0-9]+)?"
   ev = as.numeric(regmatches(evidence, gregexpr(num, evidence))[[1]])
+  found = regmatches(txt, gregexpr(num, txt))[[1]]
+  unique(purrr::discard(found, function(s) {
+    d = nchar(sub("^[^.]*[.]?", "", s))
+    x = as.numeric(s)
+    tol = 0.5 * 10^-d + 1e-9
+    any(abs(ev - x) <= tol) || any(abs(100 * ev - x) <= tol)
+  }))
+}
+
+validate_numbers <- function(evidence) {
   function(obj) {
     txt = paste(unlist(purrr::keep(obj, is.character)), collapse = " ")
-    found = regmatches(txt, gregexpr(num, txt))[[1]]
-    unknown = purrr::discard(found, function(s) {
-      d = nchar(sub("^[^.]*[.]?", "", s))
-      x = as.numeric(s)
-      tol = 0.5 * 10^-d + 1e-9
-      any(abs(ev - x) <= tol) || any(abs(100 * ev - x) <= tol)
-    })
+    unknown = unknown_numbers(txt, evidence)
     if (length(unknown))
       stop("The draft cites numbers that are not in the figures it was given (",
            paste(unique(unknown), collapse = ", "), "), so it was not used.",
