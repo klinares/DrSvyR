@@ -16,8 +16,8 @@ restart is needed. Keep the structure:
 - "## Persona": one paragraph, who the model is.
 - "## Reflexes": one "### id" per reflex (lower case, underscores), each with
   the lines "- **When:**", "- **Say:**", optionally "- **Never:**" and
-  "- **Source:**". Keep each on one line. Sources are shown on Start here and
-  are never sent to the model.
+  "- **Source:**". Keep each on one line. Sources are for people reading this
+  file and are never sent to the model.
 - "## Prohibitions": one bullet each.
 - "## Chat": the chat's rules, one bullet each, sent after everything else.
 - "## Reporting style": sent to the model as written, examples included.

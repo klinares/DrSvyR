@@ -8,7 +8,7 @@
 # that file, not in the model: swap the model and none of it moves.
 #
 # The file is read on every request, so an edit takes effect on the next one.
-# Sources are shown on Start here and never sent to the model: sent, they get
+# Sources are for people reading the file and are never sent to the model: sent, they get
 # copied into prose as citations. HTML comments are notes for people and are
 # stripped before anything is sent.
 

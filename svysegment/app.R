@@ -144,7 +144,7 @@ ui <- page_fluid(
     office_logo(APP_LOGO, APP_OFFICE),
     div(tags$h2("svysegment", style = "margin:0;"),
         tags$p(tags$em("Respondent types in a survey battery, compared across ",
-                       "groups, with margins from the survey's own design."),
+                       "groups, with intervals built from how the survey was collected."),
                style = "margin:0;")),
     div(style = "margin-left:auto;", input_dark_mode(id = "dark_mode"))),
 
