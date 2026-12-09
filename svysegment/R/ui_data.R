@@ -67,7 +67,7 @@ mod_project_server <- function(id, state) {
         state$raw <- raw
         state$codebook <- build_codebook(raw)
         state$design_dat <- NULL       # a new file invalidates the design
-        state$design_map <- NULL
+        state$design_map <- NULL; state$item_drops <- NULL; state$domains_examined <- 0L
       })
     }
 

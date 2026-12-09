@@ -174,7 +174,8 @@ chat_decisions <- function(state) {
     if (!is.null(state$search)) paste0("Counts fitted: ", min(state$cfg$K_range), " to ",
                                        max(state$cfg$K_range), "."),
     if (!is.null(state$dimension)) paste0("Count used: ", state$dimension, " segments."),
-    state$item_drops,
+    if (NROW(state$item_drops)) paste0("Dropped on card 2: ", state$item_drops$items,
+                                       ". Reason given: ", state$item_drops$reason),
     if (isTRUE(state$items_decided)) paste0("Items kept: ", paste(state$cfg$items, collapse = ", "), "."),
     if (!is.null(state$scored)) paste0("Names accepted: ", paste0(seq_along(labs), ". ", labs,
                                                                   collapse = "; "), "."),
@@ -742,9 +743,9 @@ mod_workspace_server <- function(id, state) {
       log_decision("iterations",
                    paste0("Round ", iteration_count() + 1, ": removed ", paste(drop, collapse = ", ")),
                    decision = why, evidence = log_table(state$model$diag$discrimination))
+      state$item_drops <- dplyr::bind_rows(state$item_drops, tibble(
+        items = paste(drop, collapse = ", "), reason = why, count_before = state$dimension))
       clear_from(1, "the items changed on card 2")
-      state$item_drops <- c(state$item_drops, paste0("Dropped on card 2: ", paste(drop, collapse = ", "),
-                                                     ". Reason given: ", why))
       cl = state$ws_cleared %||% list()
       cl$c1 = "the items changed on card 2"
       state$ws_cleared <- cl

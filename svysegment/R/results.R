@@ -900,6 +900,16 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
     ". Every respondent is placed in the type their answers fit best.")))
   dw = cfg_design_words(state)
   add(blk("p", dw$drawn))
+  # Without strata and PSUs, what the replicates rest on: the units and their workload.
+  if (!identical(cfg$design_kind %||% "documented", "documented") && !is.null(state$design_dat)) {
+    load = dplyr::count(dplyr::filter(state$design_dat, !is.na(psu)), psu)$n
+    add(blk("table", tibble::tibble(
+      Fact = c(paste("Number of", dw$units), "Fewest interviews in one", "Median interviews",
+               "Most interviews in one", "Degrees of freedom the intervals use"),
+      Value = as.character(c(length(load), min(load), stats::median(load), max(load),
+                             state$measure$degf %||% (length(load) - 1L)))),
+      paste("What the replicates are built from:", dw$units)))
+  }
 
   # Stated as a measured ratio, and read three ways because all three happen.
   ratio = design_width_ratio(domain_rows(state, "dom"))
@@ -984,6 +994,14 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
     "questions on which each segment departs furthest from the average across ",
     "segments, taken from the fitted model rather than from the name.")))
 
+  # Only when items were dropped on card 2: which, why, and the count either side.
+  if (NROW(state$item_drops)) {
+    add(blk("h2", "Changes to the battery"))
+    add(blk("table", dplyr::transmute(state$item_drops, `Items dropped` = items,
+                                      `Reason given` = reason, `Count in use before` = count_before,
+                                      `Count in use after` = state$dimension %||% NA_integer_)))
+  }
+
   # ---- domains --------------------------------------------------------------
 
   add(blk("h2", "How they differ across groups"))
@@ -1019,6 +1037,9 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
 
   purrr::walk(names(state$domains), function(v) {
     add(blk("h3", aux_heading(state, v)))
+    if (nzchar(state$domains[[v]]$hypothesis %||% ""))
+      add(blk("p", paste("Hypothesis, as the analyst stated it before the comparison was shown:",
+                         state$domains[[v]]$hypothesis)))
     if (!is.null(state$domain_reads[[v]])) {
       add(blk("p", prose(state, paste0(v, "|finding"), state$domain_reads[[v]]$finding)))
       add(blk("p", paste("What accounting for the design changed:",
@@ -1068,6 +1089,18 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
     "errors."))))
   }
 
+  n_ex = max(state$domains_examined %||% 0L, length(state$domains))
+  if (n_ex > 0) {
+    add(blk("h2", "How the groups were compared"))
+    add(blk("p", paste0(n_verb(n_ex, "variable", "variables"), " examined (every one added, ",
+                        "including any removed); ", length(state$domains), " shown. Tests are adjusted ",
+                        "for the pairs within a variable, not for the number of variables examined.")))
+    purrr::iwalk(state$domains, function(e, v) if (!is.null(e$map))
+      add(blk("table", recode_table(e), paste0("How ", aux_label(state, v), " was recoded. The map was ",
+        if (identical(e$proposed_by, "analyst")) "written by the analyst."
+        else "proposed by the model and approved by the analyst."))))
+  }
+
   # ---- confidence -----------------------------------------------------------
 
   add(blk("h2", "How far to trust this"))
@@ -1111,6 +1144,20 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
   purrr::walk(report_caveats(state), function(x) add(blk("bullet", x)))
 
   b
+}
+
+# A domain's recode as the report prints it: each new group with the values it
+#   took, then the excluded values and Not stated, with their interviews.
+recode_table <- function(e) {
+  m = e$map[!is.na(e$map)]
+  ns = sum(e$marg$n[e$marg$level == NOT_STATED])
+  dplyr::bind_rows(
+    tibble::tibble(Group = unique(m), `Values in the file` = purrr::map_chr(unique(m), function(g)
+      paste(names(m)[m == g], collapse = "; "))),
+    if (NROW(e$excluded)) tibble::tibble(Group = "Excluded from this comparison",
+      `Values in the file` = paste0(e$excluded$value, " (", e$excluded$n, " interviews)", collapse = "; ")),
+    if (ns > 0) tibble::tibble(Group = NOT_STATED, `Values in the file` = paste0(
+      "Don't know, refused and no answer (", ns, " interviews; shown, not tested)")))
 }
 
 marginal_table <- function(marg, variable) {
