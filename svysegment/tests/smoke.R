@@ -124,6 +124,173 @@ uri = plot_data_uri(ggplot2::ggplot(dat, ggplot2::aes(x = factor(pol1))) +
 stopifnot(is.character(uri), startsWith(uri, "data:image/png;base64,"))
 cat("plot_data_uri returns a PNG data URI,", nchar(uri), "chars\n")
 
+# ---- Phase 2: the Workspace (no model calls) --------------------------------
+# tests/reference_phase2.rds was saved from the code at the end of Phase 1 by
+#   tests/reference_phase2_make.R. Here the same objects come from the
+#   functions the Workspace cards call.
+
+open_session_folder()
+ref2 = readRDS("tests/reference_phase2.rds")
+na = detect_na_codes(raw, items)$code
+doc_map = c(id = "idnum", strata = "estratopri", psu = "upm", weight = "wt")
+dd = build_design_frame(raw, doc_map)
+cfg2 = list(items = fr$items, cats = fr$cats, strata = "strata", psu = "psu",
+            weight = "wt", id = "id", seed = WISE_FIXED$seed, n_starts = 40L,
+            n_short = 30L, n_keep = 8L, K_range = 2:4, min_items = fr$min_items)
+in_dat = function(dd) dplyr::bind_cols(dd, fr$item_dat)[fr$in_analysis, ]
+labels3 = tibble::tibble(target = as.character(1:3), Label = paste("Group", 1:3),
+                         Description = "")
+
+# Card 1: Fit, then Use at 3.
+search2 = search_sizes(cfg2, in_dat(dd))
+key2 = model_key(cfg2, cfg2$items, 0L, in_dat(dd))
+t_use = system.time(used <- use_count(cfg2, dd, fr, search2, key2, 3L))
+st = list(cfg = c(cfg2, design_kind = "documented", design_quota = FALSE),
+          item_frame = fr, design_dat = dd, model = used$model,
+          measure = used$measure, dimension = 3L, labels = labels3)
+# Card 3: names accepted, so scoring runs.
+sc = score_all(st)
+st$scored = sc$scored; st$score_design = sc$design
+
+# Card 4: two domains, recoded through check_map() and applied one at a time.
+rep_w = weights(sc$design$rep_des, type = "analysis") * sc$design$keep
+vt = value_table(raw$estratosec, dd$wt, na)
+maps = list(estratosec = rlang::set_names(vt$value[!vt$nonresponse], vt$value[!vt$nonresponse]),
+            q2 = cut_map(raw$q2, c(-Inf, 29, 44, 59, Inf),
+                         c("16-29", "30-44", "45-59", "60+"), na))
+stopifnot(purrr::every(names(maps), function(v)
+  length(check_map(maps[[v]], raw[[v]], na, dd$wt, rep_w, ordered = v == "q2")) == 0))
+xs = purrr::imap(maps, function(m, v) build_demo_frame(
+  raw, rlang::set_names(list(list(source = v, kind = "map", map = m)), v), na)[[v]])
+t_dom = system.time(doms <- purrr::imap(xs, function(x, v)
+  estimate_domain(sc$scored, sc$design, x, v, 3L, "wt")))
+
+# Applied jointly the refactored domain_estimates() is the old one exactly;
+#   applied one domain at a time, as card 4 does, it agrees to rounding.
+joint_sc = dplyr::bind_cols(sc$scored, tibble::as_tibble(xs))
+joint_des = sc$design$rep_des
+joint_des$variables = dplyr::bind_cols(joint_des$variables, tibble::as_tibble(xs))
+joint = domain_estimates(joint_sc, names(xs), joint_des, sc$design$keep, 3L, "wt")
+# Card 4 binds one domain at a time, so its rows are grouped by variable first.
+sort_dom = function(d) dplyr::arrange(d, estimator, variable, level, segment)
+per_wald = purrr::imap_lgl(doms, function(d, v) {
+  mj = dplyr::filter(ref2$wald$meta, variable == v)
+  mp = d$wald$meta
+  isTRUE(all.equal(d$wald$est[mp$idx], ref2$wald$est[mj$idx], tolerance = 1e-10)) &&
+    isTRUE(all.equal(d$wald$V[mp$idx, mp$idx], ref2$wald$V[mj$idx, mj$idx],
+                     tolerance = 1e-10))
+})
+same2 = c(
+  search_stats = identical(search2$stats, ref2$search_stats),
+  fit = identical(used$model$fit[c("pi", "rho", "ll")], ref2$fit),
+  measure = identical(used$measure, ref2$measure),
+  evidence = identical(purrr::map(1:3, function(k) segment_evidence(st, k)), ref2$evidence),
+  coverage = identical(score_coverage(sc$scored), ref2$coverage),
+  joint_dom = identical(joint$dom, ref2$dom),
+  joint_wald = identical(joint$wald, ref2$wald),
+  per_dom = isTRUE(all.equal(sort_dom(purrr::list_rbind(purrr::map(unname(doms), "dom"))),
+                             sort_dom(ref2$dom), tolerance = 1e-10)),
+  per_wald = all(per_wald),
+  per_marg = isTRUE(all.equal(purrr::list_rbind(purrr::map(unname(doms), "marg")),
+                              ref2$marg, tolerance = 1e-10)))
+print(same2)
+stopifnot(all(same2))
+cat("P2-2. reference reproduced: search, fit, intervals, evidence, coverage;",
+    "domains identical jointly and equal to 1e-10 one at a time\n")
+
+# 3. check_map(): one passing map and one failing map per rule.
+x = haven::labelled_spss(rep(c(1, 2, 3, 4, 88), times = c(100, 100, 100, 10, 20)),
+                         labels = c(Low = 1, Mid = 2, High = 3, Top = 4, `No sabe` = 88),
+                         na_values = 88)
+w = rep(c(1, 2), length.out = length(x))
+rw = matrix(w, length(x), 4)
+ok = c(Low = "Lower", Mid = "Lower", High = "Upper", Top = "Upper")
+cases = list(
+  `1` = ok[-4],
+  `2` = c(ok, `No sabe` = "Unsure"),
+  `3` = c(Low = "A", Mid = "B", High = "A", Top = "B"),
+  `4` = c(Low = "Lower", Mid = "Lower", High = "", Top = "Upper"),
+  `5` = c(Low = "Lower", Mid = "Lower", High = "", Top = "Upper"),
+  `6` = c(Low = "Lower", Mid = "Lower", High = "Upper", Top = "Top"))
+stopifnot(length(check_map(ok, x, numeric(0), w, rw, ordered = TRUE)) == 0)
+fails = purrr::imap(cases, function(m, rule) check_map(m, x, numeric(0), w, rw, ordered = TRUE))
+named = purrr::imap_lgl(fails, function(f, rule) any(startsWith(f, paste0("Rule ", rule, ":"))))
+rw_empty = rw
+rw_empty[as.numeric(x) %in% c(3, 4), 2] = 0
+empty = check_map(ok, x, numeric(0), w, rw_empty, ordered = TRUE)
+print(named)
+stopifnot(all(named), any(grepl("^Rule 6: empty in at least one replicate", empty)))
+cat("P2-3. check_map(): passing map passes; each rule's failing map names its rule",
+    "(rule 6 also for an empty replicate)\n")
+purrr::iwalk(fails, function(f, rule) cat("   ", rule, ":", f[startsWith(f, paste0("Rule ", rule))][1], "\n"))
+
+# 4. model_key(): ignores the design columns, follows items, range and data.
+int_dd = build_design_frame(raw, c(id = "idnum", interviewer = "upm", weight = "wt"),
+                            "interviewer")
+psu_dd = build_design_frame(raw, c(id = "idnum", strata = "estratopri",
+                                   psu = "estratosec", weight = "wt"))
+fr5 = build_item_frame(raw, rlang::set_names(items[-1], items[-1]), na_codes = na)
+wave2 = raw[sample(nrow(raw), replace = TRUE), ]
+fr_w2 = build_item_frame(wave2, rlang::set_names(items, items), na_codes = na)
+key_of = function(cfg, fr, dd) model_key(cfg, cfg$items, 0L,
+  dplyr::bind_cols(dd, fr$item_dat)[fr$in_analysis, ])
+k = c(
+  psu = identical(key_of(cfg2, fr, psu_dd), key2),
+  kind = identical(key_of(cfg2, fr, int_dd), key2),
+  item = !identical(key_of(purrr::list_modify(cfg2, items = fr5$items, cats = fr5$cats),
+                           fr5, dd), key2),
+  range = !identical(key_of(purrr::list_modify(cfg2, K_range = 2:5), fr, dd), key2),
+  wave = !identical(key_of(cfg2, fr_w2, build_design_frame(wave2, doc_map)), key2))
+print(k)
+stopifnot(all(k))
+cat("P2-4. model_key(): same after a PSU or kind change; differs after an item,",
+    "the range or a second file\n")
+
+# 5. Adding a domain leaves the model, the intervals and the names untouched.
+before = list(model = st$model, measure = st$measure, labels = st$labels, key = key2)
+invisible(estimate_domain(st$scored, st$score_design, xs$q2, "q2", 3L, "wt"))
+after = list(model = st$model, measure = st$measure, labels = st$labels,
+             key = model_key(cfg2, cfg2$items, 0L, in_dat(dd)))
+stopifnot(identical(before, after))
+cat("P2-5. adding a domain leaves model, intervals, names and search key identical\n")
+
+# 6. No domains: the configuration and the report build.
+full_state = function(dd, kind, measure) c(st, list(
+  raw = raw, data_file = path, design_map = doc_map, design_kind = kind,
+  design_quota = FALSE, design_dat = dd, design_checks = design_checks(dd, kind),
+  na_codes = na, measure = measure, coverage = sc$coverage, quality = sc$quality,
+  work_dir = work_dir(), domains = NULL))
+s6 = full_state(dd, "documented", used$measure)
+s6$cfg = build_cfg(s6)
+s6$cfg$design_kind = "documented"
+summ = config_summary(s6, s6$cfg)
+html6 = readLines(build_report_html(s6), warn = FALSE)
+stopifnot(is.null(s6$cfg$aux), !any(summ$Stage == "Domains"),
+          any(grepl("No groups were compared", html6)))
+cat("P2-6. no domains: configuration and report build\n")
+
+# 7. The interviewer kind's report names its jackknife and offers no scored file.
+s7 = full_state(int_dd, "interviewer", NULL)
+t_use_int = system.time(u7 <- use_count(cfg2, int_dd, fr, search2, key2, 3L))
+s7$measure = u7$measure
+s7$cfg$design_kind = "interviewer"
+s7$domains = doms
+html7 = paste(readLines(build_report_html(s7), warn = FALSE), collapse = "\n")
+stopifnot(grepl("delete-one-interviewer jackknife", html7),
+          !grepl("segments added|survey with segments|_wise[.]", html7))
+cat("P2-7. interviewer report names the delete-one-interviewer jackknife and",
+    "offers no scored file\n")
+
+grp_dd = build_design_frame(raw, c(id = "idnum", weight = "wt"), "groups")
+t_use_grp = system.time(use_count(cfg2, grp_dd, fr, search2, key2, 3L))
+cat(sprintf("Use at 3 segments: documented %.1f s, interviewer %.1f s, groups %.1f s\n",
+            t_use[["elapsed"]], t_use_int[["elapsed"]], t_use_grp[["elapsed"]]))
+cat(sprintf("Apply for two domains, one at a time: %.1f s\n", t_dom[["elapsed"]]))
+
+# 8. The app object builds the way Connect loads it.
+stopifnot(inherits(shiny::shinyAppDir("."), "shiny.appobj"))
+cat("P2-8. shiny::shinyAppDir('.') builds\n")
+
 cfg_full = purrr::list_modify(cfg,
   n_starts = WISE_FIXED$n_starts, n_short = WISE_FIXED$n_short,
   n_keep = WISE_FIXED$n_keep, K_range = WISE_FIXED$K_range)
