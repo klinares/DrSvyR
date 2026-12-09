@@ -18,7 +18,7 @@
 
 # The repository holds code, templates and the material the language model
 #   reads. Everything belonging to a dataset -- the file itself, the technical
-#   report, the dictionary, the decision log, the cached fits and every output
+#   report, the decision log, the cached fits and every output
 #   -- lives in a folder the analyst owns, outside the repository. Nothing in
 #   the workflow writes to the repository at run time.
 
@@ -74,7 +74,7 @@ assert_outside_repo <- function(path) {
 #   of failure that looks like a bug in the workflow.
 #______________________________________________________________________________
 
-WISE_SUBDIRS <- c("data", "docs", "dict", "decisions", "cache", "output")
+WISE_SUBDIRS <- c("data", "docs", "decisions", "cache", "output")
 
 # The app's tabs, in order. Here rather than in app.R because modules use
 #   them to move the analyst (state$goto), and R/ cannot see app.R's objects.
@@ -459,7 +459,7 @@ WISE_HELP <- list(
     "run, and it is the last point at which changing your mind is cheap."),
 
   config_commit = paste(
-    "Approving records the configuration and the data dictionary and starts",
+    "Approving records the configuration and starts",
     "the decision log. You can still go back afterwards,",
     "but going back means going back through the model search."),
 
@@ -615,8 +615,9 @@ Whatever you do, the number of rounds appears in the report. Fit",
 # Colours come from Bootstrap variables rather than fixed hex, so the same
 #   markup reads correctly in light and dark without the module knowing which
 #   is in use.
-help_box <- function(key) {
+help_box <- function(key, w = NULL) {   # w: design_words(), for a quota
   txt <- WISE_HELP[[key]]
+  if (!is.null(w) && !is.null(txt)) txt <- estimator_words(txt, w)
   if (is.null(txt)) return(NULL)
   shiny::tags$div(
     style = paste("background: var(--bs-secondary-bg);",

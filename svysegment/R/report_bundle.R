@@ -267,6 +267,7 @@ build_report_html <- function(state, summary_text = NULL,
                               not_answered = NULL,
                               classification = APP_CLASSIFICATION) {
   tabs = report_tables(state)
+  dw = cfg_design_words(state)
 
   # One long-format table for anyone who would rather read a single file than
   #   eleven. table_name says which of the above a row came from; the columns
@@ -346,15 +347,17 @@ build_report_html <- function(state, summary_text = NULL,
     tab_section("domains",
       "<h2>Domain estimates</h2>",
       "<p class=note>The share of each group falling in each segment, read ",
-      "three ways. Unweighted ignores the survey design. Design-based accounts ",
+      "three ways. Unweighted ignores the survey design. ", dw$estimator_label, " accounts ",
       "for it. Corrected additionally removes the flattening that placing ",
       "people into segments introduces. Switch between them to see how far ",
-      "apart they are.</p>",
+      "apart they are.", if (dw$estimator_label != "Design-based") paste(" In the data and the",
+      "downloaded files this column keeps its name, Design-based."), "</p>",
       "<div class=bar>",
       "<label>Estimator</label>",
       "<span class=seg id=\"est-toggle\">",
       "<button data-est=\"Unweighted\" aria-pressed=false>Unweighted</button>",
-      "<button data-est=\"Design-based\" aria-pressed=true>Design-based</button>",
+      # data-est is the key in the data; only the visible label is reworded.
+      "<button data-est=\"Design-based\" aria-pressed=true>", dw$estimator_label, "</button>",
       "<button data-est=\"Corrected\" aria-pressed=false>Corrected</button>",
       "</span>",
       "<label>Domain</label><select id=\"dom-var\"></select>",
