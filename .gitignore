@@ -22,6 +22,8 @@ rsconnect-python/
 *.rds
 /*/data/*
 !/svysegment/data/ECU_2023_LAPOP_AmericasBarometer_v1.0_w.sav
+# The smoke test's reference, computed from that demo file.
+!/svysegment/tests/reference_phase1.rds
 
 output/
 cache/
