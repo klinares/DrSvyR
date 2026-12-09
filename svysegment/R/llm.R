@@ -534,17 +534,25 @@ validate_fields <- function(need) {
 #   whole start set depends on, with the number of groups left out. That is
 #   what lets the fit step ask "is the search in front of me still the search
 #   for this battery and this file" and get a yes or a no.
+# The data hashed is the item columns and the weight, the only columns the fit
+#   reads. The id, strata and PSU are left out, so a corrected design (a
+#   different PSU column, a different design kind) keeps the search and the
+#   names; a second wave with the same names still differs in its answers.
+#   The range of counts is in the key because the search table is part of
+#   what the analyst chose from.
 model_key <- function(cfg, items, dimension, data) {
+  items = sort(items)
   digest::digest(list(
-    items = sort(items),
+    items = items,
     dimension = dimension,
-    cats = cfg$cats[sort(items)],
+    cats = cfg$cats[items],
     min_items = cfg$min_items,
     seed = cfg$seed,
     n_starts = cfg$n_starts,
     n_short = cfg$n_short,
     n_keep = cfg$n_keep,
-    data = digest::digest(lapply(data, unclass))))
+    K_range = as.integer(cfg$K_range),
+    data = digest::digest(lapply(data[c(items, cfg$weight)], unclass))))
 }
 
 
