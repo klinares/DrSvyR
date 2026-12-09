@@ -155,7 +155,7 @@ help_reflexes_card <- function() {
         tags$p("They are grounded in the JPSM coursework and the survey-analysis ",
                "books behind the SurvAI Expert assistant, and they are the system ",
                "prompt for every passage a model writes here: the segment names, ",
-               "the read-back of your plan, the readings of the search, the checks and each group ",
+               "the chat, each group ",
                "comparison, and the report summary. The report summary also sees ",
                "everything the analysis produced: the design and its replicates, ",
                "the questions, every size fitted, the chosen model's checks and ",

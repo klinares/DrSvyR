@@ -475,12 +475,6 @@ WISE_HELP <- list(
     "the search without refitting, records your choice with the evidence in",
     "front of you, and then computes the intervals."),
 
-  search_reading = paste(
-    "Now that your choice is recorded, the AI Survey Methodologist will read the",
-    "evidence and say what it supports. It cannot change what was logged. If",
-    "it changes your mind, use a different number -- both are recorded, and",
-    "that is the honest record of how the decision was reached."),
-
   level_pattern = paste(
     "How much of the difference between groups is level and how much is",
     "pattern. Each item's expected answer is put on a 0-to-1 scale first, so a",

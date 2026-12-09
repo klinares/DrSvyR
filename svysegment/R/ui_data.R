@@ -219,8 +219,8 @@ mod_design_server <- function(id, state) {
         if (!is.null(state$measure))
           state$ws_cleared <- as.list(rlang::set_names(
             rep("the design changed on 2. Design", 4), c("c1", "c2", "c3", "c4")))
-        walk(c("cfg", "cfg_paths", "config_readback", "model", "model_key",
-               "model_dat", "model_accepted", "measure", "diag_reading",
+        walk(c("cfg", "cfg_paths", "model", "model_key",
+               "model_dat", "model_accepted", "measure",
                "items_decided", "scored", "score_design", "coverage", "quality",
                "shares", "domains", "domain_reads", "domain_draft",
                "report_summary", "report_not_answered"),
@@ -568,11 +568,6 @@ mod_config_server <- function(id, state) {
         tableOutput(ns("summary")),
 
         tags$hr(),
-        actionButton(ns("readback"), "Read this back in plain language"),
-        tags$span(class = "text-muted", "  One call. Optional."),
-        uiOutput(ns("readback_out")),
-
-        tags$hr(),
         help_box("config_commit"),
         actionButton(ns("commit"), "Approve and write the configuration",
                      class = "btn-primary"),
@@ -583,31 +578,6 @@ mod_config_server <- function(id, state) {
       req(cfg())
       config_summary(state, cfg())
     }, width = "100%")
-
-    # The model restates decisions it did not make. A paragraph that does not
-    #   match the table above is a sign the configuration is not what the
-    #   analyst thinks it is, which is worth one call to find out here rather
-    #   than after the model is fitted.
-    observeEvent(input$readback, {
-      req(cfg())
-      withProgress(message = "Reading back", value = 0.5, {
-        res <- try(llm_write(
-          prompt_config_readback(config_summary(state, cfg()),
-                                 state$context %||% ""),
-          "summary"), silent = TRUE)
-        if (wise_failed(res)) return()
-        state$config_readback <- res$summary
-      })
-    })
-
-    output$readback_out <- renderUI({
-      req(state$config_readback)
-      advice_box(
-        tags$p(state$config_readback),
-        tags$p(class = "text-muted",
-               "Check this against the table. If it describes something you ",
-               "did not intend, go back rather than forward."))
-    })
 
     observeEvent(input$commit, {
       req(cfg())
@@ -652,7 +622,7 @@ mod_config_server <- function(id, state) {
       #   are cleared. The search stays: the Workspace compares its key with
       #   the battery and file in front of it, and refuses a stale one.
       walk(c("model", "model_key", "model_dat", "model_accepted", "measure",
-             "diag_reading", "items_decided", "scored", "score_design",
+             "items_decided", "scored", "score_design",
              "coverage", "quality", "shares", "domains", "domain_reads",
              "domain_draft"), function(nm) state[[nm]] <- NULL)
       state$cfg <- cf

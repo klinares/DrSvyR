@@ -155,26 +155,10 @@ config_summary <- function(state, cfg) {
     row("Fixed", "Output folder", cfg$out_dir))
 }
 
-# A plain-language restatement for the analyst to check the table against. The
-#   model is describing decisions it did not make; if the paragraph does not
-#   match the table, something is wrong with the configuration and this is the
-#   cheapest place to catch it.
-prompt_config_readback <- function(summary_tbl, context) {
-  stringr::str_glue(
-    "ANALYST CONTEXT\n{context}\n\n",
-    "THE ANALYSIS AS CONFIGURED\n{log_table(summary_tbl)}\n\n",
-    "TASK\nRestate this plan in one short paragraph, as you would to a",
-    " colleague who will read the results but did not set it up. Say what is",
-    " being measured, on whom, how many respondents it rests on, and what will",
-    " be compared at the end. Do not evaluate the plan, do not suggest changes,",
-    " and do not add anything that is not in the table.\n\n",
-    "Return only valid JSON, no prose and no markdown fences:\n",
-    '{{"summary": "..."}}')
-}
 
 
 # Section 3 writes it out. The R file is what makes the analysis reproducible
-#   without the app; the YAML is the dictionary that travels with the data.
+#   without the app.
 #______________________________________________________________________________
 
 # Deparsed rather than templated. A template would need a branch per field type
@@ -343,21 +327,6 @@ plot_bic <- function(stats) {
     wise_theme()
 }
 
-prompt_search_narration <- function(stats, chosen, context) {
-  stringr::str_glue(
-    "ANALYST CONTEXT\n{context}\n\n",
-    "SEARCH EVIDENCE\n{log_table(stats)}\n\n",
-    "THE ANALYST HAS CHOSEN\n  {chosen} groups\n\n",
-    "TASK\nIn four or five sentences, tell the analyst what this evidence says",
-    " about the number they chose. Say where the criteria point, whether they",
-    " agree with each other, and what the analyst is trading away if the",
-    " evidence points elsewhere. If any row is flagged, say what the flag",
-    " means for that number. Do not tell them to change their choice and do not",
-    " suggest removing an item.\n\n",
-    "Return only valid JSON, no prose and no markdown fences:\n",
-    '{{"reading": "...", "agrees_with_choice": true or false}}')
-}
-
 # ---- stage_06_model ----------------------------------------------------
 
 # Stage 7: diagnose the chosen model and put intervals on it.
@@ -369,8 +338,8 @@ prompt_search_narration <- function(stats, chosen, context) {
 # The search already fitted every size from the full start set, so the
 #   analyst's choice is taken from it rather than refitted. This reports what
 #   that model does not account for. The diagnostics
-#   rank items and pairs; none of them is a test, and the model narrating them
-#   is forbidden from recommending a removal.
+#   rank items and pairs; none of them is a test, and nothing here recommends
+#   a removal.
 
 # Requires: dplyr, purrr, tibble, ggplot2, tidyr
 
@@ -582,37 +551,6 @@ plot_profiles_ci <- function(profile, labels = NULL, title = NULL,
 # What the figure needs vertically once the legend is allowed to wrap.
 plot_profiles_height <- function(labels, width = FIG_WIDTH_IN) {
   max(4.0, min(7.5, 3.9 + 0.32 * legend_rows(labels, width)))
-}
-
-prompt_diagnostics <- function(diag, dimension, context) {
-  body = stringr::str_glue(
-      "GROUP SIZES\n{log_table(diag$shares)}\n\n",
-      "SEPARATION\n  Weighted relative entropy {round(diag$entropy, 3)}. ",
-      "This is how cleanly respondents fall into one group rather than ",
-      "sitting between several; 1 would be perfect.\n\n",
-      "HOW FAR EACH ITEM SEPARATES THE GROUPS\n",
-      "{log_table(diag$discrimination)}\n\n",
-      "PAIRS THE MODEL ACCOUNTS FOR LEAST WELL\n{log_table(diag$bvr)}\n\n",
-      "LEVEL AGAINST PATTERN\n{log_table(diag$ratio)}\n",
-      "  Well under 1 means the groups differ mainly in how high they answer ",
-      "overall, which one continuum would describe with far fewer numbers. ",
-      "Near or above 1 means they reorder the items.")
-
-  stringr::str_glue(
-    "ANALYST CONTEXT\n{context}\n\n",
-    "THE MODEL\n  {dimension} groups, already chosen by the analyst.",
-    "\n\n{body}\n\n",
-    "TASK\nIn five or six sentences, tell the analyst what these numbers say",
-    " about the model they fitted. Cover how cleanly it separates people,",
-    " which items are carrying the distinction and which are contributing",
-    " little, and where the model accounts least well for how answers go",
-    " together.\n\n",
-    "Every quantity above ranks items or pairs. None of them is a test, none",
-    " has a threshold, and a low-ranking item is not thereby a bad item. Do",
-    " not recommend removing anything and do not say the model is good or bad.",
-    " Describe what is there and let the analyst judge.\n\n",
-    "Return only valid JSON, no prose and no markdown fences:\n",
-    '{{"reading": "...", "weakest_items": ["..."]}}')
 }
 
 # ---- stage_07_labels ---------------------------------------------------
