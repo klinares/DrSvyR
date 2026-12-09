@@ -25,3 +25,8 @@ Phase 2b is accepted as reported (8,049 lines, all tests passing).
 Standing rules (DESIGN section 8) hold throughout: branch `phone-workspace`, no push,
 `R/engine.R` untouched, no `for` or `while`, no new packages, no model sees a respondent record
 or a standard error, R decides which groups differ.
+
+## Added 2026-12-09, after the Phase 3 review
+
+3. After Phase 4: read `answers_phase3.md` and `answers_phase4.md` (if present) and do what they
+   ask as Phase 4b. Then stop.
