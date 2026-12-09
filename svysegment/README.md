@@ -24,7 +24,7 @@ install.packages(c(
   "shiny", "bslib", "survey", "haven", "ggplot2", "purrr", "stringr",
   "tibble", "tidyr", "dplyr", "base64enc", "clue", "digest", "ellmer", "fs",
   "janitor", "jsonlite", "knitr", "matrixStats", "MetBrewer", "readr",
-  "rlang", "viridis", "yaml"))
+  "rlang", "viridis"))
 
 shiny::runApp("svysegment")      # from the repository root
 ```

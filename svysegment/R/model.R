@@ -23,7 +23,7 @@
 #   already made, by code, so there is no step at which a plausible-looking
 #   wrong value can enter the specification.
 
-# Requires: dplyr, purrr, tibble, glue, fs, yaml
+# Requires: dplyr, purrr, tibble, glue, fs
 
 
 # Section 1 assembles the configuration.
@@ -194,29 +194,6 @@ write_cfg <- function(cfg, path) {
   invisible(path)
 }
 
-write_data_dict <- function(state, cfg, path) {
-  fr = state$item_frame
-
-  doc = list(
-    name = fs::path_file(state$data_file),
-    description = cfg$survey_context,
-    tables = list(list(
-      name = "survey",
-      rows = nrow(state$raw),
-      columns = c(
-        purrr::map(seq_len(nrow(fr$dictionary)), function(i) list(
-          name = fr$dictionary$item[i],
-          source = fr$dictionary$variable[i],
-          role = "item",
-          description = fr$dictionary$question[i],
-          values = as.list(fr$dictionary$responses[[i]]))),
-        purrr::imap(state$design_map, function(v, role) list(
-          name = role, source = v, role = "design"))))),
-    missing_values = as.list(cfg$na_codes))
-
-  yaml::write_yaml(doc, path)
-  invisible(path)
-}
 
 # ---- stage_05_search ---------------------------------------------------
 
@@ -405,10 +382,7 @@ diagnose_model <- function(fit, cfg, dat, top_pairs = 12L) {
     shares = tibble::tibble(group = seq_along(fit$pi),
                             share = round(fit$pi, 3)),
     discrimination = item_discrimination(fit, cfg$items) |>
-      dplyr::mutate(dplyr::across(c(discrimination, range), \(x) round(x, 3))) |>
-      dplyr::mutate(flag = dplyr::if_else(
-        discrimination < 0.15,
-        "separates the groups barely at all", NA_character_)),
+      dplyr::mutate(dplyr::across(c(discrimination, range), \(x) round(x, 3))),
     bvr = bvr_pairs(dat, w, cfg$items, fit) |>
       dplyr::mutate(bvr = round(bvr, 3)) |>
       head(top_pairs),

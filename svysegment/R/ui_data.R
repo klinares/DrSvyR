@@ -627,7 +627,6 @@ mod_config_server <- function(id, state) {
 
       paths <- wise_try({
         p1 <- write_cfg(cf, wise_path("output", "cfg.R"))
-        p2 <- write_data_dict(state, cf, wise_path("dict", "data-dict.yaml"))
 
         log_decision("scope", "Analysis configured",
                      decision = paste0(
@@ -643,7 +642,7 @@ mod_config_server <- function(id, state) {
                        ". Variance: ", cfg_design_words(list(cfg = cf,
                          design_dat = state$design_dat))$method, "."),
                      evidence = log_table(state$design_checks), stamp = stamp)
-        c(p1, p2)
+        p1
       }, "Writing the configuration")
 
       if (wise_failed(paths)) return()
