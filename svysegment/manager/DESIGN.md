@@ -169,3 +169,27 @@ Not removed: comments that record a fixed bug, `R/engine.R`, the decision log, t
 2. How many interviewers do the phone surveys have? Phase 1's workload table answers this on the
    first real file.
 3. Does `llm_complete()` need a second request format for OpenRouter, or only new settings?
+
+## 11. Changes after Phase 1 (2026-12-09)
+
+Where this section and an earlier one disagree, this section holds.
+
+1. **Phase 1 is accepted.** The three design kinds, the checks and `design_words()` are built on
+   branch `phone-workspace`; the demo's documented design is identical to the saved reference.
+   The code grew by 229 lines (8,712 to 8,941). That is accepted, and Phase 2 must finish below
+   8,712.
+2. **The search key hashes the items and the weight only.** The fit does not use strata or PSUs,
+   so a change of design must not force a new search. It must still clear the intervals and
+   everything after them (Phase 1 already does this).
+3. **Under a quota, nothing is called "design-based".** `design_words()` gains the word for the
+   estimator ("design-based" or "model-based"), and every label, caption and column that names
+   it reads from there.
+4. **Intervals on card 1 are for the chosen count only.** Intervals need one refit per replicate,
+   so computing them at every count would multiply the wait. Card 1 compares the counts on point
+   estimates (sizes, fit, convergence) and says so; intervals appear once a count is chosen.
+5. **Domains are not part of the frozen configuration.** Review freezes the design and the
+   battery. Domains are added afterwards on card 4 and never invalidate the model.
+6. **One download.** The report is the only output. Its tables can already be saved as CSV from
+   inside it.
+7. **The chat column arrives in Phase 3.** Phase 2 builds the page so that a left column can be
+   added without moving the cards.
