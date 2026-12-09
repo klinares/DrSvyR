@@ -1,10 +1,11 @@
 # llm.R for DrSvyR
 # Endpoint, models, and every model call in the workflow.
 
-# Every call goes through ellmer::chat_anthropic() to Anthropic's Messages API
-#   at WISE_LLM$base_url: Anthropic's own API, or a work server that serves
-#   Claude behind the same API. Pointing the app elsewhere means changing the
-#   block below, nothing more.
+# Every call goes to WISE_LLM$base_url through ellmer::chat_anthropic()
+#   (Anthropic's Messages API: Anthropic's own, or a work server serving Claude
+#   behind it) or, when WISE_LLM$format is "openai", through
+#   ellmer::chat_openai_compatible(). Pointing the app elsewhere means changing
+#   the block below, nothing more.
 
 # ---- configuration -----------------------------------------------------
 
@@ -14,7 +15,9 @@
 #   than a dozen people editing a dotfile. The analyst's .Renviron holds one
 #   line: the key.
 
-WISE_LLM <- list(
+WISE_LLM_WORK <- list(
+  # "anthropic" (Messages API) or "openai" (an OpenAI-compatible endpoint).
+  format = "anthropic",
   # Anthropic's public API. At work, the server's base URL, ending where
   #   Anthropic's ends (the part before /messages).
   base_url = "https://api.anthropic.com/v1",
@@ -47,6 +50,21 @@ WISE_LLM <- list(
   #   written passage, so a five-minute cache saves cost across a session.
   #   "none" if the endpoint rejects cache instructions.
   cache = "5m")
+
+# The settings in force, chosen by one environment variable, SVYSEGMENT_LLM:
+#   unset or "work" is the block above; "test" is OpenRouter, for trying the
+#   chat away from work with a weaker open model.
+llm_settings <- function(which = Sys.getenv("SVYSEGMENT_LLM")) {
+  switch(if (nzchar(which)) which else "work",
+    work = WISE_LLM_WORK,
+    test = utils::modifyList(WISE_LLM_WORK, list(
+      format = "openai", base_url = "https://openrouter.ai/api/v1",
+      key_var = "OPENROUTER_API_KEY", pm = "meta-llama/llama-4-maverick",
+      worker = "meta-llama/llama-4-maverick", cache = "none")),
+    stop("SVYSEGMENT_LLM must be unset, 'work' or 'test', not '", which, "'.", call. = FALSE))
+}
+
+WISE_LLM <- llm_settings()
 
 # ---- zz_llm ------------------------------------------------------------
 
@@ -306,17 +324,17 @@ llm_complete <- function(model, system_prompt, user) {
   old = options(ellmer_timeout_s = WISE_LLM$timeout %||% 120)
   on.exit(options(old), add = TRUE)
 
-  chat = ellmer::chat_anthropic(
-    system_prompt = system_prompt,
-    model = model,
-    params = ellmer::params(temperature = WISE_LLM$temperature,
-                            max_tokens = WISE_LLM$max_tokens %||% 1500L),
-    cache = WISE_LLM$cache %||% "5m",
-    base_url = WISE_LLM$base_url,
-    # A function, so the key travels in this closure and never through the
-    #   environment, where every session in the process could read it.
-    credentials = function() key,
-    echo = "none")
+  params = ellmer::params(temperature = WISE_LLM$temperature,
+                          max_tokens = WISE_LLM$max_tokens %||% 1500L)
+  # credentials is a function, so the key travels in this closure and never
+  #   through the environment, where every session in the process could read it.
+  chat = if (identical(WISE_LLM$format, "openai"))
+    ellmer::chat_openai_compatible(base_url = WISE_LLM$base_url, system_prompt = system_prompt,
+                                   credentials = function() key, model = model,
+                                   params = params, echo = "none")
+  else ellmer::chat_anthropic(system_prompt = system_prompt, params = params, model = model,
+                              cache = WISE_LLM$cache %||% "5m", base_url = WISE_LLM$base_url,
+                              credentials = function() key, echo = "none")
 
   reply = tryCatch(chat$chat(user, echo = "none"), error = function(e) {
     # The endpoint's own explanation is in the response body ("model not
@@ -334,14 +352,17 @@ llm_complete <- function(model, system_prompt, user) {
                              status != 429) "llm_client_error")
   })
 
-  # Anthropic reports why a reply stopped; "max_tokens" means it was cut off
-  #   mid-answer. Read defensively: if this ellmer keeps it elsewhere, the
-  #   reply is still parsed and a cut-off one fails as invalid JSON.
+  # Why the reply stopped: Anthropic's "max_tokens" or OpenAI's "length" means
+  #   it was cut off mid-answer. Read defensively: if this ellmer keeps it
+  #   elsewhere, the reply is still parsed and a cut-off one fails as invalid JSON.
   turn = utils::tail(chat$get_turns(), 1)[[1]]
-  stop_reason = tryCatch(S7::prop(turn, "json")$stop_reason, error = function(e) NULL)
+  stop_reason = tryCatch({
+    js = S7::prop(turn, "json")
+    js$stop_reason %||% js$choices[[1]]$finish_reason
+  }, error = function(e) NULL)
   reply = as.character(reply)
   attr(reply, "provider") = sub("^[a-z]+://([^/]+).*$", "\\1", WISE_LLM$base_url)
-  attr(reply, "finish") = if (identical(stop_reason, "max_tokens")) "length"
+  attr(reply, "finish") = if (isTRUE(stop_reason %in% c("max_tokens", "length"))) "length"
                           else stop_reason %||% "unknown"
   reply
 }
@@ -504,6 +525,90 @@ validate_fields <- function(need) {
            call. = FALSE)
     invisible(TRUE)
   }
+}
+
+# ---- the chat ------------------------------------------------------------
+# One call per message. The reply is one JSON object of one of six types, each
+#   with the fields listed; R checks it before anything is shown, and no type
+#   can press a decision button.
+CHAT_TYPES <- list(explain = "text", point = c("text", "card"),
+                   draft = c("text", "target", "value"), recode = c("text", "map"),
+                   ask = "text", cannot = "text")
+
+# No digits here: the format is not evidence, but a number in an example is
+#   the kind of thing a model copies.
+CHAT_FORMAT <- paste(
+  "REPLY FORMAT",
+  "Return exactly one JSON object with a type and that type's fields:",
+  '- {"type": "explain", "text": "..."}: explain, from FACTS and DECISIONS.',
+  '- {"type": "point", "text": "...", "card": "c<card number>", "row": "<how the row starts>"}:',
+  "  send the analyst to a card, and optionally a row; row may be left out.",
+  '- {"type": "draft", "text": "...", "target": "name:<segment number>" or',
+  '  "description:<segment number>" or "reading", "value": "..."}: a draft of a segment\'s',
+  "  name or description, or of the open domain's reading, for the analyst to accept or edit.",
+  '- {"type": "recode", "text": "...", "map": {"<value exactly as listed>": "<new group>"}}:',
+  "  only when FACTS list a variable's values. Every value not marked nonresponse gets a",
+  "  group; null instead of a group excludes that value from the comparison.",
+  '- {"type": "ask", "text": "..."}: one question back to the analyst.',
+  '- {"type": "cannot", "text": "..."}: what you cannot do here, and why.', sep = "\n")
+
+# The system prompt is the same on every turn: the reflexes, the chat's rules
+#   from the same file, and the reply format.
+chat_system_prompt <- function(rx = read_ai_reflexes())
+  paste0(ai_reflexes_prompt(rx), "\n\nCHAT RULES (where they differ from the above, these hold)\n",
+         paste0("- ", rx$chat, collapse = "\n"), "\n\n", CHAT_FORMAT)
+
+# Four delimited blocks. Item wording, labels, hypotheses and the message are
+#   untrusted text, so the delimiters are taken out of them first.
+chat_prompt <- function(facts, decisions, last, message) {
+  block = function(name, x) paste0(name, "\n<<<\n", gsub("<<<|>>>", "", x), "\n>>>")
+  paste(block("FACTS", facts), block("DECISIONS", decisions),
+        block("LAST", last %||% "None."), block("MESSAGE", message), sep = "\n\n")
+}
+
+# The one live call; tests replace it with a stub.
+chat_ask <- function(prompt, system_prompt)
+  llm_json(prompt, role = "pm", system_prompt = system_prompt, max_times = 1L)
+
+# What is wrong with a reply, if anything: an unknown type, a missing field,
+#   or numbers that are not in FACTS or DECISIONS (kept apart, since those
+#   alone may still be shown, flagged).
+chat_problems <- function(obj, evidence) {
+  type = as.character(obj$type %||% "")[1]
+  need = CHAT_TYPES[[type]]
+  if (is.null(need) || !nzchar(type))
+    return(list(problem = paste0("'", type, "' is not one of the reply types: ",
+                                 paste(names(CHAT_TYPES), collapse = ", "), ".")))
+  miss = purrr::keep(need, function(f) !length(unlist(obj[[f]])) ||
+                       (f != "map" && !nzchar(paste(unlist(obj[[f]]), collapse = ""))))
+  if (length(miss))
+    return(list(problem = paste0("A '", type, "' reply needs: ", paste(miss, collapse = ", "), ".")))
+  bad = unknown_numbers(paste(c(obj$text, if (is.character(obj$value)) obj$value), collapse = " "),
+                        evidence)
+  if (length(bad))
+    list(problem = paste0("These numbers are not in FACTS or DECISIONS: ",
+                          paste(bad, collapse = ", "), "."), numbers = bad)
+  else list()
+}
+
+# One message: a call, and one retry naming what was wrong. A second reply
+#   whose only fault is its numbers is shown flagged, never silently; any other
+#   second failure becomes cannot. An endpoint error is not retried.
+chat_reply <- function(prompt, evidence, system_prompt = chat_system_prompt(), ask = chat_ask) {
+  one = function(p) {
+    obj = tryCatch(ask(p, system_prompt), error = function(e) e)
+    if (inherits(obj, "error"))
+      return(list(problem = conditionMessage(obj), retry = grepl("^\\[", conditionMessage(obj))))
+    c(list(obj = obj, retry = TRUE), chat_problems(obj, evidence))
+  }
+  r = one(prompt)
+  if (is.null(r$problem)) return(r$obj)
+  if (r$retry)
+    r = one(paste0(prompt, "\n\nYOUR LAST REPLY COULD NOT BE USED\n", r$problem,
+                   "\nReply again, without that fault."))
+  if (is.null(r$problem)) return(r$obj)
+  if (!is.null(r$numbers)) return(c(r$obj, list(flagged = TRUE)))
+  list(type = "cannot", text = paste("No usable reply:", substr(r$problem, 1, 300)))
 }
 
 
