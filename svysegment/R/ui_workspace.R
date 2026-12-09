@@ -1,7 +1,7 @@
 # ui_workspace.R for DrSvyR
-# Screen 5: the workspace. A status strip, then four cards -- how many
-#   segments, items, names, compare groups -- one open at a time, each locked
-#   until the one before it is decided.
+# Screen 5: the workspace. A status strip, the chat on the left, then four
+#   cards -- how many segments, items, names, compare groups -- one open at a
+#   time, each locked until the one before it is decided.
 
 # ---- the steps, as plain functions ------------------------------------------
 # The cards call these and tests/smoke.R calls the same ones, so what the test
@@ -121,6 +121,101 @@ ws_table <- function(df) HTML(knitr::kable(df, format = "html",
 WS_CARDS <- c(c1 = "1. How many segments", c2 = "2. Items", c3 = "3. Names",
               c4 = "4. Compare groups")
 
+# ---- the chat's facts, decisions and routing --------------------------------
+
+# Up to three questions per card. Fixed text: nothing is sent until one is pressed.
+CHAT_SUGGESTED <- list(
+  c1 = c("What do these facts say about each count?", "Which count should I use?",
+         "Why are intervals given only for the count I use?"),
+  c2 = c("Which items separate the segments most?", "What do the residual pairs mean?",
+         "What does the level against pattern ratio say?"),
+  c3 = c("Draft a name for the first segment.", "What sets each segment apart?",
+         "Draft a description of the second segment."),
+  c4 = c("What does this comparison show?", "Propose a grouping of these values.",
+         "Why can a difference be tested on another estimator?"))
+
+# What R knows about a card, from the evidence the app already builds for its
+#   prompts, so the chat sees what the naming and reading calls see and no
+#   more: no standard error, no respondent row, no free-text column. During
+#   the recode step, card 4 is the variable alone, with nothing about segments.
+card_facts <- function(state, card, domain = NULL) {
+  lines = function(...) paste(c(...), collapse = "\n")
+  if (identical(card, "c1") && !is.null(state$search))
+    return(lines("ONE ROW PER COUNT FITTED (point estimates)",
+                 log_table(size_facts(state$search$stats, sum(state$item_frame$in_analysis)))))
+  if (identical(card, "c2") && !is.null(state$model)) {
+    r = item_ranks(state$model$diag)
+    return(lines("HOW FAR EACH ITEM SEPARATES THE SEGMENTS", paste0("  ", r$items),
+                 "PAIRS THE SEGMENTS ACCOUNT FOR LEAST WELL", paste0("  ", r$pairs),
+                 "LEVEL AGAINST PATTERN", log_table(state$model$diag$ratio)))
+  }
+  if (identical(card, "c3") && !is.null(state$model))
+    return(lines(purrr::map_chr(seq_along(state$model$fit$pi), function(k) paste0(
+      format_segment_block(state$model$fit, k, state$item_frame$dictionary, state$cfg$items), "\n"))))
+  d = state$domain_draft
+  if (identical(card, "c4") && !is.null(d))
+    return(lines(paste0("VARIABLE BEING RECODED\n  ", d$variable, ": ", d$label),
+                 "ITS VALUES (interviews in the file)",
+                 paste0("  ", d$values$value, " (n = ", d$values$n, ")",
+                        ifelse(d$values$nonresponse, " [nonresponse: becomes Not stated]", ""))))
+  if (identical(card, "c4") && length(domain))
+    return(sub("\nTASK\n.*$", "", domain_prompt(state, domain)))
+  if (identical(card, "c4") && length(state$domains))
+    return(paste("No domain is open. Domains added:", paste(names(state$domains), collapse = ", ")))
+  "Nothing has been computed on this card yet."
+}
+
+# The choices made so far, one line each.
+chat_decisions <- function(state) {
+  labs = state$labels$Label
+  out = c(
+    if (!is.null(state$cfg)) with(cfg_design_words(state),
+                                  paste0("Design: ", name, ". The estimates are ", estimator, ".")),
+    if (!is.null(state$search)) paste0("Counts fitted: ", min(state$cfg$K_range), " to ",
+                                       max(state$cfg$K_range), "."),
+    if (!is.null(state$dimension)) paste0("Count used: ", state$dimension, " segments."),
+    state$item_drops,
+    if (isTRUE(state$items_decided)) paste0("Items kept: ", paste(state$cfg$items, collapse = ", "), "."),
+    if (!is.null(state$scored)) paste0("Names accepted: ", paste0(seq_along(labs), ". ", labs,
+                                                                  collapse = "; "), "."),
+    unlist(purrr::imap(state$domains %||% list(), function(e, v)
+      paste0("Domain added: ", e$label, " (", v, "). Hypothesis: ", e$hypothesis))))
+  if (length(out)) paste(out, collapse = "\n") else "None yet."
+}
+
+# "name:2" -> list(what = "name", k = 2).
+chat_target <- function(target) {
+  t = tolower(trimws(as.character(target %||% "")[1]))
+  list(what = sub(":.*$", "", t), k = suppressWarnings(as.integer(sub("^[^:]*:?", "", t))))
+}
+
+# A recode reply's map as check_map() reads it: value -> group, NA excluded.
+chat_map <- function(map)
+  rlang::set_names(purrr::map_chr(map %||% list(), function(g)
+    if (!length(g) || is.na(g[1])) NA_character_ else as.character(g[1])), names(map))
+
+# What R does with a checked reply before it is shown. A point to a locked
+#   card, a draft for something not on screen, or a recode outside the recode
+#   step is shown as an explanation. Nothing here changes state.
+chat_route <- function(rep, unlocked, recode_step = FALSE, n_seg = 0L, domain = NULL) {
+  plain = list(type = "explain", text = rep$text, flagged = rep$flagged)
+  if (rep$type == "point") {
+    k = paste0("c", gsub("\\D", "", paste(rep$card, collapse = "")))
+    return(if (isTRUE(unlocked[k])) utils::modifyList(rep, list(card = k)) else plain)
+  }
+  t = chat_target(rep$target)
+  if (rep$type == "draft" && !((t$what %in% c("name", "description") && isTRUE(t$k %in% seq_len(n_seg))) ||
+                                (t$what == "reading" && length(domain) > 0)))
+    return(plain)
+  if (rep$type == "recode" && !recode_step) return(plain)
+  rep
+}
+
+chat_bubble <- function(m)
+  div(class = paste("ws-msg", m$role), if (m$role == "you") tags$strong("You: "), m$text,
+      if (isTRUE(m$flagged)) div(class = "small text-danger", "Contains figures that could not be checked."),
+      if (!is.null(m$note)) div(class = "small text-muted", m$note))
+
 # ---- the page ---------------------------------------------------------------
 
 mod_workspace_ui <- function(id) {
@@ -128,26 +223,48 @@ mod_workspace_ui <- function(id) {
   tagList(
     tags$style(HTML(paste(
       ".ws-row { display: flex; gap: 1rem; align-items: flex-start; }",
-      ".ws-chat { flex: 0 0 auto; } .ws-chat:empty { display: none; }",
+      ".ws-chat { flex: 0 0 360px; width: 360px; position: sticky; top: .5rem; padding: .5rem;",
+      "  max-height: calc(100vh - 1rem); overflow-y: auto; border: 1px solid var(--bs-border-color);",
+      "  border-radius: .5rem; } .ws-chat.ws-rail { flex-basis: 2.75rem; width: 2.75rem; }",
+      ".ws-rail .ws-chat-body, .ws-rail .ws-chat-title { display: none; }",
+      ".ws-msg { font-size: .875rem; margin: .35rem 0; padding: .35rem .5rem; border-radius: .4rem; }",
+      ".ws-msg.you { background: var(--bs-light); } .ws-msg.chat { border: 1px solid var(--bs-border-color); }",
+      ".ws-mark { outline: 2px solid var(--bs-warning); background: #fff8e1; }",
       ".ws-cards { flex: 1 1 auto; min-width: 0; }",
       "details.ws-ev > summary { cursor: pointer; color: var(--bs-primary);",
       "  margin: 0.8rem 0 0.4rem; }"))),
+    # point marks the rows of the card it opens that start with the given text.
+    tags$script(HTML("Shiny.addCustomMessageHandler('ws-mark', function(m) {
+      document.querySelectorAll('.ws-mark').forEach(function(e) { e.classList.remove('ws-mark'); });
+      var c = document.querySelector('.accordion-item[data-value=\"' + m.card + '\"]');
+      if (c) c.querySelectorAll('tr, li').forEach(function(e) {
+        if (e.textContent.trim().toLowerCase().indexOf(m.row.toLowerCase()) === 0) e.classList.add('ws-mark'); });
+    });")),
     uiOutput(ns("gate")),
     div(class = "d-flex flex-wrap gap-3 align-items-center border rounded p-2 mb-3 small",
         uiOutput(ns("strip"), inline = TRUE),
         div(class = "ms-auto", uiOutput(ns("download"), inline = TRUE))),
-    # The left slot is empty until Phase 3 puts the chat there; the cards do
-    #   not move when it fills.
+    # The chat is a fixed width whatever it holds, so the cards do not move as
+    #   it fills; the button folds it to a narrow rail.
     div(class = "ws-row",
-      div(class = "ws-chat", id = ns("chat")),
+      div(class = "ws-chat", id = ns("chat"),
+        div(class = "d-flex align-items-center gap-2",
+            tags$button(type = "button", class = "btn btn-sm btn-outline-secondary", title = "Fold or unfold the chat",
+                        onclick = "this.closest('.ws-chat').classList.toggle('ws-rail')", "\u21c4"),
+            tags$strong(class = "ws-chat-title", "Ask the methodologist")),
+        div(class = "ws-chat-body",
+            tags$p(class = "small text-muted mt-1", "It explains, points and drafts. It decides nothing ",
+                   "and computes nothing."),
+            uiOutput(ns("chat_log")), uiOutput(ns("chat_draft_ui")), uiOutput(ns("chat_suggest")),
+            textAreaInput(ns("chat_msg"), NULL, rows = 2, width = "100%", placeholder = "Ask about the open card"),
+            actionButton(ns("chat_send"), "Send", class = "btn-sm btn-primary"))),
       div(class = "ws-cards", bslib::accordion(
         id = ns("cards"), multiple = FALSE, open = "c1",
         bslib::accordion_panel(WS_CARDS[["c1"]], value = "c1", ws_card(
           uiOutput(ns("note_c1")),
           plotOutput(ns("sizes"), height = "320px"),
           tagList(uiOutput(ns("fit_ui")), uiOutput(ns("facts_ui")), uiOutput(ns("use_ui"))),
-          tagList(plotOutput(ns("bic"), height = "300px"), tableOutput(ns("stats")),
-                  uiOutput(ns("search_read"))))),
+          tagList(plotOutput(ns("bic"), height = "300px"), tableOutput(ns("stats"))))),
         bslib::accordion_panel(WS_CARDS[["c2"]], value = "c2", ws_card(
           uiOutput(ns("note_c2")),
           plotOutput(ns("items_plot"), height = "420px"),
@@ -189,19 +306,19 @@ mod_workspace_server <- function(id, state) {
       had = isolate(decided())
       gone = names(WS_CARDS)[seq_along(WS_CARDS) > step & had]
       if (step <= 1) {
-        state$search <- NULL; state$search_key <- NULL; state$search_reading <- NULL
+        state$search <- NULL; state$search_key <- NULL
       }
       if (step <= 1.5) {
         state$dimension <- NULL; state$model <- NULL; state$model_key <- NULL
         state$model_dat <- NULL; state$measure <- NULL; state$model_accepted <- NULL
       }
-      state$items_decided <- NULL; state$diag_reading <- NULL
+      state$items_decided <- NULL
       state$labels <- NULL; state$labels_drafted <- NULL
       state$labels_edited <- NULL; state$labels_source <- NULL
       state$scored <- NULL; state$score_design <- NULL; state$coverage <- NULL
       state$quality <- NULL; state$shares <- NULL; state$domains <- NULL
       state$domain_reads <- NULL; state$domain_draft <- NULL
-      state$report_summary <- NULL; state$report_not_answered <- NULL
+      state$report_summary <- NULL; state$report_not_answered <- NULL; chat_draft(NULL)
       cl = isolate(state$ws_cleared) %||% list()
       cl[gone] = why
       state$ws_cleared <- cl
@@ -243,6 +360,121 @@ mod_workspace_server <- function(id, state) {
                        type = "message")
     })
     open_card <- function(k) bslib::accordion_panel_set("cards", k)
+
+    # ---- the chat -------------------------------------------------------------
+    # One call per message, never automatic: opening a card sends nothing. A
+    #   reply is checked JSON; a draft or a recode changes nothing until the
+    #   analyst presses a button, and no reply can press one.
+    chat_log <- reactiveVal(list())
+    chat_draft <- reactiveVal(NULL)
+    unlocked <- function() rlang::set_names(cumprod(c(TRUE, decided()[1:3])) == 1, names(WS_CARDS))
+    open_dom <- function() intersect(input$doms[1], names(state$domains))
+
+    output$chat_log <- renderUI({
+      if (!keyed()) return(tags$p(class = "small text-muted", "The chat needs a key: paste one on ",
+                                  "Start here. Everything else works without one."))
+      purrr::map(chat_log(), chat_bubble)
+    })
+
+    output$chat_suggest <- renderUI({
+      q = CHAT_SUGGESTED[[input$cards[1] %||% ""]]
+      req(keyed(), q)
+      div(class = "d-flex flex-column gap-1 my-2", purrr::imap(q, function(s, i)
+        row_button("chat_pick", i, s, "btn-sm btn-outline-secondary text-start")))
+    })
+
+    chat_send <- function(msg) {
+      msg = trimws(msg %||% "")
+      if (!nzchar(msg)) return()
+      if (!keyed()) return(showNotification("The chat needs a key.", type = "warning"))
+      card = input$cards[1] %||% ""
+      facts = card_facts(state, card, open_dom())
+      dec = chat_decisions(state)
+      evidence = paste(facts, dec)
+      prev = utils::tail(chat_log(), 2)
+      prompt = chat_prompt(facts, dec, if (length(prev) == 2)
+        paste0("Analyst: ", prev[[1]]$text, "\nYou: ", prev[[2]]$text), msg)
+      d = state$domain_draft
+      rep = withProgress(message = "Asking", value = 0.5, chat_reply(prompt, evidence))
+      rep = chat_route(rep, unlocked(), card == "c4" && !is.null(d) && !d$cut,
+                       if (isTRUE(state$items_decided)) length(state$model$fit$pi) else 0L, open_dom())
+      if (rep$type == "recode") rep = chat_recode(rep, prompt, evidence)
+      if (rep$type == "point") {
+        open_card(rep$card)
+        if (nzchar(rep$row %||% ""))
+          session$sendCustomMessage("ws-mark", list(card = rep$card, row = as.character(rep$row)[1]))
+      }
+      if (rep$type == "draft")
+        chat_draft(c(rep, list(editing = FALSE, domain = open_dom(), evidence = evidence)))
+      chat_log(c(chat_log(), list(list(role = "you", text = msg), c(list(role = "chat"), rep))))
+    }
+    observeEvent(input$chat_send, {
+      chat_send(input$chat_msg)
+      updateTextAreaInput(session, "chat_msg", value = "")
+    })
+    observeEvent(input$chat_pick,
+                 chat_send(CHAT_SUGGESTED[[input$cards[1] %||% "c1"]][as.integer(input$chat_pick)]))
+
+    # A proposed map goes through check_map(); if it fails, one more call with
+    #   the failures, then cannot. A passing map fills the boxes and no more.
+    chat_recode <- function(rep, prompt, evidence) {
+      f = run_check(chat_map(rep$map))
+      if (length(f)) {
+        rep2 = chat_reply(paste0(prompt, "\n\nYOUR MAP FAILED THESE CHECKS\n", paste(f, collapse = "\n")),
+                          evidence)
+        if (identical(rep2$type, "recode")) { rep = rep2; f = run_check(chat_map(rep$map)) }
+      }
+      if (length(f)) return(list(type = "cannot", text = paste(
+        "The proposed recode failed the checks twice:", paste(f, collapse = "; "))))
+      d = state$domain_draft
+      d$filled = chat_map(rep$map); d$proposed = TRUE; d$failed = NULL
+      state$domain_draft <- d
+      c(rep, list(note = "The boxes on card 4 are filled. Press Check the recode, then Apply."))
+    }
+
+    output$chat_draft_ui <- renderUI({
+      dr = chat_draft()
+      req(dr)
+      t = chat_target(dr$target)
+      div(class = "ws-msg chat", tags$strong(switch(t$what, name = paste("Name of segment", t$k),
+                                                  description = paste("Description of segment", t$k),
+                                                  paste("Reading of", dr$domain)), " (draft)"),
+          if (dr$editing) textAreaInput(ns("draft_value"), NULL, dr$value, rows = 3, width = "100%")
+          else tags$p(class = "mb-1", dr$value),
+          actionButton(ns("draft_accept"), "Accept", class = "btn-sm btn-success"),
+          if (!dr$editing) actionButton(ns("draft_edit"), "Edit", class = "btn-sm"))
+    })
+    observeEvent(input$draft_edit, chat_draft(utils::modifyList(chat_draft(), list(editing = TRUE))))
+
+    # Accept is the analyst's: only now does the draft reach a box or a reading.
+    observeEvent(input$draft_accept, {
+      dr = chat_draft()
+      req(dr)
+      val = trimws(if (dr$editing) input$draft_value %||% dr$value else dr$value)
+      t = chat_target(dr$target)
+      if (t$what == "reading") {
+        req(dr$domain %in% names(state$domains))
+        reads = state$domain_reads %||% list()
+        reads[[dr$domain]] = list(finding = val, caution = reads[[dr$domain]]$caution %||% "",
+                                  evidence = dr$evidence)
+        state$domain_reads <- reads
+        state$prose_reviewed <- purrr::list_modify(state$prose_reviewed %||% list(),
+                                                   !!paste0(dr$domain, "|finding") := FALSE)
+      } else {
+        n = length(state$model$fit$pi)
+        req(isTRUE(state$items_decided), t$k <= n)
+        cur = function(id, col, i) input[[paste0(id, i)]] %||% state$labels[[col]][i] %||% ""
+        lab = tibble(target = as.character(seq_len(n)),
+                     Label = purrr::map_chr(seq_len(n), function(i) cur("lab_", "Label", i)),
+                     Description = purrr::map_chr(seq_len(n), function(i) cur("desc_", "Description", i)))
+        lab[[if (t$what == "name") "Label" else "Description"]][t$k] = val
+        state$labels <- lab
+      }
+      log_decision(if (t$what == "reading") "recodes" else "labels",
+                   paste0("Chat draft accepted (", dr$target, ")"),
+                   decision = paste0(if (dr$editing) "Edited by the analyst: " else "Unchanged: ", val))
+      chat_draft(NULL)
+    })
 
     # ---- status strip -------------------------------------------------------
 
@@ -462,22 +694,6 @@ mod_workspace_server <- function(id, state) {
                                    flag = coalesce(flag, ""))
     }, width = "100%")
 
-    # The reading comes after the choice, and only with a key.
-    output$search_read <- renderUI({
-      req(state$dimension, keyed())
-      tagList(help_box("search_reading"),
-              actionButton(ns("read_search"), "What does the evidence say?"),
-              if (!is.null(state$search_reading))
-                advice_box(tags$p(state$search_reading$reading)))
-    })
-
-    observeEvent(input$read_search, {
-      res = try(withProgress(message = "Reading", value = 0.5, llm_write(
-        prompt_search_narration(state$search$stats, state$dimension, state$context %||% ""),
-        "reading")), silent = TRUE)
-      if (!wise_failed(res)) state$search_reading <- res
-    })
-
     # ---- card 2: items ------------------------------------------------------
 
     output$items_plot <- renderPlot({
@@ -527,6 +743,8 @@ mod_workspace_server <- function(id, state) {
                    paste0("Round ", iteration_count() + 1, ": removed ", paste(drop, collapse = ", ")),
                    decision = why, evidence = log_table(state$model$diag$discrimination))
       clear_from(1, "the items changed on card 2")
+      state$item_drops <- c(state$item_drops, paste0("Dropped on card 2: ", paste(drop, collapse = ", "),
+                                                     ". Reason given: ", why))
       cl = state$ws_cleared %||% list()
       cl$c1 = "the items changed on card 2"
       state$ws_cleared <- cl
@@ -566,23 +784,13 @@ mod_workspace_server <- function(id, state) {
         help_box("measurement_variance"),
         tags$p(class = "text-muted", "From ", state$measure$replicates, " replicates, one refit each."),
         ws_table(transmute(state$measure$shares, Group = group, Share = share, SE = se,
-                           `95% interval` = paste0("[", lo, ", ", hi, "]"))),
-        if (keyed()) tagList(actionButton(ns("read_diag"), "What do these say?"),
-                             if (!is.null(state$diag_reading))
-                               advice_box(tags$p(state$diag_reading$reading))))
+                           `95% interval` = paste0("[", lo, ", ", hi, "]"))))
     })
 
     output$disc_plot <- renderPlot({
       req(state$model$diag$discrimination)
       plot_discrimination(state$model$diag$discrimination)
     }, bg = "white", res = 120)
-
-    observeEvent(input$read_diag, {
-      res = try(withProgress(message = "Reading", value = 0.5, llm_write(
-        prompt_diagnostics(state$model$diag, state$dimension, state$context %||% ""),
-        "reading")), silent = TRUE)
-      if (!wise_failed(res)) state$diag_reading <- res
-    })
 
     # ---- card 3: names ------------------------------------------------------
 
@@ -746,9 +954,13 @@ mod_workspace_server <- function(id, state) {
           textInput(ns("bands"), "Band names", placeholder = "one fewer than cut points", width = "100%"))
         else tagList(
           checkboxInput(ns("ordered"), "The values are in order: merge only neighbours"),
-          purrr::map(seq_len(nrow(sub)), function(i) div(
-            textInput(ns(paste0("map_", i)), sub$value[i], value = sub$value[i], width = "100%"),
-            checkboxInput(ns(paste0("excl_", i)), "Exclude from this comparison"))),
+          # A suggestion or a chat proposal that passed the checks fills the boxes.
+          purrr::map(seq_len(nrow(sub)), function(i) {
+            f = if (is.null(d$filled)) sub$value[i] else unname(d$filled[sub$value[i]])
+            div(textInput(ns(paste0("map_", i)), sub$value[i], value = dplyr::coalesce(f, sub$value[i]),
+                          width = "100%"),
+                checkboxInput(ns(paste0("excl_", i)), "Exclude from this comparison", is.na(f)))
+          }),
           if (keyed()) actionButton(ns("suggest"), "Suggest groupings")),
         if (length(d$failed))
           warn_box(tags$strong("Could not recode this."), " The suggestion failed the checks ",
@@ -802,13 +1014,7 @@ mod_workspace_server <- function(id, state) {
       }), silent = TRUE)
       if (wise_failed(res)) return()
       d$failed = res$failed
-      if (!length(res$failed)) {
-        d$proposed = TRUE
-        walk(seq_len(nrow(sub)), function(i) {
-          updateTextInput(session, paste0("map_", i), value = unname(res$map[sub$value[i]]))
-          updateCheckboxInput(session, paste0("excl_", i), value = FALSE)
-        })
-      }
+      if (!length(res$failed)) { d$proposed = TRUE; d$filled = res$map }
       state$domain_draft <- d
     })
 

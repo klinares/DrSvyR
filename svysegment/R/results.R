@@ -746,15 +746,16 @@ status_table <- function(w) {
 #   there, by the report download, so the two cannot differ.
 #   The evidence it was written from travels with it, so an edit made on the
 #   review step can be number-checked against the same figures.
-read_domain <- function(state, v) {
+#   The chat's facts for an open domain are this prompt without its task.
+domain_prompt <- function(state, v) {
   d = state$domains[[v]]
-  prompt = prompt_domain_read(
-    d$dom, d$marg, v,
-    labels = state$labels$Label,
-    context = state$context %||% "",
-    values_header = d$values_header,
-    est = "Design-based", wald = d$wald,
-    var_label = aux_label(state, v))
+  prompt_domain_read(d$dom, d$marg, v, labels = state$labels$Label,
+                     context = state$context %||% "", values_header = d$values_header,
+                     est = "Design-based", wald = d$wald, var_label = aux_label(state, v))
+}
+
+read_domain <- function(state, v) {
+  prompt = domain_prompt(state, v)
   res = llm_write(prompt, c("finding", "caution"))
   res$evidence = paste(ai_reflexes_prompt(), prompt)
   res
