@@ -15,7 +15,8 @@
 AI_REFLEXES_FILE <- file.path("www", "ai_reflexes.md")
 
 # The parts of the file, by section: version, persona, reflexes (id, when,
-#   say, never, source), prohibitions, and the reporting style as written.
+#   say, never, source), prohibitions, the reporting style as written, and the
+#   chat's rules.
 #   Stops naming the problem if the file has lost its shape, rather than
 #   sending a model half its instructions.
 read_ai_reflexes <- function(path = AI_REFLEXES_FILE) {
@@ -52,7 +53,8 @@ read_ai_reflexes <- function(path = AI_REFLEXES_FILE) {
        persona = gsub("\\s+", " ", section("Persona")),
        reflexes = reflexes,
        prohibitions = sub("^- ", "", grep("^- ", parts[["Prohibitions"]], value = TRUE)),
-       style = section("Reporting style"))
+       style = section("Reporting style"),
+       chat = sub("^- ", "", grep("^- ", strsplit(section("Chat"), "\n")[[1]], value = TRUE)))
 }
 
 # The system prompt every written passage gets: the persona, the reflexes,
