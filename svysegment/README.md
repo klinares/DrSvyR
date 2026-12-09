@@ -52,13 +52,20 @@ longer with more respondents or items, and occupies its R process for that
 time; with one connection per process it holds up only the analyst who started
 it. Size **Max processes** to the server's memory.
 
+## The screens
+
+**Start here**, then **1. Project** (the file), **2. Design** (how the sample
+was drawn), **3. Items** (the battery and your research question), **4.
+Review** (approve the plan) and **5. Workspace**: a status strip and four cards,
+one open at a time: how many segments, items, names, and compare groups.
+
 ## What the analyst takes away
 
-Two downloads on **11. Outputs**: the report, one self-contained HTML file
-holding every table and figure, the decision log and the specification (any
-table can be saved from it as CSV), and the survey file with each respondent's
-segment and posterior probabilities added. The session's working folder is
-temporary and is deleted when the tab closes.
+One download, **Download report** on the Workspace's status strip: a
+self-contained HTML file holding every table and figure, the decision log and
+the specification. Any table can be saved from it as CSV. No respondent-level
+file leaves the app. The session's working folder is temporary and is deleted
+when the tab closes.
 
 ## What is where
 
