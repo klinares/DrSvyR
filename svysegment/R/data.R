@@ -419,6 +419,8 @@ assert_design_ok <- function(checks) {
 # claim, basis: the report's status row for the replicate set
 # narrower: the report's sentence when design intervals are the narrower ones
 # strata: whether strata exist, so a statement about them can be left out
+# estimator: "design-based", or "model-based" under a quota; estimator_label
+#   is the same word capitalised, for legends and column names
 # A quota sample's intervals are model-based, and "margin of error" is not
 #   used for them.
 design_words <- function(kind = "documented", quota = FALSE, n_psu, n_strata = 1L) {
@@ -466,6 +468,9 @@ design_words <- function(kind = "documented", quota = FALSE, n_psu, n_strata = 1
     stop("Unknown design kind: ", kind, call. = FALSE))
 
   documented = kind == "documented"
+  # The estimator word for every label, caption and column that names it.
+  w$estimator = if (quota) "model-based" else "design-based"
+  w$estimator_label = if (quota) "Model-based" else "Design-based"
   w$technical = w$technical %||% w$method
   w$claim = w$claim %||% "Every standard error comes from one replicate set"
   w$narrower = w$narrower %||% "The design-based intervals are the narrower ones here."
@@ -750,15 +755,6 @@ plot_items <- function(frame, title = "Response distribution") {
 # The persona the model writes as is in www/ai_reflexes.md (ai_persona(),
 #   ai_reflexes_prompt() in ai_reflexes.R).
 
-demo_candidates <- function(codebook, max_categories = 30L) {
-  codebook |>
-    dplyr::filter(n_distinct > 1, !is.na(label)) |>
-    dplyr::mutate(kind = dplyr::if_else(
-      n_responses > 1 & n_responses <= max_categories, "map", "cut")) |>
-    dplyr::filter(kind == "map" | n_distinct >= 5) |>
-    dplyr::arrange(variable)
-}
-
 # Every code that means "no answer" for THIS variable: the global list the
 #   analyst ticked at the Items stage, plus whatever the file declares for this
 #   column specifically.
@@ -814,30 +810,80 @@ domain_factor <- function(val, lv) {
   droplevels(factor(val, levels = lv))
 }
 
-# Labels with their counts, in code order. The count is the point: a category
-#   holding eleven people will produce an estimate no reader should act on, and
-#   that is visible here and nowhere later.
-observed_levels <- function(raw, variable, na_codes = numeric(0)) {
-  x = raw[[variable]]
+# A variable's own distribution, which is all the recode step shows: one row
+#   per value in code order, with interviews and the weighted share of the
+#   whole file. Nonresponse values are marked; they become "Not stated".
+value_table <- function(x, w, na_codes = numeric(0)) {
   v = as.numeric(unclass(x))
-  keep = !(v %in% demo_na_codes(x, na_codes))
-
-  tibble::tibble(
-    code = v[keep],
-    source_label = as.character(haven::as_factor(x))[keep]) |>
-    dplyr::count(code, source_label, name = "n") |>
+  tibble::tibble(code = v, value = as.character(haven::as_factor(x)), w = w) |>
+    dplyr::filter(!is.na(code)) |>
+    dplyr::group_by(code, value) |>
+    dplyr::summarise(n = dplyr::n(), weighted = sum(w), .groups = "drop") |>
+    dplyr::mutate(weighted = weighted / sum(w),
+                  nonresponse = code %in% demo_na_codes(x, na_codes)) |>
     dplyr::arrange(code)
 }
 
-# For a numeric variable there are no labels to show, so the distribution is
-#   what the analyst reads before choosing cut points.
-numeric_summary <- function(raw, variable, na_codes = numeric(0)) {
-  x = raw[[variable]]
-  v = as.numeric(unclass(x))
-  v = v[!(v %in% demo_na_codes(x, na_codes)) & !is.na(v)]
-  tibble::tibble(n = length(v), min = min(v), q25 = stats::quantile(v, .25),
-                 median = stats::median(v), q75 = stats::quantile(v, .75),
-                 max = max(v))
+# A cut written as a map, so one check covers both: each substantive value is
+#   given the band its number falls in. A value outside the breaks maps to ""
+#   and check_map() names it.
+cut_map <- function(x, breaks, labels, na_codes = numeric(0)) {
+  vt = dplyr::filter(value_table(x, rep(1, length(x)), na_codes), !nonresponse)
+  band = as.character(cut(vt$code, breaks = breaks, labels = labels))
+  rlang::set_names(dplyr::coalesce(band, ""), vt$value)
+}
+
+# A working convention, not a statistical rule: below about thirty interviews
+#   a level's segment mix carries an interval too wide to report.
+RECODE_MIN_N <- 30L
+
+# DESIGN section 6, rules 1 to 6. Returns every failure, each naming its rule;
+#   an empty vector means the map may be applied. map is named by the value
+#   labels as value_table() shows them; "" leaves a value without a label.
+#   rep_w is the current design's replicate weights, rows as x, with rows
+#   outside the estimates set to zero. "Not stated" is exempt from rule 6: it
+#   is made by rule 2, not by the map, and the analyst cannot merge it away.
+check_map <- function(map, x, na_codes, w, rep_w, ordered = FALSE,
+                      min_n = RECODE_MIN_N) {
+  vt = value_table(x, w, na_codes)
+  sub = vt$value[!vt$nonresponse]
+  nr = vt$value[vt$nonresponse]
+  map = trimws(dplyr::coalesce(map, ""))
+  fail = function(rule, what, vals) if (length(vals))
+    paste0("Rule ", rule, ": ", what, ": ", paste(shQuote(vals), collapse = ", "))
+
+  given = map[names(map) %in% sub]
+  tgt = given[nzchar(given)]
+  pos = match(names(tgt), sub)
+  runs = purrr::keep(split(pos, tgt), function(p) max(p) - min(p) + 1L != length(p))
+  blank = names(given)[!nzchar(given) & !grepl(NA_LABEL_PATTERNS, tolower(names(given)))]
+  folded = split(unique(tgt), tolower(unique(tgt)))
+
+  # Rules 5 and 6 need the map applied; a map rule 1 rejects cannot be.
+  out = tryCatch(apply_map(x, map[!duplicated(names(map))], na_codes),
+                 error = function(e) NULL)
+  kept = !is.na(out %||% NA)
+  lv = if (is.null(out)) character(0) else setdiff(unique(tgt), NOT_STATED)
+  small = purrr::keep(lv, function(l) sum(out == l, na.rm = TRUE) < min_n)
+  empty = purrr::keep(lv, function(l)
+    any(colSums(rep_w[out %in% l, , drop = FALSE]) <= 0))
+
+  c(fail(1, "no new category for", setdiff(sub, names(map))),
+    fail(1, "mapped more than once", unique(names(map)[duplicated(names(map))])),
+    fail(1, "not a value in the data", setdiff(names(map), vt$value)),
+    fail(2, "nonresponse must stay missing", names(map)[names(map) %in% nr & nzchar(map)]),
+    if (ordered) fail(3, "merges values that are not neighbours", names(runs)),
+    fail(4, "no new label for", blank),
+    fail(4, "labels differ only in case or spacing",
+         unlist(purrr::keep(folded, function(f) length(f) > 1))),
+    fail(4, "reserved label", intersect(unique(tgt), NOT_STATED)),
+    if (!is.null(out) && (sum(kept) != length(x) ||
+                          !isTRUE(all.equal(sum(w[kept]), sum(w)))))
+      paste0("Rule 5: totals change: ", sum(kept), " of ", length(x),
+             " interviews and ", sprintf("%.1f%%", 100 * sum(w[kept]) / sum(w)),
+             " of the weight remain"),
+    fail(6, paste("fewer than", min_n, "interviews"), small),
+    fail(6, "empty in at least one replicate", empty))
 }
 
 
@@ -915,7 +961,7 @@ build_demo_frame <- function(raw, specs, na_codes = numeric(0)) {
       stop("Unknown recode kind: ", s$kind, call. = FALSE))
 
     # Levels in the order the source variable declares them: for a mapping,
-    #   the order of the underlying codes (observed_levels() sorts on code);
+    #   the order of the underlying codes (value_table() sorts on code);
     #   for a cut, the order of the bands. That is the reader's order on
     #   anything ordinal -- least to most education, worst to best -- and it is
     #   arbitrary but stable on anything nominal.
@@ -954,48 +1000,30 @@ recode_audit <- function(raw, demo_dat, specs) {
     dplyr::arrange(variable, dplyr::desc(n))
 }
 
-# A level too small to estimate within is worth knowing before it appears in a
-#   domain table with an interval wide enough to contain everything.
-# "Not stated" is exempt from the flag. It is small by design -- the analyst
-#   chose to keep nonresponse as its own level precisely because it is small
-#   and still shifts the pooled estimates -- and it is already shown without
-#   being tested (see domain_estimates()). Flagging it would put a warning on
-#   every recode that has any nonresponse, which teaches the analyst to ignore
-#   the warning for the substantive levels too, where it matters.
-demo_counts <- function(demo_dat, min_n = 30L) {
-  purrr::imap(demo_dat, function(x, nm)
-    tibble::tibble(variable = nm, level = levels(x)) |>
-      dplyr::mutate(n = as.integer(table(x)[level]),
-                    missing = sum(is.na(x)))) |>
-    purrr::list_rbind() |>
-    dplyr::mutate(flag = dplyr::if_else(n < min_n & level != NOT_STATED,
-                                        "too small to report", NA_character_))
-}
-
 
 # Section 4 hands the observed labels to the model. It sees label text and
 #   counts, never a respondent record, and it proposes groupings for the
 #   analyst to accept or rewrite.
 #______________________________________________________________________________
 
-prompt_demo_grouping <- function(variable, label, levels_tbl, context) {
-  rows = stringr::str_glue_data(levels_tbl, "  {source_label} (n = {n})")
+prompt_demo_grouping <- function(variable, label, levels_tbl, context,
+                                 ordered = FALSE, failures = NULL) {
+  rows = stringr::str_glue_data(levels_tbl, "  {value} (n = {n})")
   stringr::str_glue(
     "ANALYST CONTEXT\n{context}\n\n",
     "VARIABLE\n  {variable}: {label}\n\n",
     "OBSERVED CATEGORIES\n{paste(rows, collapse = '\n')}\n\n",
-    "TASK\nPropose a grouping of these categories for use as a demographic",
-    " domain in survey estimation. Combine categories that are substantively",
-    " similar, and combine any category too small to estimate within -- under",
-    " about thirty respondents -- into a larger one where that is defensible.",
-    " Give every observed category a group. Use an empty string for don't",
-    " know, refused or no answer; those are grouped into one 'Not stated'",
-    " level automatically. Use an empty string for any other category only if",
-    " it should be left out of the comparison altogether. Group names should",
-    " be short and in English.\n\n",
-    "Do not suggest a reference level. Which group later comparisons are read",
-    " against is a decision about how the findings will be presented, and it",
-    " belongs to the analyst.\n\n",
+    "TASK\nPropose a grouping of these categories for use as a domain in",
+    " survey estimation. Combine categories that are substantively similar,",
+    " and combine any category too small to estimate within -- under ",
+    RECODE_MIN_N, " respondents -- into a larger one where that is defensible.",
+    " Give every category listed a group; none may be left out. Don't know,",
+    " refused and no answer are not listed: they become 'Not stated'",
+    " automatically, and no group may be called that.",
+    "{if (ordered) ' The categories are in order: merge only neighbours.' else ''}",
+    " Group names should be short, distinct and in English.\n\n",
+    "{if (length(failures)) paste0('YOUR PREVIOUS GROUPING FAILED THESE CHECKS\n',
+      paste0('  ', failures, collapse = '\n'), '\nFix every one.\n\n') else ''}",
     "Return only valid JSON, no prose and no markdown fences:\n",
     '{{"groups": [{{"source": "...", "group": "..."}}]}}')
 }

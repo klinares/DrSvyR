@@ -104,19 +104,21 @@ new_state <- function() {
     codebook = NULL, design_map = NULL, design_dat = NULL,
     design_checks = NULL, design_kind = NULL, design_quota = NULL,
     context = NULL, na_codes = NULL,
-    item_frame = NULL, item_summary = NULL, demo_specs = NULL,
-    demo_dat = NULL, demo_counts = NULL, recode_audit = NULL,
+    item_frame = NULL, item_summary = NULL,
     cfg = NULL, cfg_paths = NULL, config_readback = NULL,
     search = NULL, search_key = NULL, dimension = NULL, search_reading = NULL,
     model = NULL, model_key = NULL, model_accepted = NULL, model_dat = NULL,
-    measure = NULL, diag_reading = NULL,
+    measure = NULL, diag_reading = NULL, items_decided = NULL,
     labels = NULL, labels_drafted = NULL, labels_edited = NULL,
     labels_source = NULL, survey = NULL,
     scored = NULL, score_design = NULL, coverage = NULL, quality = NULL,
-    shares = NULL, domains = NULL, domain_reads = NULL, question = NULL,
+    shares = NULL, question = NULL,
+    # Card 4: one entry per domain added, keyed by variable; the recode being
+    #   written; and how many were examined, removed ones included.
+    domains = NULL, domain_reads = NULL, domain_draft = NULL,
+    domains_examined = 0L,
     report_summary = NULL, report_not_answered = NULL,
-    report_classification = NULL, report_html = NULL, outputs = NULL,
-    key_version = 0L,
+    ws_cleared = NULL, key_version = 0L,
     goto = NULL)
 }
 
@@ -153,14 +155,8 @@ ui <- page_fluid(
     tabPanel(WISE_TABS[2],  mod_project_ui("project")),
     tabPanel(WISE_TABS[3],  mod_design_ui("design")),
     tabPanel(WISE_TABS[4],  mod_items_ui("items")),
-    tabPanel(WISE_TABS[5],  mod_recode_ui("recode")),
-    tabPanel(WISE_TABS[6],  mod_config_ui("config")),
-    tabPanel(WISE_TABS[7],  mod_search_ui("search")),
-    tabPanel(WISE_TABS[8],  mod_model_ui("model")),
-    tabPanel(WISE_TABS[9],  mod_labels_ui("labels")),
-    tabPanel(WISE_TABS[10], mod_score_ui("score")),
-    tabPanel(WISE_TABS[11], mod_domains_ui("domains")),
-    tabPanel(WISE_TABS[12], mod_report_ui("report"))))
+    tabPanel(WISE_TABS[5],  mod_config_ui("config")),
+    tabPanel(WISE_TABS[6],  mod_workspace_ui("workspace"))))
 
 
 # ---- 7. server --------------------------------------------------------------
@@ -177,14 +173,8 @@ server <- function(input, output, session) {
   mod_project_server("project", state)
   mod_design_server("design", state)
   mod_items_server("items", state)
-  mod_recode_server("recode", state)
   mod_config_server("config", state)
-  mod_search_server("search", state)
-  mod_model_server("model", state)
-  mod_labels_server("labels", state)
-  mod_score_server("score", state)
-  mod_domains_server("domains", state)
-  mod_report_server("report", state)
+  mod_workspace_server("workspace", state)
 }
 
 

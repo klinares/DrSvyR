@@ -13,8 +13,8 @@
 
 # What is NOT in this file, deliberately: any respondent record. This is the
 #   artefact that gets forwarded. Segment prevalences, response probabilities,
-#   domain estimates and counts are aggregates; the scored data ships as the
-#   .sav beside it, which is a file people think twice about attaching.
+#   domain estimates and counts are aggregates. The app offers no scored
+#   respondent file at all.
 
 
 # ---- 1. the tables ----------------------------------------------------------
@@ -53,11 +53,11 @@ report_tables <- function(state) {
       dplyr::transmute(item, segment = group, label = seg(group),
                        position = value, se, lo, hi)
 
-  if (!is.null(state$domains)) {
-    out$domain_estimates = state$domains$dom |>
+  if (length(state$domains)) {
+    out$domain_estimates = domain_rows(state, "dom") |>
       dplyr::mutate(label = seg(segment)) |>
       dplyr::relocate(label, .after = segment)
-    out$population_shares = state$domains$marg
+    out$population_shares = domain_rows(state, "marg")
   }
 
   out$item_dictionary = dictionary_table(state)
@@ -72,11 +72,11 @@ report_tables <- function(state) {
   #   every replicate. The share of respondents assigned to a segment is a
   #   scoring check, it treats the segment boundaries as known, and it would be
   #   quoted the moment it appeared in a report next to something that looked
-  #   like it. It stays on the Scoring screen, where it is labelled as a check
-  #   and shown beside the prevalence it should not be confused with.
+  #   like it. It stays under the evidence on the Names card, labelled as a
+  #   check and shown beside the prevalence it should not be confused with.
   out$assignment_quality = state$quality
   out$design_checks = state$design_checks
-  out$recode_audit = state$recode_audit
+  out$recode_audit = domain_rows(state, "audit")
 
   purrr::compact(out)
 }
@@ -360,7 +360,8 @@ build_report_html <- function(state, summary_text = NULL,
       "<label>Domain</label><select id=\"dom-var\"></select>",
       dl_button("domain_estimates", "Download all three"),
       "</div>",
-      "<div id=\"dom-table\"></div>"),
+      if (has("domain_estimates")) "<div id=\"dom-table\"></div>"
+      else "<p class=note>No groups were compared in this analysis.</p>"),
 
     tab_section("shares",
       "<h2>Population shares</h2>",
@@ -454,8 +455,8 @@ build_report_html <- function(state, summary_text = NULL,
            "</title>"),
     "<style>", REPORT_CSS, REPORT_TAB_CSS, "</style>",
     "</head><body>",
-    # Outside the width-limited wrap so it spans the page. The analyst sets
-    #   this on the Outputs screen; it is written into the file, because the
+    # Outside the width-limited wrap so it spans the page. Set by the
+    #   administrator in app.R; it is written into the file, because the
     #   report is opened later, elsewhere, by people who never saw this app.
     paste0("<div style=\"background:#b40404;color:#fff;text-align:center;",
            "font-weight:700;letter-spacing:0.06em;padding:5px 0;",

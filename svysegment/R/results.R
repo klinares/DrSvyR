@@ -27,7 +27,7 @@ score_respondents <- function(state) {
   cfg = state$cfg
   fr = state$item_frame
 
-  frame = dplyr::bind_cols(state$design_dat, fr$item_dat, state$demo_dat)
+  frame = dplyr::bind_cols(state$design_dat, fr$item_dat)
   pred = predict_segments(frame, state$model$fit, cfg$items, cfg$min_items)
 
   dplyr::bind_cols(frame, pred) |>
@@ -192,34 +192,17 @@ domain_marginals <- function(dat, aux, rep_des, keep = NULL) {
 #   replicate, so the intervals carry the design variance of the classification
 #   table and the cross-tab together rather than treating the first as known.
 
-domain_estimates <- function(state, tick = NULL) {
-  cfg = state$cfg
+# scored is the whole scored frame carrying the aux columns, and rep_des the
+#   replicate set built on the WHOLE frame with those columns added; keep picks
+#   out the respondents the model could place. Restricting the weights rather
+#   than rebuilding the design on the survivors is the unconditional
+#   subpopulation approach, and it is what makes the degrees of freedom below
+#   the degrees of freedom of the sample that was drawn rather than of whoever
+#   happened to answer enough items. K is the number of segments; weight names
+#   the weight column.
+domain_estimates <- function(scored, aux, rep_des, keep, K, weight, tick = NULL) {
+  scored = scored[keep, , drop = FALSE]
 
-  # rep_des is the replicate set built on the WHOLE frame; keep picks out the
-  #   respondents the model could place. Restricting the weights rather than
-  #   rebuilding the design on the survivors is the unconditional subpopulation
-  #   approach, and it is what makes the degrees of freedom below the degrees
-  #   of freedom of the sample that was drawn rather than of whoever happened
-  #   to answer enough items.
-  rep_des = state$score_design$rep_des
-  keep = state$score_design$keep
-
-  # The domain columns were copied into the scored frame when scoring ran. A
-  #   recode changed after that would leave these tables describing the old
-  #   grouping while the report labels them with the new one.
-  if (!is.null(state$demo_dat)) {
-    stale = purrr::keep(cfg$aux, function(v)
-      !identical(as.character(state$scored[[v]]),
-                 as.character(state$demo_dat[[v]])))
-    if (length(stale))
-      stop("The recode for ", paste(stale, collapse = ", "), " changed after ",
-           "respondents were scored. Score again before estimating domains.",
-           call. = FALSE)
-  }
-
-  scored = state$scored[keep, , drop = FALSE]
-
-  K = state$dimension
   crit = qt(0.975, degf(rep_des))
   post_cols = paste0("post_segment", seq_len(K))
 
@@ -234,14 +217,14 @@ domain_estimates <- function(state, tick = NULL) {
   #   source file declares. A category the file remembers and the data does not
   #   have is not a category.
   scored = dplyr::mutate(scored,
-                         dplyr::across(dplyr::all_of(cfg$aux), droplevels))
+                         dplyr::across(dplyr::all_of(aux), droplevels))
 
   # levels() is NULL on anything that is not a factor, and outer(x, NULL)
   #   silently yields a matrix with no columns, so the estimate vector comes
   #   back short and the failure surfaces several functions later as a
   #   dimension error naming neither the variable nor the cause. Checked here,
   #   where the message can name it.
-  meta = purrr::map(cfg$aux, function(v) {
+  meta = purrr::map(aux, function(v) {
     lv = levels(scored[[v]])
     check_dims(length(lv) > 0, TRUE, paste0("Domain variable '", v, "'"),
                paste("It is not a factor in the scored frame, so it has no",
@@ -254,7 +237,7 @@ domain_estimates <- function(state, tick = NULL) {
 
   # Unweighted: a plain cross-tab with binomial standard errors, as if the
   #   respondents had been drawn independently.
-  naive = purrr::map(cfg$aux, function(v) {
+  naive = purrr::map(aux, function(v) {
     grid = dplyr::filter(meta, variable == v) |>
       dplyr::select(level, segment)
     scored |>
@@ -287,7 +270,7 @@ domain_estimates <- function(state, tick = NULL) {
   # svyby splits the design by the domain and runs svymean of the segment
   #   factor inside each level. Columns are read by position because svyby's
   #   naming for a factor outcome varies by version.
-  design = purrr::map(cfg$aux, function(v) {
+  design = purrr::map(aux, function(v) {
     lv = levels(scored[[v]])
     sb = as.data.frame(survey::svyby(~ .segf, reformulate(v), rep_des,
                                      survey::svymean, na.rm = TRUE))
@@ -326,7 +309,7 @@ domain_estimates <- function(state, tick = NULL) {
 
   if (!is.null(tick)) tick("corrected")
 
-  # The posterior columns are named from state$dimension while the frame was
+  # The posterior columns are named from K while the frame was
   #   written by whatever model last scored. If those disagree the subset
   #   fails on a name rather than a dimension, which says nothing useful.
   missing_post = setdiff(post_cols, names(scored))
@@ -348,7 +331,7 @@ domain_estimates <- function(state, tick = NULL) {
   #   surfaces several functions later as a dimension error naming neither the
   #   variable nor the cause. Checked in the meta block above, where the
   #   message can name the variable.
-  M_list = purrr::map(cfg$aux, function(v) {
+  M_list = purrr::map(aux, function(v) {
     M = outer(as.character(scored[[v]]), levels(scored[[v]]), "==") + 0
     M[is.na(M)] = 0
     M
@@ -367,7 +350,7 @@ domain_estimates <- function(state, tick = NULL) {
     structure(out, ok = isTRUE(attr(B, "rcond") >= BCH_RCOND_MIN))
   }
 
-  est = theta(scored[[cfg$weight]])
+  est = theta(scored[[weight]])
   if (!isTRUE(attr(est, "ok")))
     stop("The classification table is too close to singular to invert on the ",
          "full sample (reciprocal condition number below ", BCH_RCOND_MIN,
@@ -419,7 +402,7 @@ domain_estimates <- function(state, tick = NULL) {
                   as.numeric(crossprod(M, w_rep))))),
       use.names = FALSE)
   }
-  w_est = wald_theta(scored[[cfg$weight]])
+  w_est = wald_theta(scored[[weight]])
   w_rv = replicate_variance(rep_des, wald_theta, w_est, keep = keep)
   w_V = w_rv$V
 
@@ -463,6 +446,25 @@ resolved_pairs <- function(res, variable, labels, alpha = 0.05) {
                      est = "Design-based", wald = res$wald, alpha = alpha)
 }
 
+# One domain on card 4: its recode applied to the scored frame and to the
+#   score design, then the three estimators and the population composition.
+#   Nothing else in state is read or written, so adding a domain cannot touch
+#   the search, the model, the intervals or the names.
+estimate_domain <- function(scored, design, x, v, K, weight, tick = NULL) {
+  scored[[v]] = x
+  rep_des = design$rep_des
+  rep_des$variables[[v]] = x
+  out = domain_estimates(scored, v, rep_des, design$keep, K, weight, tick)
+  out$marg = domain_marginals(scored, v, rep_des, design$keep)
+  out
+}
+
+# The domains added on card 4, one table across all of them, for the report.
+domain_rows <- function(state, what) {
+  if (!length(state$domains)) return(NULL)
+  purrr::list_rbind(purrr::map(unname(state$domains), what))
+}
+
 
 # Section 5
 #______________________________________________________________________________
@@ -499,10 +501,11 @@ DOMAIN_Y_WRAP <- 18L
 domain_facet_cols <- function(n_groups) min(3L, max(1L, as.integer(n_groups)))
 
 plot_domain <- function(dom, variable, labels, level_order = NULL,
-                        width = FIG_WIDTH_IN) {
+                        width = FIG_WIDTH_IN, estimator_label = "Design-based") {
   d = dom |>
     dplyr::filter(variable == !!variable) |>
     dplyr::mutate(group = labels[segment])
+  levels(d$estimator)[levels(d$estimator) == "Design-based"] = estimator_label
 
   ord = level_order %||% sort(unique(d$level))
   ord = ord[ord %in% d$level]
@@ -564,126 +567,10 @@ plot_domain_height <- function(dom, variable, labels, level_order = NULL,
   max(3.0, min(9.0, h))
 }
 
-#   1. The delivered data file
-#   2. Tables
-#   3. The report
-
-# Three kinds of output. A data file the analyst opens in the software they
-#   already use, carrying everything the source file had plus what the model
-#   found. Tables as CSV, because that is what gets pasted into other work. And
-#   a report that is source material for someone writing to policymakers, not a
-#   finished argument.
-
-# Requires: haven, readr, dplyr, purrr, fs
-
-
-# Section 1 delivers the data.
-#______________________________________________________________________________
-
-# Everything from the source file is carried over and the new columns are
-#   appended, so the analyst is not asked to join anything.
-
-# The posteriors and the correction weights travel with the assignment, not
-#   instead of it. Cross-tabulating a modal assignment on its own reintroduces
-#   exactly the attenuation the corrected column removes, and the variable
-#   label says so, because that is the one place a reader will look.
-
-# Identifiers are compared as text throughout. They arrive as labelled doubles,
-#   plain integers or character strings depending on the file, and the only
-#   thing that has to be true is that the same respondent produces the same key
-#   on both sides of a join. format() rather than as.character() because
-#   as.character(100000) is "1e+05" on some values and "100000" on others.
-id_key <- function(x) {
-  x = unclass(x)
-  if (is.numeric(x)) format(x, scientific = FALSE, trim = TRUE)
-  else as.character(x)
-}
-
-export_data <- function(state, format = c("sav", "dta")) {
-  format = match.arg(format)
-
-  new_cols = {
-    state$scored |>
-      dplyr::select(id, segment, max_posterior, n_items_answered,
-                    dplyr::starts_with("post_segment")) |>
-      dplyr::mutate(
-        segment = haven::labelled(
-          as.integer(segment),
-          labels = rlang::set_names(seq_len(nrow(state$labels)),
-                                    state$labels$Label),
-          label = paste("Segment. Modal assignment: it is an error-prone",
-                        "measurement and cross-tabulating it alone",
-                        "understates group differences. Use the posterior",
-                        "columns for anything beyond description.")),
-        max_posterior = haven::labelled(
-          max_posterior,
-          label = "Certainty of the assignment (0 to 1)"),
-        n_items_answered = haven::labelled(
-          as.integer(n_items_answered),
-          label = "Items answered in the battery"))
-  }
-
-  # The identifier is joined on as text, not coerced to a number. A file whose
-  #   id is "xc321" rather than 321 would otherwise become NA on one side of
-  #   this join, every row would fail to match, and the delivered file would
-  #   come back with empty score columns and no error anywhere.
-  out = state$raw |>
-    dplyr::mutate(.wise_id = id_key(state$raw[[state$design_map[["id"]]]])) |>
-    dplyr::left_join(
-      dplyr::mutate(dplyr::rename(new_cols, .wise_id = id),
-                    .wise_id = id_key(.wise_id)),
-      by = ".wise_id")
-
-  # Checked rather than assumed. A join that matched nothing is the silent
-  #   version of this failure, and it looks exactly like a run where nobody
-  #   could be scored.
-  # Counted from the keys rather than from a column of the joined frame. A
-  #   survey file that already has a variable called "segment" makes dplyr
-  #   suffix both sides to .x and .y, out[["segment"]] is then NULL, and a
-  #   check meant to catch a failed join would have halted a good run.
-  matched = sum(id_key(state$raw[[state$design_map[["id"]]]]) %in%
-                  id_key(new_cols$id))
-
-  if (matched == 0L && nrow(new_cols) > 0L)
-    stop("No respondent in the delivered file matched a scored record. The ",
-         "identifier in the survey file and the one carried through scoring ",
-         "do not agree, so nothing can be joined back. Check the id variable ",
-         "chosen on the Design screen.", call. = FALSE)
-
-  # The same collision affects the delivered columns themselves: if the source
-  #   file already carries a name this workflow adds, both survive as .x and
-  #   .y. Named rather than silently delivered.
-  clash = intersect(setdiff(names(new_cols), "id"), names(state$raw))
-  if (length(clash))
-    warning("The survey file already has ", paste(clash, collapse = ", "),
-            ". Those columns appear twice in the delivered file, suffixed .x ",
-            "for yours and .y for the ones added here.", call. = FALSE)
-
-  out = dplyr::select(out, -.wise_id)
-
-  path = wise_path("output",
-                   paste0(fs::path_ext_remove(fs::path_file(state$data_file)),
-                          "_wise.", format))
-
-  # write_sav and write_dta both cap name and label lengths, and a generated
-  #   label can exceed them. Failing here after a long run is avoidable.
-  # SPSS caps names at 32 characters and two source columns can collide once
-  #   truncated. Left alone the second silently overwrites the first in the
-  #   delivered file, which is the kind of thing an analyst discovers months
-  #   later while wondering why a variable looks wrong.
-  nm = substr(names(out), 1, 32)
-  if (anyDuplicated(nm)) {
-    clash = unique(nm[duplicated(nm)])
-    nm = substr(make.unique(nm, sep = "_"), 1, 32)
-    warning("Variable names collided after truncation and were made unique: ",
-            paste(clash, collapse = ", "), call. = FALSE)
-  }
-  names(out) = nm
-  if (identical(format, "sav")) haven::write_sav(out, path)
-  else haven::write_dta(out, path)
-
-  path
-}
+# Two kinds of output: tables as CSV, because that is what gets pasted into
+#   other work, and a report that is source material for someone writing to
+#   policymakers, not a finished argument. No respondent-level file leaves the
+#   app.
 
 # Tables and figures refer to items by their variable name, because that is
 #   what the analyst will look up in their own files. Anyone reading the report
@@ -858,17 +745,18 @@ status_table <- function(w) {
 #   plainly what the analysis does not answer -- which is the section that
 #   keeps the framing honest.
 
-# One domain's written reading. Used by the Results screen and, for any domain
-#   not read there, by the report build, so the two cannot differ.
+# One domain's written reading. Used by card 4 and, for any domain not read
+#   there, by the report download, so the two cannot differ.
 read_domain <- function(state, v) {
+  d = state$domains[[v]]
   llm_write(
     prompt_domain_read(
-      state$domains$dom, state$domains$marg, v,
+      d$dom, d$marg, v,
       labels = state$labels$Label,
       context = state$context %||% "",
-      values_header = state$domains$values_header,
-      est = "Design-based", wald = state$domains$wald,
-      var_label = aux_label(state$cfg, v)),
+      values_header = d$values_header,
+      est = "Design-based", wald = d$wald,
+      var_label = aux_label(state, v)),
     c("finding", "caution"))
 }
 
@@ -886,7 +774,7 @@ model_evidence <- function(state) {
     paste0("  ", k, ". ", state$labels$Label[k], ". ",
            state$labels$Description[k] %||% "", "\n     Stands out on: ",
            paste(segment_evidence(state, k), collapse = "; ")))
-  ratio = design_width_ratio(state$domains$dom)
+  ratio = design_width_ratio(domain_rows(state, "dom"))
   dw = cfg_design_words(state)
 
   paste(c(
@@ -895,8 +783,8 @@ model_evidence <- function(state) {
       "  Every interval is from a %s with %d replicates and",
       "%d design degrees of freedom."), dw$name, m$replicates, m$degf),
     if (is.finite(ratio)) sprintf(paste(
-      "  Across the domain estimates, design-based intervals are a median %.2f",
-      "times as wide as unweighted ones."), ratio),
+      "  Across the domain estimates, %s intervals are a median %.2f",
+      "times as wide as unweighted ones."), dw$estimator, ratio),
     block("THE BATTERY (variable: question)", items),
     block("THE SEARCH (one row per number of segments fitted)",
           log_table(state$search$stats)),
@@ -922,7 +810,7 @@ prompt_report_summary <- function(state) {
   #   variables the report never defines -- "differ by fs2, idio2, edre" --
   #   because the codebook table covers the battery only.
   reads = purrr::imap_chr(state$domain_reads %||% list(),
-                          function(r, v) paste0(aux_label(state$cfg, v),
+                          function(r, v) paste0(aux_label(state, v),
                                                 ": ", r$finding))
   q = state$question %||% ""
 
@@ -1007,7 +895,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
   add(blk("p", dw$drawn))
 
   # Stated as a measured ratio, and read three ways because all three happen.
-  ratio = design_width_ratio(state$domains$dom)
+  ratio = design_width_ratio(domain_rows(state, "dom"))
   if (!is.na(ratio))
     add(blk("p", paste(
       "On this survey and these quantities, accounting for the design changed",
@@ -1055,7 +943,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
   if (!is.null(state$measure)) {
     add(blk("plot", plot_profiles_ci(state$measure$profile, labs),
             paste("Each segment's position on every question. Bands are 95 per",
-                  "cent design-based intervals; where two bands overlap, the",
+                  "cent", dw$estimator, "intervals; where two bands overlap, the",
                   "data do not separate those segments on that item."),
             plot_profiles_height(labs)))
   }
@@ -1092,15 +980,20 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
   # ---- domains --------------------------------------------------------------
 
   add(blk("h2", "How they differ across groups"))
+  if (!length(state$domains))
+    add(blk("p", "No groups were compared in this analysis."))
+  if (length(state$domains)) {
+  dom = domain_rows(state, "dom")
+  marg = domain_rows(state, "marg")
   add(blk("p", paste(
     "Each quantity is reported three ways. Unweighted ignores the survey",
-    "design. Design-based accounts for it.",
+    "design.", dw$estimator_label, "accounts for it.",
     "Corrected additionally removes the flattening that placing people into",
     "groups introduces. The gap from the first to the second is what ignoring",
     "the design costs; the gap from the second to the third is what the",
     "placement costs.")))
 
-  if (any(state$domains$dom$level == NOT_STATED))
+  if (any(dom$level == NOT_STATED))
     add(blk("p", paste(
       "Respondents who refused, said they did not know, or gave no answer to a",
       "demographic question are kept as their own level, \u201cNot stated\u201d,",
@@ -1117,28 +1010,27 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
     "interval is not to be believed; it is shown so the difference is",
     "visible.")))
 
-  purrr::walk(cfg$aux, function(v) {
-    add(blk("h3", aux_heading(cfg, v)))
+  purrr::walk(names(state$domains), function(v) {
+    add(blk("h3", aux_heading(state, v)))
     if (!is.null(state$domain_reads[[v]])) {
       add(blk("p", state$domain_reads[[v]]$finding))
       add(blk("p", paste("What accounting for the design changed:",
                          state$domain_reads[[v]]$caution)))
     }
-    purrr::walk(strsplit(resolved_pairs(state$domains, v, labs), "\n")[[1]],
+    purrr::walk(strsplit(resolved_pairs(state$domains[[v]], v, labs), "\n")[[1]],
                 function(t) {
                   t = trimws(t)
                   if (nzchar(t) && !grepl("^Criterion", t)) add(blk("tick", t))
                 })
 
     # The declared factor order, so the figure and the table under it agree.
-    ord = aux_levels(state, v) %||%
-          unique(state$domains$marg$level[state$domains$marg$variable == v])
+    ord = aux_levels(state, v) %||% unique(marg$level[marg$variable == v])
 
-    add(blk("plot", plot_domain(state$domains$dom, v, labs, ord),
-            aux_label(cfg, v),
-            plot_domain_height(state$domains$dom, v, labs, ord)))
-    add(blk("table", marginal_table(state$domains$marg, v),
-            paste0("Composition of the population: ", aux_label(cfg, v))))
+    add(blk("plot", plot_domain(dom, v, labs, ord,
+                                estimator_label = dw$estimator_label),
+            aux_label(state, v), plot_domain_height(dom, v, labs, ord)))
+    add(blk("table", marginal_table(marg, v),
+            paste0("Composition of the population: ", aux_label(state, v))))
   })
 
   # domain_separations() uses the replicate covariance where it has one and
@@ -1146,7 +1038,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
   #   carry it now, so the first branch is what runs; the second is kept
   #   because the fallback is still reachable and a report that describes a
   #   test which did not run is worse than one that describes a weaker rule.
-  add(blk("box", if (!is.null(state$domains$wald)) paste(
+  add(blk("box", if (!is.null(state$domains[[1]]$wald)) paste(
     "Technical. Pairs are separated by a design-based Wald test on the",
     "difference, using the replicate covariance between the two estimates and",
     "Holm-adjusted within each domain. The tests run on the design-based",
@@ -1167,6 +1059,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
     "replicate covariance between the domain estimates was not available for",
     "this run, and a test needs the covariance, not just the two standard",
     "errors.")))
+  }
 
   # ---- confidence -----------------------------------------------------------
 

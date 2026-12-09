@@ -1,11 +1,5 @@
 # ui_data.R for DrSvyR
-# Screens 1 to 4: project, design, items, domains.
-
-# Merged from:
-#   mod_project.R
-#   mod_design.R
-#   mod_items.R
-#   mod_recode.R
+# Screens 1 to 4: project, design, items, review.
 
 # ---- mod_project -------------------------------------------------------
 
@@ -46,8 +40,8 @@ mod_project_server <- function(id, state) {
     # The work folder is made for the analyst rather than chosen by them.
 
     # A per-session temporary folder (see open_session_folder() in core.R),
-    #   deleted when the session ends. Its contents leave as the two downloads
-    #   on the Outputs screen. assert_outside_repo() is trivially satisfied and
+    #   deleted when the session ends. The report leaves as the one download on
+    #   the Workspace. assert_outside_repo() is trivially satisfied and
     #   stays as the guard against a future edit pointing it at a real path.
     ensure_work_dir <- function() {
       if (!is.null(state$work_dir)) return(invisible(state$work_dir))
@@ -119,10 +113,9 @@ mod_project_server <- function(id, state) {
         tags$p(format(nrow(state$raw), big.mark = ","), " respondents, ",
                format(ncol(state$raw), big.mark = ","), " variables."),
         tags$p(class = "text-muted",
-               "Nothing is written back to this file. The report and a copy ",
-               "of this survey with segments added are yours to download ",
-               "on the Outputs screen; everything is deleted when you close the ",
-               "session."),
+               "Nothing is written back to this file. The report is yours to ",
+               "download on the Workspace; everything is deleted when you close ",
+               "the session."),
         tags$p("Continue to ", tags$strong("2. Design"), "."))
     })
   })
@@ -219,16 +212,20 @@ mod_design_server <- function(id, state) {
       # A different design is a different replicate set, and its kind and
       #   quota box are frozen in the configuration. So the configuration and
       #   everything from the intervals on are cleared and Review asks again.
-      #   The search and its fits stay: they do not use the design.
+      #   The search, its fits and the names stay: they do not use the design.
       if (!identical(list(map, kind, quota), list(state$design_map,
                                                   state$design_kind,
-                                                  state$design_quota)))
+                                                  state$design_quota))) {
+        if (!is.null(state$measure))
+          state$ws_cleared <- as.list(rlang::set_names(
+            rep("the design changed on 2. Design", 4), c("c1", "c2", "c3", "c4")))
         walk(c("cfg", "cfg_paths", "config_readback", "model", "model_key",
                "model_dat", "model_accepted", "measure", "diag_reading",
-               "scored", "score_design", "coverage", "quality", "shares",
-               "domains", "domain_reads", "report_summary",
-               "report_not_answered", "report_html", "outputs"),
+               "items_decided", "scored", "score_design", "coverage", "quality",
+               "shares", "domains", "domain_reads", "domain_draft",
+               "report_summary", "report_not_answered"),
              function(nm) state[[nm]] <- NULL)
+      }
 
       state$design_map <- map
       state$design_kind <- kind
@@ -477,7 +474,7 @@ mod_items_server <- function(id, state) {
 
       state$item_frame <- fr
       state$item_summary <- item_summary(fr)
-      # Carried forward: the recode stage needs the same codes so a "don't
+      # Carried forward: card 4 of the Workspace needs the same codes so a "don't
       #   know" is missing in a demographic exactly as it is in an item.
       state$na_codes <- as.numeric(input$na_codes)
     })
@@ -528,330 +525,147 @@ mod_items_server <- function(id, state) {
   })
 }
 
-# ---- mod_recode --------------------------------------------------------
+# ---- mod_config --------------------------------------------------------
 
-# Stage 4: collapse the demographic and attitudinal domains.
+# Stage 4: review the specification and commit to it.
 
-# One control per observed category. Typing the same group name against two
-#   categories merges them; leaving one blank treats it as missing. That is the
-#   whole interaction, and it is deliberately literal: a drag-and-drop grouping
-#   would be quicker and would hide which source label went where, which is the
-#   one thing the audit exists to show.
+# The last point at which anything can be changed cheaply. After this the
+#   search runs, and going back means going back through it. Domains are not
+#   part of it: they are added on the Workspace and never change the model.
 
-# Suggestions are made by a single button covering every variable at once.
-#   Registering one observer per dynamically drawn button stacks duplicates
-#   every time the categories are reloaded, and the duplicates fire silently.
-
-mod_recode_ui <- function(id) {
+mod_config_ui <- function(id) {
   ns <- NS(id)
   tagList(
     uiOutput(ns("gate")),
-    uiOutput(ns("picker")),
-    uiOutput(ns("editors")),
-    uiOutput(ns("apply_row")),
-    uiOutput(ns("results"))
+    uiOutput(ns("body"))
   )
 }
 
 
-mod_recode_server <- function(id, state) {
+mod_config_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
     output$gate <- renderUI({
-      if (is.null(state$item_frame))
-        tags$p(class = "text-muted", "Choose a battery in Items first.")
+      missing <- c(
+        if (is.null(state$design_dat)) "the design",
+        if (is.null(state$item_frame)) "a battery")
+      if (length(missing))
+        tags$p(class = "text-muted",
+               "Still to do: ", paste(missing, collapse = ", "), ".")
     })
 
-    na_codes <- reactive(as.numeric(state$na_codes %||% numeric(0)))
+    cfg <- reactive({
+      req(state$design_dat, state$item_frame)
+      build_cfg(state)
+    })
 
-    output$picker <- renderUI({
-      req(state$item_frame, state$codebook)
-      cand <- demo_candidates(state$codebook) |>
-        filter(!variable %in% state$item_frame$items)
+    output$body <- renderUI({
+      req(cfg())
       tagList(
-        tags$h4("Domains"),
-        help_box("domains_pick"),
-        selectizeInput(ns("vars"), NULL, multiple = TRUE, width = "100%",
-                       choices = set_names(cand$variable,
-                                           paste0(cand$variable, " \u2014 ", cand$label)),
-                       options = list(placeholder = "Choose the demographics")),
-        actionButton(ns("load"), "Show categories"))
-    })
+        tags$h4("The analysis as configured"),
+        help_box("config"),
+        tableOutput(ns("summary")),
 
-    # Held in a reactiveVal rather than recomputed, so the editors do not reset
-    #   every time an unrelated input changes.
-    loaded <- reactiveVal(NULL)
-
-    observeEvent(input$load, {
-      req(length(input$vars) >= 1)
-      loaded(map(input$vars, function(v) {
-        row <- filter(state$codebook, variable == v)
-        kind <- if (row$n_responses > 1 && row$n_responses <= 30) "map" else "cut"
-        list(variable = v, label = row$label, kind = kind,
-             levels = if (kind == "map")
-               observed_levels(state$raw, v, na_codes()) else NULL,
-             summary = if (kind == "cut")
-               numeric_summary(state$raw, v, na_codes()) else NULL)
-      }) |> set_names(input$vars))
-    })
-
-    output$editors <- renderUI({
-      req(loaded())
-      map(loaded(), function(L) {
-        if (identical(L$kind, "map")) {
-          rows <- map(seq_len(nrow(L$levels)), function(i) {
-            fluidRow(
-              column(6, tags$p(style = "margin-top:6px;",
-                               L$levels$source_label[i],
-                               tags$span(class = "text-muted",
-                                         paste0("  (n = ", L$levels$n[i], ")")))),
-              column(6, textInput(ns(paste0("map_", L$variable, "_", i)), NULL,
-                                  value = L$levels$source_label[i],
-                                  width = "100%")))
-          })
-          tagList(
-            tags$hr(),
-            tags$h5(paste0(L$variable, " \u2014 ", L$label)),
-            help_box("recode_map"),
-            textInput(ns(paste0("name_", L$variable)),
-                      "Name to use in the report", width = "100%",
-                      value = L$label %||% L$variable),
-            rows,
-            selectInput(ns(paste0("ref_", L$variable)), "Reference level",
-                        choices = c("choose one" = ""), width = "50%"))
-        } else {
-          tagList(
-            tags$hr(),
-            tags$h5(paste0(L$variable, " \u2014 ", L$label)),
-            help_box("recode_cut"),
-            textInput(ns(paste0("name_", L$variable)),
-                      "Name to use in the report", width = "100%",
-                      value = L$label %||% L$variable),
-            tableOutput(ns(paste0("num_", L$variable))),
-            textInput(ns(paste0("brk_", L$variable)), "Cut points",
-                      value = "", width = "50%",
-                      placeholder = "lowest, cut, cut, ..., Inf"),
-            textInput(ns(paste0("lab_", L$variable)), "Band names",
-                      value = "", width = "50%",
-                      placeholder = "one fewer name than cut points"),
-            selectInput(ns(paste0("ref_", L$variable)), "Reference level",
-                        choices = c("choose one" = ""), width = "50%"))
-        }
-      })
-    })
-
-    # The reference dropdowns offer only groups that currently exist, so they
-    #   follow whatever the analyst types and cannot name a group that was
-    #   renamed or removed. Deliberately not proposed by the model: which level
-    #   the findings are read against is a presentation decision.
-    group_names <- reactive({
-      req(loaded())
-      map(loaded(), function(L) {
-        vals <- if (identical(L$kind, "map")) {
-          map_chr(seq_len(nrow(L$levels)), function(i)
-            input[[paste0("map_", L$variable, "_", i)]] %||% "")
-        } else {
-          str_trim(str_split(input[[paste0("lab_", L$variable)]] %||% "",
-                             ",")[[1]])
-        }
-        sort(unique(vals[nzchar(vals)]))
-      }) |> set_names(names(loaded()))
-    })
-
-    # choices is a named list, not a named character vector. An update message
-    #   is serialised to JSON on its way to the browser, and jsonlite turns a
-    #   named atomic vector into an object only under keep_vec_names, which it
-    #   warns about on every call and has said it will stop supporting. A list
-    #   is what it asks for and produces the same dropdown.
-    observe({
-      iwalk(group_names(), function(ch, nm) {
-        if (!length(ch)) return()
-        opts <- stats::setNames(as.list(c("", ch)), c("choose one", ch))
-        updateSelectInput(session, paste0("ref_", nm),
-                          choices = opts,
-                          selected = isolate(input[[paste0("ref_", nm)]]) %||% "")
-      })
-    })
-
-    # Numeric summaries are rendered per variable, so the outputs are created
-    #   when the variables are loaded rather than declared in the UI up front.
-    observeEvent(loaded(), {
-      walk(loaded(), function(L) {
-        if (identical(L$kind, "cut"))
-          output[[paste0("num_", L$variable)]] <- renderTable(L$summary)
-      })
-    })
-
-    # An empty box means missing, which is correct and invisible: it reads as
-    #   "not filled in yet" rather than as a decision. Listing the consequence
-    #   before Apply is the difference between choosing to drop a category and
-    #   discovering afterwards that you did.
-    to_missing <- reactive({
-      req(loaded())
-      map(loaded(), function(L) {
-        if (!identical(L$kind, "map")) return(NULL)
-        tgt <- map_chr(seq_len(nrow(L$levels)), function(i)
-          input[[paste0("map_", L$variable, "_", i)]] %||% "")
-        blank <- !nzchar(tgt)
-        if (!any(blank)) return(NULL)
-        tibble(variable = L$variable,
-               source_label = L$levels$source_label[blank],
-               n = L$levels$n[blank])
-      }) |> list_rbind()
-    })
-
-    output$apply_row <- renderUI({
-      req(loaded())
-      n_map <- sum(map_chr(loaded(), "kind") == "map")
-      drop <- to_missing()
-
-      tagList(
         tags$hr(),
-        if (n_map > 0)
-          tagList(
-            actionButton(ns("suggest"),
-                         paste0("Suggest groupings (", n_map, " call",
-                                if (n_map != 1) "s" else "", ")")),
-            tags$span(class = "text-muted",
-                      "  Fills the boxes. Nothing is applied until you press ",
-                      "Apply recodes.")),
+        actionButton(ns("readback"), "Read this back in plain language"),
+        tags$span(class = "text-muted", "  One call. Optional."),
+        uiOutput(ns("readback_out")),
 
-        if (!is.null(drop) && nrow(drop) > 0)
-          warn_box(
-            tags$strong("These categories will be treated as missing:"),
-            tags$ul(map(seq_len(nrow(drop)), function(i)
-              tags$li(drop$variable[i], ": ", drop$source_label[i],
-                      " (n = ", drop$n[i], ")"))),
-            tags$div("Respondents in these categories are dropped from every ",
-                     "estimate involving that domain. Type a group name to ",
-                     "keep them.")),
-
-        tags$br(),
-        actionButton(ns("apply"), "Apply recodes", class = "btn-primary"))
+        tags$hr(),
+        help_box("config_commit"),
+        actionButton(ns("commit"), "Approve and write the configuration",
+                     class = "btn-primary"),
+        uiOutput(ns("written")))
     })
 
-    # One observer, one pass over every labelled variable. A failure on one
-    #   variable is reported and the rest continue: a proposal is a convenience
-    #   and losing it should not cost the others.
-    observeEvent(input$suggest, {
-      req(loaded())
-      targets <- keep(loaded(), function(L) identical(L$kind, "map"))
-      withProgress(message = "Asking", value = 0, {
-        iwalk(targets, function(L, nm) {
-          incProgress(1 / length(targets), detail = nm)
+    output$summary <- renderTable({
+      req(cfg())
+      config_summary(state, cfg())
+    }, width = "100%")
 
-          res <- try(llm_json(
-            prompt_demo_grouping(L$variable, L$label, L$levels,
+    # The model restates decisions it did not make. A paragraph that does not
+    #   match the table above is a sign the configuration is not what the
+    #   analyst thinks it is, which is worth one call to find out here rather
+    #   than after the model is fitted.
+    observeEvent(input$readback, {
+      req(cfg())
+      withProgress(message = "Reading back", value = 0.5, {
+        res <- try(llm_write(
+          prompt_config_readback(config_summary(state, cfg()),
                                  state$context %||% ""),
-            role = "pm", system_prompt = ai_persona(),
-            validate = validate_fields("groups")), silent = TRUE)
-
-          if (wise_failed(res, paste0(nm, ": "))) return()
-
-          proposed <- set_names(
-            map_chr(res$groups, function(g) as.character(g$group %||% "")),
-            map_chr(res$groups, function(g) as.character(g$source %||% "")))
-
-          walk(seq_len(nrow(L$levels)), function(i) {
-            src <- L$levels$source_label[i]
-            if (src %in% names(proposed))
-              updateTextInput(session, paste0("map_", L$variable, "_", i),
-                              value = unname(proposed[src]))
-          })
-        })
+          "summary"), silent = TRUE)
+        if (wise_failed(res)) return()
+        state$config_readback <- res$summary
       })
-      showNotification("Groupings filled in. Choose a reference level for each.",
-                       type = "message", duration = 8)
     })
 
-    observeEvent(input$apply, {
-      req(loaded())
+    output$readback_out <- renderUI({
+      req(state$config_readback)
+      advice_box(
+        tags$p(state$config_readback),
+        tags$p(class = "text-muted",
+               "Check this against the table. If it describes something you ",
+               "did not intend, go back rather than forward."))
+    })
 
-      # Every domain needs a reference level and it is the analyst's to pick.
-      #   Checked before anything is built, so the message names what is missing
-      #   rather than surfacing as a factor with an arbitrary first level.
-      missing_ref <- keep(names(loaded()), function(nm)
-        !nzchar(input[[paste0("ref_", nm)]] %||% ""))
-      if (length(missing_ref)) {
-        showNotification(
-          paste0("Choose a reference level for: ",
-                 paste(missing_ref, collapse = ", "),
-                 ". This is the group later comparisons are read against."),
-          type = "warning", duration = NULL)
+    observeEvent(input$commit, {
+      req(cfg())
+      cf <- cfg()
+      stamp <- format(Sys.time(), "%Y-%m-%d %H:%M")
+
+      # The choke point for the Design screen's STOP checks: a specification
+      #   that cannot produce honest standard errors (a zero or negative
+      #   weight, a singleton stratum) is refused here, before anything runs,
+      #   and the analyst is sent back to fix it.
+      blocked <- wise_try(assert_design_ok(state$design_checks),
+                          "Approving the configuration")
+      if (wise_failed(blocked)) {
+        state$goto <- WISE_TABS[3]   # 2. Design
         return()
       }
 
-      specs <- map(loaded(), function(L) {
-        ref <- input[[paste0("ref_", L$variable)]]
+      paths <- wise_try({
+        p1 <- write_cfg(cf, wise_path("output", "cfg.R"))
+        p2 <- write_data_dict(state, cf, wise_path("dict", "data-dict.yaml"))
 
-        # Display only. cfg$aux, the scored frame and every population share
-        #   are keyed on L$variable and stay that way; this is what the report
-        #   and the methodologist see instead of "fs2".
-        nm <- trimws(input[[paste0("name_", L$variable)]] %||% "")
-        if (!nzchar(nm)) nm <- L$label %||% L$variable
+        log_decision("scope", "Analysis configured",
+                     decision = paste0(
+                       "Battery of ", length(cf$items), " items, fitted on ",
+                       sum(state$item_frame$in_analysis), " respondents."),
+                     evidence = log_table(config_summary(state, cf)),
+                     stamp = stamp)
 
-        if (identical(L$kind, "map")) {
-          tgt <- map_chr(seq_len(nrow(L$levels)), function(i)
-            input[[paste0("map_", L$variable, "_", i)]] %||% "")
-          m <- set_names(if_else(nzchar(tgt), tgt, NA_character_),
-                         L$levels$source_label)
-          list(source = L$variable, kind = "map", map = m, reference = ref,
-               label = nm)
-        } else {
-          brk <- suppressWarnings(as.numeric(str_trim(
-            str_split(input[[paste0("brk_", L$variable)]] %||% "", ",")[[1]])))
-          lab <- str_trim(str_split(
-            input[[paste0("lab_", L$variable)]] %||% "", ",")[[1]])
-          list(source = L$variable, kind = "cut", breaks = brk, labels = lab,
-               reference = ref, label = nm)
-        }
-      })
+        log_decision("design", "Design confirmed",
+                     decision = paste0(
+                       paste(names(state$design_map), "=", state$design_map,
+                             collapse = ", "),
+                       ". Variance: ", cfg_design_words(list(cfg = cf,
+                         design_dat = state$design_dat))$method, "."),
+                     evidence = log_table(state$design_checks), stamp = stamp)
+        c(p1, p2)
+      }, "Writing the configuration")
 
-      dd <- wise_try(build_demo_frame(state$raw, specs, na_codes()), "Applying the recodes")
-      if (wise_failed(dd)) return()
-      state$demo_specs <- specs
-      state$demo_dat <- dd
-      state$demo_counts <- demo_counts(dd)
-      state$recode_audit <- recode_audit(state$raw, dd, specs)
+      if (wise_failed(paths)) return()
 
-      small <- sum(!is.na(state$demo_counts$flag))
-      showNotification(
-        paste0(length(specs), " domain",
-               if (length(specs) != 1) "s" else "", " applied. ",
-               if (small > 0)
-                 paste0(small, " group", if (small != 1) "s are" else " is",
-                        " too small to report \u2014 check the table below. ")
-               else "",
-               "Read the audit, then continue to 5. Review."),
-        type = if (small > 0) "warning" else "message", duration = NULL)
+      # A model fitted under the previous configuration is not this
+      #   configuration's model, so the intervals and everything after them
+      #   are cleared. The search stays: the Workspace compares its key with
+      #   the battery and file in front of it, and refuses a stale one.
+      walk(c("model", "model_key", "model_dat", "model_accepted", "measure",
+             "diag_reading", "items_decided", "scored", "score_design",
+             "coverage", "quality", "shares", "domains", "domain_reads",
+             "domain_draft"), function(nm) state[[nm]] <- NULL)
+      state$cfg <- cf
+      state$cfg_paths <- paths
+      state$goto <- WISE_TABS[6]   # 5. Workspace
     })
 
-    output$results <- renderUI({
-      req(state$demo_counts)
-      tagList(
-        tags$hr(),
-        tags$h4("Result"),
-        help_box("recode_result"),
-        tableOutput(ns("counts")),
-        tags$h5("Audit"),
-        help_box("recode_audit"),
-        tableOutput(ns("audit")))
+    output$written <- renderUI({
+      req(state$cfg_paths)
+      tags$p(class = "text-success",
+             "Configuration recorded. It goes into the report with the decision ",
+             "log, which records what you chose and the evidence you had.")
     })
-
-    output$counts <- renderTable({
-      req(state$demo_counts)
-      state$demo_counts |>
-        transmute(Variable = variable, Level = level, n = n,
-                  Missing = missing, Flag = coalesce(flag, ""))
-    }, width = "100%")
-
-    output$audit <- renderTable({
-      req(state$recode_audit)
-      state$recode_audit |>
-        transmute(Variable = variable, `Source label` = source_label,
-                  `Became` = coalesce(recoded, "(missing)"), n = n)
-    }, width = "100%")
   })
 }
-

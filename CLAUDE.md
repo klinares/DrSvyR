@@ -10,7 +10,7 @@ self-contained folder at the top level; `svysegment/` is the first and
 |---|---|
 | `README.md` `.gitignore` | Shared by every app |
 | `svysegment/app.R` | Settings, `library()` calls, masking checks, sources `R/`, state (`new_state`), `ui`, `server`, `shinyApp(ui, server)` |
-| `svysegment/R/` | 13 files of function definitions only, plus the empty `_disable_autoload.R`: ai_reflexes, core, data, engine, llm, model, plots, report_bundle, results, ui_data, ui_help, ui_model, ui_results. Sourced flat, alphabetically, by `app.R` |
+| `svysegment/R/` | 12 files of function definitions only, plus the empty `_disable_autoload.R`: ai_reflexes, core, data, engine, llm, model, plots, report_bundle, results, ui_data, ui_help, ui_workspace. Sourced flat, alphabetically, by `app.R` |
 | `svysegment/R/ui_help.R` | The "Start here" tab, in cards, and the office logo |
 | `svysegment/www/reports/` `svysegment/www/logo/` | Method report PDF and office logo. Shiny serves `www/` at the site root |
 | `svysegment/data/` | LAPOP Ecuador 2023 demo `.sav`, found by `demo_survey_path()` |

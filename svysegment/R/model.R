@@ -72,18 +72,8 @@ build_cfg <- function(state) {
   cfg = list(
       items = fr$items,
       cats = fr$cats,
-      aux = names(state$demo_dat),
-
-      # Display names, keyed by the same variable names as aux. Nothing is
-      #   computed from these: every estimate, every population share and
-      #   every by-formula is built from aux itself. See aux_label() in core.R.
-      aux_labels = purrr::map_chr(
-        rlang::set_names(names(state$demo_dat)),
-        function(v) {
-          s = state$demo_specs[[v]]
-          as.character(s$label %||% v)
-        }),
-
+      # No domains: they are added on the Workspace after the names, and never
+      #   change the configuration, the search or the model.
       strata = "strata", psu = "psu", weight = "wt", id = "id",
       design_kind = state$design_kind %||% "documented",
       design_quota = isTRUE(state$design_quota),
@@ -95,7 +85,7 @@ build_cfg <- function(state) {
 
       out_dir = wise_path("output"),
 
-      K_range = WISE_FIXED$K_range,
+      K_range = state$cfg$K_range %||% WISE_FIXED$K_range,
       K_force = NULL,
       n_starts = WISE_FIXED$n_starts,
       n_short = WISE_FIXED$n_short,
@@ -159,13 +149,6 @@ config_summary <- function(state, cfg) {
         if (nzchar(cfg$research_question %||% "")) cfg$research_question
         else "not set"),
 
-    # The name the report will use is a decision like any other, so it is on
-    #   the sheet the analyst approves rather than discovered in the output.
-    purrr::imap(state$demo_specs, function(s, nm)
-      row("Domains", paste0(nm, " shown as \u201c", s$label %||% nm, "\u201d"),
-          paste0(nlevels(state$demo_dat[[nm]]), " groups, reference ",
-                 s$reference %||% "not set"))) |> purrr::list_rbind(),
-
     row("Fixed", "Random seed", cfg$seed),
     row("Fixed", "Execution", "sequential, single core"),
     row("Fixed", "Starts per model", cfg$n_starts),
@@ -227,13 +210,6 @@ write_data_dict <- function(state, cfg, path) {
           role = "item",
           description = fr$dictionary$question[i],
           values = as.list(fr$dictionary$responses[[i]]))),
-        purrr::imap(state$demo_specs, function(s, nm) list(
-          name = nm,
-          source = s$source,
-          role = "domain",
-          description = s$label %||% nm,
-          reference = s$reference %||% levels(state$demo_dat[[nm]])[1],
-          values = as.list(levels(state$demo_dat[[nm]])))),
         purrr::imap(state$design_map, function(v, role) list(
           name = role, source = v, role = "design"))))),
     missing_values = as.list(cfg$na_codes))
@@ -372,26 +348,6 @@ profile_frame <- function(fit, items, labels = NULL) {
       value = purrr::map_dbl(fit$rho, function(r)
         (sum(seq_len(nrow(r)) * r[, k]) - 1) / (nrow(r) - 1)))) |>
     purrr::list_rbind()
-}
-
-# The legend wraps as plot_profiles_ci()'s does: at ten groups one horizontal
-#   row ran off the right edge. Groups are a factor in model order, so the
-#   legend reads Group 1, 2, ... 10 rather than sorting "Group 10" second.
-plot_profiles <- function(fit, items, title = NULL, width = FIG_WIDTH_IN) {
-  d = profile_frame(fit, items) |>
-    dplyr::mutate(group = paste0(group, " (", round(100 * share), "%)"),
-                  group = factor(group, levels = unique(group)))
-
-  rows = legend_rows(levels(d$group), width)
-
-  ggplot2::ggplot(d, ggplot2::aes(item, value, group = group, colour = group)) +
-    ggplot2::geom_line(linewidth = 0.8) +
-    ggplot2::geom_point(size = 1.6) +
-    ggplot2::scale_y_continuous(limits = c(0, 1)) +
-    wise_colour(name = NULL) +
-    ggplot2::guides(colour = ggplot2::guide_legend(nrow = rows, byrow = TRUE)) +
-    ggplot2::labs(x = NULL, y = "Position on the item", title = title) +
-    wise_theme() + wise_rotate_x()
 }
 
 plot_bic <- function(stats) {

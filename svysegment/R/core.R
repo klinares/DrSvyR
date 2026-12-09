@@ -51,8 +51,8 @@ repo_root <- function() fs::path_real(getwd())
 #   resolving it would mean walking to the nearest existing ancestor on every
 #   write.
 # Outputs never land inside the clone. The work folder holds the decision log,
-#   the cached fits, the scored survey file and the report, and a git status
-#   that lists respondent-level data is one `git add .` away from a disclosure
+#   the cached fits, the configuration, the names and the report, and a git
+#   status that lists anything derived from respondent data is one `git add .` away from a disclosure
 #   no .gitignore is asked about. The refusal is here rather than only in the
 #   screen that picks the folder, because wise_path() is the single place every
 #   write is built.
@@ -60,7 +60,7 @@ assert_outside_repo <- function(path) {
   p = fs::path_abs(path)
   if (fs::path_has_parent(p, repo_root()))
     stop("That path is inside the app's own folder: ", p, "\n",
-         "Outputs, the decision log and scored respondent data belong in the ",
+         "Outputs, the decision log and cached fits belong in the ",
          "session's own folder, never beside the code. This is a bug rather ",
          "than something to configure -- work folders are created under ",
          "tempdir() and cannot normally land here.", call. = FALSE)
@@ -79,10 +79,8 @@ WISE_SUBDIRS <- c("data", "docs", "dict", "decisions", "cache", "output")
 # The app's tabs, in order. Here rather than in app.R because modules use
 #   them to move the analyst (state$goto), and R/ cannot see app.R's objects.
 #   Start here is first so it is where the app opens.
-WISE_TABS <- c("Start here",
-               "1. Project", "2. Design", "3. Items", "4. Domains",
-               "5. Review", "6. Search", "7. Model", "8. Names",
-               "9. Scoring", "10. Results", "11. Outputs")
+WISE_TABS <- c("Start here", "1. Project", "2. Design", "3. Items",
+               "4. Review", "5. Workspace")
 
 .wise <- new.env(parent = emptyenv())
 .wise$work_dir <- NULL      # the no-Shiny case: a script, a test, one user
@@ -121,8 +119,8 @@ wise_path <- function(...) {
 
 # A temporary folder per session, made rather than chosen: on a shared server
 #   the analyst has no filesystem to point at, and the server's belongs to
-#   every session at once. The analyst downloads the report and the survey
-#   with segments from the Outputs screen. Everything writes through
+#   every session at once. The analyst downloads the report from the
+#   Workspace's status strip. Everything writes through
 #   wise_path(), so nothing else needs to know where the folder is.
 open_session_folder <- function() {
   path = fs::path(tempfile("svysegment_"))
@@ -164,34 +162,28 @@ demo_survey_path <- function() {
 # What a domain variable is called on the page
 #______________________________________________________________________________
 
-# The variable name is the key and stays the key: cfg$aux, the scored frame,
-#   svyby's by-formula and the indicator matrices are all built from it, and a
-#   population share computed against a display name would be computed against
-#   nothing. So the label is resolved at the moment of rendering and never
-#   substituted into the data.
-
-# Defaults to the variable name, so a configuration written before labels
-#   existed reads exactly as it did.
-aux_label <- function(cfg, v) {
-  labs = cfg$aux_labels %||% character(0)
-  lab = if (v %in% names(labs)) as.character(labs[[v]]) else NA_character_
+# The variable name is the key and stays the key: names(state$domains), the
+#   scored frame, svyby's by-formula and the indicator matrices are all built
+#   from it, and a population share computed against a display name would be
+#   computed against nothing. So the label is resolved at the moment of
+#   rendering and never substituted into the data. Defaults to the variable
+#   name.
+aux_label <- function(state, v) {
+  lab = state$domains[[v]]$label %||% NA_character_
   if (is.na(lab) || !nzchar(lab)) v else lab
 }
 
 # Headings carry both, because a reader needs the words and a methodologist
 #   re-running this needs the column. Prose carries the label alone.
-aux_heading <- function(cfg, v) {
-  lab = aux_label(cfg, v)
+aux_heading <- function(state, v) {
+  lab = aux_label(state, v)
   if (identical(lab, v)) v else paste0(lab, " (", v, ")")
 }
 
 # The order the analyst declared, or NULL where there is nothing to declare it
 #   from. Every table and figure of a domain reads it from here, so they cannot
 #   disagree about the order of the same categories.
-aux_levels <- function(state, v) {
-  d = state$demo_dat
-  if (is.null(d) || !v %in% names(d)) NULL else levels(d[[v]])
-}
+aux_levels <- function(state, v) state$domains[[v]]$levels
 
 # The survey details the analyst records on Items, in the order the prompts
 #   show them. The research question is kept apart, in state$question.
@@ -452,35 +444,14 @@ WISE_HELP <- list(
     "people -- a split ballot -- and no model can relate them however well they",
     "belong together."),
 
-  domains_pick = paste(
-    "Choose the background variables you want to compare across -- age, sex,",
-    "region, education, and so on. These are not part of the model. They are",
-    "how you will describe who ended up where. Items already in your battery",
-    "are excluded."),
-
-  recode_map = paste(
-    "One box per answer category. Type the group you want it to belong to.",
-    "Typing the same name against two categories merges them. Leaving a box",
-    "empty treats that category as missing.",
-    "\n\nThe reference level is the group later comparisons are read against.",
-    "The dropdown offers whatever groups you have typed. This one is yours to",
-    "choose -- it decides how the findings read, so it depends on what you",
-    "want to say, not on anything in the data."),
-
-  recode_cut = paste(
-    "This variable is a number, so it is cut into bands. Give the cut points",
-    "and a name for each band. There should be one fewer name than cut point.",
-    "The distribution below is what people actually reported."),
-
-  recode_result = paste(
-    "Counts for each collapsed group. A group under about thirty respondents",
-    "will produce an estimate with an interval too wide to act on -- merge it",
-    "into a neighbour or accept that it cannot be reported."),
-
-  recode_audit = paste(
-    "What each original answer became. Read this once. It is the only place a",
-    "mistake here would show: nothing will fail, no statistic will look wrong,",
-    "and every later table would quietly be about the wrong people."),
+  recode = paste(
+    "Each value of the variable needs a group. Typing the same name against",
+    "two values merges them. Don't know, refused and no answer become 'Not",
+    "stated' on their own. Apply is offered only once R's checks pass: every",
+    "value mapped once, nonresponse kept as missing, only neighbours merged",
+    "when the values are in order, distinct names, no respondent lost, and",
+    "every new group with at least 30 interviews and present in every",
+    "replicate. Whether two values belong together is yours to judge."),
 
   config = paste(
     "Everything you have decided, in the order you decided it. Read it as a",
@@ -493,37 +464,22 @@ WISE_HELP <- list(
     "but going back means going back through the model search."),
 
   search = paste(
-    "The model will be fitted at every plausible number of groups.",
-    "No number is correct in the abstract -- you are choosing between",
-    "descriptions of the same people. The statistics support that choice; they",
-    "do not make it."),
-
-  profiles = paste(
-    "Each line is one group, and the height at each item is where that group",
-    "sits on it, rescaled so every item spans the same range. This is the",
-    "picture to judge. Two lines that track each other describe the same",
-    "people twice, which means the number is too high. Lines that cross --",
-    "one group high where another is low -- are what distinct groups look",
-    "like. If nothing crosses anywhere, people may differ in degree rather",
-    "than in kind, and the other model would say so with far fewer numbers."),
+    "Each number of segments in the range is fitted from the same random",
+    "starts. No number is correct in the abstract -- you are choosing between",
+    "descriptions of the same people. The facts below support that choice;",
+    "they do not make it, and none of them is a verdict."),
 
   dimension_choice = paste(
-    "Enter the number you want. Nothing is suggested and no number is",
-    "pre-filled, because whichever appeared here first would become the",
-    "answer. Your choice is recorded with the evidence above it before any",
-    "interpretation is offered."),
+    "Pick a number and press Use. Nothing is suggested, because whichever",
+    "number appeared first would become the answer. Use takes that fit from",
+    "the search without refitting, records your choice with the evidence in",
+    "front of you, and then computes the intervals."),
 
   search_reading = paste(
     "Now that your choice is recorded, the AI Survey Methodologist will read the",
     "evidence and say what it supports. It cannot change what was logged. If",
-    "it changes your mind, enter a different number -- both are recorded, and",
+    "it changes your mind, use a different number -- both are recorded, and",
     "that is the honest record of how the decision was reached."),
-
-  final_model = paste(
-    "The search compared sizes. This fits the one you chose, properly, and",
-    "reports what it does not account for. It is cached, so coming back to",
-    "this screen does not refit and the group numbering cannot shift under",
-    "your labels."),
 
   level_pattern = paste(
     "How much of the difference between groups is level and how much is",
@@ -558,11 +514,14 @@ WISE_HELP <- list(
     "data do not separate them on that item, whatever the lines appear to do."),
 
   refit = paste(
-    "You may go back once to remove an item. The limit is not about your",
+    "You may go back once to remove items. The limit is not about your",
     "judgement: a model narrating diagnostics will always find a plausible",
     "reason to drop something, and an unbounded loop ends with a battery",
-    "selected to fit rather than one that measures.",
-    "\n\nWhatever you do, the number of rounds appears in the report. Fit",
+    "selected to fit rather than one that measures. Removing an item clears",
+    "the search and everything after it, and the reason you give is logged.",
+    "
+
+Whatever you do, the number of rounds appears in the report. Fit",
     "statistics reported after a search are optimistic, and a reader cannot",
     "discount what they are not told."),
 
@@ -581,12 +540,6 @@ WISE_HELP <- list(
     "\n\nWhether you edited the names is recorded. Accepting all of them",
     "unchanged is not wrong, but the report will say so, because a reader",
     "should know whether a person looked."),
-
-  scoring = paste(
-    "The model was built on people who answered every item. Scoring extends to",
-    "people who answered most of them, because item nonresponse is not random",
-    "and leaving them out would select on the very thing being measured. The",
-    "counts below say how many of each."),
 
   shares = paste(
     "A check on the scoring, not the figure to report. Assigned share is the",
@@ -650,30 +603,10 @@ WISE_HELP <- list(
     "not listed is one the data do not separate -- which is not the same as",
     "saying the groups are alike."),
 
-  report = paste(
-    "The report is source material, not a finished argument: tables you can",
-    "lift, findings you can quote, and the caveats attached to the numbers",
-    "they belong to rather than collected at the back.",
-    "\n\nEvery table is inside the report, and each one has a button that",
-    "saves it as a CSV. You also get your survey file back with the new",
-    "columns added. The caveats are assembled from what actually happened in",
-    "this run, so one that does not apply to you will not be there."),
-
-  report_save = paste(
-    "Saving writes the report exactly as previewed and your survey file with",
-    "the new columns added. Nothing has been written yet.",
-    "\n\nThe report is a single HTML file with the figures inside it, so it",
-    "can be emailed as one attachment and opens in Word if a Word document is",
-    "what someone wants."),
-
-  finished = paste(
-    "Two things to carry forward. The delivered file holds the posterior",
-    "columns as well as the assignment: cross-tabulating the assignment on its",
-    "own puts back the flattening the corrected column removed, and the",
-    "variable label in the file says so.",
-    "\n\nThe decision log, inside the report, is the record of how this",
-    "analysis was reached. If anyone asks why this number of groups rather",
-    "than another, the answer and the evidence behind it are both in there.")
+  hypothesis = paste(
+    "One line, written before you see the comparison: what you expect to find",
+    "and why. It is logged now, so the record shows what you expected before",
+    "the result could shape it.")
 )
 
 # One consistent block. Muted rather than styled as an alert, because most of
