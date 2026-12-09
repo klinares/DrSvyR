@@ -57,15 +57,21 @@ it. Size **Max processes** to the server's memory.
 ## The screens
 
 **Start here**, then **1. Project** (the file), **2. Design** (how the sample
-was drawn), **3. Items** (the battery and your research question), **4.
-Review** (approve the plan) and **5. Workspace**: a status strip and four cards,
-one open at a time: how many segments, items, names, and compare groups.
+was drawn: strata and sampling units, interviewers only, or weights only, and
+a box for a quota or opt-in sample), **3. Items** (the battery and your research
+question), **4. Review** (approve the plan) and **5. Workspace**: a status strip,
+the chat on the left, and four cards, one open at a time: how many segments,
+items, names, and compare groups. Each card opens once the one before it is
+decided; the chat explains, points and drafts, and cannot press a button.
 
 ## What the analyst takes away
 
-One download, **Download report** on the Workspace's status strip: a
-self-contained HTML file holding every table and figure, the decision log and
-the specification. Any table can be saved from it as CSV. No respondent-level
+One download, **Download report** on the Workspace's status strip. It first
+shows each paragraph a model drafted, to edit and tick as reviewed; any left
+unticked is marked "drafted by AI, not reviewed" in the report. The report is a
+self-contained HTML file holding every table and figure, each domain's
+hypothesis and recode, the variables examined, any items dropped, the decision
+log and the specification. Any table can be saved from it as CSV. No respondent-level
 file leaves the app. The session's working folder is temporary and is deleted
 when the tab closes.
 
@@ -75,7 +81,7 @@ when the tab closes.
 |---|---|
 | `app.R` | Settings, packages, state, layout, server. Ends in `shinyApp(ui, server)`. |
 | `R/` | Function definitions only, sourced by `app.R`. |
-| `R/ui_help.R` | The **Start here** page: what the method is, how to use it, its limits, and the naming prompt. |
+| `R/ui_help.R` | The **Start here** page: what the method is, who decides what, how to use it, and best practice. |
 | `www/reports/` | The method report (PDF), linked from Start here. Shiny serves `www/` at the site root. |
 | `www/logo/` | The office logo, `office_logo.png` unless `APP_LOGO` says otherwise. |
 | `www/ai_reflexes.md` | The AI reflexes: what a model writing for the app knows and may say, and the reporting style with examples. Edit it to change them; it is read on every request. |
@@ -90,9 +96,12 @@ At the top of `app.R`:
 - `APP_LOGO`, `APP_OFFICE`: the logo file in `www/logo/`, and an optional office
   name beside it.
 
-The language-model endpoint, models and key variable are `WISE_LLM_WORK` in
-`R/llm.R`. The environment variable `SVYSEGMENT_LLM=test` switches to
-OpenRouter (key in `OPENROUTER_API_KEY`) for trying the chat away from work.
+The language-model settings are `WISE_LLM_WORK` in `R/llm.R`: the endpoint,
+the model ids, the key variable and where the key comes from, and `format`,
+`"anthropic"` (the Messages API) or `"openai"` (an OpenAI-compatible endpoint).
+The environment variable `SVYSEGMENT_LLM` chooses the settings in force: unset
+or `work` for those, `test` for OpenRouter (key in `OPENROUTER_API_KEY`), for
+trying the chat away from work.
 
 ## Data acknowledgment
 
