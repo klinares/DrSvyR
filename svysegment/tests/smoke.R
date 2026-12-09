@@ -159,7 +159,8 @@ maps = list(estratosec = rlang::set_names(vt$value[!vt$nonresponse], vt$value[!v
             q2 = cut_map(raw$q2, c(-Inf, 29, 44, 59, Inf),
                          c("16-29", "30-44", "45-59", "60+"), na))
 stopifnot(purrr::every(names(maps), function(v)
-  length(check_map(maps[[v]], raw[[v]], na, dd$wt, rep_w, ordered = v == "q2")) == 0))
+  length(check_map(maps[[v]], raw[[v]], na, dd$wt, rep_w, ordered = v == "q2",
+                   keep = sc$design$keep)) == 0))
 xs = purrr::imap(maps, function(m, v) build_demo_frame(
   raw, rlang::set_names(list(list(source = v, kind = "map", map = m)), v), na)[[v]])
 t_dom = system.time(doms <- purrr::imap(xs, function(x, v)
@@ -287,7 +288,75 @@ cat(sprintf("Use at 3 segments: documented %.1f s, interviewer %.1f s, groups %.
             t_use[["elapsed"]], t_use_int[["elapsed"]], t_use_grp[["elapsed"]]))
 cat(sprintf("Apply for two domains, one at a time: %.1f s\n", t_dom[["elapsed"]]))
 
-# 8. The app object builds the way Connect loads it.
+# ---- Phase 2b ---------------------------------------------------------------
+
+# 2b-1. Exclusion is an explicit NA, never a blank; rules 1 and 5 accept it.
+excl = c(Low = "Lower", Mid = "Lower", High = "Upper", Top = NA)
+blank_top = c(Low = "Lower", Mid = "Lower", High = "Upper", Top = "")
+stopifnot(length(check_map(excl, x, numeric(0), w, rw, ordered = TRUE)) == 0,
+          any(startsWith(check_map(blank_top, x, numeric(0), w, rw, ordered = TRUE), "Rule 4:")))
+# Excluded respondents are carried as missing: same rows, same design, same df.
+lv_e = vt$value[!vt$nonresponse]
+m_ex = rlang::set_names(c(lv_e[-length(lv_e)], NA), lv_e)
+stopifnot(length(check_map(m_ex, raw$estratosec, na, dd$wt, rep_w, keep = sc$design$keep)) == 0)
+x_ex = build_demo_frame(raw, list(estratosec = list(source = "estratosec", kind = "map",
+                                                    map = m_ex)), na)$estratosec
+d_ex = estimate_domain(sc$scored, sc$design, x_ex, "estratosec", 3L, "wt")
+gone = as.character(haven::as_factor(raw$estratosec)) == lv_e[length(lv_e)]
+stopifnot(length(x_ex) == nrow(sc$scored), all(is.na(x_ex[gone])), !anyNA(x_ex[!gone]),
+          d_ex$degf == survey::degf(sc$design$rep_des),
+          !lv_e[length(lv_e)] %in% d_ex$dom$level,
+          sum(d_ex$marg$n) == sum(!gone))
+cat("2b-1. exclusion: explicit NA passes rules 1 and 5, a blank fails rule 4; excluded",
+    "respondents stay in the data and the design (carried as missing), df unchanged\n")
+
+# 2b-2. RECODE_MIN_N counts scored respondents only: High has 100 interviews,
+#   none scored, so Upper holds only Top's 10 scored interviews.
+few = rep(TRUE, length(x))
+few[201:300] = FALSE
+f2 = check_map(c(ok[1:2], High = "Upper", Top = "Upper"), x, numeric(0), w, rw,
+               ordered = TRUE, keep = few)
+stopifnot(any(startsWith(f2, "Rule 6: fewer than 30 scored interviews")),
+          length(check_map(ok, x, numeric(0), w, rw, ordered = TRUE)) == 0)
+cat("2b-2. RECODE_MIN_N counts scored respondents only\n")
+
+# 2b-3. No data dictionary; ranks not verdicts; quota wording in the report.
+s9 = full_state(int_dd, "interviewer", u7$measure)
+s9$cfg$design_kind = "interviewer"
+s9$cfg$design_quota = TRUE
+s9$domains = doms
+html9 = paste(readLines(build_report_html(s9), warn = FALSE), collapse = "\n")
+stopifnot(!exists("write_data_dict"), !"flag" %in% names(used$model$diag$discrimination),
+          !grepl("contributes? little", html7), grepl("Ranked by how far", html7),
+          grepl("model-based Wald test", html9),
+          grepl(">Model-based</button>", html9, fixed = TRUE),
+          !grepl(">Design-based</button>", html9, fixed = TRUE),
+          grepl("data-est=\"Design-based\"", html9, fixed = TRUE),
+          grepl("tested on the model-based column", html9, fixed = TRUE),
+          grepl("keeps its name, Design-based", html9), !grepl("keeps its name", html7))
+cat("2b-3. no data dictionary or discrimination flag; ranks only; the quota report",
+    "says model-based in the boxes, toggle label and what-was-tested (key unchanged)\n")
+
+# 2b-4. Drafted prose: edits number-checked; unreviewed paragraphs marked.
+s9$domains = doms["q2"]
+s9$report_summary = "Two of the three segments differ by age."
+s9$report_not_answered = "Nothing about change over time."
+s9$report_evidence = "three segments"
+s9$domain_reads = list(q2 = list(finding = "Segment 1 is commoner at 60 and over.",
+                                 caution = "Little changed.", evidence = "60"))
+s9$prose_reviewed = list(summary = TRUE)
+html10 = paste(readLines(build_report_html(s9, s9$report_summary, s9$report_not_answered),
+                         warn = FALSE), collapse = "\n")
+stopifnot(length(prose_items(s9)) == 4,
+          identical(unknown_numbers("Segment 1 is commoner at 60 and over.", "60"), "1"),
+          length(unknown_numbers("Segment 3 holds 60%.", "segment 3 at 0.6")) == 0,
+          grepl("differ by age.</p>", html10, fixed = TRUE),
+          grepl("over time. [Drafted by AI, not reviewed.]", html10, fixed = TRUE),
+          grepl("60 and over. [Drafted by AI, not reviewed.]", html10, fixed = TRUE))
+cat("2b-4. drafted prose: edits number-checked; unreviewed paragraphs marked in the report\n")
+
+# 8. The app object builds the way Connect loads it. Last of the quick checks:
+#   it re-runs app.R, which resets the work folder.
 stopifnot(inherits(shiny::shinyAppDir("."), "shiny.appobj"))
 cat("P2-8. shiny::shinyAppDir('.') builds\n")
 
