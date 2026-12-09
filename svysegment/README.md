@@ -32,9 +32,11 @@ shiny::runApp("svysegment")      # from the repository root
 Or open `svysegment/app.R` in RStudio and press **Run App**.
 
 An API key on the **Start here** screen lets a language model draft segment
-names and written sections from figures the app has already computed. It never
-sees a respondent record. Without a key the model, the estimates and the
-report are identical; only the drafted prose is missing.
+names and written sections from figures the app has already computed, and
+turns on the chat beside the Workspace cards, which explains, points and
+drafts but decides nothing. It never sees a respondent record or a standard
+error. Without a key the model, the estimates and the report are identical;
+only the drafted prose and the chat are missing.
 
 ## Publish it to Posit Connect
 
@@ -88,8 +90,9 @@ At the top of `app.R`:
 - `APP_LOGO`, `APP_OFFICE`: the logo file in `www/logo/`, and an optional office
   name beside it.
 
-The language-model endpoint, models and key variable are `WISE_LLM` in
-`R/llm.R`.
+The language-model endpoint, models and key variable are `WISE_LLM_WORK` in
+`R/llm.R`. The environment variable `SVYSEGMENT_LLM=test` switches to
+OpenRouter (key in `OPENROUTER_API_KEY`) for trying the chat away from work.
 
 ## Data acknowledgment
 
