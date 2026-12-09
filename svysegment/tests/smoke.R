@@ -558,6 +558,17 @@ stopifnot(!any(purrr::map_lgl(c("help_prompt_card", "help_reflexes_card", "help_
           grepl("No respondent record reaches a model", help_html, fixed = TRUE))
 cat("P4-4. Start here builds with no reference to the removed cards\n")
 
+# P4b. DECISIONS carries the survey context, the research question and the 95
+#   percent line, so "95%" passes the number check on every card.
+dec14 = chat_decisions(c(s10, list(context = "Adults in Ecuador.",
+                                   question = "Which groups distrust the courts?")))
+stopifnot(grepl("Research question: Which groups distrust the courts?", dec14, fixed = TRUE),
+          grepl("Survey context: Adults in Ecuador.", dec14, fixed = TRUE),
+          grepl("Intervals are 95 percent intervals.", dec14, fixed = TRUE),
+          !length(unknown_numbers("A 95% interval.", paste(f10$c3, dec14))),
+          grepl("^Intervals are 95 percent intervals.$", chat_decisions(list())))
+cat("P4b. DECISIONS carries the context, the research question and the 95 percent line\n")
+
 # 8. The app object builds the way Connect loads it. Last of the quick checks:
 #   it re-runs app.R, which resets the work folder.
 stopifnot(inherits(shiny::shinyAppDir("."), "shiny.appobj"))

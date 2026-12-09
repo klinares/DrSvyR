@@ -165,10 +165,14 @@ card_facts <- function(state, card, domain = NULL) {
   "Nothing has been computed on this card yet."
 }
 
-# The choices made so far, one line each.
+# The choices made so far, one line each. The survey context and research
+#   question are the analyst's own text, carried as data like the rest.
 chat_decisions <- function(state) {
   labs = state$labels$Label
   out = c(
+    "Intervals are 95 percent intervals.",
+    if (nzchar(state$context %||% "")) paste("Survey context:", state$context),
+    if (nzchar(state$question %||% "")) paste("Research question:", state$question),
     if (!is.null(state$cfg)) with(cfg_design_words(state),
                                   paste0("Design: ", name, ". The estimates are ", estimator, ".")),
     if (!is.null(state$search)) paste0("Counts fitted: ", min(state$cfg$K_range), " to ",
@@ -181,7 +185,7 @@ chat_decisions <- function(state) {
                                                                   collapse = "; "), "."),
     unlist(purrr::imap(state$domains %||% list(), function(e, v)
       paste0("Domain added: ", e$label, " (", v, "). Hypothesis: ", e$hypothesis))))
-  if (length(out)) paste(out, collapse = "\n") else "None yet."
+  paste(out, collapse = "\n")
 }
 
 # "name:2" -> list(what = "name", k = 2).
