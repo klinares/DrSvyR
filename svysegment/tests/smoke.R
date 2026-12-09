@@ -355,6 +355,151 @@ stopifnot(length(prose_items(s9)) == 4,
           grepl("60 and over. [Drafted by AI, not reviewed.]", html10, fixed = TRUE))
 cat("2b-4. drafted prose: edits number-checked; unreviewed paragraphs marked in the report\n")
 
+# ---- Phase 3: the chat (no model calls) -------------------------------------
+
+# P3-2. card_facts() for each card and the recode step: no standard error, and
+#   no more rows than counts, items, segments or groups.
+s10 = c(st, list(search = search2, design_dat = dd, raw = raw, items_decided = TRUE,
+                 domains = purrr::imap(doms, function(e, v) c(e, list(label = v, hypothesis = "H")))))
+draft10 = list(variable = "estratosec", label = "Municipality size", values = vt, cut = FALSE)
+f10 = list(c1 = card_facts(s10, "c1"), c2 = card_facts(s10, "c2"), c3 = card_facts(s10, "c3"),
+           c4 = card_facts(s10, "c4", "q2"),
+           recode = card_facts(c(s10, list(domain_draft = draft10)), "c4"))
+rows = function(txt, pattern) sum(grepl(pattern, strsplit(txt, "\n")[[1]]))
+stopifnot(!any(grepl("\\|\\s*se\\s*\\||standard error", f10, ignore.case = TRUE)),
+          rows(f10$c1, "^\\|") - 2 == length(cfg2$K_range),
+          rows(f10$c2, " ranks [0-9]+ of ") == length(cfg2$items),
+          rows(f10$c2, " and ") <= 3, rows(f10$c2, "^\\|") - 2 == 1,
+          rows(f10$c3, "^SEGMENT [0-9]+ ") == 3,
+          rows(f10$c4, "^Group [0-9]+$") == 3, !grepl("TASK", f10$c4),
+          rows(f10$recode, "\\(n = [0-9]+\\)") == nrow(vt),
+          !grepl("segment|group", f10$recode, ignore.case = TRUE),
+          card_facts(s10, "c4") == "No domain is open. Domains added: estratosec, q2",
+          grepl("Count used: 3 segments", chat_decisions(s10)))
+cat("P3-2. card_facts(): every card and the recode step; no standard error, rows bounded\n")
+
+# P3-3. The validator, with canned replies.
+ev10 = paste(f10$c1, chat_decisions(s10))
+sub10 = vt$value[!vt$nonresponse]
+canned = list(
+  explain = list(type = "explain", text = "Counts 2 to 4 were fitted."),
+  point = list(type = "point", text = "See card 2.", card = "c2", row = "pol1"),
+  draft = list(type = "draft", text = "A draft.", target = "name:1", value = "Steady voters"),
+  recode = list(type = "recode", text = "Kept as listed.", map = as.list(rlang::set_names(sub10, sub10))),
+  ask = list(type = "ask", text = "Which comparison matters most?"),
+  cannot = list(type = "cannot", text = "That is outside the facts."))
+queue = function(...) { r = list(...); n = 0L
+  function(prompt, system_prompt) { n <<- n + 1L; r[[min(n, length(r))]] } }
+calls_of = function(f) environment(f)$n
+bad_num = list(type = "explain", text = "About 87 percent.")
+q_fix = queue(bad_num, canned$explain); q_flag = queue(bad_num, bad_num)
+q_type = queue(list(type = "decide", text = "x"))
+q_down = function(p, s) stop("The endpoint refused the request for m (HTTP 404): model not found")
+unl = c(c1 = TRUE, c2 = TRUE, c3 = FALSE, c4 = FALSE)
+fail_map = chat_map(list(Low = "A", Mid = "B", High = "A", Top = NULL))
+p3 = c(
+  each_type = all(purrr::map_lgl(canned, function(o) !length(chat_problems(o, ev10)))),
+  unknown_type = grepl("not one of", chat_problems(list(type = "decide", text = "x"), ev10)$problem),
+  missing = grepl("needs: value", chat_problems(canned$draft[-4], ev10)$problem),
+  number = identical(chat_problems(bad_num, ev10)$numbers, "87"),
+  retried = identical(chat_reply("p", ev10, "s", q_fix), canned$explain) && calls_of(q_fix) == 2,
+  flagged = isTRUE(chat_reply("p", ev10, "s", q_flag)$flagged) && calls_of(q_flag) == 2,
+  cannot = chat_reply("p", ev10, "s", q_type)$type == "cannot" && calls_of(q_type) == 2,
+  no_retry = chat_reply("p", ev10, "s", q_down)$type == "cannot",
+  point_open = chat_route(canned$point, unl)$card == "c2",
+  point_locked = chat_route(utils::modifyList(canned$point, list(card = "3")), unl)$type == "explain",
+  draft_kept = chat_route(canned$draft, unl, n_seg = 3L)$type == "draft",
+  draft_off = chat_route(canned$draft, unl, n_seg = 0L)$type == "explain",
+  recode_off = chat_route(canned$recode, unl)$type == "explain",
+  recode_fails = any(startsWith(check_map(fail_map, x, numeric(0), w, rw, ordered = TRUE), "Rule 3")) &&
+                 is.na(fail_map[["Top"]]))
+print(p3)
+stopifnot(all(p3))
+cat("P3-3. validator: each type passes; unknown type, missing field, unknown number,",
+    "locked card, failing map and drafts handled; one retry at most\n")
+
+# P3-4. SVYSEGMENT_LLM.
+Sys.setenv(SVYSEGMENT_LLM = "test"); llm_env = new.env(); sys.source("R/llm.R", llm_env)
+Sys.unsetenv("SVYSEGMENT_LLM")
+stopifnot(llm_env$WISE_LLM$base_url == "https://openrouter.ai/api/v1",
+          llm_env$WISE_LLM$format == "openai", llm_env$WISE_LLM$key_var == "OPENROUTER_API_KEY",
+          llm_env$WISE_LLM$pm == "meta-llama/llama-4-maverick",
+          identical(WISE_LLM, WISE_LLM_WORK), identical(llm_settings("work"), WISE_LLM_WORK),
+          WISE_LLM$format == "anthropic")
+cat("P3-4. SVYSEGMENT_LLM=test resolves to OpenRouter; unset, the settings are unchanged\n")
+
+# P3-5. The chat driven through the module, with the model call stubbed.
+seen = character(0)
+chat_ask0 = chat_ask
+chat_ask = function(prompt, system_prompt) {
+  seen <<- c(seen, prompt)
+  stub_replies[[length(seen)]]
+}
+stub_replies = list(
+  canned$explain,                                                    # card 1
+  list(type = "explain", text = "That choice is yours."),            # card 1, suggested
+  canned$point,                                                      # card 2
+  list(type = "point", text = "Card 4 lists the groups.", card = "c4"),  # locked
+  canned$draft,                                                      # card 3
+  list(type = "recode", text = "First try.",                         # card 4: fails
+       map = as.list(rlang::set_names(c("Big", "big", sub10[-(1:2)]), sub10))),
+  canned$recode,                                                     # the retry passes
+  list(type = "explain", text = "R lists the pairs that differ."))   # card 4, a domain open
+Sys.setenv(ANTHROPIC_API_KEY = "stub")
+shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate({
+  s = new_state()
+  s$raw = raw; s$data_file = path; s$codebook = build_codebook(raw)
+  s$design_map = doc_map; s$design_kind = "documented"; s$design_quota = FALSE
+  s$design_dat = dd; s$design_checks = design_checks(dd); s$na_codes = na
+  s$work_dir = work_dir(); s$item_frame = fr
+  cf = build_cfg(s); cf$n_starts = 40L; cf$n_short = 30L; cf$n_keep = 8L; cf$K_range = 2:4
+  s$cfg = cf
+  s
+})), {
+  open_session_folder(); st5 = state
+  session$setInputs(cards = "c1", k_range = c(2, 4)); session$setInputs(fit = 1)
+  stopifnot(length(seen) == 0)                       # opening and fitting send nothing
+  session$setInputs(chat_msg = "What was fitted?"); session$setInputs(chat_send = 1)
+  session$setInputs(chat_pick = "2")
+  stopifnot(length(seen) == 2, grepl("MESSAGE\n<<<\nWhich count should I use?", seen[2], fixed = TRUE),
+            grepl("LAST\n<<<\nAnalyst: What was fitted?", seen[2], fixed = TRUE))
+  session$setInputs(k = 3); session$setInputs(use = 1)
+  session$setInputs(cards = "c2"); session$setInputs(chat_msg = "Where are the ranks?")
+  session$setInputs(chat_send = 2)
+  session$setInputs(chat_msg = "Show me the groups."); session$setInputs(chat_send = 3)
+  log = chat_log()
+  stopifnot(log[[6]]$type == "point", log[[6]]$card == "c2", log[[8]]$type == "explain",
+            grepl("FACTS\n<<<\nHOW FAR EACH ITEM", seen[3], fixed = TRUE))
+  session$setInputs(keep_items = st5$cfg$items); session$setInputs(keep = 1)
+  session$setInputs(cards = "c3"); session$setInputs(chat_msg = "Name the first segment.")
+  session$setInputs(chat_send = 4)
+  stopifnot(is.null(st5$labels), chat_draft()$value == "Steady voters")   # nothing applied yet
+  session$setInputs(draft_accept = 1)
+  stopifnot(st5$labels$Label[1] == "Steady voters", is.null(chat_draft()))
+  session$setInputs(lab_1 = "Steady voters", lab_2 = "Beta", lab_3 = "Gamma",
+                    desc_1 = "", desc_2 = "", desc_3 = "")
+  session$setInputs(accept = 1)
+  session$setInputs(cards = "c4", var = "estratosec", hyp = "Towns differ."); session$setInputs(add = 1)
+  session$setInputs(chat_msg = "Propose a grouping."); session$setInputs(chat_send = 5)
+  d5 = st5$domain_draft
+  stopifnot(length(seen) == 7, grepl("YOUR MAP FAILED THESE CHECKS\n.*Rule 4", seen[7]),
+            !grepl("Steady voters|SEGMENT", sub("(?s)\n>>>.*$", "", seen[6], perl = TRUE)),
+            isTRUE(d5$proposed),
+            identical(unname(d5$filled), sub10), is.null(st5$domains))
+  do.call(session$setInputs, rlang::set_names(as.list(sub10), paste0("map_", seq_along(sub10))))
+  session$setInputs(check = 1); session$setInputs(apply = 1)
+  stopifnot(names(st5$domains) == "estratosec",
+            st5$domains$estratosec$proposed_by == "model, approved by the analyst")
+  session$setInputs(doms = "estratosec"); session$setInputs(chat_msg = "What differs?")
+  session$setInputs(chat_send = 6)
+  stopifnot(length(seen) == 8, grepl("DIFFERENCES THE ANALYSIS RESOLVED", seen[8], fixed = TRUE),
+            !grepl("TASK\n", seen[8], fixed = TRUE))
+})
+Sys.unsetenv("ANTHROPIC_API_KEY")
+chat_ask = chat_ask0   # the app's own again
+cat("P3-5. module drive, model stubbed: a message on each card, a draft name accepted,",
+    "a failing then passing recode proposal taken through Apply\n")
+
 # 8. The app object builds the way Connect loads it. Last of the quick checks:
 #   it re-runs app.R, which resets the work folder.
 stopifnot(inherits(shiny::shinyAppDir("."), "shiny.appobj"))
