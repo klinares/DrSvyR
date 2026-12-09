@@ -500,6 +500,64 @@ chat_ask = chat_ask0   # the app's own again
 cat("P3-5. module drive, model stubbed: a message on each card, a draft name accepted,",
     "a failing then passing recode proposal taken through Apply\n")
 
+# ---- Phase 4: the report, Start here (no model calls) -----------------------
+
+# P4-2. Two domains (one with an exclusion, one proposed by the model), a third
+#   examined and removed, one item dropped. Then the same with every drafted
+#   paragraph unreviewed.
+s12 = full_state(dd, "documented", used$measure)
+s12$cfg = build_cfg(s12); s12$cfg$design_kind = "documented"
+ex_row = dplyr::select(dplyr::filter(vt, value == lv_e[length(lv_e)]), value, n, weighted)
+s12$domains = list(
+  estratosec = c(d_ex, list(label = "Municipality size", hypothesis = "Small towns differ from cities.",
+                            levels = levels(x_ex), map = m_ex, proposed_by = "analyst", excluded = ex_row)),
+  q2 = c(doms$q2, list(label = "Age", hypothesis = "Older people sit in Group 3.", levels = levels(xs$q2),
+                       map = maps$q2, proposed_by = "model, approved by the analyst",
+                       excluded = ex_row[0, ])))
+s12$domains_examined = 3L
+s12$item_drops = tibble::tibble(items = "sd5new2", reason = "It repeats sd2new2.", count_before = 4L)
+html12 = paste(readLines(build_report_html(s12), warn = FALSE), collapse = "\n")
+s12$domain_reads = purrr::map(s12$domains, function(e) list(finding = "A finding.", caution = "A caution."))
+html13 = paste(readLines(build_report_html(s12, "A summary.", "Not answered."), warn = FALSE),
+               collapse = "\n")
+p4 = c(
+  hypotheses = grepl("Small towns differ from cities.", html12, fixed = TRUE) &&
+               grepl("Older people sit in Group 3.", html12, fixed = TRUE),
+  examined = grepl("3 variables examined", html12, fixed = TRUE) &&
+             grepl("2 shown. Tests are adjusted for the pairs within a variable", html12, fixed = TRUE),
+  exclusion = grepl(paste0("(", ex_row$n, " interviews)"), html12, fixed = TRUE),
+  model = grepl("proposed by the model and approved by the analyst", html12, fixed = TRUE) &&
+          grepl("written by the analyst", html12, fixed = TRUE),
+  battery = grepl("Changes to the battery", html12, fixed = TRUE) &&
+            grepl("It repeats sd2new2.", html12, fixed = TRUE) && grepl("> sd5new2 </td>", html12, fixed = TRUE),
+  no_battery = !any(grepl("Changes to the battery", html6, fixed = TRUE)),
+  unreviewed = lengths(regmatches(html13, gregexpr("[Drafted by AI, not reviewed.]", html13,
+                                                   fixed = TRUE))) == 6)
+print(p4)
+stopifnot(all(p4))
+cat("P4-2. report: both hypotheses, variables examined, the exclusion with its count, who",
+    "wrote each map, the dropped item and its reason; every unreviewed paragraph marked\n")
+
+# P4-3. Interviewer kind with the quota box: workload facts, model-based, no
+#   margin of error. (html9 is the report built in 2b-3.)
+stopifnot(grepl("Number of interviewers", html9, fixed = TRUE),
+          grepl("Fewest interviews in one", html9, fixed = TRUE),
+          grepl("Most interviews in one", html9, fixed = TRUE),
+          grepl("Degrees of freedom", html9, fixed = TRUE), grepl("model-based", html9, fixed = TRUE),
+          !grepl("margin of error", html9, ignore.case = TRUE),
+          !grepl("Number of interviewers", html12, fixed = TRUE))
+cat("P4-3. interviewer report with the quota box: workload facts, model-based, no margin of error\n")
+
+# P4-4. Start here builds without the removed cards.
+help_html = as.character(help_ui())
+stopifnot(!any(purrr::map_lgl(c("help_prompt_card", "help_reflexes_card", "help_example_prompt",
+                                "help_models", "help_flowchart"), exists)),
+          !grepl("AI reflexes: the skills|language models and their prompts|One segment, as sent",
+                 help_html),
+          grepl("Who decides what", help_html, fixed = TRUE),
+          grepl("No respondent record reaches a model", help_html, fixed = TRUE))
+cat("P4-4. Start here builds with no reference to the removed cards\n")
+
 # 8. The app object builds the way Connect loads it. Last of the quick checks:
 #   it re-runs app.R, which resets the work folder.
 stopifnot(inherits(shiny::shinyAppDir("."), "shiny.appobj"))

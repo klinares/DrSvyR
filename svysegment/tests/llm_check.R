@@ -25,8 +25,18 @@ if (!is.null(ids))
       "\n  e.g.", paste(head(grep("opus", ids, value = TRUE), 5), collapse = ", "), "\n")
 
 # 2. A segment name, exactly as the Names screen asks for one.
+example_prompt = function() {   # two made-up questions, no survey data
+  fit = list(pi = c(0.31, 0.69),
+             rho = list(matrix(c(0.08, 0.30, 0.62, 0.55, 0.35, 0.10), 3, 2),
+                        matrix(c(0.05, 0.25, 0.70, 0.45, 0.40, 0.15), 3, 2)))
+  dict = tibble::tibble(item = c("trust_courts", "trust_police"),
+                        question = c("How much do you trust the courts?", "How much do you trust the police?"),
+                        responses = list(c("Not at all", "Some", "A lot"), c("Not at all", "Some", "A lot")))
+  prompt_segment_label(fit, 1, dict, dict$item, "Adults living in Ecuador; trust in public institutions.",
+                       "Which groups distrust the justice system?")
+}
 t1 = system.time(nm <- tryCatch(
-  llm_write(help_example_prompt(), c("label", "description"), role = "worker"),
+  llm_write(example_prompt(), c("label", "description"), role = "worker"),
   error = function(e) paste("FAILED:", conditionMessage(e))))
 cat("\n--- segment name (", round(t1[["elapsed"]], 1), "s) ---\n")
 if (is.list(nm)) cat("label:      ", nm$label, "\ndescription:", nm$description, "\n") else cat(nm, "\n")
