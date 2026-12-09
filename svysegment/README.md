@@ -3,17 +3,19 @@
 Finds a small number of distinct respondent types in a battery of related
 survey questions, places every respondent it can reach in the type their
 answers fit best, and compares those types across the groups you care about.
-Every margin of error comes from the survey's own design: strata, clusters
-and weights, carried through replicate weights from the model to the group
-estimates.
+Every interval comes from replicate weights built on the survey's design and
+carried from the model to the group estimates: a stratified jackknife where
+the file has strata and sampling units, or a delete-one jackknife over the
+interviewers, or over random groups of respondents, where it has only an
+interviewer ID or only a weight. The report says which, and what it reflects.
 
 The model is a weighted latent class analysis. If a battery is better
 described by one continuum than by a handful of types, this is the wrong tool
 for it.
 
 You do not need to write any R. You do need to know your survey: which
-variables carry the respondent identifier, the stratum, the sampling unit and
-the weight.
+variables carry the respondent identifier and the weight, and the stratum and
+sampling unit or the interviewer where the file has them.
 
 ## Run it
 

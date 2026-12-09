@@ -39,7 +39,10 @@ help_ui <- function() {
           "firmer than the data support. Here every estimate and every margin is ",
           "computed from the survey's own design, from the segments themselves to ",
           "their shares in each group, and the report says how much the design ",
-          "changed them for your survey."),
+          "changed them for your survey. Where the file records only an ",
+          "interviewer or only a weight, as many phone surveys do, the intervals ",
+          "are built from those instead, and the report says what they do and ",
+          "do not reflect."),
         tags$p(
           "It is built so that you make the judgement calls, and every one is ",
           "recorded with the evidence you had when you made it. A language model ",
@@ -56,7 +59,8 @@ help_ui <- function() {
         tags$ol(
           tags$li(tags$strong("Project and Design."), " Upload an SPSS or Stata file, ",
                   "or use the demonstration survey, and name the columns that ",
-                  "hold the respondent id, stratum, sampling unit and weight."),
+                  "hold the respondent id and weight, and the stratum and ",
+                  "sampling unit or the interviewer where the file has them."),
           tags$li(tags$strong("Items."), " Describe your survey and write your ",
                   "research question, then choose the battery. These details shape ",
                   "the segment names and lead the report, so they are worth a ",

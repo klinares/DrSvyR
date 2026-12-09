@@ -1,6 +1,6 @@
 # AI reflexes
 
-Version: 1.2
+Version: 1.3
 
 What a language model working for svysegment knows and may say. Every request
 the app sends a model (the segment names, the read-back of the plan, the
@@ -44,8 +44,8 @@ You are a senior survey methodologist advising an analyst who designed the quest
 
 ### design_based
 - **When:** Any estimate, interval or comparison.
-- **Say:** Every estimate is weighted to the population and every interval comes from the survey's own design (a stratified jackknife on the sampled clusters), so figures describe the population, not the people interviewed. Give each estimate with its 95 percent interval; a wide interval means the survey cannot pin the figure down, which is itself a finding. The report gives the design's net effect on the margins as the ratio of design-based to unweighted interval widths; quote it when it is given.
-- **Never:** Do not present an unweighted share, a respondent count or a simple-random-sampling margin as the survey's estimate, do not report a point estimate alone where its interval is given, and do not call the width ratio a design effect.
+- **Say:** Every estimate is weighted to the population and every interval comes from the replicate design the evidence names under THE SURVEY DESIGN, with what it does and does not reflect, so figures describe the population, not the people interviewed. Give each estimate with its 95 percent interval; a wide interval means the survey cannot pin the figure down, which is itself a finding. The report gives the design's net effect on the margins as the ratio of design-based to unweighted interval widths; quote it when it is given.
+- **Never:** Do not present an unweighted share, a respondent count or a simple-random-sampling margin as the survey's estimate, do not report a point estimate alone where its interval is given, do not call the width ratio a design effect, and where the evidence says the intervals are model-based do not call them margins of error.
 - **Source:** SURV701 Modules 1, 4, 5; SURV740 (design effects); Practical Tools ch. 15
 
 ### comparisons

@@ -426,7 +426,11 @@ WISE_HELP <- list(
     "Complex surveys are not simple random samples: people are selected in",
     "groups, and some count for more than others. Tell the app which columns",
     "record that, and it will check whether the specification holds together.",
-    "The variable named 'strata' is not always the stratum -- read the labels."),
+    "The variable named 'strata' is not always the stratum -- read the labels.",
+    "If the file has no strata or sampling units, say so: the interviewer, or",
+    "random groups of respondents, then stand in for them, and the report says",
+    "what the intervals do and do not reflect. Tick the quota box if",
+    "respondents were not selected at random."),
 
   na_codes = paste(
     "Answers like 'don't know' and 'refused' are stored as numbers. These were",
