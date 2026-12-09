@@ -122,10 +122,10 @@ mod_config_server <- function(id, state) {
 
         log_decision("design", "Design confirmed",
                      decision = paste0(
-                       "id = ", state$design_map[["id"]],
-                       ", stratum = ", state$design_map[["strata"]],
-                       ", PSU = ", state$design_map[["psu"]],
-                       ", weight = ", state$design_map[["weight"]], "."),
+                       paste(names(state$design_map), "=", state$design_map,
+                             collapse = ", "),
+                       ". Variance: ", cfg_design_words(list(cfg = cf,
+                         design_dat = state$design_dat))$method, "."),
                      evidence = log_table(state$design_checks), stamp = stamp)
 
         log_decision("recodes", "Domains collapsed",
@@ -246,8 +246,10 @@ mod_search_server <- function(id, state) {
 
     # ---- evidence ----------------------------------------------------------
 
+    # Each panel needs the configuration as well as the search: a change on
+    #   Design clears the first and keeps the second.
     output$evidence <- renderUI({
-      req(state$search)
+      req(state$search, state$cfg)
       tagList(
         tags$hr(),
         tags$h4("What the criteria say"),
@@ -272,7 +274,7 @@ mod_search_server <- function(id, state) {
     }, width = "100%")
 
     output$profile_picker <- renderUI({
-      req(state$search)
+      req(state$search, state$cfg)
       ks <- state$cfg$K_range
       radioButtons(ns("show_k"), "Show the profiles for", inline = TRUE,
                    choices = ks, selected = ks[min(3, length(ks))])
@@ -288,7 +290,7 @@ mod_search_server <- function(id, state) {
     # ---- the choice --------------------------------------------------------
 
     output$chooser <- renderUI({
-      req(state$search)
+      req(state$search, state$cfg)
       cfg <- state$cfg
       grid <- cfg$K_range
       tagList(

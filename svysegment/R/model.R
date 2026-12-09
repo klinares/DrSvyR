@@ -85,6 +85,8 @@ build_cfg <- function(state) {
         }),
 
       strata = "strata", psu = "psu", weight = "wt", id = "id",
+      design_kind = state$design_kind %||% "documented",
+      design_quota = isTRUE(state$design_quota),
       na_codes = state$na_codes,
       complete_cases = all(fr$in_analysis == (fr$n_answered == length(fr$items))),
       seed = WISE_FIXED$seed,
@@ -113,6 +115,9 @@ build_cfg <- function(state) {
 config_summary <- function(state, cfg) {
   fr = state$item_frame
   dm = state$design_map
+  dw = design_words(cfg$design_kind, cfg$design_quota,
+                    dplyr::n_distinct(state$design_dat$psu),
+                    dplyr::n_distinct(state$design_dat$strata))
 
   row = function(stage, decision, value)
     tibble::tibble(Stage = stage, Decision = decision,
@@ -123,13 +128,15 @@ config_summary <- function(state, cfg) {
     row("Project", "Respondents in file", format(nrow(state$raw), big.mark = ",")),
     row("Project", "Work folder", state$work_dir),
 
-    row("Design", "Respondent id", dm[["id"]]),
-    row("Design", "Stratum", dm[["strata"]]),
-    row("Design", "Primary sampling unit", dm[["psu"]]),
-    row("Design", "Weight", dm[["weight"]]),
-    row("Design", "Strata / PSUs",
-        paste0(dplyr::n_distinct(state$design_dat$strata), " / ",
-               dplyr::n_distinct(state$design_dat$psu))),
+    purrr::imap(dm, function(v, role) row("Design", DESIGN_ROLE_LABELS[[role]], v)) |>
+      purrr::list_rbind(),
+    if (dw$strata) row("Design", "Strata / PSUs",
+                       paste0(dplyr::n_distinct(state$design_dat$strata), " / ",
+                              dplyr::n_distinct(state$design_dat$psu))),
+    row("Design", "How the sample was drawn",
+        paste0(DESIGN_KINDS[[cfg$design_kind]],
+               if (cfg$design_quota) "; selected by quota, not at random")),
+    row("Design", "Variance", dw$method),
     row("Design", "Warnings accepted",
         sum(state$design_checks$status == "warn")),
 

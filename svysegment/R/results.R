@@ -793,13 +793,15 @@ diagnostic_sentences <- function(state) {
 # Every row is a claim about this analysis and how far it was checked.
 #   Nothing here is aspirational: a claim that was not verified says so, and a
 #   claim that does not apply is absent rather than blank.
-status_table <- function() {
+# w is design_words() for this run: the first row names its replicate method,
+#   and the singleton-stratum row is absent where there are no strata.
+status_table <- function(w) {
   tibble::tribble(
     ~Claim, ~Status, ~Basis,
 
-    "Every standard error comes from the survey design",
+    w$claim,
     "Verified",
-    "One stratified jackknife replicate set drives the measurement model, the domain estimates and the corrections. Built on the whole frame and restricted with an index, so both stages carry the same replicates and the same degrees of freedom.",
+    w$basis,
 
     "Replicate refits are warm-started from the full-sample solution",
     "Our choice",
@@ -821,7 +823,7 @@ status_table <- function() {
     "Our choice",
     "A pseudo-likelihood does admit a sandwich variance. Replication propagates to new statistics without rederivation and makes the design specification auditable.",
 
-    "A stratum with one sampling unit halts the analysis",
+    if (w$strata) "A stratum with one sampling unit halts the analysis" else NA,
     "Our choice",
     "It cannot take the replicate scaling. Collapsing strata is a decision for a methodologist, not a default.",
 
@@ -885,12 +887,13 @@ model_evidence <- function(state) {
            state$labels$Description[k] %||% "", "\n     Stands out on: ",
            paste(segment_evidence(state, k), collapse = "; ")))
   ratio = design_width_ratio(state$domains$dom)
+  dw = cfg_design_words(state)
 
   paste(c(
     "THE SURVEY DESIGN",
     if (!is.null(m)) sprintf(paste(
-      "  Every interval is from a stratified jackknife with %d replicates and",
-      "%d design degrees of freedom."), m$replicates, m$degf),
+      "  Every interval is from a %s with %d replicates and",
+      "%d design degrees of freedom."), dw$name, m$replicates, m$degf),
     if (is.finite(ratio)) sprintf(paste(
       "  Across the domain estimates, design-based intervals are a median %.2f",
       "times as wide as unweighted ones."), ratio),
@@ -1000,12 +1003,8 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
     "people fall into a small number of recognisable types, each with its ",
     "own way of answering the set. It found ", state$dimension,
     ". Every respondent is placed in the type their answers fit best.")))
-  add(blk("p", paste0(
-    "Respondents were not selected one at a time. They were drawn in clusters ",
-    "within ", dplyr::n_distinct(state$design_dat$strata), " strata, from ",
-    dplyr::n_distinct(state$design_dat$psu), " sampling units, and weighted so ",
-    "the figures describe the population rather than the people who happened ",
-    "to answer. Every margin of error here is calculated from that design.")))
+  dw = cfg_design_words(state)
+  add(blk("p", dw$drawn))
 
   # Stated as a measured ratio, and read three ways because all three happen.
   ratio = design_width_ratio(state$domains$dom)
@@ -1019,8 +1018,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
               "materially narrower than these, and a difference that does not",
               "survive here would look decisive there.")
       else if (ratio <= 0.95)
-        paste("The design-based intervals are the narrower ones here, which",
-              "stratification can do. The naive column is not a substitute",
+        paste(dw$narrower, "The naive column is not a substitute",
               "for them either way: it is not estimating the same quantity.")
       else
         paste("The design is doing little to these particular numbers, which",
@@ -1038,9 +1036,8 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
     "retained. Information criteria rescale the log-likelihood to the ",
     "sum-to-n scale. Segment order is aligned across fits by response ",
     "profile, so parameters are comparable across replicates.",
-    " Variance throughout is a stratified jackknife over the ",
-    dplyr::n_distinct(state$design_dat$psu),
-    " primary sampling units. The measurement model is refitted inside every ",
+    " Variance throughout is ", dw$technical,
+    ". The measurement model is refitted inside every ",
     "replicate, warm-started from the full-sample solution.")))
 
   # ---- the questions --------------------------------------------------------
@@ -1334,8 +1331,12 @@ design_width_ratio <- function(dom) {
 #   so a caveat that does not apply is absent and one that does is specific.
 report_caveats <- function(state) {
   n_round = iteration_count()
+  dw = cfg_design_words(state)
 
   c(
+    # Absent for a documented design sampled at random.
+    if (nzchar(dw$caveat)) dw$caveat,
+
     # iteration_count() counts refits, not removals. Saying "items were
     #   removed" put a claim in the report that a re-run at the same battery
     #   makes false, which is the kind of thing a reader checks first.

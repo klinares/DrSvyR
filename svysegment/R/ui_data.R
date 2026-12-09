@@ -165,20 +165,29 @@ mod_design_server <- function(id, state) {
       c(nom, setdiff(all, nom))
     }
 
+    # One selector per role; a role the chosen kind does not name is hidden.
+    #   They are all rendered, so the map always has every role to pick from.
+    role_input <- function(role) {
+      kinds <- names(keep(DESIGN_ROLES, function(r) role %in% r))
+      conditionalPanel(
+        paste0("[", paste0("'", kinds, "'", collapse = ","),
+               "].indexOf(input.kind) > -1"), ns = ns, class = "col-sm-3",
+        selectInput(ns(role), DESIGN_ROLE_LABELS[[role]], choices_for(role),
+                    width = "100%"))
+    }
+
     output$selectors <- renderUI({
       req(state$raw)
       tagList(
         tags$h4("Design variables"),
         help_box("design"),
-        fluidRow(
-          column(3, selectInput(ns("id"), "Respondent id",
-                                choices_for("id"), width = "100%")),
-          column(3, selectInput(ns("strata"), "Stratum",
-                                choices_for("strata"), width = "100%")),
-          column(3, selectInput(ns("psu"), "Primary sampling unit",
-                                choices_for("psu"), width = "100%")),
-          column(3, selectInput(ns("weight"), "Weight",
-                                choices_for("weight"), width = "100%"))),
+        radioButtons(ns("kind"), "How was this sample drawn?",
+                     set_names(names(DESIGN_KINDS), DESIGN_KINDS),
+                     selected = state$design_kind %||% "documented"),
+        checkboxInput(ns("quota"),
+                      "Respondents were selected by quota, not at random",
+                      value = isTRUE(state$design_quota)),
+        do.call(fluidRow, map(names(DESIGN_ROLE_LABELS), role_input)),
         actionButton(ns("check"), "Check design", class = "btn-primary"))
     })
 
@@ -197,14 +206,35 @@ mod_design_server <- function(id, state) {
     })
 
     observeEvent(input$check, {
-      map <- c(id = input$id, strata = input$strata,
-               psu = input$psu, weight = input$weight)
-      dd <- wise_try(build_design_frame(state$raw, map), "Building the design")
+      kind <- input$kind %||% "documented"
+      quota <- isTRUE(input$quota)
+      map <- c(id = input$id, strata = input$strata, psu = input$psu,
+               interviewer = input$interviewer,
+               weight = input$weight)[DESIGN_ROLES[[kind]]]
+      dd <- wise_try(build_design_frame(state$raw, map, kind),
+                     "Building the design")
 
       if (wise_failed(dd)) return()
+
+      # A different design is a different replicate set, and its kind and
+      #   quota box are frozen in the configuration. So the configuration and
+      #   everything from the intervals on are cleared and Review asks again.
+      #   The search and its fits stay: they do not use the design.
+      if (!identical(list(map, kind, quota), list(state$design_map,
+                                                  state$design_kind,
+                                                  state$design_quota)))
+        walk(c("cfg", "cfg_paths", "config_readback", "model", "model_key",
+               "model_dat", "model_accepted", "measure", "diag_reading",
+               "scored", "score_design", "coverage", "quality", "shares",
+               "domains", "domain_reads", "report_summary",
+               "report_not_answered", "report_html", "outputs"),
+             function(nm) state[[nm]] <- NULL)
+
       state$design_map <- map
+      state$design_kind <- kind
+      state$design_quota <- quota
       state$design_dat <- dd
-      state$design_checks <- design_checks(dd)
+      state$design_checks <- design_checks(dd, kind)
     })
 
     output$checks <- renderTable({
@@ -229,11 +259,14 @@ mod_design_server <- function(id, state) {
         return(tags$p(class = "text-danger",
                       tags$strong(n_stop), " check(s) halt the design. ",
                       "Fix the specification before continuing."))
+      n_psu <- n_distinct(state$design_dat$psu)
+      w <- design_words(state$design_kind, state$design_quota, n_psu,
+                        n_distinct(state$design_dat$strata))
       tagList(
         tags$p(class = "text-success",
-               "Design accepted. Replicate weights will be stratified ",
-               "jackknife over ", tags$strong(n_distinct(state$design_dat$psu)),
-               " PSUs."),
+               "Design accepted. Replicate weights will be ", w$name,
+               " over ", tags$strong(n_psu), " ", w$units, "."),
+        if (nzchar(w$caveat)) tags$p(class = "text-muted", w$caveat),
         if (n_warn > 0)
           tags$p(class = "text-warning",
                  tags$strong(n_warn), " warning(s) above. These do not block ",

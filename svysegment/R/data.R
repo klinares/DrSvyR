@@ -7,6 +7,28 @@
 #   stage_02_items.R
 #   stage_03_recode.R
 
+# How the sample was drawn, as the Design screen offers it. The names are the
+#   values stored in state and cfg; the labels are what the analyst reads.
+DESIGN_KINDS <- c(documented = "Strata and sampling units are in the file",
+                  interviewer = "Phone survey with an interviewer ID",
+                  groups = "Only a weight is in the file")
+
+# The design columns each kind names, in the order the selectors show them.
+DESIGN_ROLES <- list(documented = c("id", "strata", "psu", "weight"),
+                     interviewer = c("id", "interviewer", "weight"),
+                     groups = c("id", "weight"))
+DESIGN_ROLE_LABELS <- c(id = "Respondent id", strata = "Stratum",
+                        psu = "Primary sampling unit",
+                        interviewer = "Interviewer", weight = "Weight")
+
+# Working conventions of this project, not figures from the literature: the
+#   number of random groups when the file has only a weight, the degrees of
+#   freedom below which intervals are flagged as wide, and the share of all
+#   interviews by one interviewer above which the workload is flagged.
+DESIGN_GROUPS <- 50L
+DESIGN_DF_WARN <- 30L
+DESIGN_SHARE_WARN <- 0.20
+
 # ---- stage_00_read -----------------------------------------------------
 
 # Stage 00: read the survey file and describe what is in it.
@@ -110,6 +132,7 @@ DESIGN_PATTERNS <- list(
   weight = "^(wt|weight|peso|pond|w)$|weight|ponderad",
   strata = "^(strata|stratum|estrato)$|strat|estrato",
   psu    = "^(psu|upm|cluster|clust)$|primary sampling|conglomerad",
+  interviewer = "^(intid|int_id|interviewer)$|interviewer|entrevistador|encuestador",
   id     = "^(id|idnum|caseid|respondent_id|folio)$|case id|identificador")
 
 nominate_design <- function(codebook) {
@@ -169,8 +192,14 @@ design_key <- function(x) {
   if (any(is.na(num) & !is.na(v))) v else num
 }
 
-build_design_frame <- function(raw, map) {
-  need = c("id", "strata", "psu", "weight")
+# kind says which columns map names (DESIGN_ROLES). The frame always has id,
+#   strata, psu and wt, so nothing downstream knows the kind: a phone survey's
+#   interviewer is its PSU, and a file with only a weight gets DESIGN_GROUPS
+#   random groups as PSUs. Both sit in one constant stratum, and a stratified
+#   jackknife with one stratum is the delete-one jackknife, so
+#   build_rep_design() takes all three unchanged.
+build_design_frame <- function(raw, map, kind = "documented") {
+  need = DESIGN_ROLES[[kind]]
   missing = setdiff(need, names(map))
   if (length(missing))
     stop("Design map is missing: ", paste(missing, collapse = ", "),
@@ -189,11 +218,30 @@ build_design_frame <- function(raw, map) {
          "column nominated as the weight is the weight itself and not a ",
          "label carrying one.", call. = FALSE)
 
+  id = design_key(raw[[map[["id"]]]])
   tibble::tibble(
-    id     = design_key(raw[[map[["id"]]]]),
-    strata = design_key(raw[[map[["strata"]]]]),
-    psu    = design_key(raw[[map[["psu"]]]]),
+    id     = id,
+    strata = if (kind == "documented") design_key(raw[[map[["strata"]]]])
+             else "all",
+    psu    = switch(kind,
+                    documented = design_key(raw[[map[["psu"]]]]),
+                    interviewer = design_key(raw[[map[["interviewer"]]]]),
+                    groups = design_groups(id)),
     wt     = wt)
+}
+
+# Random groups without the random number generator, so a respondent's group
+#   does not depend on row order or on session state: respondents are ordered
+#   by a hash of their id and dealt into the groups in turn. Radix order sorts
+#   the hashes the same way in every locale. Under 2 * DESIGN_GROUPS
+#   respondents there are floor(n / 2) groups, so each has two or more.
+design_groups <- function(id, n_groups = DESIGN_GROUPS) {
+  n = length(id)
+  g = if (n < 2 * n_groups) floor(n / 2) else n_groups
+  h = purrr::map_chr(as.character(id), digest::digest, serialize = FALSE)
+  grp = integer(n)
+  grp[order(h, method = "radix")] = (seq_len(n) - 1L) %% g + 1L
+  grp
 }
 
 
@@ -249,7 +297,12 @@ group_nominations <- function(raw, nominations) {
 #   doing nothing in this file, which is worth knowing before reading any
 #   comparison between weighted and unweighted estimates.
 
-design_checks <- function(design_dat) {
+# For an interviewer or random-group design the strata rows say nothing (there
+#   is one), so they give way to the PSU count, the degrees of freedom and, for
+#   interviewers, the workload. Few PSUs means few degrees of freedom and wide
+#   intervals; one interviewer doing a large share means that interviewer's
+#   replicate moves the estimates most.
+design_checks <- function(design_dat, kind = "documented") {
   n = nrow(design_dat)
   w = design_dat$wt
 
@@ -258,6 +311,10 @@ design_checks <- function(design_dat) {
     dplyr::count(strata, name = "n_psu")
 
   cv = stats::sd(w, na.rm = TRUE) / mean(w, na.rm = TRUE)
+
+  load = dplyr::count(dplyr::filter(design_dat, !is.na(psu)), psu)$n
+  n_psu = length(load)
+  df = n_psu - 1L
 
   # value is always character: the column holds counts, ratios and formatted
   #   totals together, and a table the analyst reads has no use for the
@@ -281,20 +338,49 @@ design_checks <- function(design_dat) {
         if (anyDuplicated(design_dat$id)) "warn" else "ok",
         "Scoring joins on id; duplicates would multiply rows."),
 
-    row("Strata", nrow(psu_per_stratum), "ok", ""),
+    if (kind == "documented") dplyr::bind_rows(
+      row("Strata", nrow(psu_per_stratum), "ok", ""),
 
-    row("PSUs", dplyr::n_distinct(design_dat$psu), "ok",
-        "Replicate count equals the number of PSUs."),
+      row("PSUs", dplyr::n_distinct(design_dat$psu), "ok",
+          "Replicate count equals the number of PSUs."),
 
-    row("Smallest stratum (PSUs)", min(psu_per_stratum$n_psu),
-        if (min(psu_per_stratum$n_psu) < 2) "stop"
-        else if (min(psu_per_stratum$n_psu) < 5) "warn" else "ok",
-        "A singleton stratum cannot take the replicate scaling and halts the
-         design. Under five is thin: domain estimates within it rest on very
-         few clusters."),
+      row("Smallest stratum (PSUs)", min(psu_per_stratum$n_psu),
+          if (min(psu_per_stratum$n_psu) < 2) "stop"
+          else if (min(psu_per_stratum$n_psu) < 5) "warn" else "ok",
+          "A singleton stratum cannot take the replicate scaling and halts the
+           design. Under five is thin: domain estimates within it rest on very
+           few clusters."),
 
-    row("Mean PSU size", round(n / dplyr::n_distinct(design_dat$psu), 1),
-        "ok", ""),
+      row("Mean PSU size", round(n / dplyr::n_distinct(design_dat$psu), 1),
+          "ok", "")),
+
+    if (kind == "interviewer") dplyr::bind_rows(
+      row("Missing interviewer IDs", sum(is.na(design_dat$psu)),
+          if (anyNA(design_dat$psu)) "stop" else "ok",
+          "Every respondent needs the interviewer who completed the interview;
+           the replicates are built from them."),
+      row("Interviewers", n_psu, if (n_psu < 2) "stop" else "ok",
+          "Replicate count equals the number of interviewers."),
+      row("Fewest interviews by one interviewer",
+          if (n_psu) min(load) else NA, "ok", ""),
+      row("Median interviews per interviewer", stats::median(load), "ok", ""),
+      row("Most interviews by one interviewer",
+          if (n_psu) max(load) else NA, "ok", ""),
+      row("Busiest interviewer's share", round(max(load, 0) / n, 3),
+          if (max(load, 0) / n > DESIGN_SHARE_WARN) "warn" else "ok",
+          paste0("Above ", DESIGN_SHARE_WARN, " one interviewer's replicate
+                 moves the estimates far more than the others."))),
+
+    if (kind == "groups")
+      row("Random groups", n_psu, if (n_psu < 2) "stop" else "ok",
+          "Respondents dealt into groups by a hash of their id; replicate
+           count equals the number of groups."),
+
+    if (kind != "documented")
+      row("Degrees of freedom", df,
+          if (df < DESIGN_DF_WARN) "warn" else "ok",
+          paste0("PSUs minus one. Under ", DESIGN_DF_WARN, " the intervals
+                 widen noticeably.")),
 
     row("Weight CV", round(cv, 3), "ok",
         "Spread of the weights around their mean."),
@@ -316,6 +402,97 @@ assert_design_ok <- function(checks) {
          paste0("  ", bad$check, ": ", bad$value, collapse = "\n"),
          call. = FALSE)
   invisible(checks)
+}
+
+
+# Section 4 is how the text describes the design. Every screen and the report
+#   take their phrases from here, so the kind is decided in one place and the
+#   wording for a documented design reads as it always has.
+#______________________________________________________________________________
+
+# name: the replicate method, for "a ... with N replicates"
+# units: what the PSUs are, after "over N"
+# method: the method in full, for the configuration and the report
+# technical: the method as the report's technical box words it
+# drawn: the report's paragraph on how the sample was drawn
+# caveat: what the intervals do not reflect, or "" when nothing needs saying
+# claim, basis: the report's status row for the replicate set
+# narrower: the report's sentence when design intervals are the narrower ones
+# strata: whether strata exist, so a statement about them can be left out
+# A quota sample's intervals are model-based, and "margin of error" is not
+#   used for them.
+design_words <- function(kind = "documented", quota = FALSE, n_psu, n_strata = 1L) {
+  n = as.character(n_psu)
+  why = paste("weighted so the figures describe the population rather than",
+              "the people who happened to answer.")
+  model_based = paste(
+    "Respondents were selected by quota, not at random, so the intervals are",
+    "model-based: they hold if selection is unrelated to the answers once the",
+    "weighting variables are accounted for.")
+
+  w = switch(kind,
+    documented = list(
+      name = "stratified jackknife", units = "PSUs",
+      method = paste0("a stratified jackknife over ", n, " sampling units in ",
+                      n_strata, " strata"),
+      technical = paste0("a stratified jackknife over the ", n,
+                         " primary sampling units"),
+      reflects = "the survey's design: strata, clusters and weights",
+      lead = paste0("Respondents were not selected one at a time. They were ",
+                    "drawn in clusters within ", n_strata, " strata, from ", n,
+                    " sampling units, and ", why),
+      claim = "Every standard error comes from the survey design",
+      narrower = paste("The design-based intervals are the narrower ones here,",
+                       "which stratification can do."),
+      strata = TRUE),
+    interviewer = list(
+      name = "delete-one-interviewer jackknife", units = "interviewers",
+      method = paste0("a delete-one-interviewer jackknife over ", n,
+                      " interviewers"),
+      reflects = paste("the weights, and how much answers vary between",
+                       "interviewers; it is not sample clustering, and",
+                       "weighting adjustments are treated as fixed"),
+      lead = paste("The file records the interviewer who completed each",
+                   "interview and a weight, but no strata or sampling units.",
+                   "Respondents were", why)),
+    groups = list(
+      name = "delete-one-group jackknife",
+      units = "random groups of respondents",
+      method = paste0("a delete-one-group jackknife over ", n,
+                      " random groups of respondents"),
+      reflects = "the weights only; weighting adjustments are treated as fixed",
+      lead = paste("The file records a weight but no strata, sampling units",
+                   "or interviewers. Respondents were", why)),
+    stop("Unknown design kind: ", kind, call. = FALSE))
+
+  documented = kind == "documented"
+  w$technical = w$technical %||% w$method
+  w$claim = w$claim %||% "Every standard error comes from one replicate set"
+  w$narrower = w$narrower %||% "The design-based intervals are the narrower ones here."
+  w$strata = isTRUE(w$strata)
+  w$basis = paste0("One ", w$name, " replicate set drives the measurement ",
+                   "model, the domain estimates and the corrections. Built on ",
+                   "the whole frame and restricted with an index, so both ",
+                   "stages carry the same replicates and the same degrees of ",
+                   "freedom.")
+  w$caveat = paste(c(if (!documented) paste0("The intervals reflect ",
+                                             w$reflects, "."),
+                     if (quota) model_based), collapse = " ")
+  w$drawn = paste(c(
+    w$lead,
+    if (!documented) paste0("Intervals come from ", w$method, "."),
+    if (nzchar(w$caveat)) w$caveat
+    else "Every margin of error here is calculated from that design."),
+    collapse = " ")
+  w
+}
+
+# The words for the design frozen in the configuration, counted on the frame.
+cfg_design_words <- function(state) {
+  design_words(state$cfg$design_kind %||% "documented",
+               isTRUE(state$cfg$design_quota),
+               dplyr::n_distinct(state$design_dat$psu),
+               dplyr::n_distinct(state$design_dat$strata))
 }
 
 # ---- stage_02_items ----------------------------------------------------

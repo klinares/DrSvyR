@@ -102,7 +102,8 @@ new_state <- function() {
   reactiveValues(
     work_dir = NULL, data_file = NULL, format = NULL, raw = NULL,
     codebook = NULL, design_map = NULL, design_dat = NULL,
-    design_checks = NULL, context = NULL, na_codes = NULL,
+    design_checks = NULL, design_kind = NULL, design_quota = NULL,
+    context = NULL, na_codes = NULL,
     item_frame = NULL, item_summary = NULL, demo_specs = NULL,
     demo_dat = NULL, demo_counts = NULL, recode_audit = NULL,
     cfg = NULL, cfg_paths = NULL, config_readback = NULL,
