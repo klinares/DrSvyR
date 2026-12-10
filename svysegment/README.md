@@ -56,13 +56,16 @@ it. Size **Max processes** to the server's memory.
 
 ## The screens
 
-**Start here**, then **1. Project** (the file), **2. Design** (how the sample
-was drawn: strata and sampling units, interviewers only, or weights only, and
-a box for a quota or opt-in sample), **3. Items** (the battery and your research
-question), **4. Review** (approve the plan) and **5. Workspace**: a status strip,
-the chat on the left, and four cards, one open at a time: how many segments,
-items, names, and compare groups. Each card opens once the one before it is
-decided; the chat explains, points and drafts, and cannot press a button.
+Four pages across the bar. **Start here**; **Setup**, which holds four steps:
+**1. Project** (the file), **2. Design** (how the sample was drawn: strata and
+sampling units, interviewers only, or weights only, and a box for a quota or
+opt-in sample), **3. Items** (the battery and your research question) and
+**4. Review** (approve the plan); **Workspace**: a status strip and four cards,
+one open at a time: how many segments, items, names, and compare groups; and
+**Methodology**: what the tool is, the source of error it addresses and how it
+was tested. Each card opens once the one before it is decided. The chat is
+docked on the right of every page; it explains, points and drafts, and cannot
+press a button.
 
 ## What the analyst takes away
 
@@ -81,7 +84,8 @@ when the tab closes.
 |---|---|
 | `app.R` | Settings, packages, state, layout, server. Ends in `shinyApp(ui, server)`. |
 | `R/` | Function definitions only, sourced by `app.R`. |
-| `R/ui_help.R` | The **Start here** page: what the method is, who decides what, how to use it, and best practice. |
+| `R/ui_help.R` | The **Start here** page (what the method is, who decides what, how to use it, best practice) and the content of **Methodology**. |
+| `R/ui_shell.R` `www/drsvyr.css` | The DrSvyR shell and its styling: banner, bar, docked chat, Methodology layout. The same two files as in `_template/`; change them there first. |
 | `www/reports/` | The method report (PDF), linked from Start here. Shiny serves `www/` at the site root. |
 | `www/logo/` | The office logo, `office_logo.png` unless `APP_LOGO` says otherwise. |
 | `www/ai_reflexes.md` | The AI reflexes: what a model writing for the app knows and may say, and the reporting style with examples. Edit it to change them; it is read on every request. |

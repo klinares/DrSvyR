@@ -36,7 +36,7 @@ plot_sizes <- function(search) {
     tibble::tibble(K = factor(as.integer(k)), share = f$pi)) |>
     purrr::list_rbind()
   ggplot2::ggplot(d, ggplot2::aes(K, share)) +
-    ggplot2::geom_point(size = 2.6, colour = wise_accent(), alpha = 0.8) +
+    ggplot2::geom_point(size = 3.4, shape = 21, fill = wise_accent(), colour = "white", stroke = 0.9, alpha = 0.9) +
     ggplot2::scale_y_continuous(limits = c(0, NA),
                                 labels = function(x) paste0(round(100 * x), "%")) +
     ggplot2::labs(x = "Number of segments", y = "Share of the population",
@@ -229,21 +229,22 @@ chat_bubble <- function(m)
 
 # ---- the page ---------------------------------------------------------------
 
+# The chat, docked on the right of every page by the shell (app.R). Same
+#   module as the cards, so its ids are the Workspace's.
+mod_workspace_chat_ui <- function(id) {
+  ns <- NS(id)
+  div(class = "ws-chat", id = ns("chat"),
+      tags$strong(class = "ws-chat-title", "Ask the methodologist"),
+      tags$p(class = "small text-muted mt-1", "It explains, points and drafts. It decides nothing ",
+             "and computes nothing. It answers about the open Workspace card."),
+      uiOutput(ns("chat_log")), uiOutput(ns("chat_draft_ui")), uiOutput(ns("chat_suggest")),
+      textAreaInput(ns("chat_msg"), NULL, rows = 2, width = "100%", placeholder = "Ask about the open card"),
+      actionButton(ns("chat_send"), "Send", class = "btn-sm btn-primary"))
+}
+
 mod_workspace_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    tags$style(HTML(paste(
-      ".ws-row { display: flex; gap: 1rem; align-items: flex-start; }",
-      ".ws-chat { flex: 0 0 360px; width: 360px; position: sticky; top: .5rem; padding: .5rem;",
-      "  max-height: calc(100vh - 1rem); overflow-y: auto; border: 1px solid var(--bs-border-color);",
-      "  border-radius: .5rem; } .ws-chat.ws-rail { flex-basis: 2.75rem; width: 2.75rem; }",
-      ".ws-rail .ws-chat-body, .ws-rail .ws-chat-title { display: none; }",
-      ".ws-msg { font-size: .875rem; margin: .35rem 0; padding: .35rem .5rem; border-radius: .4rem; }",
-      ".ws-msg.you { background: var(--bs-light); } .ws-msg.chat { border: 1px solid var(--bs-border-color); }",
-      ".ws-mark { outline: 2px solid var(--bs-warning); background: #fff8e1; }",
-      ".ws-cards { flex: 1 1 auto; min-width: 0; }",
-      "details.ws-ev > summary { cursor: pointer; color: var(--bs-primary);",
-      "  margin: 0.8rem 0 0.4rem; }"))),
     # point marks the rows of the card it opens that start with the given text.
     tags$script(HTML("Shiny.addCustomMessageHandler('ws-mark', function(m) {
       document.querySelectorAll('.ws-mark').forEach(function(e) { e.classList.remove('ws-mark'); });
@@ -252,46 +253,32 @@ mod_workspace_ui <- function(id) {
         if (e.textContent.trim().toLowerCase().indexOf(m.row.toLowerCase()) === 0) e.classList.add('ws-mark'); });
     });")),
     uiOutput(ns("gate")),
-    div(class = "d-flex flex-wrap gap-3 align-items-center border rounded p-2 mb-3 small",
+    div(class = "ws-strip",
         uiOutput(ns("strip"), inline = TRUE),
         div(class = "ms-auto", uiOutput(ns("download"), inline = TRUE))),
-    # The chat is a fixed width whatever it holds, so the cards do not move as
-    #   it fills; the button folds it to a narrow rail.
-    div(class = "ws-row",
-      div(class = "ws-chat", id = ns("chat"),
-        div(class = "d-flex align-items-center gap-2",
-            tags$button(type = "button", class = "btn btn-sm btn-outline-secondary", title = "Fold or unfold the chat",
-                        onclick = "this.closest('.ws-chat').classList.toggle('ws-rail')", "\u21c4"),
-            tags$strong(class = "ws-chat-title", "Ask the methodologist")),
-        div(class = "ws-chat-body",
-            tags$p(class = "small text-muted mt-1", "It explains, points and drafts. It decides nothing ",
-                   "and computes nothing."),
-            uiOutput(ns("chat_log")), uiOutput(ns("chat_draft_ui")), uiOutput(ns("chat_suggest")),
-            textAreaInput(ns("chat_msg"), NULL, rows = 2, width = "100%", placeholder = "Ask about the open card"),
-            actionButton(ns("chat_send"), "Send", class = "btn-sm btn-primary"))),
-      div(class = "ws-cards", bslib::accordion(
-        id = ns("cards"), multiple = FALSE, open = "c1",
-        bslib::accordion_panel(WS_CARDS[["c1"]], value = "c1", ws_card(
-          uiOutput(ns("note_c1")),
-          plotOutput(ns("sizes"), height = "320px"),
-          tagList(uiOutput(ns("fit_ui")), uiOutput(ns("facts_ui")), uiOutput(ns("use_ui"))),
-          tagList(plotOutput(ns("bic"), height = "300px"), tableOutput(ns("stats"))))),
-        bslib::accordion_panel(WS_CARDS[["c2"]], value = "c2", ws_card(
-          uiOutput(ns("note_c2")),
-          plotOutput(ns("items_plot"), height = "420px"),
-          uiOutput(ns("items_ui")),
-          uiOutput(ns("items_ev")))),
-        bslib::accordion_panel(WS_CARDS[["c3"]], value = "c3", ws_card(
-          uiOutput(ns("note_c3")),
-          plotOutput(ns("names_plot"), height = "420px"),
-          uiOutput(ns("names_ui")),
-          uiOutput(ns("names_ev")))),
-        bslib::accordion_panel(WS_CARDS[["c4"]], value = "c4", ws_card(
-          uiOutput(ns("note_c4")),
-          uiOutput(ns("dom_list")),
-          tagList(uiOutput(ns("add_ui")), uiOutput(ns("recode_ui")),
-                  uiOutput(ns("check_ui"))),
-          uiOutput(ns("dom_ev"))))))))
+    div(class = "ws-cards", bslib::accordion(
+      id = ns("cards"), multiple = FALSE, open = "c1",
+      bslib::accordion_panel(WS_CARDS[["c1"]], value = "c1", ws_card(
+        uiOutput(ns("note_c1")),
+        plotOutput(ns("sizes"), height = "320px"),
+        tagList(uiOutput(ns("fit_ui")), uiOutput(ns("facts_ui")), uiOutput(ns("use_ui"))),
+        tagList(plotOutput(ns("bic"), height = "300px"), tableOutput(ns("stats"))))),
+      bslib::accordion_panel(WS_CARDS[["c2"]], value = "c2", ws_card(
+        uiOutput(ns("note_c2")),
+        plotOutput(ns("items_plot"), height = "420px"),
+        uiOutput(ns("items_ui")),
+        uiOutput(ns("items_ev")))),
+      bslib::accordion_panel(WS_CARDS[["c3"]], value = "c3", ws_card(
+        uiOutput(ns("note_c3")),
+        plotOutput(ns("names_plot"), height = "420px"),
+        uiOutput(ns("names_ui")),
+        uiOutput(ns("names_ev")))),
+      bslib::accordion_panel(WS_CARDS[["c4"]], value = "c4", ws_card(
+        uiOutput(ns("note_c4")),
+        uiOutput(ns("dom_list")),
+        tagList(uiOutput(ns("add_ui")), uiOutput(ns("recode_ui")),
+                uiOutput(ns("check_ui"))),
+        uiOutput(ns("dom_ev")))))))
 }
 
 mod_workspace_server <- function(id, state) {
@@ -650,7 +637,7 @@ mod_workspace_server <- function(id, state) {
     })
 
     output$sizes <- renderPlot({ req(state$search); plot_sizes(state$search) },
-                               bg = "white", res = 120)
+                               bg = "white", res = 96)
 
     output$facts_ui <- renderUI({
       req(state$search)
@@ -699,7 +686,7 @@ mod_workspace_server <- function(id, state) {
     })
 
     output$bic <- renderPlot({ req(state$search); plot_bic(state$search$stats) },
-                             bg = "white", res = 120)
+                             bg = "white", res = 96)
     output$stats <- renderTable({
       req(state$search)
       state$search$stats |> mutate(across(where(is.logical), as.character),
@@ -713,7 +700,7 @@ mod_workspace_server <- function(id, state) {
       ord = state$model$diag$discrimination$item
       plot_profiles_ci(dplyr::mutate(state$measure$profile, item = factor(item, levels = ord)),
                        title = "Items in order of how far they separate the segments")
-    }, bg = "white", res = 120)
+    }, bg = "white", res = 96)
 
     output$items_ui <- renderUI({
       req(state$model, state$measure)
@@ -802,7 +789,7 @@ mod_workspace_server <- function(id, state) {
     output$disc_plot <- renderPlot({
       req(state$model$diag$discrimination)
       plot_discrimination(state$model$diag$discrimination)
-    }, bg = "white", res = 120)
+    }, bg = "white", res = 96)
 
     # ---- card 3: names ------------------------------------------------------
 
@@ -818,7 +805,7 @@ mod_workspace_server <- function(id, state) {
     output$names_plot <- renderPlot({
       req(state$measure$profile)
       plot_profiles_ci(state$measure$profile, labels = labs())
-    }, bg = "white", res = 120)
+    }, bg = "white", res = 96)
 
     output$names_ui <- renderUI({
       req(state$items_decided, state$measure)
@@ -911,7 +898,7 @@ mod_workspace_server <- function(id, state) {
     })
 
     output$quality_plot <- renderPlot({ req(state$quality); plot_assignment_quality(state$quality) },
-                                      bg = "white", res = 120)
+                                      bg = "white", res = 96)
 
     # ---- card 4: compare groups ---------------------------------------------
 

@@ -1,6 +1,6 @@
-# ui_help.R: the Start here tab, in cards. What the method is and the problem
-# it solves, who decides what, how to use the tool, and best practice. Also the
-# office logo in the header.
+# ui_help.R: the Start here tab, in cards (what the method is and the problem
+# it solves, who decides what, how to use the tool, and best practice), and
+# the content of the Methodology tab. The office logo is in ui_shell.R.
 #
 # The method report is the PDF in www/reports/, which Shiny serves at
 # reports/ with no resource path to register.
@@ -68,7 +68,8 @@ help_ui <- function() {
       bslib::card(
         bslib::card_header("Using the tool"),
         tags$ol(
-          tags$li(tags$strong("Project."), " Upload an SPSS or Stata file, or use the ",
+          tags$li(tags$strong("Project."), " The first four steps are on Setup. Upload an ",
+                  "SPSS or Stata file, or use the ",
                   "demonstration survey."),
           tags$li(tags$strong("Design."), " Say how the sample was drawn: strata and ",
                   "sampling units in the file, interviewers only, or neither (weights ",
@@ -81,7 +82,7 @@ help_ui <- function() {
                   "items (keep them, or remove some once with a reason); names (write ",
                   "or draft them, then accept, which places every respondent); and ",
                   "compare groups (add a variable with your hypothesis, combine its ",
-                  "categories, and see the segments compared). The chat on the left ",
+                  "categories, and see the segments compared). The chat on the right ",
                   "answers questions about the open card."),
           tags$li(tags$strong("Download."), " The report is the one download. You review ",
                   "any drafted paragraph first.")),
@@ -134,18 +135,55 @@ help_reports <- function() {
             ": the full methodology and a worked example on the demonstration survey.")))
 }
 
-# ---- the office logo ---------------------------------------------------------
-# The file named in app.R (APP_LOGO), served from www/logo/. Until it exists,
-#   a dashed box shows where it goes.
-office_logo <- function(file, office = "") {
-  logo = if (file.exists(file.path("www", "logo", file)))
-    tags$img(src = file.path("logo", file), alt = "Office logo", style = "height:48px;")
-  else
-    tags$div(style = paste("height:48px; width:160px; border:2px dashed #adb5bd;",
-                           "border-radius:4px; color:#6c757d; font-size:12px;",
-                           "display:flex; align-items:center; justify-content:center;"),
-             "Office logo")
-  tags$div(style = "display:flex; align-items:center; gap:12px;",
-           logo,
-           if (nzchar(office)) tags$span(style = "font-weight:600;", office))
-}
+# ---- the Methodology tab ------------------------------------------------------
+# The three cards every DrSvyR tool ends with (method_ui() in ui_shell.R):
+#   what the tool is, the source of error it addresses, and how it was tested.
+method_page <- function() method_ui(
+  what = tagList(
+    tags$p("svysegment finds a small number of types of respondent in a battery of ",
+           "related survey questions, places each respondent in the type their answers ",
+           "fit best, and compares how common each type is across groups. The method is ",
+           b_("latent class analysis"), ", fitted with the survey weights, with every ",
+           "interval computed from how the sample was collected."),
+    tags$p("R computes every number. A language model, where a key is supplied, explains ",
+           "and drafts beside the cards; it sees only summaries R has already computed, ",
+           "never a respondent record, and every number it writes is checked against them."),
+    tags$h6("Method report"),
+    help_reports()),
+  addresses = tagList(
+    tags$p("In the total survey error framework an estimate is wrong for reasons of ",
+           b_("representation"), " (who was reached) and of ", b_("measurement"),
+           " (what their answers mean). This tool works at the analysis stage and ",
+           "addresses two sources:"),
+    tags$ul(
+      tags$li(tags$strong("Sampling error, stated honestly."), " Respondents are drawn in ",
+              "clusters, within strata, and weighted. Intervals that ignore this are too ",
+              "narrow. Here every interval comes from replicate weights built from the ",
+              "design the file records, and the degrees of freedom are the design's."),
+      tags$li(tags$strong("Measurement error in the answers."), " Each answer is treated ",
+              "as an imperfect signal of a type nobody observes directly. Placing a ",
+              "respondent in one segment can be wrong, so the tool reports how certain ",
+              "the placements are and shows estimates corrected for wrong placements ",
+              "beside the uncorrected ones.")),
+    tags$p(class = "small text-muted",
+           "It does not address coverage, nonresponse beyond the weights supplied, ",
+           "question wording, or data processing. A quota or opt-in sample gets ",
+           "model-based intervals, and the report says so.")),
+  tested = tagList(
+    tags$ul(
+      tags$li(tags$strong("Estimates against saved references."), " A test run on the ",
+              "demonstration survey reproduces two saved sets of results exactly, so a ",
+              "change to the code that moved an estimate would fail it."),
+      tags$li(tags$strong("The design."), " Three kinds of design (strata and sampling ",
+              "units, interviewers only, weights only), their checks and their degrees ",
+              "of freedom."),
+      tags$li(tags$strong("Recodes."), " Each rule a regrouping must pass before it is ",
+              "applied."),
+      tags$li(tags$strong("The chat."), " The facts it is given on every card, the checks ",
+              "on its replies, and a full run of the Workspace with the model replaced ",
+              "by a stub. It has also been run against a real model, twice, with every ",
+              "reply read.")),
+    tags$p(class = "small text-muted",
+           "Not tested: a real phone survey file (the interviewer design was tested with ",
+           "sampling units standing in for interviewers), and the deployed server. The ",
+           "test is tests/smoke.R in the source code.")))

@@ -6,28 +6,29 @@
 
 # ---- theme -------------------------------------------------------------
 
-# Every figure is drawn theme-neutral rather than following the app's light or
-#   dark mode. Backgrounds are transparent and the ink is a mid grey that reads
-#   on both. Two reasons, and the second matters more than the first.
+# Every figure is drawn on white, in the app's light and dark modes alike, and
+#   never follows the app theme. Two reasons, and the second matters more.
 
 # A figure that follows the app theme has to know which theme is in use, and
 #   the only place that was recorded was a process-wide option. On a server one
-#   analyst's setting would follow another's plots. Being neutral means there is
-#   nothing to know and nothing to leak.
+#   analyst's setting would follow another's plots. Drawing on white means there
+#   is nothing to know and nothing to leak. In dark mode the page frames each
+#   figure as a white panel (www/svysegment.css).
 
 # And the figure in the app is then the same figure that goes into the report,
 #   which is drawn on white paper. What the analyst approves on screen is what
-#   is saved.
+#   is saved. Every figure is a PNG: renderPlot() in the app, plot_data_uri()
+#   in the report.
 
-# The honest cost: no single ink is high-contrast on both white and near-black.
-#   #767676 clears 4.5:1 on white and about 3:1 on the dark background, which is
-#   the threshold for large text and graphical elements -- which is why the base
-#   size is 14 rather than 11.
+# Three inks, all measured against white: WISE_INK 11.6:1 for names and
+#   legends, WISE_MUTED 5.0:1 for tick labels, axis titles and captions, and a
+#   grid light enough to sit behind the marks.
 
 # Requires: ggplot2, dplyr, purrr, tibble, tidyr
 
-WISE_INK   <- "#767676"
-WISE_GRID  <- "#88888855"
+WISE_INK   <- "#2b323c"
+WISE_MUTED <- "#666e7a"
+WISE_GRID  <- "#e3e6ea"
 
 
 # ---- making text fit inside a figure ------------------------------------
@@ -101,10 +102,13 @@ wrap_lines <- function(labels, width) {
     length, integer(1))))
 }
 
-wise_theme <- function(base_size = 14) {
+# Base size 11: the app draws at 96 dpi and the report at 6.4 inches, and at
+#   either a larger size took the room the marks need, clipped the y title and
+#   let the legend fill half the figure.
+wise_theme <- function(base_size = 11) {
   theme_minimal(base_size = base_size) +
     theme(
-      plot.background   = element_rect(fill = NA, colour = NA),
+      plot.background   = element_rect(fill = "white", colour = NA),
       panel.background  = element_rect(fill = NA, colour = NA),
       legend.background = element_rect(fill = NA, colour = NA),
       legend.key        = element_rect(fill = NA, colour = NA),
@@ -115,11 +119,14 @@ wise_theme <- function(base_size = 14) {
       #   Blanking them removed the reference lines from exactly the plots
       #   that need them. Categorical-x plots blank them in wise_rotate_x().
       panel.grid.minor = element_blank(),
-      panel.grid.major = element_line(colour = WISE_GRID, linewidth = 0.3),
+      panel.grid.major = element_line(colour = WISE_GRID, linewidth = 0.45),
+      axis.ticks = element_blank(),
 
       text       = element_text(colour = WISE_INK),
-      axis.text  = element_text(colour = WISE_INK, size = rel(0.95)),
-      axis.title = element_text(colour = WISE_INK, size = rel(0.95)),
+      axis.text  = element_text(colour = WISE_MUTED, size = rel(0.95)),
+      axis.title = element_text(colour = WISE_MUTED, size = rel(0.95)),
+      axis.title.x = element_text(margin = margin(t = 8)),
+      axis.title.y = element_text(margin = margin(r = 8)),
       strip.text = element_text(face = "bold", size = rel(1.0),
                                 colour = WISE_INK,
                                 margin = margin(b = 6, t = 2)),
@@ -127,13 +134,20 @@ wise_theme <- function(base_size = 14) {
       plot.title  = element_blank(),
       plot.margin = margin(10, 16, 10, 10),
 
-      legend.position = "bottom",
-      legend.text  = element_text(size = rel(0.95)),
+      # Above the panel and starting at the figure's left edge, where a reader
+      #   meets it before the marks it explains.
+      legend.position = "top",
+      legend.justification = "left",
+      legend.location = "plot",
+      legend.margin = margin(0, 0, 2, 0),
+      legend.key.size = unit(0.9, "lines"),
+      legend.text  = element_text(size = rel(0.95), colour = WISE_INK),
       legend.title = element_text(face = "bold", size = rel(0.95)),
 
       plot.caption = element_text(hjust = 0, size = rel(0.85),
-                                  colour = WISE_INK,
-                                  margin = margin(t = 10)))
+                                  colour = WISE_MUTED, lineheight = 1.15,
+                                  margin = margin(t = 10)),
+      plot.caption.position = "plot")
 }
 
 # Unordered groups -- segments, estimators, measures -- take MetBrewer's
@@ -167,7 +181,7 @@ wise_accent <- function() viridis::viridis(1, begin = 0.35)
 wise_rotate_x <- function(angle = 45)
   theme(axis.text.x = element_text(angle = angle, hjust = 1, vjust = 1),
         panel.grid.major.x = element_blank(),
-        plot.margin = margin(10, 16, 16, 10))
+        plot.margin = margin(10, 16, 12, 10))
 
 
 # ---- the factor diagram -------------------------------------------------
@@ -181,8 +195,8 @@ plot_discrimination <- function(disc) {
                             discrimination = "Separates the groups",
                             range = "Spread across the scale")) |>
     ggplot(aes(value, item, colour = measure)) +
-    geom_line(aes(group = item), colour = WISE_GRID, linewidth = 0.8) +
-    geom_point(size = 3.4) +
+    geom_line(aes(group = item), colour = "#c9ced6", linewidth = 1.4) +
+    geom_point(size = 3.2) +
     scale_x_continuous(limits = c(0, 1)) +
     wise_colour(name = NULL) +
     labs(x = NULL, y = NULL,

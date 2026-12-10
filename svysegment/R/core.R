@@ -81,6 +81,9 @@ WISE_SUBDIRS <- c("data", "docs", "decisions", "cache", "output")
 #   Start here is first so it is where the app opens.
 WISE_TABS <- c("Start here", "1. Project", "2. Design", "3. Items",
                "4. Review", "5. Workspace")
+# The pages across the bar. The four numbered steps are inside Setup; Workspace
+#   keeps its WISE_TABS value so state$goto still names it.
+WISE_PAGES <- c("Start here", "Setup", "Workspace", "Methodology")
 
 .wise <- new.env(parent = emptyenv())
 .wise$work_dir <- NULL      # the no-Shiny case: a script, a test, one user

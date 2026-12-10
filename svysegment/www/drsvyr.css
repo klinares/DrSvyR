@@ -1,0 +1,134 @@
+/* drsvyr.css: the DrSvyR tools' own styling, on top of the bslib theme set in
+   R/ui_shell.R. The same file in every tool that uses the shell.
+   Colours come from Bootstrap's variables, so light and dark mode both follow.
+   Figures are PNGs drawn on white; in dark mode they sit in a white panel. */
+
+:root {
+  --app-radius: 0.75rem;
+  --app-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.10);
+}
+
+body { -webkit-font-smoothing: antialiased; }
+
+/* ---- classification banner and the bar ---------------------------------- */
+
+.app-banner {
+  background: #b40404; color: #fff; text-align: center; font-weight: 700;
+  letter-spacing: 0.08em; padding: 3px 0; font-size: 12px;
+}
+.navbar { border-bottom: 1px solid var(--bs-border-color); padding-top: 0.35rem; padding-bottom: 0.35rem; }
+.navbar .navbar-brand { padding: 0; margin-right: 2rem; }
+.app-name { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; }
+.app-tagline { font-size: 0.75rem; font-weight: 400; color: var(--bs-secondary-color);
+               max-width: 30rem; white-space: normal; }
+.app-logo { height: 36px; }
+.app-logo-empty {
+  width: 110px; border: 1.5px dashed var(--bs-border-color); border-radius: 0.4rem;
+  color: var(--bs-secondary-color); font-size: 11px; font-weight: 400;
+  display: flex; align-items: center; justify-content: center;
+}
+.navbar .navbar-nav .nav-link { font-weight: 550; font-size: 0.95rem; padding-left: 0.9rem; padding-right: 0.9rem; }
+.navbar .navbar-nav .nav-link.active { color: var(--bs-primary); }
+
+/* ---- the page body ------------------------------------------------------- */
+
+.bslib-sidebar-layout > .main { padding: 1.25rem 1.5rem 3rem; }
+.tab-content > .tab-pane > .nav-pills, .bslib-sidebar-layout .nav-pills {
+  gap: 2px; padding: 0.3rem; margin-bottom: 1.25rem; display: inline-flex;
+  background: var(--bs-tertiary-bg); border-radius: var(--app-radius);
+}
+.nav-pills .nav-link {
+  border-radius: 0.5rem; padding: 0.4rem 0.9rem; font-size: 0.9rem; font-weight: 550;
+  color: var(--bs-secondary-color);
+}
+.nav-pills .nav-link:hover { color: var(--bs-body-color); }
+.nav-pills .nav-link.active {
+  background: var(--bs-body-bg); color: var(--bs-primary); box-shadow: var(--app-shadow);
+}
+
+/* ---- headings, cards, forms -------------------------------------------- */
+
+h3, .h3 { font-size: 1.3rem; font-weight: 650; letter-spacing: -0.01em; }
+h4, .h4 { font-size: 1.1rem; font-weight: 650; margin-top: 1.25rem; }
+h5, .h5 { font-size: 1rem; font-weight: 650; }
+h6, .h6 { font-size: 0.8rem; font-weight: 650; text-transform: uppercase;
+          letter-spacing: 0.05em; color: var(--bs-secondary-color); margin-top: 1rem; }
+
+.card { border-radius: var(--app-radius); border-color: var(--bs-border-color);
+        box-shadow: var(--app-shadow); }
+.card-header { background: transparent; font-weight: 650;
+               border-bottom: 1px solid var(--bs-border-color); }
+.card.border-primary { border-color: var(--bs-border-color) !important;
+                       border-top: 3px solid var(--bs-primary) !important; }
+.card-header.bg-primary { background: transparent !important;
+                          color: var(--bs-body-color) !important; }
+
+.btn { border-radius: 0.5rem; font-weight: 550; }
+.form-control, .form-select, .selectize-input { border-radius: 0.5rem; }
+.control-label, .form-label { font-weight: 550; font-size: 0.9rem; }
+.well { background: var(--bs-tertiary-bg); border: 0; border-radius: var(--app-radius); }
+pre { background: var(--bs-tertiary-bg); border-radius: 0.5rem; padding: 0.6rem 0.75rem; }
+.app-method { max-width: 1200px; }
+.app-method .card { margin-bottom: 1rem; }
+
+/* ---- tables ------------------------------------------------------------- */
+
+.table { font-size: 0.875rem; }
+.table > thead th, .table > :first-child > tr > th {
+  font-size: 0.75rem; font-weight: 650; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--bs-secondary-color);
+  border-bottom: 1px solid var(--bs-border-color); white-space: nowrap;
+}
+.table > tbody > tr:hover > * { background: var(--bs-tertiary-bg); }
+
+/* ---- figures: always a white panel ------------------------------------- */
+
+.shiny-plot-output, img[src^="data:image/png"] {
+  background: #fff; border: 1px solid var(--bs-border-color);
+  border-radius: var(--app-radius);
+}
+.shiny-plot-output { overflow: hidden; padding: 0.25rem; }
+.shiny-plot-output img { border: 0; border-radius: 0; }
+img[src^="data:image/png"] { padding: 0.5rem; }
+
+/* ---- the chat, docked on the right -------------------------------------- */
+
+.app-chat { background: var(--bs-body-bg); }
+.ws-chat-title { font-size: 1rem; }
+.ws-msg { font-size: 0.875rem; line-height: 1.45; margin: 0.4rem 0; padding: 0.45rem 0.65rem; }
+.ws-msg.you { background: var(--bs-primary-bg-subtle); border-radius: 0.75rem 0.75rem 0.2rem 0.75rem; margin-left: 1.5rem; }
+.ws-msg.chat { background: var(--bs-tertiary-bg); border-radius: 0.75rem 0.75rem 0.75rem 0.2rem; margin-right: 1.5rem; }
+.ws-chat .btn-outline-secondary, .ws-chat .btn-outline-primary { text-align: left; }
+.ws-mark { outline: 2px solid var(--bs-warning); background: var(--bs-warning-bg-subtle); }
+
+/* ---- workspace cards ------------------------------------------------------ */
+
+.ws-strip {
+  display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;
+  background: var(--bs-tertiary-bg); border-radius: var(--app-radius);
+  padding: 0.6rem 0.9rem; margin-bottom: 1rem; font-size: 0.875rem;
+}
+.ws-cards .accordion { --bs-accordion-border-width: 0; background: transparent; }
+.ws-cards .accordion-item {
+  border: 1px solid var(--bs-border-color) !important; margin-bottom: 0.75rem;
+  border-radius: var(--app-radius) !important; overflow: hidden; box-shadow: var(--app-shadow);
+}
+.ws-cards .accordion-button { font-weight: 650; }
+.ws-cards .accordion-button:not(.collapsed) {
+  background: var(--bs-tertiary-bg); color: var(--bs-body-color); box-shadow: none;
+}
+.ws-cards .accordion-button:focus { box-shadow: none; }
+details.ws-ev > summary { cursor: pointer; color: var(--bs-primary); font-weight: 550;
+                          font-size: 0.9rem; margin: 0.8rem 0 0.4rem; }
+
+/* ---- notices -------------------------------------------------------------- */
+
+.shiny-notification { border-radius: var(--app-radius); box-shadow: var(--app-shadow); }
+
+/* ---- small fixes ---------------------------------------------------------- */
+
+.navbar .btn { white-space: nowrap; }
+.bslib-sidebar-layout .nav-pills { width: fit-content; max-width: 100%; }
+.shiny-input-radiogroup, .shiny-input-checkboxgroup, .shiny-input-container:has(> .checkbox) { width: auto !important; }
+.shiny-plot-output:not(:has(img)) { border-color: transparent; background: transparent; }
+.btn-outline-secondary { --bs-btn-color: var(--bs-body-color); --bs-btn-border-color: var(--bs-border-color); }

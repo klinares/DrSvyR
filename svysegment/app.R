@@ -27,6 +27,9 @@ APP_MAX_UPLOAD_MB <- 300
 APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
 
+# Where the Source code button in the bar goes.
+APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/tree/main/svysegment"
+
 
 # ---- 2. packages ------------------------------------------------------------
 
@@ -128,38 +131,26 @@ new_state <- function() {
 
 # ---- 6. layout --------------------------------------------------------------
 
-ui <- page_fluid(
-  theme = bs_theme(version = 5, preset = "flatly"),
-  title = "svysegment",
-
-  # Above everything, on every tab.
-  tags$div(
-    style = paste("background:#b40404; color:#fff; text-align:center;",
-                  "font-weight:700; letter-spacing:0.06em;",
-                  "padding:5px 0; font-size:13px;"),
-    APP_CLASSIFICATION),
-
-  div(
-    style = "display:flex; align-items:center; gap:1rem; margin:0.5rem 0;",
-    office_logo(APP_LOGO, APP_OFFICE),
-    div(tags$h2("svysegment", style = "margin:0;"),
-        tags$p(tags$em("Respondent types in a survey battery, compared across ",
-                       "groups, with intervals built from how the survey was collected."),
-               style = "margin:0;")),
-    div(style = "margin-left:auto;", input_dark_mode(id = "dark_mode"))),
-
-  tags$hr(),
-
-  navlistPanel(
-    id = "stage", widths = c(3, 9), well = FALSE,
-
-    tabPanel(WISE_TABS[1], help_ui(), mod_key_ui("key")),
-
-    tabPanel(WISE_TABS[2],  mod_project_ui("project")),
-    tabPanel(WISE_TABS[3],  mod_design_ui("design")),
-    tabPanel(WISE_TABS[4],  mod_items_ui("items")),
-    tabPanel(WISE_TABS[5],  mod_config_ui("config")),
-    tabPanel(WISE_TABS[6],  mod_workspace_ui("workspace"))))
+# The shell is R/ui_shell.R, shared by the DrSvyR tools: banner, one bar with
+#   the logo, the pages, Source code and the light/dark switch, and the chat
+#   docked on the right of every page. Methodology is always the last page.
+ui <- app_shell(
+  name = "svysegment",
+  tagline = paste("Respondent types in a survey battery, compared across groups,",
+                  "with intervals built from how the survey was collected."),
+  classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
+  source_url = APP_SOURCE_URL,
+  chat = mod_workspace_chat_ui("workspace"),
+  pages = list(
+    nav_panel(WISE_PAGES[1], help_ui(), mod_key_ui("key")),
+    nav_panel(WISE_PAGES[2], navset_pill(
+      id = "setup",
+      nav_panel(WISE_TABS[2], mod_project_ui("project")),
+      nav_panel(WISE_TABS[3], mod_design_ui("design")),
+      nav_panel(WISE_TABS[4], mod_items_ui("items")),
+      nav_panel(WISE_TABS[5], mod_config_ui("config")))),
+    nav_panel(WISE_PAGES[3], value = WISE_TABS[6], mod_workspace_ui("workspace")),
+    nav_panel(WISE_PAGES[4], method_page())))
 
 
 # ---- 7. server --------------------------------------------------------------
@@ -167,8 +158,11 @@ ui <- page_fluid(
 server <- function(input, output, session) {
   state <- new_state()
 
+  # A numbered step is inside Setup; anything else is a page of the bar.
   observeEvent(state$goto, {
-    updateNavlistPanel(session, "stage", selected = state$goto)
+    step = state$goto %in% WISE_TABS[2:5]
+    nav_select("stage", if (step) WISE_PAGES[2] else state$goto)
+    if (step) nav_select("setup", state$goto)
     state$goto <- NULL
   }, ignoreNULL = TRUE)
 

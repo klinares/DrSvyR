@@ -316,9 +316,10 @@ plot_bic <- function(stats) {
     dplyr::select(K, BIC, AIC) |>
     tidyr::pivot_longer(-K, names_to = "criterion", values_to = "value") |>
     ggplot2::ggplot(ggplot2::aes(K, value, colour = criterion)) +
-    ggplot2::geom_line(linewidth = 0.8) +
-    ggplot2::geom_point(size = 2) +
+    ggplot2::geom_line(linewidth = 0.9) +
+    ggplot2::geom_point(size = 2.6) +
     ggplot2::scale_x_continuous(breaks = stats$K) +
+    ggplot2::scale_y_continuous(labels = function(x) format(x, big.mark = ",", trim = TRUE)) +
     wise_colour(name = NULL) +
     ggplot2::labs(x = "Number of groups", y = NULL,
                   caption = fig_caption(
@@ -535,8 +536,8 @@ plot_profiles_ci <- function(profile, labels = NULL, title = NULL,
                                   fill = group)) +
     ggplot2::geom_ribbon(ggplot2::aes(ymin = lo, ymax = hi), alpha = 0.15,
                          colour = NA) +
-    ggplot2::geom_line(linewidth = 0.8) +
-    ggplot2::geom_point(size = 1.6) +
+    ggplot2::geom_line(linewidth = 0.9) +
+    ggplot2::geom_point(size = 2.2) +
     ggplot2::scale_y_continuous(limits = c(0, 1)) +
     wise_colour(name = NULL) +
     wise_fill(name = NULL) +

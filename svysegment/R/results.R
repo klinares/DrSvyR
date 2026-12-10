@@ -77,7 +77,7 @@ plot_assignment_quality <- function(q) {
     ggplot2::geom_line(linewidth = 0.9, colour = wise_accent()) +
     ggplot2::geom_point(ggplot2::aes(size = n), colour = wise_accent()) +
     ggplot2::scale_y_continuous(limits = c(0, 1)) +
-    ggplot2::scale_size(name = "Respondents") +
+    ggplot2::scale_size(name = "Respondents", range = c(2, 6)) +
     ggplot2::labs(x = "Items answered", y = "Certainty of assignment",
                   caption = fig_caption(
                     "A sharp fall at the low end means those respondents are",
@@ -519,9 +519,9 @@ plot_domain <- function(dom, variable, labels, level_order = NULL,
 
   ggplot2::ggplot(d, ggplot2::aes(p, level, colour = estimator)) +
     ggplot2::geom_errorbar(ggplot2::aes(xmin = lo, xmax = hi),
-                           orientation = "y", width = 0.35, linewidth = 0.8,
+                           orientation = "y", width = 0.3, linewidth = 0.7,
                            position = ggplot2::position_dodge(width = 0.65)) +
-    ggplot2::geom_point(size = 3.2,
+    ggplot2::geom_point(size = 2.8,
                         position = ggplot2::position_dodge(width = 0.65)) +
     ggplot2::facet_wrap(~ group, scales = "free_x", ncol = ncol,
                         labeller = ggplot2::label_wrap_gen(width = strip)) +
