@@ -1,5 +1,5 @@
 # ui_pages.R: the tool's own pages, as placeholders to replace. Start here, Data,
-#   the chat docked on the right, the Playground whose cards become the report,
+#   the chat docked on the right, the Analysis page whose cards become the report,
 #   and the content of the Methodology page. Function definitions and constants
 #   only.
 
@@ -44,7 +44,7 @@ mod_chat_ui <- function(id) {
       actionButton(ns("send"), "Send", class = "btn-sm btn-primary"))
 }
 
-# No model is called here. A message becomes a card on the playground, to show
+# No model is called here. A message becomes a card on the Analysis page, to show
 #   the path from the chat to the report; replace with the tool's own chat.
 mod_chat_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
@@ -60,19 +60,33 @@ mod_chat_server <- function(id, state) {
   })
 }
 
-# ---- the Playground: its cards are the report --------------------------------
+# ---- Analysis: its cards are the report --------------------------------------
+# A placeholder for the tool's own analysis page. Figures on it are PNGs: use
+#   hover_plot() and hover_tip() (ui_shell.R) for a chart that answers the pointer.
 
-mod_playground_ui <- function(id) {
+mod_analysis_ui <- function(id) {
   ns <- NS(id)
   tagList(
     div(class = "ws-strip",
-        tags$span("Cards on the playground, in order, are what the report holds."),
+        tags$span("The cards here, in order, are what the report holds."),
         div(class = "ms-auto", downloadButton(ns("report"), "Download report", class = "btn-sm btn-success"))),
+    bslib::card(class = "mb-3", bslib::card_header("A sample chart: point at a dot"),
+                hover_plot(ns("demo"), "300px")),
     uiOutput(ns("cards")))
 }
 
-mod_playground_server <- function(id, state) {
+mod_analysis_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
+    # A PNG that answers the pointer. Replace with the tool's own figures.
+    demo <- reactive(
+      ggplot2::ggplot(datasets::mtcars, ggplot2::aes(wt, mpg)) +
+        ggplot2::geom_point(size = 2.8, colour = "#2b6f9e") +
+        ggplot2::labs(x = "Weight (1,000 lb)", y = "Miles per gallon") +
+        ggplot2::theme_minimal(base_size = 11))
+    output$demo <- renderPlot(demo(), bg = "white", res = 96)
+    output$demo_tip <- renderUI(hover_tip(input$demo_hover, demo()$data, function(r)
+      sprintf("%.1f miles per gallon at %.2f thousand lb", r$mpg, r$wt)))
+
     output$cards <- renderUI({
       if (!length(state$cards))
         return(tags$p(class = "text-muted", "Nothing here yet. Ask a question in the chat on the right."))

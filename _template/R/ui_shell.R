@@ -1,6 +1,7 @@
 # ui_shell.R: the DrSvyR app shell, the same file in every tool that uses it.
 #   The classification banner, then one bar: office logo, the tool's name, its
-#   pages as horizontal tabs, a Source code button and the light/dark switch.
+#   pages as horizontal tabs and a Source code button. One theme, Cobalt Next
+#   Minimal, with no light/dark switch.
 #   The chat, where a tool has one, is docked on the right of every page and
 #   folds away. The last page is always Methodology, built by method_ui().
 #   Styling is www/drsvyr.css. Nothing here names a tool: the name, tagline,
@@ -10,8 +11,13 @@
 #   compiled or the page is opened.
 APP_FONTS <- c("system-ui", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif")
 
+# Cobalt Next Minimal: the colours its theme file names. www/drsvyr.css holds
+#   the rest of the palette.
 app_theme <- function()
   bslib::bs_theme(version = 5, preset = "shiny",
+                  bg = "#0f1c23", fg = "#d8dee9", primary = "#5a9bcf",
+                  success = "#99c794", info = "#5fb3b3", warning = "#fac863",
+                  danger = "#ed6f7d",
                   base_font = do.call(bslib::font_collection, as.list(APP_FONTS)),
                   heading_font = do.call(bslib::font_collection, as.list(APP_FONTS)))
 
@@ -38,8 +44,7 @@ app_shell <- function(name, tagline, classification, logo, office, source_url,
   bar = c(pages, list(
     bslib::nav_spacer(),
     bslib::nav_item(tags$a("Source code", href = source_url, target = "_blank",
-                           rel = "noopener", class = "btn btn-outline-secondary btn-sm")),
-    bslib::nav_item(bslib::input_dark_mode(id = "dark_mode"))))
+                           rel = "noopener", class = "btn btn-outline-secondary btn-sm"))))
   side = if (!is.null(chat))
     bslib::sidebar(chat, position = "right", width = 380, id = "app_chat", class = "app-chat")
   tagList(
@@ -62,3 +67,32 @@ method_ui <- function(what, addresses, tested, more = NULL)
       bslib::card(bslib::card_header("The source of error it addresses"), addresses),
       bslib::card(bslib::card_header("How it was tested"), tested)),
     more)
+
+# ---- one line of status --------------------------------------------------------
+# state is "ok", "bad" or "wait"; a coloured dot and the sentence beside it.
+status_line <- function(state, ...)
+  tags$div(class = paste("app-status", state), tags$span(...))
+
+# ---- a chart that answers the pointer -----------------------------------------
+# Every figure is a PNG. hover_plot() is plotOutput() with hover on, in a frame
+#   that caps its width so a chart never takes the screen; hover_tip() is the
+#   small label drawn at the pointer for the nearest point. id is the output
+#   id: the hover input is "<id>_hover" and the label's output is "<id>_tip".
+hover_plot <- function(id, height = "320px")
+  tags$div(class = "app-plot",
+           plotOutput(id, height = height,
+                      hover = hoverOpts(paste0(id, "_hover"), delay = 80, delayType = "throttle")),
+           uiOutput(paste0(id, "_tip")))
+
+# data is the data the ggplot was built from (its $data); label turns the one
+#   nearest row into the text shown.
+hover_tip <- function(hover, data, label, threshold = 14) {
+  if (is.null(hover) || is.null(data)) return(NULL)
+  row = tryCatch(shiny::nearPoints(as.data.frame(data), hover, threshold = threshold, maxpoints = 1),
+                 error = function(e) NULL)
+  if (!NROW(row)) return(NULL)
+  tags$div(class = "app-tip",
+           style = sprintf("left:%dpx; top:%dpx;", round(hover$coords_css$x) + 14L,
+                           round(hover$coords_css$y) + 14L),
+           label(row))
+}

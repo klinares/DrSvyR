@@ -12,10 +12,16 @@ shiny::runApp("_template")
 - **Classification banner** above every screen, from `APP_CLASSIFICATION` in `app.R`. The
   same marking is written at the top and bottom of every report.
 - **One bar:** office logo (`APP_LOGO`, a file in `www/logo/`), the tool's name, its pages as
-  horizontal tabs, a **Source code** button (`APP_SOURCE_URL`) and the light/dark switch.
+  horizontal tabs and a **Source code** button (`APP_SOURCE_URL`).
+- **One theme,** Cobalt Next Minimal, with no light/dark switch.
+- **A key box on Start here** (`R/llm_key.R`): paste a key, and the tool checks the
+  connection at once and says whether you can proceed. The check lists the endpoint's
+  models; it sends no prompt.
 - **The chat docked on the right** of every page. It folds away and can be resized.
-- **A playground** in the middle. What is on it, in order, is what the report holds. The
-  report is one `report.html` download.
+- **An Analysis page** in the middle (a placeholder for the tool's own). The cards on it,
+  in order, are what the report holds. The report is one `report.html` download.
+- **Figures are PNGs** that answer the pointer (`hover_plot()`, `hover_tip()`), capped in
+  width so a chart never takes the screen.
 - **Few pages.** Only the ones the tool needs, and **Methodology** always last: what the
   tool is, which source of error in the total survey error framework it addresses, and how
   it was tested (`method_ui()`).
@@ -24,7 +30,8 @@ shiny::runApp("_template")
 
 | File | What it is |
 |---|---|
-| `R/ui_shell.R` | The shell: `app_shell()`, `app_theme()`, `office_logo()`, `method_ui()`. The same file in every tool. |
+| `R/ui_shell.R` | The shell: `app_shell()`, `app_theme()`, `office_logo()`, `method_ui()`, `status_line()`, `hover_plot()`, `hover_tip()`. The same file in every tool. |
+| `R/llm_key.R` | The key box and `check_connection()`. Set `APP_LLM` to the tool's endpoint and model. |
 | `www/drsvyr.css` | The styling, on top of the bslib theme. The same file in every tool. |
 | `R/ui_pages.R` | Placeholders for the tool's own pages. Replace. |
 
@@ -36,6 +43,7 @@ tools do not drift apart. `svysegment/` is the first tool to use them.
 
 - Files in `R/` hold function definitions and constants only; no two define the same name.
 - No `for` or `while`; use purrr.
-- No new packages for the shell: it needs `shiny` and `bslib` only. System fonts, so nothing
-  is fetched from the internet.
-- Figures are PNGs drawn on white, in light and dark mode alike.
+- No new packages for the shell: it needs `shiny` and `bslib` only (the key box needs
+  `ellmer`, which every tool with a chat already uses). System fonts, so nothing is fetched
+  from the internet.
+- Figures are PNGs drawn on white, in white panels on the dark page.

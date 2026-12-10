@@ -6,6 +6,7 @@
 #     app.R        this file: settings, packages, state, layout, server
 #     R/           function definitions and constants only, sourced below
 #     www/         static files: drsvyr.css (the shared styling) and logo/
+# The endpoint and model the key box checks are APP_LLM in R/llm_key.R.
 
 
 # ---- 1. settings an administrator may change -------------------------------
@@ -31,7 +32,7 @@ library(bslib)
 
 # Called as pkg::fn() in R/ and never attached. A missing one stops the app
 #   here, by name.
-APP_PACKAGES <- c("htmltools", "purrr", "rlang")
+APP_PACKAGES <- c("ellmer", "ggplot2", "htmltools", "purrr", "rlang")
 
 local({
   missing = purrr::discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
@@ -53,9 +54,10 @@ assign("APP_CLASSIFICATION", APP_CLASSIFICATION, envir = globalenv())
 
 # ---- 4. state ---------------------------------------------------------------
 
-# One state object, passed to every module. cards is the playground: what is
-#   on it, in order, is what the report holds.
-new_state <- function() reactiveValues(data = NULL, cards = list())
+# One state object, passed to every module. cards is what the Analysis page
+#   holds: in order, they are what the report holds. key_ok is set by the key
+#   box once the connection has been checked.
+new_state <- function() reactiveValues(data = NULL, cards = list(), key_ok = FALSE)
 
 
 # ---- 5. layout ---------------------------------------------------------------
@@ -68,9 +70,9 @@ ui <- app_shell(
   source_url = APP_SOURCE_URL,
   chat = mod_chat_ui("chat"),
   pages = list(
-    nav_panel("Start here", start_page()),
+    nav_panel("Start here", start_page(), mod_key_ui("key")),
     nav_panel("Data", mod_data_ui("data")),
-    nav_panel("Playground", mod_playground_ui("playground")),
+    nav_panel("Analysis", mod_analysis_ui("analysis")),
     nav_panel("Methodology", method_page())))
 
 
@@ -78,9 +80,10 @@ ui <- app_shell(
 
 server <- function(input, output, session) {
   state <- new_state()
+  mod_key_server("key", state)
   mod_data_server("data", state)
   mod_chat_server("chat", state)
-  mod_playground_server("playground", state)
+  mod_analysis_server("analysis", state)
 }
 
 
