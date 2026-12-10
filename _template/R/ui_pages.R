@@ -80,10 +80,10 @@ mod_analysis_server <- function(id, state) {
     # A PNG that answers the pointer. Replace with the tool's own figures.
     demo <- reactive(
       ggplot2::ggplot(datasets::mtcars, ggplot2::aes(wt, mpg)) +
-        ggplot2::geom_point(size = 2.8, colour = "#2b6f9e") +
+        ggplot2::geom_point(size = 2.8, colour = APP_PLOT_ACCENT) +
         ggplot2::labs(x = "Weight (1,000 lb)", y = "Miles per gallon") +
-        ggplot2::theme_minimal(base_size = 11))
-    output$demo <- renderPlot(demo(), bg = "white", res = 96)
+        ggplot2::theme_minimal(base_size = 11) + app_plot_theme())
+    output$demo <- renderPlot(demo(), bg = APP_PLOT_BG, res = 96)
     output$demo_tip <- renderUI(hover_tip(input$demo_hover, demo()$data, function(r)
       sprintf("%.1f miles per gallon at %.2f thousand lb", r$mpg, r$wt)))
 

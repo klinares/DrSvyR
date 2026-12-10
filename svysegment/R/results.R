@@ -72,10 +72,10 @@ assignment_quality <- function(scored) {
     dplyr::arrange(n_items_answered)
 }
 
-plot_assignment_quality <- function(q) {
+plot_assignment_quality <- function(q, accent = wise_accent()) {
   ggplot2::ggplot(q, ggplot2::aes(n_items_answered, mean_certainty)) +
-    ggplot2::geom_line(linewidth = 0.9, colour = wise_accent()) +
-    ggplot2::geom_point(ggplot2::aes(size = n), colour = wise_accent()) +
+    ggplot2::geom_line(linewidth = 0.9, colour = accent) +
+    ggplot2::geom_point(ggplot2::aes(size = n), colour = accent) +
     ggplot2::scale_y_continuous(limits = c(0, 1)) +
     ggplot2::scale_size(name = "Respondents", range = c(2, 6)) +
     ggplot2::labs(x = "Items answered", y = "Certainty of assignment",
@@ -1242,10 +1242,10 @@ report_html <- function(state, summary_text = NULL, not_answered = NULL) {
 #   cairo in app.R. Neither needs X11. Passing type = "cairo" here as well was
 #   ignored by ragg with a warning on every figure. The PNG is only a carrier
 #   for the data URI, so it is removed once read.
-plot_data_uri <- function(g, width, height, res = 150) {
+plot_data_uri <- function(g, width, height, res = 150, bg = "white") {
   f = tempfile(fileext = ".png")
   on.exit(unlink(f), add = TRUE)
-  ggplot2::ggsave(f, g, width = width, height = height, dpi = res, bg = "white",
+  ggplot2::ggsave(f, g, width = width, height = height, dpi = res, bg = bg,
                   device = "png")
   paste0("data:image/png;base64,", base64enc::base64encode(f))
 }

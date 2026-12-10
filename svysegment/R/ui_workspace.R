@@ -31,12 +31,12 @@ size_facts <- function(stats, n) {
 }
 
 # Segment sizes at each count, as point estimates: one dot per segment.
-plot_sizes <- function(search) {
+plot_sizes <- function(search, accent = wise_accent(), ring = "white") {
   d = purrr::imap(search$fits, function(f, k)
     tibble::tibble(K = factor(as.integer(k)), share = f$pi)) |>
     purrr::list_rbind()
   ggplot2::ggplot(d, ggplot2::aes(K, share)) +
-    ggplot2::geom_point(size = 3.4, shape = 21, fill = wise_accent(), colour = "white", stroke = 0.9, alpha = 0.9) +
+    ggplot2::geom_point(size = 3.4, shape = 21, fill = accent, colour = ring, stroke = 0.9, alpha = 0.9) +
     ggplot2::scale_y_continuous(limits = c(0, NA),
                                 labels = function(x) paste0(round(100 * x), "%")) +
     ggplot2::labs(x = "Number of segments", y = "Share of the population",
@@ -637,15 +637,16 @@ mod_workspace_server <- function(id, state) {
     })
 
     # A chart and the label at the pointer: g is a reactive ggplot, label turns
-    #   the nearest row of its data into text. Every chart is a PNG.
+    #   the nearest row of its data into text. Every chart is a PNG, drawn in
+    #   the app's theme (screen_figure()); the report draws its own on white.
     hover_chart <- function(name, g, label) {
-      output[[name]] <- renderPlot(g(), bg = "white", res = 96)
+      output[[name]] <- renderPlot(screen_figure(g()), bg = APP_PLOT_BG, res = 96)
       output[[paste0(name, "_tip")]] <- renderUI(
         hover_tip(input[[paste0(name, "_hover")]], g()$data, label))
     }
     profile_label <- function(r) sprintf("%s, %s: %.2f (%.2f to %.2f)", as.character(r$group), as.character(r$item), r$value, r$lo, r$hi)
 
-    hover_chart("sizes", reactive({ req(state$search); plot_sizes(state$search) }), function(r)
+    hover_chart("sizes", reactive({ req(state$search); plot_sizes(state$search, APP_PLOT_ACCENT, APP_PLOT_BG) }), function(r)
       sprintf("%s segments: one is %.0f%% of the population", as.character(r$K), 100 * r$share))
 
     output$facts_ui <- renderUI({
@@ -797,7 +798,7 @@ mod_workspace_server <- function(id, state) {
 
     hover_chart("disc_plot", reactive({
       req(state$model$diag$discrimination)
-      plot_discrimination(state$model$diag$discrimination)
+      plot_discrimination(state$model$diag$discrimination, rail = "#3e5a5f")
     }), function(r) sprintf("%s, %s: %.2f", as.character(r$item), tolower(as.character(r$measure)), r$value))
 
     # ---- card 3: names ------------------------------------------------------
@@ -906,7 +907,7 @@ mod_workspace_server <- function(id, state) {
         ws_table(state$quality))
     })
 
-    hover_chart("quality_plot", reactive({ req(state$quality); plot_assignment_quality(state$quality) }),
+    hover_chart("quality_plot", reactive({ req(state$quality); plot_assignment_quality(state$quality, APP_PLOT_ACCENT) }),
                 function(r) sprintf("%s items answered: certainty %.2f, %s respondents",
                                     r$n_items_answered, r$mean_certainty, format(r$n, big.mark = ",")))
 
@@ -1128,8 +1129,8 @@ mod_workspace_server <- function(id, state) {
           bslib::accordion_panel(aux_heading(state, v), value = v,
             tags$p(class = "small", tags$em("Hypothesis: "), e$hypothesis),
             tags$img(style = "max-width:100%;", src = plot_data_uri(
-              plot_domain(e$dom, v, labs(), e$levels, estimator_label = dw$estimator_label),
-              6.4, plot_domain_height(e$dom, v, labs(), e$levels))),
+              screen_figure(plot_domain(e$dom, v, labs(), e$levels, estimator_label = dw$estimator_label)),
+              6.4, plot_domain_height(e$dom, v, labs(), e$levels), bg = APP_PLOT_BG)),
             tags$h6("Pairs R found to differ"),
             tags$pre(class = "small", resolved_pairs(e, v, labs())),
             if (!is.null(r)) advice_box(tags$p(r$finding),

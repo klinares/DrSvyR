@@ -96,3 +96,44 @@ hover_tip <- function(hover, data, label, threshold = 14) {
                            round(hover$coords_css$y) + 14L),
            label(row))
 }
+
+# ---- figures on screen ---------------------------------------------------
+
+# On screen a figure is drawn in the theme: the card's own colour behind it,
+#   light text, and colours chosen to read on dark. A report is paper, so the
+#   same figure is drawn again on white for the file. Both are PNGs.
+# The first three colours are the theme's own; the other five were picked, from
+#   colours at least 3:1 against the panel, to keep the set apart under
+#   colour-vision deficiency. Past eight they are interpolated, and neighbours
+#   then sit closer together (the numbers are in the commit that added this).
+APP_PLOT_BG    <- "#162934"
+APP_PLOT_INK   <- "#d8dee9"
+APP_PLOT_MUTED <- "#9fb0b8"
+APP_PLOT_GRID  <- "#2b3f4a"
+APP_PLOT_ACCENT <- "#5a9bcf"
+APP_PLOT_COLOURS <- c("#5a9bcf", "#fac863", "#ed6f7d", "#ffffff",
+                      "#9ef6b2", "#a1912b", "#2ecfad", "#c9e1ff")
+
+app_plot_colours <- function(n) {
+  if (n <= length(APP_PLOT_COLOURS)) return(APP_PLOT_COLOURS[seq_len(n)])
+  grDevices::colorRampPalette(APP_PLOT_COLOURS)(n)
+}
+
+# Added after a figure's own theme: it changes colours and nothing else, so
+#   sizes, margins and the legend's place stay as the figure set them.
+app_plot_theme <- function() {
+  ggplot2::theme(
+    plot.background  = ggplot2::element_rect(fill = APP_PLOT_BG, colour = NA),
+    panel.background = ggplot2::element_rect(fill = NA, colour = NA),
+    legend.background = ggplot2::element_rect(fill = NA, colour = NA),
+    legend.key       = ggplot2::element_rect(fill = NA, colour = NA),
+    panel.grid.major = ggplot2::element_line(colour = APP_PLOT_GRID),
+    panel.grid.minor = ggplot2::element_blank(),
+    text         = ggplot2::element_text(colour = APP_PLOT_INK),
+    axis.text    = ggplot2::element_text(colour = APP_PLOT_MUTED),
+    axis.title   = ggplot2::element_text(colour = APP_PLOT_MUTED),
+    strip.text   = ggplot2::element_text(colour = APP_PLOT_INK),
+    legend.text  = ggplot2::element_text(colour = APP_PLOT_INK),
+    legend.title = ggplot2::element_text(colour = APP_PLOT_INK),
+    plot.caption = ggplot2::element_text(colour = APP_PLOT_MUTED))
+}

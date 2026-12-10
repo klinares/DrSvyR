@@ -1,7 +1,7 @@
 /* drsvyr.css: the DrSvyR tools' styling, on top of the bslib theme set in
    R/ui_shell.R. The same file in every tool that uses the shell.
    One theme, Cobalt Next Minimal: no light/dark switch. System fonts only,
-   nothing fetched. Figures are PNGs drawn on white and sit in white panels. */
+   nothing fetched. Figures are PNGs drawn in the theme (app_plot_theme() in ui_shell.R). */
 
 /* ---- 1. tokens ------------------------------------------------------------ */
 
@@ -187,10 +187,10 @@ pre { background: #0b161c; color: var(--cobalt-text); border: 1px solid var(--bs
 .table > tbody > tr:last-child > td { border-bottom: 0; }
 .table > tbody > tr:hover > * { background: var(--cobalt-select); color: var(--cobalt-bright); }
 
-/* ---- 6. figures: PNG on white, in a panel that does not take the screen ----- */
+/* ---- 6. figures: PNG in the theme, in a panel that does not take the screen -- */
 
 .shiny-plot-output, img[src^="data:image/png"] {
-  background: #fff; border: 1px solid var(--cobalt-line); border-radius: var(--radius-md);
+  background: var(--cobalt-card, #162934); border: 1px solid var(--cobalt-line); border-radius: var(--radius-md);
   max-width: 780px;
 }
 .shiny-plot-output { overflow: hidden; padding: 0.25rem; }

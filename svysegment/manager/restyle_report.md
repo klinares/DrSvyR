@@ -59,8 +59,13 @@ shows the contract: a chat message becomes a card, and the cards in order are wh
 On Kevin's further instructions:
 
 - **One theme.** Cobalt Next Minimal (colours from its theme file; one muted text colour is
-  derived, not from the file). The light/dark switch is gone. Figures stay PNGs on white, in
-  white panels on the dark page, so the figure on screen is still the figure in the report.
+  derived, not from the file). The light/dark switch is gone. Figures were first left on white
+  panels; Kevin then chose cobalt on screen. `screen_figure()` (`R/plots.R`) redraws a plot in
+  the theme for the screen (`app_plot_theme()` and `APP_PLOT_COLOURS` in `R/ui_shell.R`), and
+  the report still draws the same plot on white. Smallest CIELAB distance between two group
+  colours, worst of normal, deutan, protan and tritan: screen palette 66.8, 36.8, 34.1, 22.9,
+  22.0, 18.7, 18.4 for two to eight groups, against 25.4 to 9.7 for the report's palette; at
+  nine and ten it is 6.3 and 5.1, below the report's 9.6 and 8.2.
 - **The key box checks the connection.** `llm_check_connection()` in `R/llm.R` asks the
   endpoint for its model list (no prompt, no tokens) and says whether the models in
   `WISE_LLM` are listed. It runs when a key is pasted and, for a key set on the machine,

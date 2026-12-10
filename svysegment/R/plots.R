@@ -6,19 +6,12 @@
 
 # ---- theme -------------------------------------------------------------
 
-# Every figure is drawn on white, in the app's light and dark modes alike, and
-#   never follows the app theme. Two reasons, and the second matters more.
-
-# A figure that follows the app theme has to know which theme is in use, and
-#   the only place that was recorded was a process-wide option. On a server one
-#   analyst's setting would follow another's plots. Drawing on white means there
-#   is nothing to know and nothing to leak. In dark mode the page frames each
-#   figure as a white panel (www/svysegment.css).
-
-# And the figure in the app is then the same figure that goes into the report,
-#   which is drawn on white paper. What the analyst approves on screen is what
-#   is saved. Every figure is a PNG: renderPlot() in the app, plot_data_uri()
-#   in the report.
+# Every plot function here draws on white, which is what the report saves. On
+#   screen the same plot goes through screen_figure() first, which redraws it
+#   in the app's one theme: same data, same marks, same sizes, other colours.
+#   Nothing is recorded about which is in use, so there is no setting for one
+#   analyst's session to leave behind for another's. Every figure is a PNG:
+#   renderPlot() in the app, plot_data_uri() in the report.
 
 # Three inks, all measured against white: WISE_INK 11.6:1 for names and
 #   legends, WISE_MUTED 5.0:1 for tick labels, axis titles and captions, and a
@@ -175,6 +168,24 @@ wise_fill <- function(...)
 # One accent for single-series figures, from viridis's trimmed middle.
 wise_accent <- function() viridis::viridis(1, begin = 0.35)
 
+# The same figure for the screen. Scales that use the group colours are given
+#   the theme's colours in their place (a copy of the scale, so its name,
+#   labels and order are kept and the report's plot is untouched), then the
+#   theme's colours go over the figure's own. Marks drawn in one fixed colour
+#   take theirs as an argument: see plot_sizes(), plot_assignment_quality()
+#   and plot_discrimination(). Ordered answer categories stay on viridis.
+screen_figure <- function(g) {
+  swap = purrr::keep(c("colour", "fill"), function(a) {
+    s = g$scales$get_scales(a)
+    !is.null(s) && identical(s$palette(3), wise_group_colours(3))
+  })
+  purrr::reduce(swap, function(p, a)
+    suppressMessages(p + ggplot2::ggproto(NULL, p$scales$get_scales(a),
+                                          palette = app_plot_colours)),
+    .init = g) +
+    app_plot_theme()
+}
+
 # Rotated tick labels clip against the panel edge unless the plot is given room
 #   for them. Applied wherever the x axis carries item names -- which is also
 #   where a vertical gridline per item is clutter rather than a reference.
@@ -186,7 +197,7 @@ wise_rotate_x <- function(angle = 45)
 
 # ---- the factor diagram -------------------------------------------------
 
-plot_discrimination <- function(disc) {
+plot_discrimination <- function(disc, rail = "#c9ced6") {
   disc |>
     mutate(item = factor(item, levels = rev(item))) |>
     pivot_longer(c(discrimination, range), names_to = "measure",
@@ -195,7 +206,7 @@ plot_discrimination <- function(disc) {
                             discrimination = "Separates the groups",
                             range = "Spread across the scale")) |>
     ggplot(aes(value, item, colour = measure)) +
-    geom_line(aes(group = item), colour = "#c9ced6", linewidth = 1.4) +
+    geom_line(aes(group = item), colour = rail, linewidth = 1.4) +
     geom_point(size = 3.2) +
     scale_x_continuous(limits = c(0, 1)) +
     wise_colour(name = NULL) +

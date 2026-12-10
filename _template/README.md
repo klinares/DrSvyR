@@ -46,4 +46,5 @@ tools do not drift apart. `svysegment/` is the first tool to use them.
 - No new packages for the shell: it needs `shiny` and `bslib` only (the key box needs
   `ellmer`, which every tool with a chat already uses). System fonts, so nothing is fetched
   from the internet.
-- Figures are PNGs drawn on white, in white panels on the dark page.
+- Figures are PNGs. On screen they are drawn in the theme: add `app_plot_theme()` to a ggplot and
+  render with `bg = APP_PLOT_BG`. For a report, draw the same plot on white.
