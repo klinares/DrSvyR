@@ -314,7 +314,7 @@ design_checks <- function(design_dat, kind = "documented") {
 
   load = dplyr::count(dplyr::filter(design_dat, !is.na(psu)), psu)$n
   n_psu = length(load)
-  df = n_psu - 1L
+  df = design_degf(design_dat)
 
   # value is always character: the column holds counts, ratios and formatted
   #   totals together, and a table the analyst reads has no use for the
@@ -378,7 +378,7 @@ design_checks <- function(design_dat, kind = "documented") {
 
     if (kind != "documented")
       row("Degrees of freedom", df,
-          if (df < DESIGN_DF_WARN) "warn" else "ok",
+          if (isTRUE(df < DESIGN_DF_WARN)) "warn" else "ok",
           paste0("PSUs minus one. Under ", DESIGN_DF_WARN, " the intervals
                  widen noticeably.")),
 
@@ -393,6 +393,14 @@ design_checks <- function(design_dat, kind = "documented") {
     row("Sum of weights", format(round(sum(w, na.rm = TRUE)), big.mark = ","),
         "ok", "Compare against the population this file claims to represent."))
 }
+
+# The degrees of freedom, in one place: survey::degf() of the replicate design
+#   build_rep_design() makes from this frame, which is the design every interval
+#   takes its critical value from. NA when the frame cannot make a design.
+design_degf <- function(design_dat)
+  tryCatch(as.integer(survey::degf(build_rep_design(
+    design_dat, list(strata = "strata", psu = "psu", weight = "wt"))$rep_des)),
+    error = function(e) NA_integer_)
 
 # The app renders the table; this is what a script calls to refuse to continue.
 assert_design_ok <- function(checks) {

@@ -907,7 +907,7 @@ report_blocks <- function(state, summary_text = NULL, not_answered = NULL) {
       Fact = c(paste("Number of", dw$units), "Fewest interviews in one", "Median interviews",
                "Most interviews in one", "Degrees of freedom the intervals use"),
       Value = as.character(c(length(load), min(load), stats::median(load), max(load),
-                             state$measure$degf %||% (length(load) - 1L)))),
+                             state$measure$degf %||% design_degf(state$design_dat)))),
       paste("What the replicates are built from:", dw$units)))
   }
 
@@ -1152,8 +1152,10 @@ recode_table <- function(e) {
   m = e$map[!is.na(e$map)]
   ns = sum(e$marg$n[e$marg$level == NOT_STATED])
   dplyr::bind_rows(
-    tibble::tibble(Group = unique(m), `Values in the file` = purrr::map_chr(unique(m), function(g)
-      paste(names(m)[m == g], collapse = "; "))),
+    tibble::tibble(Group = unique(m), `Values in the file` = purrr::map_chr(unique(m), function(g) {
+      v = names(m)[m == g]   # in code order, so a cut's group is first to last
+      if (isTRUE(e$cut)) paste(unique(v[c(1, length(v))]), collapse = " to ") else paste(v, collapse = "; ")
+    })),
     if (NROW(e$excluded)) tibble::tibble(Group = "Excluded from this comparison",
       `Values in the file` = paste0(e$excluded$value, " (", e$excluded$n, " interviews)", collapse = "; ")),
     if (ns > 0) tibble::tibble(Group = NOT_STATED, `Values in the file` = paste0(

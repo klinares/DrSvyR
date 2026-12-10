@@ -256,11 +256,19 @@ stopifnot(identical(before, after))
 cat("P2-5. adding a domain leaves model, intervals, names and search key identical\n")
 
 # 6. No domains: the configuration and the report build.
-full_state = function(dd, kind, measure) c(st, list(
-  raw = raw, data_file = path, design_map = doc_map, design_kind = kind,
-  design_quota = FALSE, design_dat = dd, design_checks = design_checks(dd, kind),
-  na_codes = na, measure = measure, coverage = sc$coverage, quality = sc$quality,
-  work_dir = work_dir(), domains = NULL))
+# The new values REPLACE st's. c(st, list(...)) left two elements called
+#   design_dat and two called measure, and $ reads the first: until Phase 4c
+#   every "interviewer" report below was built from the documented design's
+#   frame and intervals, which is where a report with 81 degrees of freedom
+#   for 84 interviewers came from.
+full_state = function(dd, kind, measure) {
+  new = list(
+    raw = raw, data_file = path, design_map = doc_map, design_kind = kind,
+    design_quota = FALSE, design_dat = dd, design_checks = design_checks(dd, kind),
+    na_codes = na, measure = measure, coverage = sc$coverage, quality = sc$quality,
+    work_dir = work_dir(), domains = NULL)
+  c(st[setdiff(names(st), names(new))], new)
+}
 s6 = full_state(dd, "documented", used$measure)
 s6$cfg = build_cfg(s6)
 s6$cfg$design_kind = "documented"
@@ -275,7 +283,10 @@ s7 = full_state(int_dd, "interviewer", NULL)
 t_use_int = system.time(u7 <- use_count(cfg2, int_dd, fr, search2, key2, 3L))
 s7$measure = u7$measure
 s7$cfg$design_kind = "interviewer"
-s7$domains = doms
+# Its domain comes from its own scoring design, not the documented one.
+sc7 = score_all(s7)
+doms7 = list(q2 = estimate_domain(sc7$scored, sc7$design, xs$q2, "q2", 3L, "wt"))
+s7$domains = doms7
 html7 = paste(readLines(build_report_html(s7), warn = FALSE), collapse = "\n")
 stopifnot(grepl("delete-one-interviewer jackknife", html7),
           !grepl("segments added|survey with segments|_wise[.]", html7))
@@ -283,7 +294,7 @@ cat("P2-7. interviewer report names the delete-one-interviewer jackknife and",
     "offers no scored file\n")
 
 grp_dd = build_design_frame(raw, c(id = "idnum", weight = "wt"), "groups")
-t_use_grp = system.time(use_count(cfg2, grp_dd, fr, search2, key2, 3L))
+t_use_grp = system.time(u_grp <- use_count(cfg2, grp_dd, fr, search2, key2, 3L))
 cat(sprintf("Use at 3 segments: documented %.1f s, interviewer %.1f s, groups %.1f s\n",
             t_use[["elapsed"]], t_use_int[["elapsed"]], t_use_grp[["elapsed"]]))
 cat(sprintf("Apply for two domains, one at a time: %.1f s\n", t_dom[["elapsed"]]))
@@ -324,7 +335,7 @@ cat("2b-2. RECODE_MIN_N counts scored respondents only\n")
 s9 = full_state(int_dd, "interviewer", u7$measure)
 s9$cfg$design_kind = "interviewer"
 s9$cfg$design_quota = TRUE
-s9$domains = doms
+s9$domains = doms7
 html9 = paste(readLines(build_report_html(s9), warn = FALSE), collapse = "\n")
 stopifnot(!exists("write_data_dict"), !"flag" %in% names(used$model$diag$discrimination),
           !grepl("contributes? little", html7), grepl("Ranked by how far", html7),
@@ -338,7 +349,6 @@ cat("2b-3. no data dictionary or discrimination flag; ranks only; the quota repo
     "says model-based in the boxes, toggle label and what-was-tested (key unchanged)\n")
 
 # 2b-4. Drafted prose: edits number-checked; unreviewed paragraphs marked.
-s9$domains = doms["q2"]
 s9$report_summary = "Two of the three segments differ by age."
 s9$report_not_answered = "Nothing about change over time."
 s9$report_evidence = "three segments"
@@ -459,6 +469,7 @@ shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate({
   open_session_folder(); st5 = state
   session$setInputs(cards = "c1", k_range = c(2, 4)); session$setInputs(fit = 1)
   stopifnot(length(seen) == 0)                       # opening and fitting send nothing
+  stopifnot(grepl("84 PSUs, 81 degrees of freedom, design-based", output$strip$html, fixed = TRUE))
   session$setInputs(chat_msg = "What was fitted?"); session$setInputs(chat_send = 1)
   session$setInputs(chat_pick = "2")
   stopifnot(length(seen) == 2, grepl("MESSAGE\n<<<\nWhich count should I use?", seen[2], fixed = TRUE),
@@ -512,7 +523,7 @@ s12$domains = list(
   estratosec = c(d_ex, list(label = "Municipality size", hypothesis = "Small towns differ from cities.",
                             levels = levels(x_ex), map = m_ex, proposed_by = "analyst", excluded = ex_row)),
   q2 = c(doms$q2, list(label = "Age", hypothesis = "Older people sit in Group 3.", levels = levels(xs$q2),
-                       map = maps$q2, proposed_by = "model, approved by the analyst",
+                       map = maps$q2, cut = TRUE, proposed_by = "model, approved by the analyst",
                        excluded = ex_row[0, ])))
 s12$domains_examined = 3L
 s12$item_drops = tibble::tibble(items = "sd5new2", reason = "It repeats sd2new2.", count_before = 4L)
@@ -531,6 +542,9 @@ p4 = c(
   battery = grepl("Changes to the battery", html12, fixed = TRUE) &&
             grepl("It repeats sd2new2.", html12, fixed = TRUE) && grepl("> sd5new2 </td>", html12, fixed = TRUE),
   no_battery = !any(grepl("Changes to the battery", html6, fixed = TRUE)),
+  cut_range = grepl(paste0("> ", paste(range(as.numeric(names(maps$q2)[maps$q2 == "16-29"])),
+                                       collapse = " to "), " </td>"), html12, fixed = TRUE) &&
+              !grepl("17; 18", html12, fixed = TRUE),
   unreviewed = lengths(regmatches(html13, gregexpr("[Drafted by AI, not reviewed.]", html13,
                                                    fixed = TRUE))) == 6)
 print(p4)
@@ -568,6 +582,52 @@ stopifnot(grepl("Research question: Which groups distrust the courts?", dec14, f
           !length(unknown_numbers("A 95% interval.", paste(f10$c3, dec14))),
           grepl("^Intervals are 95 percent intervals.$", chat_decisions(list())))
 cat("P4b. DECISIONS carries the context, the research question and the 95 percent line\n")
+
+# ---- Phase 4c: the degrees of freedom, from one place -------------------------
+
+# P4c-1. Every screen's figure is survey::degf() of the replicate design
+#   build_rep_design() makes: the Design screen (design_degf() and its row),
+#   the intervals (use_count()), the domain stage and the report. Expected on
+#   the demo: PSUs minus strata.
+want = c(documented = 81L, interviewer = 83L, groups = 49L)
+dds = list(documented = dd, interviewer = int_dd, groups = grp_dd)
+row_df = function(dd, k) { ch = design_checks(dd, k); ch$value[ch$check == "Degrees of freedom"] }
+df_cell = function(html) as.integer(sub(
+  ".*Degrees of freedom the intervals use </td>\\s*<td[^>]*> *([0-9]+) </td>.*", "\\1", html))
+s_grp = full_state(grp_dd, "groups", u_grp$measure); s_grp$cfg$design_kind = "groups"
+html_grp = paste(readLines(build_report_html(s_grp), warn = FALSE), collapse = "\n")
+p4c = c(
+  screen = identical(purrr::map_int(dds, design_degf), want),
+  rows = identical(c(row_df(int_dd, "interviewer"), row_df(grp_dd, "groups")), c("83", "49")) &&
+         !length(row_df(dd, "documented")),
+  replicate_design = identical(purrr::map_int(dds, function(d) as.integer(survey::degf(
+    build_rep_design(dplyr::bind_cols(d, fr$item_dat), cfg2)$rep_des))), want),
+  intervals = identical(c(used$measure$degf, u7$measure$degf, u_grp$measure$degf), unname(want)),
+  domains = doms$q2$degf == 81L && doms$q2$wald$df == 81 && doms7$q2$degf == 83L &&
+            doms7$q2$wald$df == 83,
+  state = s9$measure$degf == 83L && dplyr::n_distinct(s9$design_dat$strata) == 1L &&
+          !anyDuplicated(names(s9)),
+  report = df_cell(html9) == 83L && df_cell(html_grp) == 49L,
+  prompt = grepl("84 replicates and 83 design degrees of freedom", model_evidence(c(s9, list(search = search2))), fixed = TRUE))
+print(p4c)
+stopifnot(all(p4c))
+cat("P4c-1. degrees of freedom agree on the Design screen, the intervals, the domains and the",
+    "report: documented 81, interviewer 83, groups 49\n")
+
+# P4c-2. Check design under another kind clears the intervals, so a report
+#   cannot carry one design's degrees of freedom into another's.
+shiny::testServer(mod_design_server, args = list(state = shiny::isolate({
+  s = new_state(); s$raw = raw; s$design_map = doc_map; s$design_kind = "documented"
+  s$design_quota = FALSE; s$design_dat = dd; s$measure = used$measure; s$domains = doms
+  s
+})), {
+  session$setInputs(kind = "interviewer", quota = FALSE, id = "idnum", interviewer = "upm",
+                    weight = "wt")
+  session$setInputs(check = 1)
+  stopifnot(is.null(state$measure), is.null(state$domains), state$design_kind == "interviewer",
+            state$design_checks$value[state$design_checks$check == "Degrees of freedom"] == "83")
+})
+cat("P4c-2. Check design with another kind clears the intervals and the domains\n")
 
 # 8. The app object builds the way Connect loads it. Last of the quick checks:
 #   it re-runs app.R, which resets the work folder.

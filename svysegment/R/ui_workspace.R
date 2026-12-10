@@ -483,6 +483,7 @@ mod_workspace_server <- function(id, state) {
 
     # ---- status strip -------------------------------------------------------
 
+    strip_degf <- reactive(design_degf(state$design_dat))   # not rebuilt on every tick
     output$strip <- renderUI({
       req(state$cfg, state$item_frame)
       invalidateLater(4000)
@@ -493,7 +494,7 @@ mod_workspace_server <- function(id, state) {
         item("Respondents", paste(format(sum(state$item_frame$in_analysis), big.mark = ","),
                                   "in the analysis")),
         item("Design", paste0(dw$name, ", ", dplyr::n_distinct(state$design_dat$psu), " ",
-                              dw$units, ", ", dw$estimator)),
+                              dw$units, ", ", strip_degf(), " degrees of freedom, ", dw$estimator)),
         item("Model calls", paste(.llm_state$calls - calls0, "this session")))
     })
 
@@ -1064,7 +1065,7 @@ mod_workspace_server <- function(id, state) {
         x = build_demo_frame(state$raw, spec, na())[[v]]
         out = estimate_domain(state$scored, state$score_design, x, v, state$dimension,
                               state$cfg$weight, function(what) incProgress(1 / 4, detail = what))
-        c(out, list(label = label, hypothesis = d$hypothesis, levels = levels(x),
+        c(out, list(label = label, hypothesis = d$hypothesis, levels = levels(x), cut = d$cut,
                     map = r$map, proposed_by = if (d$proposed) "model, approved by the analyst"
                                               else "analyst",
                     excluded = dplyr::filter(d$values, value %in% names(r$map)[is.na(r$map)]) |>
