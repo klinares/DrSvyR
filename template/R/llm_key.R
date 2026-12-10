@@ -38,14 +38,15 @@ check_connection <- function(key, cfg = APP_LLM, list_models = NULL) {
 mod_key_ui <- function(id) {
   ns <- NS(id)
   bslib::card(
+    class = "border-primary",
     bslib::card_header("Your API key"),
-    tags$p(class = "small text-muted", "Paste a key and press the button. The tool asks the ",
-           "endpoint for its list of models, which sends no prompt and costs nothing, and ",
-           "says here whether you can proceed. The key is kept for this session only."),
+    uiOutput(ns("status")),
     passwordInput(ns("key"), NULL, width = "100%", placeholder = "Paste your key here"),
     div(actionButton(ns("save"), "Use this key and check it", class = "btn-primary"),
         actionButton(ns("clear"), "Forget it")),
-    uiOutput(ns("status")))
+    tags$p(class = "small text-muted mb-0",
+           "The check asks the endpoint for its list of models: no prompt is sent and ",
+           "it costs nothing. The key is kept for this session only."))
 }
 
 # Sets state$key_ok, which pages that need the model read. check is

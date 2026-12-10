@@ -142,7 +142,7 @@ ui <- app_shell(
   source_url = APP_SOURCE_URL,
   chat = mod_workspace_chat_ui("workspace"),
   pages = list(
-    nav_panel(WISE_PAGES[1], help_ui(), mod_key_ui("key")),
+    nav_panel(WISE_PAGES[1], help_ui(mod_key_ui("key"))),
     nav_panel(WISE_PAGES[2], navset_pill(
       id = "setup",
       nav_panel(WISE_TABS[2], mod_project_ui("project")),

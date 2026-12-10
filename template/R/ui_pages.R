@@ -5,16 +5,27 @@
 
 # ---- Start here ---------------------------------------------------------------
 
-start_page <- function()
-  bslib::layout_columns(
-    col_widths = c(7, 5),
-    bslib::card(bslib::card_header("What this tool does"),
-                tags$p("Two or three plain paragraphs: the problem, what the tool does about it, ",
-                       "and what the analyst leaves with.")),
-    bslib::card(bslib::card_header("Who decides what"),
-                tags$ul(tags$li(tags$strong("You"), " make every decision."),
-                        tags$li(tags$strong("R"), " computes every number."),
-                        tags$li(tags$strong("The chat"), " explains and drafts; it decides nothing."))))
+# key is the key box (mod_key_ui()), at the top beside a few lines on the tool.
+#   Keep this page short: the method goes on Methodology, and what a result
+#   means is a question for the chat.
+start_page <- function(key = NULL)
+  tagList(
+    bslib::layout_columns(
+      col_widths = c(7, 5),
+      bslib::card(bslib::card_header("What this tool does"),
+                  tags$p("One short paragraph: the problem, what the tool does about it, ",
+                         "and what the analyst leaves with.")),
+      key),
+    bslib::layout_columns(
+      col_widths = c(7, 5),
+      bslib::card(bslib::card_header("Using the tool"),
+                  tags$ol(tags$li(tags$strong("Data."), " Bring a file."),
+                          tags$li(tags$strong("Analysis."), " Ask, and keep what answers the question."),
+                          tags$li(tags$strong("Download."), " The report is the one download."))),
+      bslib::card(bslib::card_header("Who decides what"),
+                  tags$ul(tags$li(tags$strong("You"), " make every decision."),
+                          tags$li(tags$strong("R"), " computes every number."),
+                          tags$li(tags$strong("The chat"), " explains and drafts; it decides nothing.")))))
 
 # ---- Data ---------------------------------------------------------------------
 

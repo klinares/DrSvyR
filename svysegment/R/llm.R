@@ -707,35 +707,27 @@ KEY_INSTRUCTIONS <- list(
 
 mod_key_ui <- function(id) {
   ns <- NS(id)
-  tagList(
-    tags$hr(),
-    tags$h4("Your API key"),
+  bslib::card(
+    class = "border-primary",
+    bslib::card_header("Your API key"),
     uiOutput(ns("status")),
-
-    tags$p(class = "small text-muted", "Paste a key and press the button. The tool asks the ",
-           "endpoint for its list of models, which sends no prompt and costs nothing, and ",
-           "says here whether you can proceed."),
     passwordInput(ns("key"), NULL, width = "100%",
                   placeholder = "Paste your key here"),
-    actionButton(ns("save"), "Use this key and check it", class = "btn-primary"),
-    actionButton(ns("clear"), "Forget it"),
-
-    tags$div(
-      style = paste("background: var(--bs-secondary-bg);",
-                    "border-left: 3px solid var(--bs-border-color);",
-                    "color: var(--bs-body-color);",
-                    "padding: 8px 12px; margin: 12px 0;",
-                    "font-size: 90%; white-space: pre-line;"),
-      tags$p(tags$strong("Where to get one")),
-      tags$p(KEY_INSTRUCTIONS$where),
-      tags$p(KEY_INSTRUCTIONS$create),
-      tags$p(KEY_INSTRUCTIONS$models),
-      tags$p(KEY_INSTRUCTIONS$cost),
-      tags$p(tags$em(
-        "The key is kept for this session only. It is not saved anywhere, it ",
-        "is not written into your results, and closing the tab discards it. ",
-        "The analysis itself runs without a key -- you lose the drafted names ",
-        "and the written sections, not the estimates."))))
+    div(actionButton(ns("save"), "Use this key and check it", class = "btn-primary"),
+        actionButton(ns("clear"), "Forget it")),
+    tags$p(class = "small text-muted mb-0",
+           "The check asks the endpoint for its list of models: no prompt is sent and ",
+           "it costs nothing. The key is kept for this session only. Without one the ",
+           "analysis still runs; you lose the chat and the drafted text, not the ",
+           "estimates."),
+    tags$details(
+      class = "small",
+      tags$summary("Where to get a key"),
+      tags$div(style = "white-space: pre-line;",
+               tags$p(KEY_INSTRUCTIONS$where),
+               tags$p(KEY_INSTRUCTIONS$create),
+               tags$p(KEY_INSTRUCTIONS$models),
+               tags$p(KEY_INSTRUCTIONS$cost))))
 }
 
 

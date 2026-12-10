@@ -2,7 +2,7 @@
 #   Run:     shiny::runApp("TOOLNAME")
 #   Publish: rsconnect::deployApp("TOOLNAME", appName = "TOOLNAME")
 #
-# Started from _template/. A plain Shiny app directory, not a package:
+# Started from template/. A plain Shiny app directory, not a package:
 #     app.R        this file: settings, packages, state, layout, server
 #     R/           function definitions and constants only, sourced below
 #     www/         static files: drsvyr.css (the shared styling) and logo/
@@ -70,7 +70,7 @@ ui <- app_shell(
   source_url = APP_SOURCE_URL,
   chat = mod_chat_ui("chat"),
   pages = list(
-    nav_panel("Start here", start_page(), mod_key_ui("key")),
+    nav_panel("Start here", start_page(mod_key_ui("key"))),
     nav_panel("Data", mod_data_ui("data")),
     nav_panel("Analysis", mod_analysis_ui("analysis")),
     nav_panel("Methodology", method_page())))

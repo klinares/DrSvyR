@@ -4,7 +4,7 @@ A starting point for a new tool, not a tool. Copy the folder, rename it, and rep
 placeholders in `app.R` and `R/ui_pages.R`.
 
 ```r
-shiny::runApp("_template")
+shiny::runApp("template")
 ```
 
 ## What every tool built from it has

@@ -39,7 +39,7 @@ survey error framework, how it was tested).
 
 ## 3. The template
 
-`_template/` at the repository root: `app.R`, `R/ui_shell.R`, `www/drsvyr.css` (both identical
+`template/` (first named `template/`) at the repository root: `app.R`, `R/ui_shell.R`, `www/drsvyr.css` (both identical
 to svysegment's copies), `R/ui_pages.R` with placeholder pages, and a README. Its playground
 shows the contract: a chat message becomes a card, and the cards in order are what
 `report.html` holds, with the classification above and below. It calls no model.
