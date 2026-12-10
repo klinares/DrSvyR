@@ -44,6 +44,18 @@
   --bs-link-hover-color: var(--cobalt-bright);
   --bs-primary-bg-subtle: #17364a;
   --bs-warning-bg-subtle: #3a3320;
+  /* The emphasis and subtle colours tools use for notes, warnings and marked text */
+  --bs-primary-text-emphasis: var(--cobalt-accent-2);
+  --bs-warning-text-emphasis: var(--cobalt-yellow);
+  --bs-warning-border-subtle: #6b5a2a;
+  --bs-danger-text-emphasis: var(--cobalt-red);
+  --bs-danger-bg-subtle: #3a2228;
+  --bs-success-text-emphasis: var(--cobalt-green);
+  --bs-success-bg-subtle: #22352a;
+  --bs-info-text-emphasis: var(--cobalt-teal);
+  --bs-info-bg-subtle: #17343a;
+  --bs-secondary-bg-subtle: var(--cobalt-raised);
+  --bs-tertiary-color: var(--cobalt-muted);
   --bs-body-font-size: 0.9rem;
   --bs-body-line-height: 1.55;
 }
@@ -197,6 +209,14 @@ pre { background: #0b161c; color: var(--cobalt-text); border: 1px solid var(--bs
 .shiny-plot-output img { border: 0; border-radius: 0; }
 .shiny-plot-output:not(:has(img)) { border-color: transparent; background: transparent; }
 img[src^="data:image/png"] { padding: 0.5rem; }
+
+/* A tool with no docked chat: the pages sit in a centred column and do not run edge to edge. */
+body.bslib-page-navbar:not(.bslib-page-fill) > .container-fluid > .tab-content {
+  max-width: 1180px; margin: 0 auto; padding: 1.25rem 1rem 2rem;
+}
+
+/* Diagrams drawn for a white page (the SVG figures some tools carry) keep one. */
+img[src$=".svg"] { background: #fff; border-radius: var(--radius-md); padding: 0.5rem; }
 
 /* A chart that answers the pointer: hover_plot() and hover_tip() in ui_shell.R */
 .app-plot { position: relative; max-width: 780px; }

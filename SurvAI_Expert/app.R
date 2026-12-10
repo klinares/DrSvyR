@@ -102,7 +102,7 @@ library(DBI)
 library(duckdb)
 
 # Called as pkg::fn() in R/ and never attached; a missing one stops here, by name.
-APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "tidyr", "xml2")   # pdftools is optional (the Report reader reads PDFs with it)
+APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "rlang", "tidyr", "xml2")   # pdftools is optional (the Report reader reads PDFs with it)
 local({
   missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
   if (length(missing)) stop("Not installed, so the app cannot start: ", paste(missing, collapse = ", "), call. = FALSE)
@@ -147,24 +147,21 @@ if (!file.exists(STORE_PATH)) stop("The store ", STORE_PATH, " is missing: run b
 
 # ---- 5. layout --------------------------------------------------------------
 
-ui <- page_fluid(
-  theme = bs_theme(version = 5, preset = "flatly"),
-  title = "SurvAI Expert",
+# The shared DrSvyR shell (R/ui_shell.R, www/drsvyr.css): the banner, then one bar with the logo,
+#   the pages as horizontal tabs and Source code. One theme, no light/dark switch.
+ui <- tagList(
   tags$head(tags$style(HTML(APP_CSS)), tags$script(HTML(APP_JS))),
-  classification_banner(APP_CLASSIFICATION),
-  div(style = "display:flex; align-items:center; gap:1rem; margin:0.5rem 0;",
-      office_logo(APP_LOGO, APP_OFFICE),
-      div(tags$h2("SurvAI Expert", style = "margin:0;"),
-          tags$p(tags$em("Survey methodology answers from the course materials, with sources."), style = "margin:0;")),
-      div(style = "margin-left:auto;", input_dark_mode(id = "dark_mode"))),
-  tags$hr(),
-  navlistPanel(
-    id = "tab", widths = c(2, 10), well = FALSE,
-    tabPanel(APP_TABS[1], start_ui("start")),
-    tabPanel(APP_TABS[2], ask_ui("ask")),
-    tabPanel(APP_TABS[3], formulas_ui("formulas")),
-    tabPanel(APP_TABS[4], report_ui("report")),
-    tabPanel(APP_TABS[5], methodology_ui("methodology"))))
+  app_shell(
+    name = "SurvAI Expert",
+    tagline = "Survey methodology answers from the course materials, with sources.",
+    classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
+    source_url = APP_SOURCE_URL, id = "tab",
+    pages = list(
+      nav_panel(APP_TABS[1], start_ui("start")),
+      nav_panel(APP_TABS[2], ask_ui("ask")),
+      nav_panel(APP_TABS[3], formulas_ui("formulas")),
+      nav_panel(APP_TABS[4], report_ui("report")),
+      nav_panel(APP_TABS[5], methodology_ui("methodology")))))
 
 
 # ---- 6. server --------------------------------------------------------------

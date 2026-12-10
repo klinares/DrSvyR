@@ -13,36 +13,32 @@ CHART_TABS <- c("Start here", "Data", "Explore", "Methodology")
 # What a page that a later phase builds says until then.
 LATER_PHASE <- "Built in a later phase."
 
-# The whole page: the classification banner above a navbar page. The logo, title, Source code link and
-#   dark-mode switch are in the bar. bslib::page_navbar() has no place above its bar, so the banner is
+# The whole page: the classification banner above a navbar page, in the shared DrSvyR theme (app_theme() and
+#   office_logo() in R/ui_shell.R, www/drsvyr.css): one theme, no light/dark switch, so the [data-bs-theme='dark']
+#   rules further down no longer apply. The logo, title and Source code link are in the bar. bslib::page_navbar() has no place above its bar, so the banner is
 #   the first thing in the page, before the bar; only Explore fills the window, the others scroll.
 app_ui <- function(classification, logo, office, source_url)
   tagList(
-    tags$head(tags$style(HTML(font_face_css()))),
-    tags$div(class = "chart-classification",
-             style = paste("background:#b40404; color:#fff; text-align:center;",
-                           "font-weight:700; letter-spacing:0.06em;",
-                           "padding:5px 0; font-size:13px;"),
-             classification),
+    tags$head(tags$link(rel = "stylesheet", href = "drsvyr.css"), tags$style(HTML(font_face_css()))),
+    tags$div(class = "chart-classification app-banner", classification),
     # shiny's page-level pulse while the server is busy, as a second signal; no spinners on the cards.
     shiny::useBusyIndicators(spinners = FALSE, pulse = TRUE, fade = FALSE),
     bslib::page_navbar(
       title = tags$span(class = "d-inline-flex align-items-center gap-3",
                         office_logo(logo, office),
                         tags$span(class = "d-inline-flex flex-column lh-sm",
-                                  tags$span(class = "fs-4 fw-semibold", "chaRt"),
-                                  tags$span(class = "small fw-normal d-none d-xl-inline",
+                                  tags$span(class = "app-name", "chaRt"),
+                                  tags$span(class = "app-tagline d-none d-xxl-inline",
                                             "Publishable charts from a data file, drawn to written visualization rules."))),
       id = "stage", window_title = "chaRt", fillable = CHART_TABS[3],
-      theme = bslib::bs_theme(version = 5, preset = "flatly"),
+      theme = app_theme(),
       bslib::nav_panel(CHART_TABS[1], tags$div(class = "container py-3", start_ui())),
       bslib::nav_panel(CHART_TABS[2], tags$div(class = "container py-3", data_page_ui())),
       bslib::nav_panel(CHART_TABS[3], mod_explore_ui("explore")),
       bslib::nav_panel(CHART_TABS[4], tags$div(class = "container py-3 chart-method", mod_method_ui("method"))),
       bslib::nav_spacer(),
       bslib::nav_item(tags$a("Source code", href = source_url, target = "_blank", rel = "noopener",
-                             class = "btn btn-outline-secondary btn-sm")),
-      bslib::nav_item(bslib::input_dark_mode(id = "dark_mode"))))
+                             class = "btn btn-outline-secondary btn-sm"))))
 
 
 # ---- shared helpers (from QuestionR) -----------------------------------------
@@ -57,19 +53,7 @@ warn_box <- function(...)
                                 "color: var(--bs-warning-text-emphasis, var(--bs-body-color)); padding: 8px 12px; margin: 12px 0;",
                                 "font-size: 90%;"), ...)
 
-# The office logo named in app.R, from www/logo/; a dashed box until it exists.
-office_logo <- function(file, office = "") {
-  logo = if (file.exists(file.path("www", "logo", file)))
-    tags$img(src = file.path("logo", file), alt = "Office logo", style = "height:48px;")
-  else
-    tags$div(style = paste("height:48px; width:160px; border:2px dashed #adb5bd;",
-                           "border-radius:4px; color:#6c757d; font-size:12px;",
-                           "display:flex; align-items:center; justify-content:center;"),
-             "Office logo")
-  tags$div(style = "display:flex; align-items:center; gap:12px;",
-           logo,
-           if (nzchar(office)) tags$span(style = "font-weight:600;", office))
-}
+# The office logo is office_logo() in R/ui_shell.R.
 
 
 # A button for a model call. Shiny runs the call before it draws again, so the button disables

@@ -127,37 +127,18 @@ new_state <- function() reactiveValues(key_version = 0L)
 
 # ---- 6. layout --------------------------------------------------------------
 
-ui <- page_fluid(
-  theme = bs_theme(version = 5, preset = "flatly"),
-  title = "QuestionR",
-
-  # Above everything, on every tab.
-  tags$div(
-    style = paste("background:#b40404; color:#fff; text-align:center;",
-                  "font-weight:700; letter-spacing:0.06em;",
-                  "padding:5px 0; font-size:13px;"),
-    APP_CLASSIFICATION),
-
-  div(
-    style = "display:flex; align-items:center; gap:1rem; margin:0.5rem 0;",
-    tags$a("Source code", href = APP_SOURCE_URL, target = "_blank", rel = "noopener",
-           class = "btn btn-outline-secondary btn-sm"),
-    office_logo(APP_LOGO, APP_OFFICE),
-    div(tags$h2("QuestionR", style = "margin:0;"),
-        tags$p(tags$em("An AI reviewer and item writer for questionnaires, steered by written reflexes."),
-               style = "margin:0;")),
-    div(style = "margin-left:auto;", input_dark_mode(id = "dark_mode"))),
-
-  tags$hr(),
-
-  navlistPanel(
-    id = "stage", widths = c(3, 9), well = FALSE,
-
-    tabPanel(QUESTIONR_TABS[1], start_ui()),
-
-    tabPanel(QUESTIONR_TABS[2], mod_task_ui("evaluate", "review")),
-    tabPanel(QUESTIONR_TABS[3], mod_task_ui("write", "draft")),
-    tabPanel(QUESTIONR_TABS[4], methodology_ui())))
+# The shared DrSvyR shell (R/ui_shell.R, www/drsvyr.css): the banner, then one bar with the logo,
+#   the pages as horizontal tabs and Source code. One theme, no light/dark switch.
+ui <- app_shell(
+  name = "QuestionR",
+  tagline = "An AI reviewer and item writer for questionnaires, steered by written reflexes.",
+  classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
+  source_url = APP_SOURCE_URL,
+  pages = list(
+    nav_panel(QUESTIONR_TABS[1], start_ui()),
+    nav_panel(QUESTIONR_TABS[2], mod_task_ui("evaluate", "review")),
+    nav_panel(QUESTIONR_TABS[3], mod_task_ui("write", "draft")),
+    nav_panel(QUESTIONR_TABS[4], methodology_ui())))
 
 
 # ---- 7. server --------------------------------------------------------------

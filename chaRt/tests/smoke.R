@@ -2477,13 +2477,13 @@ check("6-C 28: the Explore UI renders with the chat (shinychat), the two always-
         grepl("class=\"[^\"]*chart-call[^\"]*\"[^>]* id=\"explore-suggest\"", c6_ui) && grepl("class=\"[^\"]*chart-call[^\"]*\"[^>]* id=\"explore-write_headlines\"", c6_ui) &&
         grepl("addCustomMessageHandler('chart-busy'", c6_ui, fixed = TRUE) && grepl("disabled = !!on", c6_ui, fixed = TRUE) &&
         grepl("Start on the Data page", c6_ui, fixed = TRUE))
-check("6-C 29: the page is a navbar with the banner above it, the logo and title and the Source code link and dark-mode switch in the bar, and four pages: Start here, Data, Explore, Methodology",
+check("6-C 29: the page is a navbar with the banner above it, the logo and title and the Source code link in the bar (one theme, no dark-mode switch), and four pages: Start here, Data, Explore, Methodology",
       c6_nav_at > 0 && regexpr("TEST BANNER", c6_page, fixed = TRUE)[1] < c6_nav_at && grepl("navbar", c6_page, fixed = TRUE) &&
         identical(CHART_TABS, c("Start here", "Data", "Explore", "Methodology")) &&
         all(purrr::map_lgl(CHART_TABS, function(p) grepl(paste0("data-value=\"", p, "\""), c6_page, fixed = TRUE))) &&
         !grepl("data-value=\"Codebook\"", c6_page, fixed = TRUE) && !grepl("data-value=\"Report\"", c6_page, fixed = TRUE) &&
-        grepl("href=\"https://example.org/source\"", c6_page, fixed = TRUE) && grepl("Source code", c6_page, fixed = TRUE) && grepl("id=\"dark_mode\"", c6_page, fixed = TRUE) &&
-        regexpr("id=\"dark_mode\"", c6_page, fixed = TRUE)[1] < regexpr("<div class=\"tab-content", c6_page, fixed = TRUE)[1] &&
+        grepl("href=\"https://example.org/source\"", c6_page, fixed = TRUE) && grepl("Source code", c6_page, fixed = TRUE) && !grepl("id=\"dark_mode\"", c6_page, fixed = TRUE) &&
+        regexpr("Source code", c6_page, fixed = TRUE)[1] < regexpr("<div class=\"tab-content", c6_page, fixed = TRUE)[1] &&
         grepl("An Office", c6_page, fixed = TRUE) && grepl(">chaRt<", c6_page, fixed = TRUE))
 check("6-C 30: the Data page holds the data file and the data dictionary one under the other and says 'data dictionary'; the download is data_dictionary.yaml; no 'Codebook' tab or 'Report' page is left",
       grepl("Data file", c6_page, fixed = TRUE) && regexpr("Data file", c6_page, fixed = TRUE)[1] < regexpr(">Data dictionary<", c6_page, fixed = TRUE)[1] &&

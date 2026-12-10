@@ -22,19 +22,7 @@ warn_box <- function(...)
                                 "color: var(--bs-warning-text-emphasis, var(--bs-body-color)); padding: 8px 12px; margin: 12px 0;",
                                 "font-size: 90%;"), ...)
 
-# The office logo named in app.R, from www/logo/; a dashed box until it exists.
-office_logo <- function(file, office = "") {
-  logo = if (file.exists(file.path("www", "logo", file)))
-    tags$img(src = file.path("logo", file), alt = "Office logo", style = "height:48px;")
-  else
-    tags$div(style = paste("height:48px; width:160px; border:2px dashed #adb5bd;",
-                           "border-radius:4px; color:#6c757d; font-size:12px;",
-                           "display:flex; align-items:center; justify-content:center;"),
-             "Office logo")
-  tags$div(style = "display:flex; align-items:center; gap:12px;",
-           logo,
-           if (nzchar(office)) tags$span(style = "font-weight:600;", office))
-}
+# The office logo is office_logo() in R/ui_shell.R.
 
 
 # ---- Start here --------------------------------------------------------------
