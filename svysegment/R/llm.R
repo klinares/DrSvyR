@@ -52,16 +52,19 @@ WISE_LLM_WORK <- list(
   cache = "5m")
 
 # The settings in force, chosen by one environment variable, SVYSEGMENT_LLM:
-#   unset or "work" is the block above; "test" is OpenRouter, for trying the
-#   chat away from work with a weaker open model.
+#   unset or "work" is the block above; "sonnet" is the same with Claude
+#   Sonnet 5.5 (the id as the endpoint lists it), for trying the chat before
+#   work; "test" is OpenRouter, for trying it with a weaker open model.
 llm_settings <- function(which = Sys.getenv("SVYSEGMENT_LLM")) {
   switch(if (nzchar(which)) which else "work",
     work = WISE_LLM_WORK,
+    sonnet = utils::modifyList(WISE_LLM_WORK, list(pm = "claude-sonnet-5-5",
+                                                   worker = "claude-sonnet-5-5")),
     test = utils::modifyList(WISE_LLM_WORK, list(
       format = "openai", base_url = "https://openrouter.ai/api/v1",
       key_var = "OPENROUTER_API_KEY", pm = "meta-llama/llama-4-maverick",
       worker = "meta-llama/llama-4-maverick", cache = "none")),
-    stop("SVYSEGMENT_LLM must be unset, 'work' or 'test', not '", which, "'.", call. = FALSE))
+    stop("SVYSEGMENT_LLM must be unset, 'work', 'sonnet' or 'test', not '", which, "'.", call. = FALSE))
 }
 
 WISE_LLM <- llm_settings()

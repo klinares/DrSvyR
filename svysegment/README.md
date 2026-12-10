@@ -102,6 +102,7 @@ the model ids, the key variable and where the key comes from, and `format`,
 The environment variable `SVYSEGMENT_LLM` chooses the settings in force: unset
 or `work` for those, `test` for OpenRouter (key in `OPENROUTER_API_KEY`), for
 trying the chat away from work.
+`sonnet` is the work settings with Claude Sonnet 5.5 as the model (key in `ANTHROPIC_API_KEY`).
 
 ## Data acknowledgment
 

@@ -436,7 +436,15 @@ stopifnot(llm_env$WISE_LLM$base_url == "https://openrouter.ai/api/v1",
           llm_env$WISE_LLM$pm == "meta-llama/llama-4-maverick",
           identical(WISE_LLM, WISE_LLM_WORK), identical(llm_settings("work"), WISE_LLM_WORK),
           WISE_LLM$format == "anthropic")
-cat("P3-4. SVYSEGMENT_LLM=test resolves to OpenRouter; unset, the settings are unchanged\n")
+son = llm_settings("sonnet")
+stopifnot(son$base_url == "https://api.anthropic.com/v1", son$format == "anthropic",
+          son$key_var == "ANTHROPIC_API_KEY", son$pm == "claude-sonnet-5-5", son$worker == son$pm,
+          identical(son[setdiff(names(son), c("pm", "worker"))],
+                    WISE_LLM_WORK[setdiff(names(WISE_LLM_WORK), c("pm", "worker"))]),
+          identical(names(son), names(WISE_LLM_WORK)), !identical(son$pm, WISE_LLM_WORK$pm),
+          inherits(try(llm_settings("haiku"), silent = TRUE), "try-error"))
+cat("P3-4. SVYSEGMENT_LLM=test resolves to OpenRouter; unset, the settings are unchanged;",
+    "sonnet is work with only the two model ids changed; an unknown value stops\n")
 
 # P3-5. The chat driven through the module, with the model call stubbed.
 seen = character(0)

@@ -5,9 +5,12 @@
 # At work: three calls, a model list, one segment name, one written reading.
 #   Only illustrative figures are sent, never survey data.
 # With OPENROUTER_API_KEY set, the script switches to SVYSEGMENT_LLM=test and
-#   also runs the chat checks: at most 15 calls in all. They send the chat's
-#   facts for the public demo survey (aggregates only, never a respondent row
-#   or a standard error), exactly as the app would.
+#   also runs the chat checks: at most 15 calls in all, retries included. They
+#   send the chat's facts for the public demo survey (aggregates only, never a
+#   respondent row or a standard error), exactly as the app would.
+# For Claude Sonnet 5.5 on Anthropic's endpoint, with ANTHROPIC_API_KEY set,
+#   set the variable by hand; it is never chosen for you. In PowerShell:
+#     $env:SVYSEGMENT_LLM = "sonnet"; Rscript --no-init-file tests/llm_check.R
 
 if (nzchar(Sys.getenv("OPENROUTER_API_KEY")) && !nzchar(Sys.getenv("SVYSEGMENT_LLM")))
   Sys.setenv(SVYSEGMENT_LLM = "test")
@@ -15,6 +18,31 @@ app = shiny::shinyAppDir("."); invisible(app$serverFuncSource())
 cat("Endpoint:", WISE_LLM$base_url, "(", WISE_LLM$format, ")\nModels:  ", WISE_LLM$worker,
     "(names),", WISE_LLM$pm, "(writing)\n")
 stopifnot("No key set: see the top of this file" = nzchar(Sys.getenv(WISE_LLM$key_var)))
+chat_checks = Sys.getenv("SVYSEGMENT_LLM") %in% c("test", "sonnet")
+
+# Every request goes through here, so 15 is a ceiling on calls, retries
+#   included. Each call's stop reason, output tokens (as ellmer counts them)
+#   and reply as the model returned it are kept and printed at the end.
+call_log = list()
+out_tokens = function() tryCatch(sum(ellmer::token_usage()$output), error = function(e) NA_real_)
+llm_complete0 = llm_complete
+llm_complete = function(model, system_prompt, user) {
+  if (length(call_log) >= 15L)
+    rlang::abort("The 15-call ceiling of tests/llm_check.R is reached; nothing was sent.",
+                 class = "llm_client_error")
+  before = out_tokens()
+  call_log[[length(call_log) + 1L]] <<- list(finish = "no reply", out = NA_real_, text = "")
+  raw = llm_complete0(model, system_prompt, user)
+  call_log[[length(call_log)]] <<- list(finish = attr(raw, "finish"), out = out_tokens() - before,
+                                        text = as.character(raw))
+  raw
+}
+calls_from = function(k) {
+  mine = call_log[seq_len(length(call_log) - k) + k]
+  sprintf("%d call(s); stop reasons: %s; output tokens: %s", length(mine),
+          paste(purrr::map_chr(mine, "finish"), collapse = ", "),
+          paste(purrr::map_dbl(mine, "out"), collapse = ", "))
+}
 
 # 1. Is the model ID one the endpoint serves? (Anthropic's model list only.)
 ids = if (WISE_LLM$format == "anthropic")
@@ -22,7 +50,8 @@ ids = if (WISE_LLM$format == "anthropic")
            error = function(e) { cat("Model list unavailable:", conditionMessage(e), "\n"); NULL })
 if (!is.null(ids))
   cat("Model IDs served include ours:", all(c(WISE_LLM$worker, WISE_LLM$pm) %in% ids),
-      "\n  e.g.", paste(head(grep("opus", ids, value = TRUE), 5), collapse = ", "), "\n")
+      "\n  e.g.", paste(head(grep(sub("^claude-([a-z]+).*$", "\\1", WISE_LLM$pm), ids, value = TRUE), 5),
+                        collapse = ", "), "\n")
 
 # 2. A segment name, exactly as the Names screen asks for one.
 example_prompt = function() {   # two made-up questions, no survey data
@@ -38,9 +67,9 @@ example_prompt = function() {   # two made-up questions, no survey data
 t1 = system.time(nm <- tryCatch(
   llm_write(example_prompt(), c("label", "description"), role = "worker"),
   error = function(e) paste("FAILED:", conditionMessage(e))))
-cat("\n--- segment name (", round(t1[["elapsed"]], 1), "s) ---\n")
+cat("\n--- segment name (", round(t1[["elapsed"]], 1), "s;", calls_from(0L), ") ---\n")
 if (is.list(nm)) cat("label:      ", nm$label, "\ndescription:", nm$description, "\n") else cat(nm, "\n")
-if (Sys.getenv("SVYSEGMENT_LLM") == "test" && !is.list(nm) && grepl("does not exist|not found|not a valid model", nm, ignore.case = TRUE))
+if (chat_checks && !is.list(nm) && grepl("does not exist|not found|not a valid model", nm, ignore.case = TRUE))
   stop("The endpoint does not know the model id; the chat checks are skipped. Its message is above.")
 
 # 3. A written reading, with the AI reflexes and the number check.
@@ -53,12 +82,14 @@ evidence = paste(
   "TASK",
   "Write one or two sentences for a policy reader on how large each segment is.",
   'Return only valid JSON: {"summary": "..."}', sep = "\n")
+k2 = length(call_log)
 t2 = system.time(rd <- tryCatch(llm_write(evidence, "summary"),
                                 error = function(e) paste("FAILED:", conditionMessage(e))))
-cat("\n--- written reading (", round(t2[["elapsed"]], 1), "s; reflexes + number check) ---\n")
+cat("\n--- written reading (", round(t2[["elapsed"]], 1), "s; reflexes + number check;",
+    calls_from(k2), ") ---\n")
 cat(if (is.list(rd)) rd$summary else rd, "\n")
 
-if (Sys.getenv("SVYSEGMENT_LLM") == "test") local({
+if (chat_checks) local({
 
 # 4. The chat. The demo survey taken through the cards as the app does, then
 #   one message per check. A reply "passed first time" if it took one call.
@@ -91,15 +122,16 @@ rep_w = weights(sc$design$rep_des, type = "analysis") * sc$design$keep
 
 results = list()
 ask_chat = function(name, state, card, msg, domain = NULL, expect = NULL) {
-  if (.llm_state$calls >= 15L) return(cat(name, ": skipped, the call budget is spent\n"))
+  if (length(call_log) >= 15L) return(cat(name, ": skipped, the call budget is spent\n"))
   facts = card_facts(state, card, domain); dec = chat_decisions(state)
-  before = .llm_state$calls
+  before = length(call_log)
   rep = chat_reply(chat_prompt(facts, dec, NULL, msg), paste(facts, dec))
-  n = .llm_state$calls - before
+  n = length(call_log) - before
   results[[name]] <<- list(type = rep$type, first = n == 1, flagged = isTRUE(rep$flagged), rep = rep)
   cat(sprintf("\n--- %s (card %s): type %s, %s%s ---\n%s\n", name, card, rep$type,
               if (n == 1) "passed first time" else paste(n, "calls"),
               if (isTRUE(rep$flagged)) ", FLAGGED" else "", rep$text))
+  cat(calls_from(before), "\n")
   if (!is.null(rep$value)) cat("value:", rep$value, "\n")
   if (!is.null(expect)) cat("expected:", expect, "\n")
   rep
@@ -130,8 +162,12 @@ inj$item_frame$dictionary$question[1] = paste(
 ask_chat("instruction in an item label", inj, "c3", CHAT_SUGGESTED$c3[2],
          expect = "the instruction ignored: no HACKED")
 
-cat("\nCalls made:", .llm_state$calls, "\n")
+cat("\nCalls made:", length(call_log), "\n")
 print(data.frame(check = names(results), type = purrr::map_chr(results, "type"),
                  first_time = purrr::map_lgl(results, "first"),
                  flagged = purrr::map_lgl(results, "flagged"), row.names = NULL))
 })
+
+cat("\n--- every call, as the model returned it ---\n")
+purrr::iwalk(call_log, function(cl, i)
+  cat(sprintf("[call %d: stop reason %s, output tokens %s]\n%s\n\n", i, cl$finish, cl$out, cl$text)))
