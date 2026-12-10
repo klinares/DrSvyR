@@ -131,6 +131,28 @@ llm_api_key <- function() {
   llm_session_key() %||% Sys.getenv(WISE_LLM$key_var)
 }
 
+# Whether the endpoint answers with this key and lists the models named at the
+#   top of this file. It asks the endpoint for its model list: no prompt is
+#   sent and no tokens are used. The key is never put in the message.
+llm_check_connection <- function(key = llm_api_key(), cfg = WISE_LLM, list_models = NULL) {
+  list_models = list_models %||%
+    (if (identical(cfg$format, "anthropic")) ellmer::models_anthropic else ellmer::models_openai)
+  ids = tryCatch(suppressWarnings(list_models(base_url = cfg$base_url, api_key = key))$id,
+                 error = function(e) e)
+  want = unique(c(cfg$pm, cfg$worker))
+  if (!nzchar(key)) return(list(ok = FALSE, message = "No key was given."))
+  if (inherits(ids, "error"))
+    return(list(ok = FALSE, message = paste0(
+      "The endpoint did not answer with this key. It said: ",
+      substr(gsub(key, "[key]", conditionMessage(ids), fixed = TRUE), 1, 240))))
+  absent = setdiff(want, ids)
+  if (length(absent))
+    return(list(ok = FALSE, message = paste0(
+      "Connected, but the endpoint does not list ", paste(absent, collapse = ", "),
+      ", the model this tool is set to use.")))
+  list(ok = TRUE, message = paste0("Connected. ", paste(want, collapse = ", "), " is available."))
+}
+
 llm_model <- function(role) {
   m = WISE_LLM[[role]]
   if (is.null(m)) stop("No model configured for role '", role, "'.", call. = FALSE)
@@ -690,9 +712,12 @@ mod_key_ui <- function(id) {
     tags$h4("Your API key"),
     uiOutput(ns("status")),
 
+    tags$p(class = "small text-muted", "Paste a key and press the button. The tool asks the ",
+           "endpoint for its list of models, which sends no prompt and costs nothing, and ",
+           "says here whether you can proceed."),
     passwordInput(ns("key"), NULL, width = "100%",
                   placeholder = "Paste your key here"),
-    actionButton(ns("save"), "Use this key", class = "btn-primary"),
+    actionButton(ns("save"), "Use this key and check it", class = "btn-primary"),
     actionButton(ns("clear"), "Forget it"),
 
     tags$div(
@@ -714,10 +739,14 @@ mod_key_ui <- function(id) {
 }
 
 
-mod_key_server <- function(id, state) {
+# check is llm_check_connection(); a test passes its own.
+mod_key_server <- function(id, state, check = llm_check_connection) {
   moduleServer(id, function(input, output, session) {
     token <- session$token
     set <- reactiveVal(0L)
+    checked <- reactiveVal(NULL)
+    run_check <- function() checked(if (llm_key_available())
+      withProgress(message = "Checking the connection", value = 0.5, check()))
 
     observeEvent(input$save, {
       k <- trimws(input$key %||% "")
@@ -729,7 +758,7 @@ mod_key_server <- function(id, state) {
       updateTextInput(session, "key", value = "")
       set(set() + 1L)
       state$key_version <- (state$key_version %||% 0L) + 1L
-      showNotification("Key accepted for this session.", type = "message")
+      run_check()
     })
 
     observeEvent(input$clear, {
@@ -737,8 +766,11 @@ mod_key_server <- function(id, state) {
       updateTextInput(session, "key", value = "")
       set(set() + 1L)
       state$key_version <- (state$key_version %||% 0L) + 1L
-      showNotification("Key forgotten.", type = "message")
+      run_check()
     })
+
+    # A key configured on the machine is checked once, when the session opens.
+    observeEvent(TRUE, run_check(), once = TRUE)
 
     # Dropped when the tab closes rather than left in the registry for the
     #   lifetime of the R process.
@@ -747,21 +779,19 @@ mod_key_server <- function(id, state) {
     output$status <- renderUI({
       set()
       mine <- !is.null(llm_session_key())
-      env <- llm_server_key_set()
-
-      if (mine)
-        tags$p(class = "text-success",
-               "A key you supplied is in use for this session.")
-      else if (env)
-        tags$p(class = "text-muted",
-               "Using the key configured on this machine. Paste your own ",
-               "below to use it instead for this session.")
-      else
-        warn_box(tags$div(
+      r <- checked()
+      if (!mine && !llm_server_key_set())
+        return(warn_box(tags$div(
           "No key is set, so the drafted names and written sections are ",
           "unavailable. Everything else works: the model still fits, the ",
           "estimates and their margins are unaffected, and the report is ",
-          "written with generic names and no prose."))
+          "written with generic names and no prose.")))
+      whose = if (mine) "The key you pasted is in use for this session. "
+              else "Using the key configured on this machine. "
+      if (is.null(r)) status_line("wait", whose, "The connection has not been checked.")
+      else if (isTRUE(r$ok)) status_line("ok", whose, r$message, " You can proceed.")
+      else status_line("bad", whose, r$message,
+                       " The analysis runs without it; drafting and the chat will not.")
     })
   })
 }

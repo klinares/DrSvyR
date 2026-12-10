@@ -54,6 +54,28 @@ shows the contract: a chat message becomes a card, and the cards in order are wh
   R: one file, the classification twice.
 - The smoke test: see the commit message.
 
+## 4b. Later the same day: one theme, the key check, charts that answer the pointer
+
+On Kevin's further instructions:
+
+- **One theme.** Cobalt Next Minimal (colours from its theme file; one muted text colour is
+  derived, not from the file). The light/dark switch is gone. Figures stay PNGs on white, in
+  white panels on the dark page, so the figure on screen is still the figure in the report.
+- **The key box checks the connection.** `llm_check_connection()` in `R/llm.R` asks the
+  endpoint for its model list (no prompt, no tokens) and says whether the models in
+  `WISE_LLM` are listed. It runs when a key is pasted and, for a key set on the machine,
+  once when the session opens. Run from R: the configured key gave "Connected.
+  claude-opus-5 is available."; a made-up key gave the endpoint's 401 with no key in the
+  message. **If the work server does not offer a model list, the status will say the
+  endpoint did not answer although drafting may work; untested there.**
+- **Charts answer the pointer.** `hover_plot()` and `hover_tip()` in `R/ui_shell.R`: the six
+  `renderPlot()` charts on the Workspace show a small label for the nearest point (the same
+  figures R already printed, rounded). They are still PNGs. Card 4's domain chart is an
+  embedded image and has no hover. Charts are capped at 780px wide. Hover was seen working
+  in a browser on the template's sample chart only, not on the Workspace's charts.
+- **The template** has the same shell, a key box (`R/llm_key.R`) and an Analysis page in
+  place of "Playground".
+
 ## 5. Open
 
 - `HANDOVER.md` still describes the chat "on the left" with a fold button in two places

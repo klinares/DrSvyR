@@ -65,7 +65,9 @@ one open at a time: how many segments, items, names, and compare groups; and
 **Methodology**: what the tool is, the source of error it addresses and how it
 was tested. Each card opens once the one before it is decided. The chat is
 docked on the right of every page; it explains, points and drafts, and cannot
-press a button.
+press a button. A key pasted on Start here is checked against the endpoint at
+once (its model list; no prompt is sent) and the page says whether you can
+proceed. Charts are PNGs; pointing at a point shows its value.
 
 ## What the analyst takes away
 

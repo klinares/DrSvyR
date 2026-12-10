@@ -260,17 +260,17 @@ mod_workspace_ui <- function(id) {
       id = ns("cards"), multiple = FALSE, open = "c1",
       bslib::accordion_panel(WS_CARDS[["c1"]], value = "c1", ws_card(
         uiOutput(ns("note_c1")),
-        plotOutput(ns("sizes"), height = "320px"),
+        hover_plot(ns("sizes"), "320px"),
         tagList(uiOutput(ns("fit_ui")), uiOutput(ns("facts_ui")), uiOutput(ns("use_ui"))),
-        tagList(plotOutput(ns("bic"), height = "300px"), tableOutput(ns("stats"))))),
+        tagList(hover_plot(ns("bic"), "300px"), tableOutput(ns("stats"))))),
       bslib::accordion_panel(WS_CARDS[["c2"]], value = "c2", ws_card(
         uiOutput(ns("note_c2")),
-        plotOutput(ns("items_plot"), height = "420px"),
+        hover_plot(ns("items_plot"), "420px"),
         uiOutput(ns("items_ui")),
         uiOutput(ns("items_ev")))),
       bslib::accordion_panel(WS_CARDS[["c3"]], value = "c3", ws_card(
         uiOutput(ns("note_c3")),
-        plotOutput(ns("names_plot"), height = "420px"),
+        hover_plot(ns("names_plot"), "420px"),
         uiOutput(ns("names_ui")),
         uiOutput(ns("names_ev")))),
       bslib::accordion_panel(WS_CARDS[["c4"]], value = "c4", ws_card(
@@ -636,8 +636,17 @@ mod_workspace_server <- function(id, state) {
       state$search_key <- model_key(cfg, cfg$items, 0L, dat)
     })
 
-    output$sizes <- renderPlot({ req(state$search); plot_sizes(state$search) },
-                               bg = "white", res = 96)
+    # A chart and the label at the pointer: g is a reactive ggplot, label turns
+    #   the nearest row of its data into text. Every chart is a PNG.
+    hover_chart <- function(name, g, label) {
+      output[[name]] <- renderPlot(g(), bg = "white", res = 96)
+      output[[paste0(name, "_tip")]] <- renderUI(
+        hover_tip(input[[paste0(name, "_hover")]], g()$data, label))
+    }
+    profile_label <- function(r) sprintf("%s, %s: %.2f (%.2f to %.2f)", as.character(r$group), as.character(r$item), r$value, r$lo, r$hi)
+
+    hover_chart("sizes", reactive({ req(state$search); plot_sizes(state$search) }), function(r)
+      sprintf("%s segments: one is %.0f%% of the population", as.character(r$K), 100 * r$share))
 
     output$facts_ui <- renderUI({
       req(state$search)
@@ -685,8 +694,8 @@ mod_workspace_server <- function(id, state) {
       open_card("c2")
     })
 
-    output$bic <- renderPlot({ req(state$search); plot_bic(state$search$stats) },
-                             bg = "white", res = 96)
+    hover_chart("bic", reactive({ req(state$search); plot_bic(state$search$stats) }), function(r)
+      sprintf("%s at %s segments: %s", r$criterion, r$K, format(round(r$value), big.mark = ",")))
     output$stats <- renderTable({
       req(state$search)
       state$search$stats |> mutate(across(where(is.logical), as.character),
@@ -695,12 +704,12 @@ mod_workspace_server <- function(id, state) {
 
     # ---- card 2: items ------------------------------------------------------
 
-    output$items_plot <- renderPlot({
+    hover_chart("items_plot", reactive({
       req(state$measure$profile, state$model)
       ord = state$model$diag$discrimination$item
       plot_profiles_ci(dplyr::mutate(state$measure$profile, item = factor(item, levels = ord)),
                        title = "Items in order of how far they separate the segments")
-    }, bg = "white", res = 96)
+    }), profile_label)
 
     output$items_ui <- renderUI({
       req(state$model, state$measure)
@@ -776,7 +785,7 @@ mod_workspace_server <- function(id, state) {
       tagList(
         help_box("diagnostics"),
         tags$p(tags$strong("Separation: "), round(d$entropy, 3)),
-        plotOutput(ns("disc_plot"), height = "320px"),
+        hover_plot(ns("disc_plot"), "320px"),
         ws_table(d$discrimination),
         tags$h6("Residual pairs"), ws_table(d$bvr),
         help_box("level_pattern"), ws_table(d$ratio),
@@ -786,10 +795,10 @@ mod_workspace_server <- function(id, state) {
                            `95% interval` = paste0("[", lo, ", ", hi, "]"))))
     })
 
-    output$disc_plot <- renderPlot({
+    hover_chart("disc_plot", reactive({
       req(state$model$diag$discrimination)
       plot_discrimination(state$model$diag$discrimination)
-    }, bg = "white", res = 96)
+    }), function(r) sprintf("%s, %s: %.2f", as.character(r$item), tolower(as.character(r$measure)), r$value))
 
     # ---- card 3: names ------------------------------------------------------
 
@@ -802,10 +811,10 @@ mod_workspace_server <- function(id, state) {
       state$labels_source <- saved$source[1] %||% "drafted"
     })
 
-    output$names_plot <- renderPlot({
+    hover_chart("names_plot", reactive({
       req(state$measure$profile)
       plot_profiles_ci(state$measure$profile, labels = labs())
-    }, bg = "white", res = 96)
+    }), profile_label)
 
     output$names_ui <- renderUI({
       req(state$items_decided, state$measure)
@@ -893,12 +902,13 @@ mod_workspace_server <- function(id, state) {
         ws_table(transmute(state$shares, Group = labs()[segment], n,
                            `Assigned share` = assigned, `Model prevalence` = prevalence, Gap = gap)),
         help_box("quality"),
-        plotOutput(ns("quality_plot"), height = "280px"),
+        hover_plot(ns("quality_plot"), "280px"),
         ws_table(state$quality))
     })
 
-    output$quality_plot <- renderPlot({ req(state$quality); plot_assignment_quality(state$quality) },
-                                      bg = "white", res = 96)
+    hover_chart("quality_plot", reactive({ req(state$quality); plot_assignment_quality(state$quality) }),
+                function(r) sprintf("%s items answered: certainty %.2f, %s respondents",
+                                    r$n_items_answered, r$mean_certainty, format(r$n, big.mark = ",")))
 
     # ---- card 4: compare groups ---------------------------------------------
 
