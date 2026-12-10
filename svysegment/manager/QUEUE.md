@@ -34,3 +34,4 @@ or a standard error, R decides which groups differ.
 5. Phase 4d: `phase4d_prompt.md` (a Sonnet setting and the chat's first live run). Go on to it
    without waiting only if Phase 4c passed every test and its report has nothing marked
    **BLOCKING**. Then stop.
+6. Phase 4e: `answers_phase4d.md`. No live model calls. Then stop.

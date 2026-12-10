@@ -108,7 +108,7 @@ calls. It checks:
 - **The work endpoint and the work server:** no call has been made to either.
 - **The chat has been run once against a real model**, Claude Sonnet 5.5 on 2026-12-09
   (`manager/phase4d_report.md` has every reply). One reply was cut off at the 1,500-token
-  ceiling and had to be asked for again; that is not settled. It has not been run against
+  ceiling and had to be asked for again. The ceiling is now 4,000; that has not been tried live. It has not been run against
   the work model. Before use, run `Rscript --no-init-file tests/llm_check.R` with
   `SVYSEGMENT_LLM` set to `sonnet` or `test` (up to 15 calls), and read every reply.
 - **A real phone file:** the interviewer design was tested with the demo's sampling units
