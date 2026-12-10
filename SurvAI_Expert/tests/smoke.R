@@ -310,12 +310,12 @@ shiny::testServer(report_server, args = list(state = reactiveValues(key_version 
 
 JARGON_RX <- "JPSM|SURV\\d|DuckDB|RAG|BM25|jpsm|practools|tidysurvey|survey package|srvyr|ellmer|shiny|Claude|store"
 ok("Start here: both figures are in www/ and have a title", all(file.exists(file.path("www", START_FIGURES))) &&
-     grepl("Total Survey Error", svg_title(START_FIGURES[[1]])) && nzchar(svg_title(START_FIGURES[[2]])))
+     grepl("Total Survey Error", figure_alt(START_FIGURES[[1]])) && nzchar(figure_alt(START_FIGURES[[2]])))
 shiny::testServer(start_server, args = list(state = reactiveValues(key_version = 0L, calls = 0L)), {
   page = paste(html_of(output$text), output$calls)
   ok("Start here: the text with both figures in place (title as alt text), the call line, no jargon",
      grepl("Total\\s+Survey\\s+Error", page) && grepl("How it was built", page) && !grepl("[TSE figure]", page, fixed = TRUE) &&
-       all(map_lgl(START_FIGURES, function(f) grepl(sprintf("<img src=\"%s\" alt=\"%s\"", f, svg_title(f)), page, fixed = TRUE))) &&
+       all(map_lgl(START_FIGURES, function(f) grepl(sprintf("<img src=\"%s\" alt=\"%s\"", f, figure_alt(f)), page, fixed = TRUE))) &&
        grepl("3 model calls", output$calls) && !grepl(JARGON_RX, gsub("<img[^>]*>", "", page)))
   session$setInputs(`key-key` = "not-a-real-key", `key-save` = 1)
   ok("Start here: a pasted key is held for the session", identical(session_key(session$token), "not-a-real-key"))

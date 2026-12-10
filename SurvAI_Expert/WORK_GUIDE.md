@@ -81,7 +81,7 @@ So a question costs 3 chat calls. What the models are told lives in `www/reflexe
 | `R/report.R` | The Report reader |
 | `R/ui.R` | The tabs, the key box and the call counter |
 | `www/start_here.md`, `www/methodology.md` | The Start here and Methodology pages |
-| `www/fw_tse.svg`, `www/what_it_does.svg` | The two figures on Start here |
+| `www/fw_tse.png`, `www/what_it_does.png` | The two figures on Start here |
 | `www/reflexes/plan.md` | What the worker is told when planning a search |
 | `www/reflexes/rerank.md` | What the worker is told when reranking |
 | `www/reflexes/answer.md` | What the adviser is told for a lookup answer |

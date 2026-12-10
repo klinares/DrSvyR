@@ -31,21 +31,19 @@ warn_box <- function(...)
 # ---- Start here ---------------------------------------------------------------------------------------------
 
 # The page text is www/start_here.md, edited without touching code; read for each session. A line
-#   holding only a marker below is replaced by that figure from www/, with its own <title> as alt text.
+#   holding only a marker below is replaced by that figure from www/. The figures are PNGs; each has its alt text in FIGURE_ALT.
 START_MD <- "www/start_here.md"
-START_FIGURES <- c("[TSE figure]" = "fw_tse.svg", "[What it does figure]" = "what_it_does.svg")
+START_FIGURES <- c("[TSE figure]" = "fw_tse.png", "[What it does figure]" = "what_it_does.png")
+FIGURE_ALT <- c(fw_tse.png = "Total Survey Error (TSE) framework", what_it_does.png = "What you can do with this tool")
 
 read_md <- function(file) paste(readLines(file, warn = FALSE, encoding = "UTF-8"), collapse = "
 ")
 md_page <- function(text) HTML(str_replace_all(render_md(text), "<table>", "<table class='table table-sm'>"))
 
-svg_title <- function(file) {
-  t = str_match(read_md(file.path("www", file)), "<title[^>]*>([^<]*)</title>")[, 2]
-  if (is.na(t)) "" else t
-}
+figure_alt <- function(file) if (file %in% names(FIGURE_ALT)) FIGURE_ALT[[file]] else ""
 
 figure_tag <- function(file)
-  as.character(tags$img(src = file, alt = svg_title(file), style = "width: 100%; max-width: 900px; display: block; margin: 1em 0;"))
+  as.character(tags$img(src = file, alt = figure_alt(file), style = "width: 100%; max-width: 900px; display: block; margin: 1em 0;"))
 
 with_figures <- function(text, figures = START_FIGURES)
   reduce2(names(figures), unname(figures), function(txt, marker, file)
