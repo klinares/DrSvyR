@@ -10,8 +10,9 @@ self-contained folder at the top level; `svysegment/` is the first and
 |---|---|
 | `README.md` `.gitignore` | Shared by every app |
 | `svysegment/app.R` | Settings, `library()` calls, masking checks, sources `R/`, state (`new_state`), `ui`, `server`, `shinyApp(ui, server)` |
-| `svysegment/R/` | 12 files of function definitions only, plus the empty `_disable_autoload.R`: ai_reflexes, core, data, engine, llm, model, plots, report_bundle, results, ui_data, ui_help, ui_workspace. Sourced flat, alphabetically, by `app.R` |
-| `svysegment/R/ui_help.R` | The "Start here" tab, in cards, and the office logo |
+| `svysegment/R/` | 13 files of function definitions only, plus the empty `_disable_autoload.R`: ai_reflexes, core, data, engine, llm, model, plots, report_bundle, results, ui_data, ui_help, ui_shell, ui_workspace. Sourced flat, alphabetically, by `app.R` |
+| `svysegment/R/ui_help.R` | The "Start here" tab, in cards, and the content of the Methodology tab |
+| `_template/` | Not a tool: the starting point for a new one. `R/ui_shell.R` and `www/drsvyr.css` are the shared shell (classification banner, one bar with logo, horizontal tabs, Source code, light/dark switch; chat docked right; Methodology last). Each tool holds its own copy of those two files, because Connect uploads one app folder; change them in `_template/` first. svysegment is the first tool to use them |
 | `svysegment/www/reports/` `svysegment/www/logo/` | Method report PDF and office logo. Shiny serves `www/` at the site root |
 | `svysegment/data/` | LAPOP Ecuador 2023 demo `.sav`, found by `demo_survey_path()` |
 | `svysegment/tests/smoke.R` | Smoke test, kept out of the bundle by `.rscignore` |
