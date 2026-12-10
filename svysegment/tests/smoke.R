@@ -388,6 +388,22 @@ stopifnot(!any(grepl("\\|\\s*se\\s*\\||standard error", f10, ignore.case = TRUE)
           grepl("Count used: 3 segments", chat_decisions(s10)))
 cat("P3-2. card_facts(): every card and the recode step; no standard error, rows bounded\n")
 
+# P4e. The ceiling; ranks said one way; card 4's facts name the estimator
+#   printed and the one tested, in the run's word, without the engine's hedge.
+q10 = s10; q10$cfg$design_quota = TRUE
+stopifnot(WISE_LLM_WORK$max_tokens == 4000, llm_settings("sonnet")$max_tokens == 4000,
+          grepl("rank 1 on BIC is the lowest BIC", f10$c1, fixed = TRUE),
+          grepl("rank 1 separates them most, the last rank least", f10$c2, fixed = TRUE),
+          grepl("above are the design-based estimates: each respondent counted in their most probable",
+                f10$c4, fixed = TRUE),
+          grepl("pairwise tests were run on the same design-based estimates", f10$c4, fixed = TRUE),
+          !grepl("may come from a different estimator", f10$c4, fixed = TRUE),
+          grepl("may come from a different estimator", domain_prompt(s10, "q2"), fixed = TRUE),
+          grepl("run on the same model-based estimates", card_facts(q10, "c4", "q2"), fixed = TRUE),
+          grepl("one hundred and twenty words", chat_system_prompt(), fixed = TRUE),
+          grepl("Rank 1 separates the segments most", chat_system_prompt(), fixed = TRUE))
+cat("P4e. ceiling 4000; ranks said one way; card 4's facts name the estimator printed and tested\n")
+
 # P3-3. The validator, with canned replies.
 ev10 = paste(f10$c1, chat_decisions(s10))
 sub10 = vt$value[!vt$nonresponse]

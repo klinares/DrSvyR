@@ -37,10 +37,10 @@ WISE_LLM_WORK <- list(
   key_source = "server",
   timeout    = 120,
 
-  # Ceiling for each reply. The answers are a few hundred tokens; a reply that
-  #   reaches this is almost always a model repeating itself, and is treated as
-  #   a failed attempt rather than parsed.
-  max_tokens  = 1500,
+  # Ceiling for each reply. The visible answer is a few hundred tokens, and the
+  #   model's thinking is charged against the same ceiling. A reply that
+  #   reaches it is treated as a failed attempt rather than parsed.
+  max_tokens  = 4000,
   # NULL sends no temperature. Recent Claude models refuse the setting
   #   ("temperature is deprecated for this model"); set a number only for a
   #   model that accepts one.
@@ -413,7 +413,7 @@ llm_json <- function(prompt, role = "worker", system_prompt = NULL,
                     ", finish: ", attr(raw, "finish"), "] ")
     if (identical(attr(raw, "finish"), "length"))
       stop(served, "The reply reached the token limit without finishing, ",
-           "which on these prompts means the model was repeating itself. ",
+           "so the model repeated itself or spent the ceiling on thinking. ",
            "It starts: ", substr(raw, 1, 120), call. = FALSE)
     reply = clean_model_reply(raw)
     obj = tryCatch(parse_json_block(reply, pattern),
@@ -542,7 +542,7 @@ CHAT_TYPES <- list(explain = "text", point = c("text", "card"),
 #   the kind of thing a model copies.
 CHAT_FORMAT <- paste(
   "REPLY FORMAT",
-  "Return exactly one JSON object with a type and that type's fields:",
+  "Return exactly one JSON object with a type and that type's fields; its text is at most about one hundred and twenty words unless the analyst asks for more detail:",
   '- {"type": "explain", "text": "..."}: explain, from FACTS and DECISIONS.',
   '- {"type": "point", "text": "...", "card": "c<card number>", "row": "<how the row starts>"}:',
   "  send the analyst to a card, and optionally a row; row may be left out.",

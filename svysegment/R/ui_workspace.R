@@ -134,6 +134,11 @@ CHAT_SUGGESTED <- list(
   c4 = c("What does this comparison show?", "Propose a grouping of these values.",
          "Why can a difference be tested on another estimator?"))
 
+# Card 4's facts print and test the design-based shares: the chat is told so, and the engine's hedge is dropped.
+CHAT_HEDGE <- " The estimates printed above may come from a different estimator; where they do, this line says which was tested."
+CHAT_ESTIMATOR <- c("WHICH ESTIMATOR", "  The shares and intervals above are the design-based estimates: each respondent counted in their most probable segment, not corrected for wrong placements.",
+  "  The pairwise tests were run on the same design-based estimates.")
+
 # What R knows about a card, from the evidence the app already builds for its
 #   prompts, so the chat sees what the naming and reading calls see and no
 #   more: no standard error, no respondent row, no free-text column. During
@@ -141,11 +146,11 @@ CHAT_SUGGESTED <- list(
 card_facts <- function(state, card, domain = NULL) {
   lines = function(...) paste(c(...), collapse = "\n")
   if (identical(card, "c1") && !is.null(state$search))
-    return(lines("ONE ROW PER COUNT FITTED (point estimates)",
+    return(lines("ONE ROW PER COUNT FITTED (point estimates; rank 1 on BIC is the lowest BIC)",
                  log_table(size_facts(state$search$stats, sum(state$item_frame$in_analysis)))))
   if (identical(card, "c2") && !is.null(state$model)) {
     r = item_ranks(state$model$diag)
-    return(lines("HOW FAR EACH ITEM SEPARATES THE SEGMENTS", paste0("  ", r$items),
+    return(lines("HOW FAR EACH ITEM SEPARATES THE SEGMENTS (rank 1 separates them most, the last rank least)", paste0("  ", r$items),
                  "PAIRS THE SEGMENTS ACCOUNT FOR LEAST WELL", paste0("  ", r$pairs),
                  "LEVEL AGAINST PATTERN", log_table(state$model$diag$ratio)))
   }
@@ -159,7 +164,8 @@ card_facts <- function(state, card, domain = NULL) {
                  paste0("  ", d$values$value, " (n = ", d$values$n, ")",
                         ifelse(d$values$nonresponse, " [nonresponse: becomes Not stated]", ""))))
   if (identical(card, "c4") && length(domain))
-    return(sub("\nTASK\n.*$", "", domain_prompt(state, domain)))
+    return(lines(sub(CHAT_HEDGE, "", sub("\nTASK\n.*$", "", domain_prompt(state, domain)), fixed = TRUE),
+      estimator_words(CHAT_ESTIMATOR, cfg_design_words(state))))
   if (identical(card, "c4") && length(state$domains))
     return(paste("No domain is open. Domains added:", paste(names(state$domains), collapse = ", ")))
   "Nothing has been computed on this card yet."
