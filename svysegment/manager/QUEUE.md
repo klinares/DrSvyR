@@ -30,3 +30,7 @@ or a standard error, R decides which groups differ.
 
 3. After Phase 4: read `answers_phase3.md` and `answers_phase4.md` (if present) and do what they
    ask as Phase 4b. Then stop.
+4. Phase 4c: `answers_phase4.md`. Write `phase4c_report.md`.
+5. Phase 4d: `phase4d_prompt.md` (a Sonnet setting and the chat's first live run). Go on to it
+   without waiting only if Phase 4c passed every test and its report has nothing marked
+   **BLOCKING**. Then stop.
