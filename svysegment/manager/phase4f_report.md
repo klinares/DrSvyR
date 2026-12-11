@@ -1,4 +1,4 @@
-﻿# svysegment Phase 4f report: the Methodology page
+# svysegment Phase 4f report: the Methodology page
 
 2026-12-10, Claude Code. Done from `methodology_review.md`, section 4 and its rules. Text only, in
 `method_page()` in `R/ui_help.R`. No estimate changes, no model calls, `method_ui()`'s heading and
@@ -9,8 +9,8 @@ the template untouched, `R/engine.R` untouched. Branch `phone-workspace`, not pu
 - **Phase 4e** (QUEUE item 6) had already been done: commits `80138f7` and `a4e7dbd`, report
   `phase4e_report.md`. Nothing was redone.
 - **Other work in this session:** Kevin asked for QuestionR, chaRt and SurvAI_Expert to use only
-  Claude Sonnet 5.5. That change is in those three folders only and is committed separately; no
-  svysegment file is in it.
+  Claude Sonnet 5.5. That change is in those three folders only and is committed on its own,
+  after Phase 4f, as `30ccf21`; no svysegment file is in it.
 
 ## What changed
 
@@ -61,3 +61,6 @@ the limit.
 
 1. `svysegment phase 4f: the Methodology page says what the tool does and does not address`
 2. `svysegment phase 4f: report`
+
+Added after acceptance: Start here (`help_ui()`) now says "Every interval is computed from the design the file records.", as suggested in item 1 above.
+Nothing else changed; the smoke test passes. Not pushed.

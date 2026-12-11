@@ -22,7 +22,7 @@ help_ui <- function(key = NULL) {
           "segments, in a set of related survey questions, places each respondent ",
           "in the segment their answers fit best, and compares how common each ",
           "segment is across groups such as region, age or education. Every ",
-          "interval is computed from how the survey was collected."),
+          "interval is computed from the design the file records."),
         tags$p(class = "small text-muted mb-0",
                "The method is on the Methodology page. With a key, the chat on the ",
                "right answers questions about the open card.")),
