@@ -327,3 +327,20 @@ The manager's rulings, Kevin's to overrule. The full text is `phaseT3_prompt.md`
    not "no problems", and the tool is not a pretest; (six) it adds, removes and ranks no flag.
 4. A field may have `applies`, a function of the state: a field that does not apply is not
    asked and cannot be set. Added to the shared `R/fields.R` and `R/chat.R` in T3 Part A.
+
+## 14. SurvAI_Expert on the engine (T4, 2026-12-11)
+
+Kevin's rulings today: the public copy is converted too; the chat hands a question to the
+pipeline and never answers one. The manager's, Kevin's to overrule (full text in
+`phaseT4_prompt.md`):
+
+1. What must reproduce is every request R assembles and what the search returns
+   (`SurvAI_Expert/tests/reference_requests.rds`). DuckDB stays.
+2. One gated field, `question`. Confirming it is asking it: the pipeline runs on Confirm.
+3. Rulings on the chat: (one) it never answers a methodology question; (two) it explains an
+   answer only from what R shows; (three) it never calls an uncited or flagged sentence
+   supported; (four) the survey and design are the analyst's words; (five) on the public copy
+   it is the interviewer, not Kevin, and never says it is a person; (six) it is never given an
+   uploaded report's text.
+4. The chat uses the profile's endpoint and key, and its calls count against the call limits.
+5. The AI label stays visible on every page of the public copy.

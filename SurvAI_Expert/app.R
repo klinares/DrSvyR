@@ -4,6 +4,17 @@
 #   Console: setwd("SurvAI_Expert"); source("app.R"); ask("How do I compute a design effect for a cluster sample?")
 #            ask("Only 12% answered our web survey. Can I use it?", mode = "advice")
 #   The store is data/store/survai.duckdb, built by build/store.R. README.md says how to set it up.
+#
+# On the DrSvyR engine (template/): three pages, Start here, Ask and Methodology, with the chat docked
+#   on the right. The chat interviews the analyst and fills the fields of APP_FIELDS
+#   (R/fields_survai.R); it never answers a question itself. Confirming the question on its card
+#   asks it (R/tool_survai.R).
+#     R/         shared, the same bytes in every tool (tests/contract.R): shell.R, fields.R, chat.R,
+#                llm.R, report.R. The tool's own: fields_survai.R, tool_survai.R, ui.R, pipeline.R
+#                (plan, search, answer), retrieve.R, embed.R, render.R, report_reader.R.
+#     www/       drsvyr.css (shared), survai.css (the Ask tab), reflexes/ (the chat's: interviewer.md
+#                shared, survai.md), pipeline/ (what the planner, ranker, answer and report reader
+#                are told), the markdown pages and figures.
 
 
 # ---- 1. settings an administrator may change -------------------------------
@@ -96,14 +107,15 @@ CALLS_PER_DAY <- NA_integer_
 
 STORE_PATH <- "data/store/survai.duckdb"
 VOCAB_CSV <- "data/catalog/vocabulary.csv"
-REFLEX_DIR <- "www/reflexes"
+PIPELINE_DIR <- "www/pipeline"
 
 # ---- public: what changes under the public profile ----------------------------
 # The server's key is used (OPENROUTER_API_KEY, a secret of the host): no key box, and the key never
 #   reaches the page. The store is the public one, built by `build/store.R public` without any
 #   private_ document (the app refuses to start on a store that holds one). Answers are in Kevin's
-#   voice (www/reflexes/voice.md) under a visible AI label. No classification banner, no office logo,
-#   no Report reader (uploads from anyone). Calls are capped per session and per day.
+#   voice (www/pipeline/voice.md); the banner is the AI label (PUBLIC_LABEL, R/ui.R) on every page.
+#   No office logo, no Report reader (uploads from anyone). Calls are capped per session and per day,
+#   the chat's included.
 PUBLIC <- identical(MODEL_PROFILE, "public")
 SERVER_KEY <- PUBLIC
 VOICE_REFLEX <- if (PUBLIC) "voice.md" else NULL
@@ -132,8 +144,8 @@ library(DBI)
 library(duckdb)
 
 # Called as pkg::fn() in R/ and never attached; a missing one stops here, by name.
-APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "rlang", "tidyr", "xml2",   # pdftools is optional (the Report reader reads PDFs with it)
-                  if (PUBLIC) "shinychat")   # the public profile's Ask is a shinychat conversation
+APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "rlang", "S7", "shinychat", "tidyr",
+                  "xml2")   # pdftools is optional (the Report reader reads PDFs with it)
 local({
   missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
   if (length(missing)) stop("Not installed, so the app cannot start: ", paste(missing, collapse = ", "), call. = FALSE)
@@ -166,9 +178,18 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE,
               APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
-              VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
+              VOCAB_CSV = VOCAB_CSV, PIPELINE_DIR = PIPELINE_DIR, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
               RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK, CALLS_PER_DAY = CALLS_PER_DAY, PUBLIC = PUBLIC,
               SERVER_KEY = SERVER_KEY, VOICE_REFLEX = VOICE_REFLEX), envir = globalenv())
+
+# The chat's model (APP_LLM, shared R/llm.R) is the profile's worker, on the profile's endpoint, with
+#   the key the profile names: the shared file's own default is replaced here.
+assign("APP_LLM", profile_chat_llm(MODEL_PROFILE), envir = globalenv())
+
+local({
+  p = fields_problems(APP_FIELDS)
+  if (length(p)) stop("APP_FIELDS is not right: ", paste(p, collapse = "; "), call. = FALSE)
+})
 
 
 # ---- 4. process settings ----------------------------------------------------
@@ -188,31 +209,23 @@ if (PUBLIC) local({
 })
 
 
-# ---- 5. layout --------------------------------------------------------------
+# ---- 5. state and layout -------------------------------------------------------
 
-# The shared DrSvyR shell (R/ui_shell.R, www/drsvyr.css): the banner, then one bar with the logo,
-#   the pages as horizontal tabs and Source code. One theme, no light/dark switch.
-# Under the public profile Ask comes first, Start here is "About", the Report reader is left out, and the
-#   AI label stands above every page (R/ui.R, public_label()).
-ui <- tagList(
-  tags$head(tags$style(HTML(APP_CSS)), if (PUBLIC) tags$style(HTML(PUBLIC_CSS)), tags$script(HTML(APP_JS))),
-  if (PUBLIC) public_label(),
-  app_shell(
-    name = "SurvAI Expert",
-    tagline = "Survey methodology answers from the course materials, with sources.",
-    classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
-    source_url = APP_SOURCE_URL, id = "tab",
-    pages = if (PUBLIC) list(
-      nav_panel(APP_TABS[2], ask_chat_ui("ask")),
-      nav_panel("About", start_ui("start")),
-      nav_panel(APP_TABS[3], formulas_ui("formulas")),
-      nav_panel(APP_TABS[5], methodology_ui("methodology")))
-    else list(
-      nav_panel(APP_TABS[1], start_ui("start")),
-      nav_panel(APP_TABS[2], ask_ui("ask")),
-      nav_panel(APP_TABS[3], formulas_ui("formulas")),
-      nav_panel(APP_TABS[4], report_ui("report")),
-      nav_panel(APP_TABS[5], methodology_ui("methodology")))))
+# One state object per session, passed to every module: new_state(), R/tool_survai.R.
+START_WHAT <- if (PUBLIC) START_WHAT_PUBLIC else START_WHAT_WORK
+START_STEPS_TEXT <- if (PUBLIC) START_STEPS_PUBLIC else START_STEPS_WORK
+
+# The shared shell (R/shell.R, www/drsvyr.css). Under the public profile the banner is the AI label.
+ui <- app_shell(
+  name = "SurvAI Expert",
+  tagline = "Survey methodology answers from the course materials, with sources.",
+  classification = if (PUBLIC) PUBLIC_LABEL else APP_CLASSIFICATION, banner_kind = if (PUBLIC) "ai",
+  logo = APP_LOGO, office = APP_OFFICE, source_url = APP_SOURCE_URL, tool = APP_TOOL,
+  chat = mod_chat_ui("chat"),
+  pages = list(
+    nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key", server_key = SERVER_KEY))),
+    nav_panel(APP_TAB, mod_ask_ui("ask")),
+    nav_panel("Methodology", methodology_ui("methodology"))))
 
 
 # ---- 6. server --------------------------------------------------------------
@@ -220,12 +233,12 @@ ui <- tagList(
 server <- function(input, output, session) {
   # The store, opened read only once per session.
   con <- store_connect(STORE_PATH)
-  session$onSessionEnded(function() dbDisconnect(con))
-  state <- reactiveValues(key_version = 0L, calls = 0L)
-  start_server("start", state)
-  if (PUBLIC) ask_chat_server("ask", state, con) else ask_server("ask", state, con)
-  formulas_server("formulas", state, con)
-  if (!PUBLIC) report_server("report", state)
+  session$onSessionEnded(function() { dbDisconnect(con); forget_calls(session$token) })
+  state <- new_state()
+  mod_key_server("key", state, server_key = SERVER_KEY)
+  mod_fields_server("fields", state, APP_FIELDS)
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, state))
+  mod_ask_server("ask", state, con)
   methodology_server("methodology", con)
 }
 

@@ -1,0 +1,44 @@
+/* survai.css: SurvAI_Expert's own styles, for its Ask tab only. Every selector is under
+   .app-tool-survai (tool_tab()); the shared look is www/drsvyr.css. */
+
+.app-tool-survai { max-width: 960px; }
+.app-tool-survai .survai-part { margin-top: 0.75rem; }
+.app-tool-survai .nav-underline { margin-bottom: 0.75rem; }
+.app-tool-survai .survai-mode .shiny-input-container { margin-bottom: 0; }
+.app-tool-survai .survai-mode p { margin-top: 0.15rem; }
+.app-tool-survai .survai-topic { display: flex; align-items: center; gap: 0.6rem; margin: 0.5rem 0; }
+.app-tool-survai .survai-optional { margin-top: 1rem; }
+.app-tool-survai .survai-answer { margin-top: 0.5rem; }
+
+/* the answer: code, formulas, sources, the check's flags and the dotted underline of uncited text */
+.app-tool-survai .survai-code { background: var(--bs-tertiary-bg); padding: 8px 10px; border-radius: 4px; font-size: 88%; overflow-x: auto; }
+.app-tool-survai .card-body pre { overflow-x: auto; max-width: 100%; }
+.app-tool-survai .tok-com { color: #8b98a5; font-style: italic; }
+.app-tool-survai .tok-str { color: #99c794; }
+.app-tool-survai .tok-fn { color: #6cb6ff; }
+.app-tool-survai .tok-kw { color: #ed6f7d; font-weight: 600; }
+.app-tool-survai .survai-formula { margin: 0.6em 0; overflow-x: auto; }
+.app-tool-survai .survai-source-list { margin-top: 1em; }
+.app-tool-survai .survai-sources { list-style: none; padding-left: 0; margin-top: 0.5em; }
+.app-tool-survai .survai-sources li { margin-bottom: 2px; }
+.app-tool-survai .survai-flags { font-size: 90%; color: #fac863; }
+.app-tool-survai .survai-uncited { text-decoration: underline dotted; text-decoration-color: var(--bs-secondary-color); text-underline-offset: 3px; }
+.app-tool-survai .survai-mode-line { margin-top: 0.75em; }
+
+/* boxes */
+.app-tool-survai .survai-advice { background: var(--bs-tertiary-bg); border-left: 3px solid var(--bs-primary); padding: 8px 12px; margin: 12px 0; }
+.app-tool-survai .survai-warn { background: rgba(250, 200, 99, 0.08); border-left: 3px solid #fac863; padding: 8px 12px; margin: 12px 0; font-size: 90%; }
+
+/* Formulas and the Report reader */
+.app-tool-survai .survai-formula-list { max-height: 320px; overflow-y: auto; }
+.app-tool-survai .survai-code-wrap { position: relative; }
+.app-tool-survai .survai-copy { position: absolute; top: 4px; right: 4px; }
+.app-tool-survai .survai-examples { margin-top: 1em; }
+.app-tool-survai .survai-how { margin-top: 0.8em; }
+.app-tool-survai .survai-report-summary { margin-top: 1em; }
+
+/* narrow: the public copy is embedded 440 pixels wide */
+@media (max-width: 575.98px) {
+  .app-tool-survai .survai-formula, .app-tool-survai .card-body pre, .app-tool-survai .survai-code { font-size: 85%; }
+  .app-tool-survai .shiny-input-container:not(.shiny-input-container-inline) { width: 100% !important; max-width: 100%; }
+}

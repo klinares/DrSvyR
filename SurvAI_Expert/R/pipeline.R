@@ -1,4 +1,4 @@
-# llm.R: the question-answering logic. plan_question() (one call to the worker), gather() (the
+# pipeline.R: the question-answering logic. plan_question() (one call to the worker), gather() (the
 #   search: search_library() in R/retrieve.R, with its rerank call), answer_question() (one call to
 #   the adviser) and ask(), which runs them with the check and the rendering of R/render.R. Models are
 #   called through ellmer only; the key is passed to each call as credentials and never kept.
@@ -8,7 +8,7 @@ LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L
 LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser", convert = "worker", label = "worker", skill = "worker")   # the profile entry each kind of call uses
 LLM_TIMEOUT_S <- 600
 INTENTS <- c("formula", "code", "advice", "concept")
-MODES <- c("lookup", "advice")   # lookup: the answer is in the library; advice: a situation to weigh (www/reflexes/advise.md)
+MODES <- c("lookup", "advice")   # lookup: the answer is in the library; advice: a situation to weigh (www/pipeline/advise.md)
 ADVICE_KINDS <- c("guidance", "worked example", "definition")   # kinds of passage raised in the ranking for advice
 GATHER_PASSAGES <- c(lookup = 10L, advice = 12L)
 GATHER_FORMULAS <- 6L
@@ -43,7 +43,8 @@ profile_key <- function(profile = MODEL_PROFILE) Sys.getenv(MODEL_PROFILES[[prof
 # The model a kind of call uses.
 call_model_for <- function(profile, kind) profile_model(profile, LLM_ROLE[[kind]])
 
-read_reflex <- function(name) paste(readLines(file.path(REFLEX_DIR, name), warn = FALSE, encoding = "UTF-8"), collapse = "
+# The pipeline's reflex files are in PIPELINE_DIR (www/pipeline/), apart from the chat's (www/reflexes/).
+read_reflex <- function(name) paste(readLines(file.path(PIPELINE_DIR, name), warn = FALSE, encoding = "UTF-8"), collapse = "
 ")
 read_vocab <- function() utils::read.csv(VOCAB_CSV, colClasses = "character", encoding = "UTF-8")
 
@@ -247,23 +248,17 @@ context_text <- function(context) {
 
 # My survey on the Ask page: the survey in the person's words (SURVEY_KEYS), then the columns of their
 #   data file, for the R code. Empty fields are left out.
-DATA_FIELDS <- c(population = "Who the survey is about", selection = "How people were chosen",
-                 collection = "How they answered", counts = "How many were selected and how many answered",
-                 estimates = "What must be estimated, and for which groups", limits = "Limits (budget, time, what cannot change)",
-                 design = "About the design",
-                 weight = "Weight variable", strata = "Strata variable", cluster = "Cluster (PSU) variable",
-                 fpc = "Population size (finite population correction) variable", replicates = "Replicate weight variables",
-                 outcomes = "Outcome variables")
-SURVEY_KEYS <- c("population", "selection", "collection", "counts", "estimates", "limits", "design")
-fields_block <- function(my_data, keys, head) {
+# DATA_FIELDS and SURVEY_KEYS, the labels and the survey's keys, are in R/fields_survai.R: the fields are
+#   built from them, and that file is sourced first.
+survey_block <- function(my_data, keys, head) {
   x = keep(my_data %||% list(), function(v) is.character(v) && nzchar(str_squish(v)))
   x = x[intersect(keys, names(x))]
   if (!length(x)) return("")
   paste0("\n\n", head, "\n", paste0("- ", DATA_FIELDS[names(x)], ": ", str_squish(unlist(x)), collapse = "\n"))
 }
-survey_text <- function(my_data) fields_block(my_data, SURVEY_KEYS, "The person's survey (take it into account):")
+survey_text <- function(my_data) survey_block(my_data, SURVEY_KEYS, "The person's survey (take it into account):")
 data_text <- function(my_data) paste0(survey_text(my_data),
-  fields_block(my_data, setdiff(names(DATA_FIELDS), SURVEY_KEYS), "The person's data (use these names in any R code):"))
+  survey_block(my_data, setdiff(names(DATA_FIELDS), SURVEY_KEYS), "The person's data (use these names in any R code):"))
 
 # Advice: the decision and the sources of error the plan named.
 advice_text <- function(plan) {

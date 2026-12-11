@@ -20,9 +20,11 @@ ok("profiles hold worker, adviser and embed on one endpoint; work stops with a p
      all(map_lgl(c("worker", "adviser", "embed"), function(r) grepl("not filled in", tryCatch(profile_model("work", r), error = conditionMessage)))))
 ok("plan and rerank calls use the worker; answer, judge and report the adviser",
    identical(unname(LLM_ROLE[c("plan", "rerank", "answer", "judge", "report")]), c("worker", "worker", "adviser", "adviser", "adviser")))
-ok("the app reads a key from the environment only through profile_key() (console and tests)",
-   local({ code = unlist(map(c("app.R", list.files("R", full.names = TRUE)), readLines, warn = FALSE))
-           all(grepl("SURVAI_PROFILE|profile_key <-", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) }))
+ok("the app's own code reads a key from the environment only through profile_key(); the shared key box reads the variable the profile names",
+   local({ own = setdiff(c("app.R", list.files("R", full.names = TRUE)), file.path("R", c("shell.R", "fields.R", "chat.R", "llm.R", "report.R")))
+           code = unlist(map(own, readLines, warn = FALSE))
+           all(grepl("SURVAI_PROFILE|profile_key <-", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) &&
+             identical(APP_LLM$key_var, MODEL_PROFILES[[MODEL_PROFILE]]$key_env) }))
 con <- store_connect(STORE_PATH)
 # No calls here: keyword search and no rerank, unless a check stubs them.
 RETRIEVAL_MODE <- "keyword"
@@ -202,55 +204,96 @@ json_again_check <- function() {
 }
 ok("a reply that is not valid JSON is asked for once more, and both calls are counted", json_again_check())
 
+
+# ---- the Ask tab: confirming the question asks it (the pipeline stubbed) ---------------------------
+
 stub_ask <- function(question, profile, key, con, context = NULL, my_data = NULL, open_input = NULL, pin = NULL, mode = NULL, on_stage) {
   on_stage("plan"); on_stage("search"); on_stage("answer")
+  .stub$n = (.stub$n %||% 0L) + 1L
   .stub$my_data = my_data
   .stub$mode = mode
   .stub$pin = pin
   .stub$question = question
+  .stub$context = context
   ask_result(question, plan, g, canned, c(plan = 0, search = 0), open_input)
 }
 .stub <- new.env()
+propose <- function(state, field, value, by = "analyst") field_set(state, APP_FIELDS, field, value, by = by)
+confirm_q <- function(state) field_confirm(state, APP_FIELDS, "question")
 
 run_ask <- function(show) {
   SHOW_SOURCES <<- show
-  state = reactiveValues(key_version = 0L, calls = 0L)
-  shiny::testServer(ask_server, args = list(state = state, con = con, asker = stub_ask), {
+  state = new_state()
+  shiny::testServer(mod_ask_server, args = list(state = state, con = con, asker = stub_ask), {
     set_session_key("not-a-real-key", session$token)
-    session$setInputs(question = plan$question, weight = "wt", strata = "strat", cluster = "psu", fpc = "", replicates = "",
-                      outcomes = "", design = "", ask = 1)
-    h = output$answer$html
+    .stub$n = 0L
+    propose(state, "weight", "wt"); propose(state, "strata", "strat"); propose(state, "cluster", "psu")
+    propose(state, "question", plan$question, by = "chat")   # the chat may not: the analyst never typed it
+    propose(state, "question", plan$question)
+    session$flushReact()
+    ok("Ask: a proposed question is not asked until the analyst confirms it, and nothing is counted",
+       .stub$n == 0L && is.null(state$result) && calls_made(session$token) == 0L && is.null(field_value(state, "question")) &&
+         identical(field_slot(state, "question")$by, "analyst"))
+    confirm_q(state)
+    session$flushReact()
+    h = html_of(output$answer)
     if (show) {
+      ok("Ask: Confirm asks it, once, with the survey and data as applied",
+         .stub$n == 1L && identical(.stub$question, plan$question) && identical(.stub$my_data$cluster, "psu") && is.null(.stub$context))
       ok("Ask, sources shown: one collapsed Sources line with only the cited sources, no count of uncited sentences",
-         grepl("<math", h) && grepl(sprintf("<summary>Sources (%d)</summary>", nrow(result()$cited)), h, fixed = TRUE) &&
-           nrow(result()$cited) < nrow(g$sources) && !grepl("no citation", h))
+         grepl("<math", h) && grepl(sprintf("<summary>Sources (%d)</summary>", nrow(state$result$cited)), h, fixed = TRUE) &&
+           nrow(state$result$cited) < nrow(g$sources) && !grepl("no citation", h))
       ok("Ask: a question's three calls are counted for the session", calls_per_question() == 3L && calls_made(session$token) == 3L)
       ok("Ask: the answer is kept for a follow-up", identical(context()$turns[[1]]$question, plan$question))
       ok("Ask: left to the tool, no mode is forced; the mode used is shown under the answer",
          is.null(.stub$mode) && grepl("Quick answer, written from the library", h, fixed = TRUE))
-      session$setInputs(answer_mode = "advice", population = "adults", ask = 2)
-      ok("Ask: 'Advise me' forces advice, and My survey reaches the question", identical(.stub$mode, "advice") && identical(.stub$my_data$population, "adults"))
+      same = propose(state, "question", plan$question)
+      session$flushReact()
+      ok("Ask: the same question again changes nothing and asks nothing (New topic, or new words, asks again)",
+         identical(attr(same, "note"), ALREADY_APPLIED) && .stub$n == 1L)
+      session$setInputs(answer_mode = "advice")
+      propose(state, "population", "adults")
+      propose(state, "question", "And if the sample were stratified?")
+      confirm_q(state)
+      session$flushReact()
+      ok("Ask: a follow-up is a new value of the question, asked with the last exchange; 'Advise me' forces advice and the survey reaches it",
+         .stub$n == 2L && identical(.stub$mode, "advice") && identical(.stub$my_data$population, "adults") &&
+           identical(.stub$context$turns[[1]]$question, plan$question))
       session$setInputs(open = "S1")
-      ok("Ask: clicking a source opens its passage in a window", grepl("Text file", as.character(card_content(as.list(result()$cited[1, ])))))
+      ok("Ask: clicking a source opens its passage in a window", grepl("Text file", as.character(card_content(as.list(state$result$cited[1, ])))))
       session$setInputs(new_topic = 1)
-      ok("Ask: New topic clears the follow-up", is.null(context()))
+      ok("Ask: New topic clears the follow-up, the answer and the question, logged",
+         is.null(context()) && is.null(state$result) && identical(field_slot(state, "question")$status, "empty") &&
+           grepl("cleared: New topic", utils::tail(state$log, 1)[[1]]$event))
+      propose(state, "question", plan$question); confirm_q(state)
+      session$flushReact()
+      ok("Ask: after New topic the same question is asked again, with no follow-up", .stub$n == 3L && is.null(.stub$context))
     } else {
       ok("Ask, sources hidden: the answer has its formula but no citations, no Sources line and no dotted text",
          grepl("<math", h) && !grepl("<summary>Sources", h, fixed = TRUE) && !grepl("survai-open|survai-uncited", h) &&
-           result()$checks$cites == 2L)
-      ok("Ask: My data is shared with the other tabs", identical(state$my_data$cluster, "psu"))
+           state$result$checks$cites == 2L)
+      ok("Ask: the data's columns reach the question from their fields", identical(.stub$my_data$weight, "wt") && identical(fields_my_data(state)$strata, "strat"))
     }
   })
   state
 }
 RERANK <- TRUE   # the call counts the pages show; every search below is stubbed or sets rerank itself
 invisible(run_ask(TRUE))
-my_state <- run_ask(FALSE)
+invisible(run_ask(FALSE))
+
+shiny::testServer(mod_ask_server, args = list(state = new_state(), con = con, asker = function(...) stop("HTTP 401: the key not-a-real-key was refused")), {
+  set_session_key("not-a-real-key", session$token)
+  propose(state, "question", plan$question); confirm_q(state)
+  session$flushReact()
+  ok("Ask: a failed question is shown with the key taken out of the error",
+     grepl("[key] was refused", state$result$error, fixed = TRUE) && !grepl("not-a-real-key", html_of(output$answer)))
+})
 
 run_formulas <- function(show) {
   SHOW_SOURCES <<- show
-  ui = as.character(formulas_ui("formulas"))
-  shiny::testServer(formulas_server, args = list(state = my_state, con = con, asker = stub_ask), {
+  st = new_state()
+  isolate(propose(st, "weight", "wt"))
+  shiny::testServer(formulas_server, args = list(state = st, con = con), {
     session$setInputs(query = "variance of the ratio estimator")
     session$elapse(500)
     ok(sprintf("Formulas (sources %s): a search lists formula groups", if (show) "shown" else "hidden"),
@@ -264,18 +307,27 @@ run_formulas <- function(show) {
       ok("Formulas, sources shown: courses, documents and the places of a formula are listed",
          grepl("Where it occurs", d) && grepl("text-muted", html_of(output$results)))
     } else {
-      ok("Formulas, sources hidden: no course, document or places", !grepl("Where it occurs", d) &&
-           !grepl("text-muted", html_of(output$results)))
-      set_session_key("not-a-real-key", session$token)
+      ok("Formulas, sources hidden: no course, document or places", !grepl("Where it occurs", d) && !grepl("text-muted", html_of(output$results)))
       session$setInputs(how_btn = 1)
-      ok("Formulas: Show me how in R asks about this formula, pinned first, with My data from the Ask tab",
-         identical(.stub$pin$group_id, found()$group_id[1]) && identical(.stub$my_data$weight, "wt") &&
-           grepl(found()$name[1], .stub$question, fixed = TRUE) && grepl("<math", html_of(output$how)))
+      two = utils::tail(st$log, 2)
+      ok("Formulas: Show me how in R sets the question as the analyst and confirms it in one act, logged, the formula pinned first",
+         identical(field_value(st, "question"), formula_question(found()$name[1])) && identical(st$pending_pin$group_id, found()$group_id[1]) &&
+           identical(map_chr(two, "event"), c("proposed, awaiting confirm", "confirmed")) && all(map_chr(two, "by") == "analyst"))
     }
   })
+  st
 }
-run_formulas(TRUE)
-run_formulas(FALSE)
+invisible(run_formulas(TRUE))
+pinned <- run_formulas(FALSE)
+pin_id <- isolate(pinned$pending_pin$group_id)
+shiny::testServer(mod_ask_server, args = list(state = pinned, con = con, asker = stub_ask), {
+  set_session_key("not-a-real-key", session$token)
+  session$flushReact()
+  ok("Formulas: the question so confirmed is asked with the formula pinned first, the data's columns and no follow-up or forced mode",
+     length(pin_id) == 1L && identical(.stub$pin$group_id, pin_id) &&
+       grepl("How do I compute", .stub$question, fixed = TRUE) && identical(.stub$my_data$weight, "wt") &&
+       is.null(.stub$context) && is.null(.stub$mode) && is.null(pinned$pending_pin) && grepl("<math", html_of(output$answer)))
+})
 ok("Formulas: an empty search lists formulas by number of places, with no model call",
    nrow(search_library(con, "", k = c(passages = 0, formulas = 5, code = 0))$formulas) == 5L)
 
@@ -300,33 +352,39 @@ if (nzchar(Sys.which("zip"))) local({
 }) else cat("--   Report: no zip program here, the Word check is skipped\n")
 
 stub_read <- function(rep, profile, key) list(text = "## 1. Survey at a glance\nnot stated (p. 1)", calls = 1L, usd = 0)
-shiny::testServer(report_server, args = list(state = reactiveValues(key_version = 0L, calls = 0L), reader = stub_read), {
+shiny::testServer(report_server, args = list(state = new_state(), reader = stub_read), {
   set_session_key("not-a-real-key", session$token)
   session$setInputs(file = data.frame(name = "report.pdf", size = file.size(pdf_file), type = "application/pdf", datapath = pdf_file))
   ok("Report: the page says how many calls it will use", grepl("1 model call", html_of(output$about)))
   session$setInputs(read = 1)
   ok("Report: the stubbed reading is shown", grepl("Survey at a glance", html_of(output$summary)))
+  last = utils::tail(state$log, 1)[[1]]
+  ok("Report: a read is logged as the analyst's; the chat is given the reader's advice, never the report's text",
+     identical(last$label, "Report reader") && identical(last$by, "analyst") && grepl("^read: 1 model call", last$event) &&
+       grepl("Survey at a glance", tool_facts(state)) && !grepl("selection probability", tool_facts(state)))
 })
 
+# ---- Start here, Methodology, the key ---------------------------------------------------------------
+
 JARGON_RX <- "JPSM|SURV\\d|DuckDB|RAG|BM25|jpsm|practools|tidysurvey|survey package|srvyr|ellmer|shiny|Claude|store"
-ok("Start here: both figures are in www/ and have a title", all(file.exists(file.path("www", START_FIGURES))) &&
-     grepl("Total Survey Error", figure_alt(START_FIGURES[[1]])) && nzchar(figure_alt(START_FIGURES[[2]])))
-shiny::testServer(start_server, args = list(state = reactiveValues(key_version = 0L, calls = 0L)), {
-  page = paste(html_of(output$text), output$calls)
-  ok("Start here: the text with both figures in place (title as alt text), the call line, no jargon",
-     grepl("Total\\s+Survey\\s+Error", page) && grepl("How it was built", page) && !grepl("[TSE figure]", page, fixed = TRUE) &&
-       all(map_lgl(START_FIGURES, function(f) grepl(sprintf("<img src=\"%s\" alt=\"%s\"", f, figure_alt(f)), page, fixed = TRUE))) &&
-       grepl("3 model calls", output$calls) && !grepl(JARGON_RX, gsub("<img[^>]*>", "", page)))
-  session$setInputs(`key-key` = "not-a-real-key", `key-save` = 1)
-  ok("Start here: a pasted key is held for the session", identical(session_key(session$token), "not-a-real-key"))
+ok("Start here: the tool's text on either profile, with no jargon",
+   !grepl(JARGON_RX, paste(c(START_WHAT_WORK, START_STEPS_WORK, START_WHAT_PUBLIC, START_STEPS_PUBLIC), collapse = " ")) &&
+     start_words(START_WHAT_WORK) <= START_WHAT_MAX_WORDS && start_words(START_WHAT_PUBLIC) <= START_WHAT_MAX_WORDS)
+shiny::testServer(mod_key_server, args = list(state = new_state(), check = function(k) list(ok = TRUE, message = "Connected.")), {
+  session$setInputs(key = "not-a-real-key", save = 1)
+  ok("Start here: a pasted key is held for the session, and the pipeline uses it", identical(session_key(session$token), "not-a-real-key"))
 })
+ok("Methodology: both figures are in www/ and have a title", all(file.exists(file.path("www", START_FIGURES))) &&
+     grepl("Total Survey Error", figure_alt(START_FIGURES[[1]])) && nzchar(figure_alt(START_FIGURES[[2]])))
 shiny::testServer(methodology_server, args = list(con = con), {
-  page = html_of(output$text)
-  ok("Methodology: the page, its collapsed panels and the library table in plain words show, with no jargon",
+  page = paste(html_of(output$what), html_of(output$addresses), html_of(output$tested), html_of(output$more))
+  ok("Methodology: the shared cards hold the introduction with both figures (title as alt text), the library table, the sources of error, the test and the rest, with no jargon",
      grepl("<details><summary>More detail</summary>", page, fixed = TRUE) && grepl("Graduate coursework in survey methodology", page) &&
-       grepl("Code examples", page) && !grepl("{{LIBRARY_TABLE}}", page, fixed = TRUE) && !grepl(JARGON_RX, page) &&
-       grepl("The sources of error", page) && grepl("How it keeps answers accurate", page) && grepl("Not from the library", page) &&
-       !grepl("click|dotted", page, ignore.case = TRUE))
+       grepl("Code examples", page) && !grepl("{{LIBRARY_TABLE}}", page, fixed = TRUE) && !grepl(JARGON_RX, gsub("<img[^>]*>", "", page)) &&
+       grepl("Coverage", html_of(output$addresses)) && grepl("How it keeps answers accurate", page) && grepl("Not from the library", page) &&
+       grepl("Total\\s+Survey\\s+Error", page) && grepl("How it was built", page) && !grepl("[TSE figure]", page, fixed = TRUE) &&
+       all(map_lgl(START_FIGURES, function(f) grepl(sprintf("<img src=\"%s\" alt=\"%s\"", f, figure_alt(f)), page, fixed = TRUE))) &&
+       !grepl("click|dotted", gsub("<img[^>]*>", "", page), ignore.case = TRUE))
 })
 ok("a plan of several parts searches all its parts' strings at once, without duplicates", local({
   p2 = clean_plan(list(intents = list("formula"), tags = list(), more_than_four = FALSE, parts = data.frame(
@@ -337,6 +395,100 @@ ok("a plan of several parts searches all its parts' strings at once, without dup
     all(c("Neyman allocation strata", "design effect for a cluster sample") %in% plan_queries(p2)) &&
     sum(g2$sources$kind == "passage") <= 12L && nrow(g2$formulas) <= 6L && grepl("2 separate questions", parts_text(p2))
 }))
+
+# ---- the chat: it hands a question to the pipeline, explains from FACTS, and its calls count -------------
+
+ok("the chat's reflexes: the interviewer's, then SurvAI's own; no digit and no source is sent; the pipeline's files are apart",
+   local({
+     rx = read_reflexes()
+     ids = map_chr(rx$reflexes, "id")
+     p = chat_system_prompt(rx)
+     all(c("the_library_answers", "explain_from_facts", "unsupported_stays_unsupported", "their_survey_their_words",
+           "an_assistant_not_a_person", "the_report_reader_advises", "design_comes_from_the_producer") %in% ids) &&
+       !grepl("[0-9]", p) && !grepl("DESIGN", p) && setequal(list.files("www/reflexes"), c("interviewer.md", "survai.md")) &&
+       all(file.exists(file.path(PIPELINE_DIR, c("plan.md", "rerank.md", "answer.md", "advise.md", "report.md", "voice.md"))))
+   }))
+ok("the chat's model is the profile's worker on the profile's endpoint, with the key variable the profile names",
+   all(map_lgl(names(MODEL_PROFILES), function(pr) { m = profile_chat_llm(pr); p = MODEL_PROFILES[[pr]]
+     m$format == "openai" && m$model == p$worker$id && m$base_url == p$base_url && m$key_var == p$key_env })))
+ok("FACTS: the answer as shown, the sentences tied to no passage and R's flags; sources named only when shown", local({
+  st = new_state()
+  isolate(st$result <- ask_result(plan$question, plan, g, canned, c(plan = 0, search = 0)))
+  f0 = with_stub("SHOW_SOURCES", FALSE, isolate(tool_facts(st)))
+  f1 = with_stub("SHOW_SOURCES", TRUE, isolate(tool_facts(st)))
+  grepl("approximated by linearization", f0) && grepl("tied to no passage", f0) && grepl("It is smaller when", f0, fixed = TRUE) &&
+    !grepl("[S", f0, fixed = TRUE) && grepl("does not show the answer's sources", f0) && grepl("the library's formula: ", f0, fixed = TRUE) &&
+    grepl("linearization [S1]", f1, fixed = TRUE) && grepl("\n- S1: ", f1, fixed = TRUE)
+}))
+
+# One session with the chat docked beside the Ask tab: the chat's model is stubbed (sent counts what
+#   would be sent), the pipeline too.
+chat_session <- function(st, reply, code) {
+  sent = new.env(); sent$n = 0L
+  fake = function(system_prompt, user, key) { sent$n = sent$n + 1L; structure(reply(sent$n), finish = "stop") }
+  shiny::testServer(function(input, output, session) {
+    mod_fields_server("fields", st, APP_FIELDS)
+    mod_chat_server("chat", st, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, st, fake))
+    mod_ask_server("ask", st, con, asker = stub_ask)
+  }, { code(session, sent) })
+}
+said <- function(st) utils::tail(isolate(st$chat_log), 1)[[1]]
+local({
+  st = new_state()
+  q = "What is the design effect of a cluster sample?"
+  chat_session(st, function(i) sprintf('{"type": "set", "text": "I have put your question on its card; press Confirm there to ask it.", "field": "question", "value": "%s"}', q),
+               function(session, sent) {
+    set_session_key("not-a-real-key", session$token)
+    .stub$n = 0L
+    session$setInputs(`chat-chat_user_input` = q)
+    ok("chat: given a methodology question it proposes the question in the analyst's words and answers nothing; nothing is asked until Confirm",
+       identical(field_slot(st, "question")$status, "proposed") && identical(field_slot(st, "question")$by, "chat") &&
+         is.null(field_value(st, "question")) && .stub$n == 0L && grepl("not applied until you press Confirm", said(st)$note) &&
+         sent$n == 1L && calls_made(session$token) == 1L)
+    session$setInputs(`fields-confirm_question` = 1)
+    session$flushReact()
+    ok("chat: the analyst's Confirm on the card asks it; the chat's call and the question's three are counted",
+       .stub$n == 1L && identical(.stub$question, q) && calls_made(session$token) == 4L)
+  })
+})
+local({
+  st = new_state()
+  chat_session(st, function(i) '{"type": "draft", "text": "Here is an answer.", "target": "answer", "value": "The design effect is one plus..."}',
+               function(session, sent) {
+    set_session_key("not-a-real-key", session$token)
+    session$setInputs(`chat-chat_user_input` = "Just tell me the answer.")
+    ok("chat: a draft is never shown; the chat says the answer comes from the library",
+       identical(said(st)$kind, "cannot") && grepl(DRAFT_REFUSED, said(st)$text, fixed = TRUE) && !grepl("one plus", said(st)$text) && sent$n == 1L)
+  })
+})
+ask_reply <- function(i) '{"type": "ask", "text": "What would you like to ask?", "field": "question"}'
+local({
+  st = new_state()
+  with_stub("CALLS_PER_WINDOW", 2L, with_stub("CALLS_PER_DAY", NA_integer_, chat_session(st, ask_reply, function(session, sent) {
+    set_session_key("not-a-real-key", session$token)
+    session$setInputs(`chat-chat_user_input` = "Hello")
+    session$setInputs(`chat-chat_user_input` = "Hello again")
+    session$setInputs(`chat-chat_user_input` = "And again")
+    ok("chat: every chat call counts against the session's limit; at the limit the chat says so and makes no call",
+       sent$n == 2L && calls_made(session$token) == 2L && grepl("the limit is 2 per person", said(st)$text, fixed = TRUE))
+    n0 = .stub$n %||% 0L
+    propose(st, "question", "What is raking?"); confirm_q(st)
+    session$flushReact()
+    ok("chat: a question past the limit is not asked either", identical(.stub$n %||% 0L, n0) && is.null(st$result) && calls_made(session$token) == 2L)
+  })))
+})
+local({
+  f = tempfile(fileext = ".txt")
+  st = new_state()
+  with_stub("daily_file", function(day = NULL) f, with_stub("CALLS_PER_DAY", 1L, with_stub("CALLS_PER_WINDOW", NA_integer_,
+    chat_session(st, ask_reply, function(session, sent) {
+      set_session_key("not-a-real-key", session$token)
+      session$setInputs(`chat-chat_user_input` = "Hello")
+      session$setInputs(`chat-chat_user_input` = "Hello again")
+      ok("chat: chat calls count against the daily cap of every session together; past it no call is made",
+         sent$n == 1L && calls_today() == 1L && grepl("today", said(st)$text))
+    }))))
+})
 
 # ---- the public profile (no calls; its settings switched on here one by one) -----------------------------------
 
@@ -359,26 +511,35 @@ local({
   old = Sys.getenv("OPENROUTER_API_KEY", unset = NA)
   on.exit(if (is.na(old)) Sys.unsetenv("OPENROUTER_API_KEY") else Sys.setenv(OPENROUTER_API_KEY = old))
   Sys.setenv(OPENROUTER_API_KEY = "server-key-not-real")
-  with_stub("SERVER_KEY", TRUE, with_stub("MODEL_PROFILE", "public", {
-    ui = as.character(start_ui("start"))
-    ok("public: every session uses the server's key, and the page has no key box and never holds the key",
-       identical(session_key("any-session"), "server-key-not-real") && !grepl("password|Paste your key", ui) &&
-         !grepl("server-key-not-real", ui) && grepl("AI assistant", ui))
+  with_stub("SERVER_KEY", TRUE, with_stub("PUBLIC", TRUE, with_stub("MODEL_PROFILE", "public", with_stub("APP_LLM", profile_chat_llm("public"), {
+    e = new.env(parent = globalenv())
+    e$APP_LOGO = ""; e$APP_OFFICE = ""   # as app.R's public section sets them
+    walk(keep(as.list(parse("app.R", keep.source = FALSE)), function(x) is.call(x) && identical(x[[1]], as.name("<-")) &&
+                as.character(x[[2]]) %in% c("START_WHAT", "START_STEPS_TEXT", "ui")), eval, envir = e)
+    html = as.character(e$ui)
+    ok("public: the AI label is the banner above every page, in today's words; no logo; the three pages; no Report reader",
+       grepl(paste0('class="app-banner ai" role="note">', htmltools::htmlEscape(PUBLIC_LABEL)), html, fixed = TRUE) &&
+         lengths(regmatches(html, gregexpr("app-banner", html))) == 1L && !grepl("app-logo", html) &&
+         identical(regmatches(html, gregexpr('data-value="(Start here|Ask|Methodology)"', html))[[1]][1:3],
+                   c('data-value="Start here"', 'data-value="Ask"', 'data-value="Methodology"')) &&
+         !grepl("Report reader", html) && grepl("Kevin's AI assistant", html))
+    ok("public: every session uses the server's key; the key box takes none and the page never holds the key",
+       identical(session_key("any-session"), "server-key-not-real") && !grepl("password|Paste your key", html) &&
+         !grepl("server-key-not-real", html) && grepl("server's own key", html))
     Sys.setenv(OPENROUTER_API_KEY = "")
     ok("public: with no server key a question is refused with a plain note", is.null(session_key("x")) && grepl("not available", no_key_note()))
     Sys.setenv(OPENROUTER_API_KEY = "server-key-not-real")
-    calls = with_stub("PUBLIC", TRUE, with_stub("RERANK", TRUE, shiny::testServer(ask_chat_server, args = list(state = reactiveValues(key_version = 0L, calls = 0L),
-                                                                                  con = con, asker = stub_ask), {
-      session$setInputs(chat_user_input = plan$question)
-      ok("public chat: a message runs ask() with the server's key, counts three calls and is kept for a follow-up",
-         identical(.stub$question, plan$question) && calls_made(session$token) == 3L && identical(context()$turns[[1]]$question, plan$question))
-      ok("public chat: the reply is the rendered answer with its formula; the AI line is the chat's footer",
-         local({ h = as.character(chat_answer(ask_result(plan$question, plan, g, canned, c(plan = 0, search = 0))))
-                 grepl("<math", h) && grepl("AI model in Kevin's voice", as.character(ask_chat_ui("ask")), fixed = TRUE) }))
-      session$setInputs(new_topic = 1)
-      ok("public chat: New topic clears the follow-up", is.null(context()))
+    st = new_state()
+    with_stub("CALLS_PER_WINDOW", 4L, with_stub("CALLS_PER_DAY", NA_integer_, chat_session(st, ask_reply, function(session, sent) {
+      session$setInputs(`chat-chat_user_input` = "Hello")
+      propose(st, "question", plan$question); confirm_q(st)
+      session$flushReact()
+      session$setInputs(`chat-chat_user_input` = "Are you Kevin?")
+      ok("public: with the server's key the chat and the question count against the per-visit limit, in words for a visitor",
+         sent$n == 1L && .stub$question == plan$question && calls_made(session$token) == 4L &&
+           grepl("one visit allows", said(st)$text) && grepl("Written by an AI model in Kevin's voice", as.character(answer_view(st$result, NULL)), fixed = TRUE))
     })))
-  }))
+  }))))
 })
 local({
   f = tempfile(fileext = ".txt")
@@ -402,8 +563,24 @@ ok("public: answers add Kevin's voice and its AI rules last; other profiles have
    grepl("first person as Kevin", answer_reflex(plan, "voice.md"), fixed = TRUE) && grepl("not Kevin himself", answer_reflex(plan_a, "voice.md")) &&
      !grepl("Kevin", answer_reflex(plan)))
 with_stub("PUBLIC", TRUE, shiny::testServer(methodology_server, args = list(con = con), {
-  ok("public: the Methodology page names no textbook", !grepl("textbook on", html_of(output$text)) && grepl("open books", html_of(output$text)))
+  ok("public: the Methodology page names no textbook", !grepl("textbook on", html_of(output$what)) && grepl("open books", html_of(output$what)))
 }))
 
+# ---- what must not change, and the contract ---------------------------------------------------------------
+
+source(file.path("tests", "reference.R"))
+ok("every request R assembles (plan, rerank, answer, report reader; lookup, follow-up, advice, public with the voice) and what the search returns are the reference's, identical",
+   identical(build_reference(con), readRDS(REFERENCE_RDS)))
 dbDisconnect(con)
+
+source(file.path("tests", "contract.R"))
+res <- contract_run(".")
+ok("the contract test passes: all nine rules", nrow(res) == 9L && all(res$ok))
+local({
+  old = Sys.getenv("SURVAI_PROFILE", unset = NA)
+  on.exit(if (is.na(old)) Sys.unsetenv("SURVAI_PROFILE") else Sys.setenv(SURVAI_PROFILE = old))
+  Sys.setenv(SURVAI_PROFILE = "public")
+  r = contract_check(".")
+  ok("the contract test passes under the public profile too: the same three pages and all nine rules", all(r$ok))
+})
 cat("All checks passed.\n")

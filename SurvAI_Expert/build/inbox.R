@@ -1,7 +1,7 @@
 # Adds files to the library, at home or at work: every file in inbox/ (.pdf, .R, .qmd, .Rmd, .md) is
 #   converted to markdown in data/markdown/, cut into passages, formulas and code, labelled by the
 #   profile's worker model, merged into data/catalog/ (manifest included), and the store is rebuilt
-#   (build/store.R). Calls go through R/llm.R, one at a time; nothing else is called.
+#   (build/store.R). Calls go through R/pipeline.R, one at a time; nothing else is called.
 # Run from SurvAI_Expert/:  Rscript --no-init-file build/inbox.R
 #   SURVAI_PROFILE names the profile (work when unset) and its key_env the key's variable.
 # File names: a course number (SURV625) in the name makes it course material of that course, and a
@@ -13,10 +13,10 @@
 
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb) })
 source("build/store.R")   # store_main(), store_setting() and the store's own reading helpers
-invisible(list2env(list(MODEL_PROFILES = store_setting("MODEL_PROFILES"), RERANK = FALSE, REFLEX_DIR = "www/reflexes",
+invisible(list2env(list(MODEL_PROFILES = store_setting("MODEL_PROFILES"), RERANK = FALSE, PIPELINE_DIR = "www/pipeline",
               VOCAB_CSV = "data/catalog/vocabulary.csv", EMBED_PER_MINUTE = store_setting("EMBED_PER_MINUTE"),
               MODEL_PROFILE = local({ p = tolower(trimws(Sys.getenv("SURVAI_PROFILE"))); if (nzchar(p)) p else "work" })), globalenv()))
-walk(c("R/llm.R", "R/render.R"), sys.source, envir = globalenv())
+walk(c("R/pipeline.R", "R/render.R"), sys.source, envir = globalenv())
 
 INBOX_DIR <- "inbox"
 INBOX_DONE <- file.path(INBOX_DIR, "done")
