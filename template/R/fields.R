@@ -19,7 +19,11 @@ FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs"
 #   field's check needs (a search, say), for the contract test; the app never
 #   calls it. chat_check: function(value, state), run after the check and only
 #   on a value the chat sets: what the chat may not fill that the analyst may
-#   (a part of the value the analyst has not stated, say).
+#   (a part of the value the analyst has not stated, say). applies:
+#   function(state), TRUE when the field is asked for now (one that belongs to
+#   one choice of another field, say). A field that does not apply is not asked,
+#   cannot be set and does not count on its card; a field should not need one
+#   that may not apply.
 VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
@@ -39,6 +43,7 @@ fields_problems <- function(fields) {
       if (!is.null(f$example) && !is.function(f$example)) "has an example that is not a function",
       if (!is.null(f$prepare) && !is.function(f$prepare)) "has a prepare that is not a function",
       if (!is.null(f$chat_check) && !is.function(f$chat_check)) "has a chat_check that is not a function",
+      if (!is.null(f$applies) && !is.function(f$applies)) "has an applies that is not a function",
       if (!is.null(f$unknown) && !(is.character(f$unknown) && length(f$unknown) == 1L && nzchar(f$unknown))) "has an unknown that is not one piece of text or NULL",
       paste0("needs '", setdiff(unlist(f$needs), ids), "', which is not a field", recycle0 = TRUE))
     if (length(p)) paste0("Field '", id, "' ", p)
@@ -71,6 +76,9 @@ field_choices <- function(f, state) if (is.function(f$choices)) as.character(unl
 field_needs_met <- function(f, state)
   all(purrr::map_lgl(unlist(f$needs), function(n) !is.null(field_value(state, n))))
 
+# Whether a field is asked for now: always, unless its applies says not.
+field_applies <- function(f, state) !is.function(f$applies) || isTRUE(f$applies(state))
+
 field_verbatim <- function(f) if (is.null(f$verbatim)) identical(f$type, "text") else isTRUE(f$verbatim)
 
 # The field's not-known value, when the value given is it.
@@ -94,6 +102,7 @@ verbatim_found <- function(value, state) {
 #   sets it: a value the chat sets on a verbatim field must be the analyst's own
 #   words; a field's not-known value passes its type and its own check.
 field_check <- function(f, value, state, by = "analyst") {
+  if (!field_applies(f, state)) return(paste0("'", f$label, "' does not apply now."))
   if (!field_needs_met(f, state))
     return(paste0("'", f$label, "' waits for: ", paste(unlist(f$needs), collapse = ", "), "."))
   if (is.null(value) || !length(value) || all(is.na(value))) return("No value was given.")
@@ -195,12 +204,13 @@ field_stale <- function(f, state)
 # The next field to ask about: the first required one not yet applied whose
 #   needs are applied. NULL when the interview has nothing left to ask.
 field_next <- function(fields, state)
-  purrr::detect(fields, function(f) isTRUE(f$required) && field_needs_met(f, state) &&
+  purrr::detect(fields, function(f) isTRUE(f$required) && field_applies(f, state) && field_needs_met(f, state) &&
                   (!identical(field_slot(state, f$id)$status, "confirmed") || field_stale(f, state)))
 
 # A card's state from its fields: waiting, stale, proposed, confirmed or open.
 card_state <- function(card, fields, state) {
-  fs = purrr::keep(fields, function(f) identical(f$card, card))
+  fs = purrr::keep(fields, function(f) identical(f$card, card) && field_applies(f, state))
+  if (!length(fs)) return("waiting")
   st = purrr::map_chr(fs, function(f) field_slot(state, f$id)$status)
   if (!all(purrr::map_lgl(fs, field_needs_met, state = state))) return("waiting")
   if (any(purrr::map_lgl(fs, field_stale, state = state))) return("stale")

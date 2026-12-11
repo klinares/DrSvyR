@@ -281,6 +281,23 @@ isolate({
        identical(fields_problems(list(utils::modifyList(cf[[1]], list(chat_check = "x")))), "Field 'data' has a chat_check that is not a function"))
 })
 
+# A field asked only when another field has a given value (T3, QuestionR's job).
+isolate({
+  af = purrr::map(APP_FIELDS, function(f) if (identical(f$id, "context"))
+    utils::modifyList(f, list(applies = function(state) identical(field_value(state, "data"), "other.csv"))) else f)
+  s = st_new()
+  before = field_next(af, s)$id
+  field_set(s, af, "data", "example.csv")
+  nx = field_next(af, s)$id
+  refused = field_set(s, af, "context", "A survey of adults.", by = "analyst")
+  ok("a field whose applies is FALSE is not asked, cannot be set, does not count on its card, and the chat is told",
+     identical(before, "data") && identical(nx, "weight") && identical(refused, "'Survey context' does not apply now.") &&
+       identical(card_state("data", af, s), "confirmed") &&
+       grepl("context: Survey context .*does not apply now", fields_block(af, s)) &&
+       !grepl("weight: .*does not apply now", fields_block(af, s)) && !length(fields_problems(af)) &&
+       identical(fields_problems(list(utils::modifyList(af[[1]], list(applies = TRUE)))), "Field 'data' has an applies that is not a function"))
+})
+
 # R as a setter, with its reason (T2b ruling 4).
 isolate({
   s = st_new()

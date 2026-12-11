@@ -91,7 +91,8 @@ fields_block <- function(fields, state) {
            if (field_verbatim(f)) " | the analyst's own words: set exactly what they typed",
            if (!is.null(f$unknown)) paste0(" | accepts not known as: ", f$unknown)
            else " | cannot go on without an answer",
-           if (!field_needs_met(f, state)) paste0(" | waits for: ", paste(unlist(f$needs), collapse = ", ")))
+           if (!field_needs_met(f, state)) paste0(" | waits for: ", paste(unlist(f$needs), collapse = ", ")),
+           if (!field_applies(f, state)) " | does not apply now: do not ask about it or set it")
   }
   nx = field_next(fields, state)
   paste(c(purrr::map_chr(fields, one), "",
