@@ -204,6 +204,19 @@ chat_tell <- function(state, text, note = NULL, suggestions = character(0))
   state$chat_tells <- c(shiny::isolate(state$chat_tells),
                         list(list(text = text, note = note, suggestions = as.character(suggestions))))
 
+# A text sent as a message, as if the analyst had pressed a suggestion that
+#   holds it (a question a tool offers, say). It is recorded as offered first,
+#   so it is logged "suggestion", never "you". The chat module sends it.
+chat_send <- function(state, text)
+  state$chat_sends <- c(shiny::isolate(state$chat_sends), trimws(as.character(text)))
+
+# The words shown in the chat's empty box. Setting them sends nothing.
+chat_placeholder <- function(state, text) state$chat_placeholder <- as.character(text)
+
+# What the chat says when it has no key and a message needs the model; a tool's
+#   own turn says the same.
+CHAT_NEEDS_KEY <- "The chat needs a key: paste one on Start here. Every field can also be filled by hand on its card."
+
 # The one append. The analyst's own messages are drawn by shinychat as they
 #   are typed, so only the chat's are sent.
 chat_show <- function(content, session = getDefaultReactiveDomain())
@@ -246,7 +259,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
     ask = ask %||% function(prompt, system_prompt) llm_json(prompt, system_prompt, key_in_force(session$token))
     log_show = function(entry, shown) {
       state$chat_log <- c(shiny::isolate(state$chat_log), list(c(entry, list(shown = shown))))
-      if (length(entry$suggestions)) state$chat_offered <- union(shiny::isolate(state$chat_offered), entry$suggestions)
+      if (length(entry$suggestions)) offer(entry$suggestions)
       if (!is.null(shown)) chat_show(shown, session)
       invisible()
     }
@@ -260,6 +273,15 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       purrr::walk(pending, tell)
     }
     observeEvent(state$chat_tells, flush_tells(), ignoreNULL = TRUE)
+    # Offered texts are kept trimmed, and a message is trimmed before it is compared.
+    offer = function(texts) state$chat_offered <- union(shiny::isolate(state$chat_offered), trimws(texts))
+    observeEvent(state$chat_sends, {
+      pending = shiny::isolate(state$chat_sends)
+      state$chat_sends <- NULL
+      offer(pending)
+      purrr::walk(pending, function(x) shinychat::update_chat_user_input("chat", value = x, submit = TRUE, session = session))
+    }, ignoreNULL = TRUE)
+    observeEvent(state$chat_placeholder, shinychat::update_chat_user_input("chat", placeholder = state$chat_placeholder, session = session))
     # The chat opens the conversation itself, with the first field's question.
     observeEvent(TRUE, once = TRUE, {
       nx = field_next(fields, state)
@@ -283,7 +305,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       }
       if (needs_key && !isTRUE(state$key_ok)) {
         nx = field_next(fields, state)
-        return(say("chat", paste("The chat needs a key: paste one on Start here. Every field can also be filled by hand on its card.",
+        return(say("chat", paste(CHAT_NEEDS_KEY,
                                  if (!is.null(nx)) paste("Next:", nx$ask) else "")))
       }
       log = utils::tail(state$chat_log, 2L * max_exchanges + 1L)

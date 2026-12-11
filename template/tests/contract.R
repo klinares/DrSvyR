@@ -25,7 +25,7 @@ CONTRACT_RULES <- c(
   "9" = "the chat is mod_chat_ui() from the shared file, with one append behind md_text(), and no tool file draws or appends to a chat",
   "10" = "a message the tool's own turn takes is not sent to the interviewer, and one it leaves is, once; with no own turn the interviewer answers",
   "11" = "what a tool's R says through chat_tell(), and its suggestions, reach the chat escaped, through the one append",
-  "12" = "text sent by pressing a suggestion is not the analyst's own words: the verbatim check does not count it")
+  "12" = "text sent by pressing a suggestion, or by chat_send(), is not the analyst's own words, trimmed or not: the verbatim check does not count it")
 
 # ---- reading a tool --------------------------------------------------------------------
 
@@ -275,7 +275,8 @@ rule_8 <- function(t) {
 # One row per rule. A rule that errors fails, with the error as its detail.
 # shinychat's own functions, as a tool might call them, with or without shinychat::.
 CHAT_DRAWS <- c("chat_ui", "chat_mod_ui", "chat_mod_server", "chat_app", "chat_append", "chat_append_message",
-                "chat_clear", "chat_restore", "chat_set_greeting", "markdown_stream", "output_markdown_stream")
+                "chat_clear", "chat_restore", "chat_set_greeting", "markdown_stream", "output_markdown_stream",
+                "update_chat_user_input")
 
 rule_9 <- function(t) {
   ui = purrr::detect(as.list(t$app), function(e) call_name(e) %in% c("<-", "=") && identical(as.character(e[[2]]), "ui"))
@@ -316,7 +317,7 @@ chat_drive <- function(e, fields, body, own = TRUE, ask = NULL) {
     if (is.function(ask)) ask(prompt, system_prompt) else list(type = "ask", text = "Which one?", field = fields[[1]]$id)
   }
   own_turn = if (isTRUE(own)) function(message, state, who)
-    if (startsWith(message, "OWN:")) list(text = "The tool answered.", suggestions = CONTRACT_SUGGESTION)
+    if (startsWith(message, "OWN:")) list(text = "The tool answered.", suggestions = paste0("  ", CONTRACT_SUGGESTION, " "))
   out = NULL
   shiny::testServer(e$mod_chat_server, args = list(state = e$new_state(), fields = fields, facts = function(s) "",
                                                     ask = stub, own = own_turn), {
@@ -325,6 +326,7 @@ chat_drive <- function(e, fields, body, own = TRUE, ask = NULL) {
   out
 }
 CONTRACT_SUGGESTION <- "Words a model wrote for the analyst to press."
+CONTRACT_SENT <- "A question a tool sent for the analyst."
 CONTRACT_HOSTILE <- c("<b>bold</b> <img src=x onerror=alert(1)>", "[a link](javascript:alert(1))", "*not emphasis*")
 
 rule_10 <- function(t) {
@@ -374,7 +376,13 @@ rule_12 <- function(t) {
     session$setInputs(chat_user_input = CONTRACT_SUGGESTION)
     after = if (!is.null(v)) e$field_slot(state, v$id)
     who = utils::tail(purrr::keep(shiny::isolate(state$chat_log), function(m) identical(m$text, CONTRACT_SUGGESTION)), 1L)
-    c(if (!length(who) || !identical(who[[1]]$who, "suggestion")) "A pressed suggestion was logged as the analyst's own message.",
+    e$chat_send(state, CONTRACT_SENT)
+    session$flushReact()
+    session$setInputs(chat_user_input = CONTRACT_SENT)
+    sent = utils::tail(purrr::keep(shiny::isolate(state$chat_log), function(m) identical(m$text, CONTRACT_SENT)), 1L)
+    c(if (!length(who) || !identical(who[[1]]$who, "suggestion")) "A pressed suggestion (offered with spaces at its ends) was logged as the analyst's own message.",
+      if (!length(sent) || !identical(sent[[1]]$who, "suggestion")) "A text sent by chat_send() was logged as the analyst's own message.",
+      if (CONTRACT_SENT %in% shiny::isolate(e$analyst_words(state))) "A text sent by chat_send() counts as the analyst's own words.",
       if (CONTRACT_SUGGESTION %in% shiny::isolate(e$analyst_words(state))) "A pressed suggestion counts as the analyst's own words.",
       if (!is.null(v) && (!identical(before$value, after$value) || !identical(before$status, after$status)))
         paste0("The chat set the verbatim field '", v$id, "' to the words of a suggestion the analyst pressed."))

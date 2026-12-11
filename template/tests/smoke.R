@@ -137,6 +137,12 @@ ok("rule 11 fails when a suggestion is drawn without escaping",
    fails(broken("R/chat.R", sub1('htmltools::htmlEscape(texts, attribute = TRUE)', 'texts')), "11"))
 ok("rule 12 fails when a pressed suggestion is logged as the analyst's own message",
    fails(broken("R/chat.R", sub1('"suggestion" else "you"', '"you" else "you"')), "12"))
+ok("rule 9 fails when a tool file submits text into the chat's box",
+   fails(broken("R/tool_template.R", function(t) paste0(t, '\nask_for <- function(x) shinychat::update_chat_user_input("chat", value = x, submit = TRUE)\n')), "9"))
+ok("rule 12 fails when offered texts are compared untrimmed",
+   fails(broken("R/chat.R", sub1('union(shiny::isolate(state$chat_offered), trimws(texts))', 'union(shiny::isolate(state$chat_offered), texts)')), "12"))
+ok("rule 12 fails when a text chat_send() sends is not recorded as offered",
+   fails(broken("R/chat.R", sub1('      offer(pending)', '      invisible(pending)')), "12"))
 ok("rule 12 fails when the verbatim check counts a pressed suggestion as the analyst's words",
    fails(broken("R/fields.R", sub1('function(m) identical(m$who, "you")', 'function(m) m$who %in% c("you", "suggestion")')), "12"))
 
