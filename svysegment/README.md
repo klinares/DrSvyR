@@ -105,10 +105,9 @@ At the top of `app.R`:
 The language-model settings are `WISE_LLM_WORK` in `R/llm.R`: the endpoint,
 the model ids, the key variable and where the key comes from, and `format`,
 `"anthropic"` (the Messages API) or `"openai"` (an OpenAI-compatible endpoint).
-The environment variable `SVYSEGMENT_LLM` chooses the settings in force: unset
-or `work` for those, `test` for OpenRouter (key in `OPENROUTER_API_KEY`), for
-trying the chat away from work.
-`sonnet` is the work settings with Claude Sonnet 5.5 as the model (key in `ANTHROPIC_API_KEY`).
+The model is Claude Sonnet 5.5 (`claude-sonnet-5-5`) for every call, with the key
+in `ANTHROPIC_API_KEY` or pasted on Start here. There is one set of settings;
+`SVYSEGMENT_LLM`, if set, must be `work` or `sonnet`, which both mean it.
 
 ## Data acknowledgment
 

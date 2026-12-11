@@ -2,23 +2,18 @@
 #   svysegment/ after setting the key, e.g.
 #     Sys.setenv(ANTHROPIC_API_KEY = "...")   # or put it in .Renviron
 #     source("tests/llm_check.R")
-# At work: three calls, a model list, one segment name, one written reading.
-#   Only illustrative figures are sent, never survey data.
-# With OPENROUTER_API_KEY set, the script switches to SVYSEGMENT_LLM=test and
-#   also runs the chat checks: at most 15 calls in all, retries included. They
-#   send the chat's facts for the public demo survey (aggregates only, never a
-#   respondent row or a standard error), exactly as the app would.
-# For Claude Sonnet 5.5 on Anthropic's endpoint, with ANTHROPIC_API_KEY set,
-#   set the variable by hand; it is never chosen for you. In PowerShell:
-#     $env:SVYSEGMENT_LLM = "sonnet"; Rscript --no-init-file tests/llm_check.R
+# The model is Claude Sonnet 5.5 (WISE_LLM_WORK in R/llm.R). A model list, one
+#   segment name, one written reading, then the chat checks: at most 15 calls
+#   in all, retries included. Only illustrative figures and the chat's facts for
+#   the public demo survey are sent (aggregates only, never a respondent row or
+#   a standard error), exactly as the app would. In PowerShell:
+#     Rscript --no-init-file tests/llm_check.R
 
-if (nzchar(Sys.getenv("OPENROUTER_API_KEY")) && !nzchar(Sys.getenv("SVYSEGMENT_LLM")))
-  Sys.setenv(SVYSEGMENT_LLM = "test")
 app = shiny::shinyAppDir("."); invisible(app$serverFuncSource())
 cat("Endpoint:", WISE_LLM$base_url, "(", WISE_LLM$format, ")\nModels:  ", WISE_LLM$worker,
     "(names),", WISE_LLM$pm, "(writing)\n")
 stopifnot("No key set: see the top of this file" = nzchar(Sys.getenv(WISE_LLM$key_var)))
-chat_checks = Sys.getenv("SVYSEGMENT_LLM") %in% c("test", "sonnet")
+chat_checks = TRUE
 
 # Every request goes through here, so 15 is a ceiling on calls, retries
 #   included. Each call's stop reason, output tokens (as ellmer counts them)

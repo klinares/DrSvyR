@@ -8,7 +8,7 @@ APP_LLM <- list(
   format   = "anthropic",                      # or "openai" for an OpenAI-style endpoint
   base_url = "https://api.anthropic.com/v1",
   key_var  = "ANTHROPIC_API_KEY",
-  model    = "claude-opus-5")
+  model    = "claude-sonnet-5-5")
 
 # Keys pasted in the app, by session. Kept in memory for the session only.
 .app_keys <- new.env(parent = emptyenv())

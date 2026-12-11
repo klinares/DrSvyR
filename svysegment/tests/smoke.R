@@ -445,22 +445,16 @@ cat("P3-3. validator: each type passes; unknown type, missing field, unknown num
     "locked card, failing map and drafts handled; one retry at most\n")
 
 # P3-4. SVYSEGMENT_LLM.
-Sys.setenv(SVYSEGMENT_LLM = "test"); llm_env = new.env(); sys.source("R/llm.R", llm_env)
 Sys.unsetenv("SVYSEGMENT_LLM")
-stopifnot(llm_env$WISE_LLM$base_url == "https://openrouter.ai/api/v1",
-          llm_env$WISE_LLM$format == "openai", llm_env$WISE_LLM$key_var == "OPENROUTER_API_KEY",
-          llm_env$WISE_LLM$pm == "meta-llama/llama-4-maverick",
-          identical(WISE_LLM, WISE_LLM_WORK), identical(llm_settings("work"), WISE_LLM_WORK),
-          WISE_LLM$format == "anthropic")
-son = llm_settings("sonnet")
-stopifnot(son$base_url == "https://api.anthropic.com/v1", son$format == "anthropic",
-          son$key_var == "ANTHROPIC_API_KEY", son$pm == "claude-sonnet-5-5", son$worker == son$pm,
-          identical(son[setdiff(names(son), c("pm", "worker"))],
-                    WISE_LLM_WORK[setdiff(names(WISE_LLM_WORK), c("pm", "worker"))]),
-          identical(names(son), names(WISE_LLM_WORK)), !identical(son$pm, WISE_LLM_WORK$pm),
+stopifnot(identical(WISE_LLM, WISE_LLM_WORK), identical(llm_settings("work"), WISE_LLM_WORK),
+          identical(llm_settings("sonnet"), WISE_LLM_WORK),
+          WISE_LLM$format == "anthropic", WISE_LLM$base_url == "https://api.anthropic.com/v1",
+          WISE_LLM$key_var == "ANTHROPIC_API_KEY",
+          WISE_LLM$pm == "claude-sonnet-5-5", WISE_LLM$worker == "claude-sonnet-5-5",
+          inherits(try(llm_settings("test"), silent = TRUE), "try-error"),
           inherits(try(llm_settings("haiku"), silent = TRUE), "try-error"))
-cat("P3-4. SVYSEGMENT_LLM=test resolves to OpenRouter; unset, the settings are unchanged;",
-    "sonnet is work with only the two model ids changed; an unknown value stops\n")
+cat("P3-4. one set of settings, Claude Sonnet 5.5 for both roles; 'work' and 'sonnet' name it;",
+    "any other SVYSEGMENT_LLM stops\n")
 
 # P3-5. The chat driven through the module, with the model call stubbed.
 seen = character(0)

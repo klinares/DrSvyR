@@ -26,9 +26,10 @@ WISE_LLM_WORK <- list(
   # The model IDs exactly as the endpoint names them. Check against
   #   ellmer::models_anthropic() or the work server's model list: a wrong ID
   #   fails every call with "model not found". One model for both roles means
-  #   one model's behaviour to understand.
-  pm          = "claude-opus-5",
-  worker      = "claude-opus-5",
+  #   one model's behaviour to understand: Claude Sonnet 5.5, the only model
+  #   this tool uses.
+  pm          = "claude-sonnet-5-5",
+  worker      = "claude-sonnet-5-5",
   # Tried once after the main model's retries fail. NULL for none.
   pm_fallback = NULL,
 
@@ -51,20 +52,14 @@ WISE_LLM_WORK <- list(
   #   "none" if the endpoint rejects cache instructions.
   cache = "5m")
 
-# The settings in force, chosen by one environment variable, SVYSEGMENT_LLM:
-#   unset or "work" is the block above; "sonnet" is the same with Claude
-#   Sonnet 5.5 (the id as the endpoint lists it), for trying the chat before
-#   work; "test" is OpenRouter, for trying it with a weaker open model.
+# The settings in force. There is one set: the block above, with Claude Sonnet
+#   5.5. SVYSEGMENT_LLM may still be set to "work" or "sonnet", which both mean
+#   that block; any other value stops, so a stale setting is not ignored.
 llm_settings <- function(which = Sys.getenv("SVYSEGMENT_LLM")) {
   switch(if (nzchar(which)) which else "work",
     work = WISE_LLM_WORK,
-    sonnet = utils::modifyList(WISE_LLM_WORK, list(pm = "claude-sonnet-5-5",
-                                                   worker = "claude-sonnet-5-5")),
-    test = utils::modifyList(WISE_LLM_WORK, list(
-      format = "openai", base_url = "https://openrouter.ai/api/v1",
-      key_var = "OPENROUTER_API_KEY", pm = "meta-llama/llama-4-maverick",
-      worker = "meta-llama/llama-4-maverick", cache = "none")),
-    stop("SVYSEGMENT_LLM must be unset, 'work', 'sonnet' or 'test', not '", which, "'.", call. = FALSE))
+    sonnet = WISE_LLM_WORK,
+    stop("SVYSEGMENT_LLM must be unset, 'work' or 'sonnet', not '", which, "'.", call. = FALSE))
 }
 
 WISE_LLM <- llm_settings()
