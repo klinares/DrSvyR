@@ -57,19 +57,23 @@ chart_offer <- function(state, part, value) {
 chart_unoffered <- function(values, offered, state)
   purrr::discard(values, function(v) v %in% offered || verbatim_found(v, state))
 
+# The file field's value: the upload's name and, when R has it, the start of its MD5, so that another file of the same name is
+#   another value. Fields that need the file (missing_codes, as_numbers, row_unit) go stale when it changes (T5 answers, ruling 3).
+chart_upload_value <- function(u) if (!is.null(u)) paste0(u$name, if (is.character(u$md5) && length(u$md5) == 1L) paste0(" (", substr(u$md5, 1, 8), ")"))
+
 APP_FIELDS <- list(
   list(id = "file", card = "file", label = "Data file",
        ask = "Which data file shall we chart? Choose it on the Charts tab: the chat cannot read a file for you.",
        type = "text", verbatim = FALSE, choices = NULL,
        check = function(value, state) {
          u = state$upload
-         if (is.null(u) || !identical(as.character(value), u$name)) "That is not the file chosen on the Charts tab."
+         if (is.null(u) || !identical(as.character(value), chart_upload_value(u))) "That is not the file chosen on the Charts tab."
        },
        chat_check = function(value, state) "Only the analyst chooses the file, on the Charts tab.",
        # For the contract test only: a file to stand for an upload (the app never calls prepare).
        prepare = function(state) if (is.null(shiny::isolate(state$upload)))
          state$upload <- list(name = "orders.csv", path = file.path("tests", "data", "orders.csv")),
-       example = function(state) shiny::isolate(state$upload)$name,
+       example = function(state) chart_upload_value(shiny::isolate(state$upload)),
        gated = TRUE, needs = character(0), required = TRUE),
   list(id = "missing_codes", card = "file", label = "Values that mean missing",
        ask = paste("Does any value in the file stand for a missing answer, such as -99 or two dots? Say which,",
@@ -83,7 +87,8 @@ APP_FIELDS <- list(
          bad = chart_unoffered(missing_of(value), chart_offers(state)$missing, state)
          if (length(bad)) paste0("R did not flag ", paste0("'", bad, "'", collapse = ", "), " and the analyst did not type it.")
        },
-       gated = TRUE, needs = character(0), required = FALSE),
+       # needs the file: values confirmed for one file are out of date, and not applied, once another is read (ruling 3)
+       gated = TRUE, needs = "file", required = FALSE),
   list(id = "as_numbers", card = "file", label = "Text columns read as numbers",
        ask = "These columns of the sheet hold numbers stored as text. Shall any of them be read as numbers?",
        type = "columns", choices = function(state) union(chart_offers(state)$numbers, applied_numbers(state)),

@@ -11698,10 +11698,56 @@ if (run_fast) {
     t5_read$row_confirmed <- t5_rs$codebook$row_is
   })
   check("T5-4: the reader: the upload sets and confirms the file field as the analyst's; a proposed missing code changes nothing read; confirmed, the file is read again with it, the same data as reread_data() with it; a value proposed over a confirmed one changes nothing read until confirmed; the dictionary's row sentence is the applied row unit only (one written to it directly, or only proposed, is not used)",
-        identical(t5_read$file$status, "confirmed") && identical(t5_read$file$by, "analyst") && identical(t5_read$file$value, "orders.csv") &&
+        identical(t5_read$file$status, "confirmed") && identical(t5_read$file$by, "analyst") &&
+          identical(t5_read$file$value, paste0("orders.csv (", substr(unname(tools::md5sum(t5_orders)), 1, 8), ")")) &&
           isTRUE(all.equal(t5_read$first, reread_data(t5_orders, "orders.csv", character(0))$read$data)) && isTRUE(t5_read$proposed) &&
           isTRUE(all.equal(t5_read$confirmed, reread_data(t5_orders, "orders.csv", "-99")$read$data)) && identical(t5_read$codes, "-99") && isTRUE(t5_read$over) && isTRUE(t5_read$back) &&
           identical(t5_read$row0, "") && identical(t5_read$row_unapplied, "") && identical(t5_read$row_proposed, "") && identical(t5_read$row_confirmed, "one order"))
+
+  # T5 answers, ruling 2: a saved dictionary whose values that mean missing the field refuses is not applied, and the file is not read again.
+  # T5 answers, ruling 3: values confirmed for one file are out of date, and not applied, once another file is read; one press applies them again.
+  t5_dict <- new.env()
+  t5_ds <- t5_state()
+  t5_ds$data <- NULL; t5_ds$codebook <- NULL; t5_ds$problems <- NULL; t5_ds$profile <- NULL; t5_ds$path <- NULL
+  t5_yaml_bad <- tempfile(fileext = ".yaml")
+  write_codebook(local({ cb = t5_o$codebook; cb$row_is = "one order"; cb$missing_codes = list(strrep("x", 41L)); cb }), t5_yaml_bad)
+  t5_other <- file.path(work_dir, "orders_copy.csv")
+  writeLines(c(readLines(t5_orders, warn = FALSE), readLines(t5_orders, warn = FALSE)[2]), t5_other)
+  shiny::testServer(mod_data_server, args = list(state = t5_ds), {
+    session$setInputs(file = data.frame(name = "orders.csv", size = file.size(t5_orders), type = "text/csv", datapath = t5_orders))
+    data0 <- t5_ds$data; cb0 <- t5_ds$codebook; log0 <- length(t5_ds$chat_tells)
+    session$setInputs(codebook = data.frame(name = "data_dictionary.yaml", size = file.size(t5_yaml_bad), type = "text/yaml", datapath = t5_yaml_bad))
+    t5_dict$refused <- identical(t5_ds$data, data0) && identical(t5_ds$codebook, cb0) && is.null(field_value(t5_ds, "missing_codes")) &&
+      identical(field_slot(t5_ds, "missing_codes")$status, "empty") && is.null(field_value(t5_ds, "row_unit")) &&
+      grepl("The data dictionary was not applied: its values that mean missing were refused.", paste(as.character(output$codebook_note$html), collapse = ""), fixed = TRUE) &&
+      length(t5_ds$chat_tells) == log0 + 1L && grepl("The data dictionary was not applied", t5_ds$chat_tells[[log0 + 1L]]$text, fixed = TRUE)
+    # ruling 3: -99 confirmed for orders.csv; another file read: -99 shown as out of date, not applied, the file read without it
+    field_set(t5_ds, APP_FIELDS, "missing_codes", "-99", by = "analyst"); field_confirm(t5_ds, APP_FIELDS, "missing_codes"); session$flushReact()
+    t5_dict$applied <- identical(missing_codes(t5_ds$codebook), "-99")
+    session$setInputs(file = data.frame(name = "orders.csv", size = file.size(t5_other), type = "text/csv", datapath = t5_other))
+    t5_dict$stale <- is.null(field_value(t5_ds, "missing_codes")) && identical(field_slot(t5_ds, "missing_codes")$value, "-99") &&
+      field_stale(field_by_id(APP_FIELDS, "missing_codes"), t5_ds) && identical(missing_codes(t5_ds$codebook), character(0)) &&
+      isTRUE(all.equal(t5_ds$data, reread_data(t5_other, "orders.csv", character(0))$read$data)) &&
+      identical(card_state("file", APP_FIELDS, t5_ds), "stale")
+    t5_dict$card <- paste(as.character(chart_card_file(t5_ds, NS("fields"), APP_FIELDS, NS("setup"))), collapse = "")
+    # the same file read again: its values stay applied
+    t5_dict$same_kept <- local({
+      st = t5_state(); st$upload = list(name = "orders.csv", path = t5_orders, md5 = unname(tools::md5sum(t5_orders)))
+      field_set(st, APP_FIELDS, "file", chart_upload_value(st$upload)); field_confirm(st, APP_FIELDS, "file")
+      field_set(st, APP_FIELDS, "missing_codes", "-99"); field_confirm(st, APP_FIELDS, "missing_codes")
+      field_clear(st, APP_FIELDS, "file", "read again"); field_set(st, APP_FIELDS, "file", chart_upload_value(st$upload)); field_confirm(st, APP_FIELDS, "file")
+      identical(field_value(st, "missing_codes"), "-99")
+    })
+  })
+  shiny::testServer(mod_setup_server, args = list(state = t5_ds), {
+    session$setInputs(reapply_codes = 1)
+    t5_dict$reapplied <- identical(field_value(t5_ds, "missing_codes"), "-99") && identical(field_slot(t5_ds, "missing_codes")$by, "analyst")
+  })
+  check("T5-8: a saved data dictionary whose values that mean missing the field refuses (a value over 40 characters) is not applied and the file is not read again: the data, the dictionary and the fields are as before, and the Data file card and the chat say why (T5 answers, ruling 2)",
+        isTRUE(t5_dict$refused))
+  check("T5-9: values that mean missing confirmed for one file are out of date once another is read (missing_codes needs file; the file field holds the name and the start of the MD5, so a file of the same name counts): not applied, the file read without them, the card stale with 'Apply them to this file', and one press applies them again as the analyst's; the same file read again keeps them (T5 answers, ruling 3)",
+        isTRUE(t5_dict$applied) && isTRUE(t5_dict$stale) && grepl("Apply them to this file", t5_dict$card, fixed = TRUE) &&
+          grepl("are not applied to this one: -99.", t5_dict$card, fixed = TRUE) && isTRUE(t5_dict$reapplied) && isTRUE(t5_dict$same_kept))
 
   # The own turn and the buttons the analyst presses.
   t5_turn <- new.env()

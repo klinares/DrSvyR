@@ -151,7 +151,7 @@ chart_tab_ui <- function() {
 
 # The two cards. The file as read: the values that mean missing and, for a sheet, the text columns read as numbers. What one
 #   row is: the row_unit field. Each shows R's offers beside the field (evidence) and closes to its summary line when confirmed.
-chart_card_file <- function(state, ns, fields) {
+chart_card_file <- function(state, ns, fields, own_ns = NS(NULL)) {
   u = state$upload
   codes = missing_of(field_value(state, "missing_codes"))
   offers = chart_offers(state)
@@ -161,6 +161,12 @@ chart_card_file <- function(state, ns, fields) {
              paste0(u$name, ": ", if (length(codes)) paste0("read with ", paste0("'", codes, "'", collapse = ", "), " as missing") else "no value besides a blank cell or NA means missing",
                     if (length(applied_numbers(state))) paste0("; read as numbers: ", paste(applied_numbers(state), collapse = ", ")), "."),
            body = tagList(
+             # Values confirmed for the file before: out of date for this one until the analyst applies them again, in one press.
+             if (field_stale(field_by_id(fields, "missing_codes"), state) && identical(field_slot(state, "missing_codes")$status, "confirmed"))
+               tags$div(class = "chart-reapply mb-2",
+                        tags$p(class = "small text-warning mb-1", paste0("These values were confirmed for the file read before and are not applied to this one: ",
+                                                                        format_value(field_slot(state, "missing_codes")$value), ".")),
+                        actionButton(own_ns("reapply_codes"), "Apply them to this file", class = "btn-sm btn-success")),
              field_ui(ns, field_by_id(fields, "missing_codes"), state,
                       evidence = if (length(offers$missing)) tags$p(class = "small", "R flagged these cells as values that may mean missing: ",
                                                                     paste0("'", offers$missing, "'", collapse = ", "), ".")),
@@ -184,7 +190,15 @@ chart_card_row <- function(state, ns, fields) {
 mod_setup_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
     fns = NS("fields")
-    output$file_card = renderUI(chart_card_file(state, fns, APP_FIELDS))
+    output$file_card = renderUI(chart_card_file(state, fns, APP_FIELDS, session$ns))
+    # One press applies the values confirmed for the file before to this one: proposed and confirmed as the analyst's.
+    observeEvent(input$reapply_codes, {
+      s = field_slot(state, "missing_codes")
+      if (!identical(s$status, "confirmed")) return()
+      p = field_set(state, APP_FIELDS, "missing_codes", s$value, by = "analyst")
+      if (!length(p)) p = field_confirm(state, APP_FIELDS, "missing_codes")
+      if (length(p)) showNotification(paste(p, collapse = " "), type = "warning")
+    })
     output$row_card = renderUI(chart_card_row(state, fns, APP_FIELDS))
   })
 }
@@ -309,14 +323,15 @@ mod_data_server <- function(id, state) {
     outputOptions(output, "excel_file", suspendWhenHidden = FALSE)
 
     # The upload is the analyst's act: it sets and confirms the file field. What one row is and the text columns read as numbers
-    #   belong to the file before; the values that mean missing stay, as the box of them used to.
+    #   belong to the file before; the values that mean missing stay on their card but are out of date (stale, not applied)
+    #   for another file until the analyst applies them again (missing_codes needs file).
     observeEvent(input$file, {
       f = input$file
-      state$upload = list(path = f$datapath, name = f$name)
+      state$upload = list(path = f$datapath, name = f$name, md5 = unname(tools::md5sum(f$datapath)))
       field_clear(state, APP_FIELDS, "row_unit", "a data file was chosen")
       field_clear(state, APP_FIELDS, "as_numbers", "a data file was chosen")
       state$offers = list()
-      p = field_set(state, APP_FIELDS, "file", f$name, by = "analyst")
+      p = field_set(state, APP_FIELDS, "file", chart_upload_value(state$upload), by = "analyst")
       if (!length(p) && is.null(attr(p, "note"))) field_confirm(state, APP_FIELDS, "file")
       codebook_note(NULL); reread_note(NULL); detected(NULL)
       state$excel = NULL
@@ -375,6 +390,14 @@ mod_data_server <- function(id, state) {
       up = tryCatch(read_codebook(input$codebook$datapath), error = function(e) e)
       if (inherits(up, "error")) return(codebook_note(warn_box(conditionMessage(up))))
       codes = missing_codes(up)
+      # The data is never read with values the field would refuse: then the dictionary is not applied and the file not read again.
+      code_value = if (length(codes)) paste(codes, collapse = "\n") else CHART_KEEP_VALUES
+      refused = field_check(field_by_id(APP_FIELDS, "missing_codes"), code_value, state, "analyst")
+      if (length(refused)) {
+        why = paste0("The data dictionary was not applied: its values that mean missing were refused. ", paste(refused, collapse = " "))
+        chat_tell(state, why)
+        return(codebook_note(warn_box(why)))
+      }
       res = tryCatch(reread_data(u$path, u$name, codes, encoding = up$encoding, excel = excel_opts()), error = function(e) e)
       if (inherits(res, "error")) return(codebook_note(warn_box(conditionMessage(res))))
       if (is.null(res$read$data)) return(codebook_note(warn_box("Choose which table of the sheet to read first, then the data dictionary.")))
@@ -385,7 +408,7 @@ mod_data_server <- function(id, state) {
         p = field_set(state, APP_FIELDS, id, value, by = "analyst", why = NULL)
         if (!length(p) && is.null(attr(p, "note"))) field_confirm(state, APP_FIELDS, id)
       }
-      set_confirm("missing_codes", if (length(codes)) paste(codes, collapse = "\n") else CHART_KEEP_VALUES)
+      set_confirm("missing_codes", code_value)
       applied = apply_codebook(up, res$profile, u$name, nrow(res$read$data), res$read$encoding, res$read$excel)
       if (codebook_ready(applied)) set_confirm("row_unit", applied$row_is)
       take(res, applied)
