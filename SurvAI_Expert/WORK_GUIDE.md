@@ -41,7 +41,7 @@ So a question costs 3 chat calls. What the models are told lives in `www/reflexe
   OpenAI-compatible endpoint; embeddings go to that endpoint's `/embeddings` route through `httr2`
   (`R/embed.R`; ellmer 0.4.2 has no embedding function). Add no provider and no other client.
 - **Three model roles** in `MODEL_PROFILES$work` (`app.R`): `worker` (Sonnet 5.5: plan, rerank,
-  labels, page conversion), `adviser` (Opus 5: answers, advice, report reader, judge), `embed` (the
+  labels, page conversion), `adviser` (Sonnet 5.5 as well, the only chat model: answers, advice, report reader, judge), `embed` (the
   endpoint's embedding model).
 - **Call limit: 300 chat calls per 4 hours.** Count before you spend and tell Kevin the number before
   any step over 20 calls. Ask Kevin whether embedding requests count against the same limit; until he
@@ -144,7 +144,7 @@ system libraries yourself; tell Kevin what is missing. *Pass:* the last line is 
 
 **3. Fill the work profile.** In `app.R`, section 1, `MODEL_PROFILES$work`: `base_url` (ending before
 `/chat/completions`), `key_env` (the name of the variable holding the key), `worker$id` (the endpoint's
-name for Sonnet 5.5), `adviser$id` (Opus 5), `embed$id` and `embed$dimensions` (the embedding model and
+name for Sonnet 5.5), `adviser$id` (Sonnet 5.5 too), `embed$id` and `embed$dimensions` (the embedding model and
 its vector size). Leave `json = "prompt"` and `effort = NULL` for now. Set `CALLS_PER_WINDOW <- 300`,
 `APP_CLASSIFICATION`, `APP_OFFICE`, the logo named by `APP_LOGO` in `www/logo/`, and `APP_SOURCE_URL`.
 Kevin sets `SURVAI_PROFILE=work` and the key variable in `.Renviron`. Never print, log or write the key.

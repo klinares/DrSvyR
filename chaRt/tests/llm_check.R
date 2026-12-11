@@ -36,11 +36,11 @@ invisible(shiny::shinyAppDir("."))
 ANTHROPIC_KEY <- Sys.getenv("ANTHROPIC_API_KEY")
 OPENROUTER_KEY <- Sys.getenv("OPENROUTER_API_KEY")
 
-# A small, cheap model on OpenRouter (the one QuestionR's live runs used); OPENROUTER_MODEL
+# Claude Sonnet 5.5 on OpenRouter, the one model the app uses, in the OpenAI style; OPENROUTER_MODEL
 #   overrides it.
-OPENROUTER_MODEL <- Sys.getenv("OPENROUTER_MODEL", "openai/gpt-6-luna")
+OPENROUTER_MODEL <- Sys.getenv("OPENROUTER_MODEL", "anthropic/claude-sonnet-5.5")
 
-# CHART_TEST_MODEL replaces the home model's id for checks 1 and 2 (for example claude-sonnet-4-5).
+# CHART_TEST_MODEL replaces the home model's id for checks 1 and 2 (for example another Sonnet id).
 #   The default is the home profile's model, the one the app will call. Live tests use Sonnet
 #   models only: an Opus id stops the script before any call.
 CHART_TEST_MODEL <- Sys.getenv("CHART_TEST_MODEL")

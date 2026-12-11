@@ -33,18 +33,18 @@ APP_OFFICE <- ""
 # work: fill in the angle brackets. The chat models start with the settings every such endpoint
 #   accepts (json "prompt", effort NULL); once the first question works, each can be turned up. If a
 #   call is refused, the error says which setting to change back.
-# test: OpenRouter, used at home only, through exactly the code work uses. Delete it at work.
+# Claude Sonnet 5.5 is the only chat model: worker and adviser in both profiles (the embed role is not a chat model).
+# test: Sonnet 5.5 on OpenRouter, used at home only, through exactly the code work uses. Delete it at work.
 MODEL_PROFILES <- list(
   work = list(
     base_url = "<work base url, ending before /chat/completions>", key_env = "<work key variable>",
     worker = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
-    adviser = list(id = "<Opus 5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
+    adviser = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
     embed = list(id = "<embedding model id>", dimensions = NA_integer_, batch = 64L, max_chars = 24000L, price = NA_real_)),
   test = list(
     base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
-    worker = list(id = "qwen/qwen4-35b-a3b", effort = NULL, json = "response_format", price = c(input = 0.06, output = 0.36)),
-    adviser = list(id = "qwen/qwen4-35b-a3b", effort = c(answer = "medium", judge = "low", report = "medium"),
-                   json = "response_format", price = c(input = 0.06, output = 0.36)),
+    worker = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
+    adviser = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
     embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)))
 
 # How the library is searched: "hybrid" (by words and by meaning, which needs vectors in the store

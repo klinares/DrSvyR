@@ -35,11 +35,11 @@ ok("app.R loads as a Shiny app directory", inherits(app, "shiny.appobj") && is.f
 ok("the settings R/ reads are in the global environment",
    all(c("APP_CLASSIFICATION", "APP_PROFILE", "APP_MODEL", "APP_MAX_PASTE_CHARS") %in% ls(globalenv())))
 ok("the Cairo bitmap type is set", identical(getOption("bitmapType"), "cairo"))
-ok("two profiles, each a main model and a drafter on one pasted key; home is Sonnet 5.5 with a Sonnet 4.5 drafter, work is placeholders",
+ok("two profiles, one model each on one pasted key and no drafter; home is Sonnet 5.5, work is placeholders",
    identical(names(APP_PROFILES), c("home", "work")) &&
-     identical(APP_PROFILES$home$id, "claude-sonnet-5-5") && identical(APP_PROFILES$home$drafter$id, "claude-sonnet-4-5") &&
-     identical(app_models(APP_PROFILES$home)$Drafter$api, "anthropic") &&
-     identical(purrr::map(app_models(APP_PROFILES$work), llm_placeholders), list(`Main model` = c("base_url", "id"), Drafter = c("base_url", "id"))) &&
+     identical(APP_PROFILES$home$id, "claude-sonnet-5-5") && !any(purrr::map_lgl(APP_PROFILES, function(p) "drafter" %in% names(p))) &&
+     identical(names(app_models(APP_PROFILES$home)), "Main model") &&
+     identical(purrr::map(app_models(APP_PROFILES$work), llm_placeholders), list(`Main model` = c("base_url", "id"))) &&
      identical(names(app_models(APP_PROFILES$home["id"])), "Main model") &&
      !any(grepl("key_source|key_var|openrouter", deparse(APP_PROFILES), ignore.case = TRUE)))
 ok("no file the app runs reads the environment except for the profile's name",

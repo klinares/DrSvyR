@@ -17,7 +17,7 @@ no design-based inference. Every figure and summary describes the file, not a po
 
 | Topic | Decision |
 |---|---|
-| Model calls | ellmer. Home: `claude-sonnet-5-5`. Work: Opus 5 through the office endpoint (OpenAI style) |
+| Model calls | ellmer. Home: `claude-sonnet-5-5`. Work: Sonnet 5.5 through the office endpoint (OpenAI style). Sonnet 5.5 is the only model |
 | Key | Pasted on Start here, held for the session only, exactly as QuestionR does. Never saved, never read from the environment |
 | What the model writes | A plot spec (a small structured object), never R code. One R renderer draws every spec |
 | Interactives | ggiraph (Phase 10 Part B; plotly before): the same ggplot drawn as SVG with tooltips and hover, through `spec_widget()` |

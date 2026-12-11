@@ -11,8 +11,8 @@ from the questionnaire itself (wording, response options, order). Two jobs:
    (Fix, Consider, None found). A question to fix opens on one short summary and the suggested
    wording, laid out as it is asked; the original with the words at fault highlighted, the flags
    and the programming text are behind a closed Details.
-2. **Write questions.** Describe a construct; one model (the drafter) drafts 1 to 10 attitudinal,
-   behavioral or sensitive items, and the main model edits them against the written criteria. The
+2. **Write questions.** Describe a construct; Claude Sonnet 5.5 drafts 1 to 10 attitudinal,
+   behavioral or sensitive items, then edits them in a fresh chat against the written criteria. The
    page shows only the final questions, in boxes that can be edited; what the editor changed and
    the criteria it applied are behind a closed Details. Two calls a run.
 
@@ -45,7 +45,7 @@ Built and tested with ellmer 0.4.2; the app stops at start-up, naming anything m
 
 Everything an administrator may change is in `app.R`, section 1: the classification banner, the
 logo, the size limits, `APP_DEFAULT_PROFILE`, and `APP_PROFILES`. A profile is the main model (the
-reviewer, and the editor of Write questions) and an optional `drafter`; each has `api` (`"anthropic"`
+reviewer, and the editor of Write questions) and an optional `drafter`, which no profile has: Claude Sonnet 5.5 is the only model. Each has `api` (`"anthropic"`
 or `"openai"` for the OpenAI style), `base_url` (up to and including `/v1`) and `id`. Without a
 drafter the main model drafts.
 `QUESTIONR_PROFILE` (an environment variable) chooses a profile; when it is not set,
@@ -53,10 +53,10 @@ drafter the main model drafts.
 
 | Profile | What it is |
 |---|---|
-| `home` | main `claude-sonnet-5-5`, drafter `claude-sonnet-4-5`, both on Anthropic's API |
-| `work` | `<placeholders>` for both, to fill in at work |
+| `home` | `claude-sonnet-5-5` on Anthropic's API, for every call |
+| `work` | `<placeholders>` for the endpoint and its name for Sonnet 5.5, to fill in at work |
 
-Both models use the one pasted key. At work the limit is the number of calls (300 every 4 hours):
+The model uses the one pasted key. At work the limit is the number of calls (300 every 4 hours):
 a review of 30 questions is 5 calls, a Write run 2, and a failed reply is tried up to 3 times.
 
 The key is pasted into the box on Start here. It is held for that session only, in the R process's
@@ -66,15 +66,14 @@ copy or the run log.
 ## Setting up at work
 
 1. Copy the `QuestionR/` folder. `tests/` can be left behind.
-2. Fill in the `work` profile in `app.R` (`api`, `base_url`, `id`, for the main model and the
-   drafter) and set
+2. Fill in the `work` profile in `app.R` (`api`, `base_url`, `id` for Sonnet 5.5) and set
    `APP_DEFAULT_PROFILE <- "work"`. An endpoint that wants the older name for the reply limit
    takes `max_tokens_name = "max_tokens"`.
 3. Set `APP_LOGO`, `APP_OFFICE` and `APP_CLASSIFICATION`; replace `KEY_INSTRUCTIONS` in `R/llm.R`
    with your own wording on where to get a key.
 4. Start the app. While a placeholder is left, Settings and connection on Start here says which,
    and the model is not called.
-5. Paste the key and press **Check the connection**: one very small call to each model, "Ready"
+5. Paste the key and press **Check the connection**: one very small call to the model, "Ready"
    or the endpoint's own words.
 6. Rehearse: one short review and one Write questions run, and paste each into Word.
 
@@ -117,7 +116,7 @@ parts four at a time inside the one R process, which is busy until they finish.
 
 ## To check at work
 
-- The `work` profile: the endpoint's `base_url`, the main model's and the drafter's ids, and
+- The `work` profile: the endpoint's `base_url`, the endpoint's id for Sonnet 5.5, and
   whether it wants `max_tokens_name = "max_tokens"`.
 - The call budget: 300 calls every 4 hours (a review of 30 questions is 5 calls, a Write run 2,
   plus any repeat attempts).

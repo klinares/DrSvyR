@@ -146,7 +146,7 @@ key on Start here, and go on to Data.
 
 The model is chosen by a profile in `app.R` (section 1): `home` is `claude-sonnet-5-5` on
 Anthropic's API; `work` is an OpenAI-style endpoint whose base URL and model id are placeholders to
-fill in at work. The environment variable `CHART_PROFILE` picks one; without it `APP_DEFAULT_PROFILE`
+fill in at work; there it is Sonnet 5.5 as well, the only model the app uses. The environment variable `CHART_PROFILE` picks one; without it `APP_DEFAULT_PROFILE`
 (`home`) is used. The banner, logo, upload limit and Source code link are in the same section.
 
 ## Using your office's ggplot theme

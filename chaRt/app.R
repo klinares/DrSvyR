@@ -60,7 +60,7 @@ APP_DEFAULT_PROFILE <- "home"
 #   work: placeholders in angle brackets, to be filled in at work (see README.md).
 APP_PROFILES <- list(
   home = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-5-5"),
-  work = list(api = "openai", base_url = "<work base url>", id = "<model id at work>"))
+  work = list(api = "openai", base_url = "<work base url>", id = "<Sonnet 5.5 id at work>"))
 
 APP_PROFILE <- local({
   p = tolower(trimws(Sys.getenv("CHART_PROFILE")))

@@ -38,11 +38,10 @@ APP_DEFAULT_PROFILE <- "home"
 #     max_tokens_name  optional, openai style only: "max_tokens" for an endpoint that wants
 #                      the older name for the reply limit (ellmer sends max_completion_tokens)
 #   work: placeholders in angle brackets, to be filled in at work (see README.md).
+#   Claude Sonnet 5.5 is the only model: no profile has a drafter, so it drafts as well.
 APP_PROFILES <- list(
-  home = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-5-5",
-              drafter = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-4-5")),
-  work = list(api = "openai", base_url = "<work base url>", id = "<model id at work>",
-              drafter = list(api = "openai", base_url = "<work base url>", id = "<drafter id at work>")))
+  home = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-5-5"),
+  work = list(api = "openai", base_url = "<work base url>", id = "<Sonnet 5.5 id at work>"))
 
 APP_PROFILE <- local({
   p = tolower(trimws(Sys.getenv("QUESTIONR_PROFILE")))
