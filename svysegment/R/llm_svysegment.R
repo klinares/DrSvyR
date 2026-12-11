@@ -1,5 +1,9 @@
-# llm.R for DrSvyR
-# Endpoint, models, and every model call in the workflow.
+# llm_svysegment.R: svysegment's own model calls. The key box, the connection
+#   check, reading JSON from a reply and the number check are the shared
+#   R/llm.R's; what is left here is svysegment's: the endpoint settings and the
+#   two roles, the calls that draft names, readings and the summary, and the
+#   Workspace chat (its own reply types, until Part B replaces it with the
+#   shared chat). The keys pasted on Start here are read from the shared store.
 
 # Every call goes to WISE_LLM$base_url through ellmer::chat_anthropic()
 #   (Anthropic's Messages API: Anthropic's own, or a work server serving Claude
@@ -91,20 +95,8 @@ WISE_LLM <- llm_settings()
 llm_session_key <- function() {
   s = shiny::getDefaultReactiveDomain()
   if (is.null(s)) return(NULL)
-  k = .llm_state$keys[[s$token]]
+  k = .app_keys[[s$token]]
   if (is.null(k) || !nzchar(k)) NULL else k
-}
-
-llm_set_session_key <- function(key) {
-  s = shiny::getDefaultReactiveDomain()
-  if (is.null(s)) stop("No session to attach a key to.", call. = FALSE)
-  .llm_state$keys[[s$token]] <- key
-  invisible(TRUE)
-}
-
-llm_clear_session_key <- function(token) {
-  .llm_state$keys[[token]] <- NULL
-  invisible(TRUE)
 }
 
 # In "analyst" mode the environment is not consulted at all. That is the
@@ -126,28 +118,6 @@ llm_api_key <- function() {
   llm_session_key() %||% Sys.getenv(WISE_LLM$key_var)
 }
 
-# Whether the endpoint answers with this key and lists the models named at the
-#   top of this file. It asks the endpoint for its model list: no prompt is
-#   sent and no tokens are used. The key is never put in the message.
-llm_check_connection <- function(key = llm_api_key(), cfg = WISE_LLM, list_models = NULL) {
-  list_models = list_models %||%
-    (if (identical(cfg$format, "anthropic")) ellmer::models_anthropic else ellmer::models_openai)
-  ids = tryCatch(suppressWarnings(list_models(base_url = cfg$base_url, api_key = key))$id,
-                 error = function(e) e)
-  want = unique(c(cfg$pm, cfg$worker))
-  if (!nzchar(key)) return(list(ok = FALSE, message = "No key was given."))
-  if (inherits(ids, "error"))
-    return(list(ok = FALSE, message = paste0(
-      "The endpoint did not answer with this key. It said: ",
-      substr(gsub(key, "[key]", conditionMessage(ids), fixed = TRUE), 1, 240))))
-  absent = setdiff(want, ids)
-  if (length(absent))
-    return(list(ok = FALSE, message = paste0(
-      "Connected, but the endpoint does not list ", paste(absent, collapse = ", "),
-      ", the model this tool is set to use.")))
-  list(ok = TRUE, message = paste0("Connected. ", paste(want, collapse = ", "), " is available."))
-}
-
 llm_model <- function(role) {
   m = WISE_LLM[[role]]
   if (is.null(m)) stop("No model configured for role '", role, "'.", call. = FALSE)
@@ -163,173 +133,16 @@ llm_model <- function(role) {
 
 .llm_state <- new.env(parent = emptyenv())
 
-# Keys typed into the app, one slot per Shiny session. On a server each analyst
-#   supplies their own and it lives here for the length of their session only:
-#   never written to disk, never in the decision log, never in state (which is
-#   exported), and never through Sys.setenv(), which would leak it to every
-#   other session in the process.
-.llm_state$keys <- list()
+# The keys pasted on Start here are in the shared store, .app_keys (R/llm.R).
 
 .llm_state$calls <- 0L
 .llm_state$retries <- 0L
 
 
-# Section 3 is the call itself.
+# Section 3 is the call itself. Reading the JSON in a reply (parse_json_block()
+#   and its repairs, clean_model_reply(), is_placeholder_reply()) and
+#   JSON_QUOTE_RULE are the shared R/llm.R's.
 #______________________________________________________________________________
-
-# A bare double quote inside a JSON string ends the string, and the parser then
-#   sees the rest of the sentence as a syntax error. Models do this constantly
-#   when the prompt hands them quoted response labels: "0.79 probability of
-#   having "Nada" confidence" is what came back, and yajl stopped at the N.
-
-# Repaired rather than rejected, because the reply is right and only its
-#   punctuation is wrong, and because a retry produces the same sentence.
-
-# A quote is a genuine end-of-string only if the next thing that is not
-#   whitespace is a comma, a colon, a closing brace or bracket, or the end of
-#   the text. Anything else is a quotation mark the model meant as prose, and
-#   it is escaped.
-JSON_CLOSERS <- c(",", ":", "}", "]", "")
-
-repair_json_quotes <- function(txt) {
-  ch = strsplit(txt, "", fixed = TRUE)[[1]]
-  if (!length(ch)) return(txt)
-
-  # The next non-whitespace character for every position, worked out once so
-  #   the scan below stays a single pass.
-  ws = ch %in% c(" ", "\t", "\n", "\r")
-  pos = which(!ws)
-  nxt = pos[findInterval(seq_along(ch), pos) + 1L]
-  nxt_ch = ifelse(is.na(nxt), "", ch[nxt])
-
-  st = purrr::reduce(seq_along(ch), function(s, i) {
-    c1 = ch[i]
-    if (s$esc) { s$esc = FALSE; return(s) }
-    if (identical(c1, "\\")) { s$esc = TRUE; return(s) }
-    if (!identical(c1, "\"")) return(s)
-    if (!s$ins) { s$ins = TRUE; return(s) }
-    if (nxt_ch[i] %in% JSON_CLOSERS) { s$ins = FALSE; return(s) }
-    s$stray = c(s$stray, i)
-    s
-  }, .init = list(ins = FALSE, esc = FALSE, stray = integer(0)))
-
-  if (!length(st$stray)) return(txt)
-  ch[st$stray] = "\\\""
-  paste(ch, collapse = "")
-}
-
-# The other half of the same failure: the model omits the quote that ends the
-#   last value and the parser runs off the end. What came back was
-#   {"summary": "... with 'Black' as the reference.}  -- a closing brace, and no
-#   closing quote before it. Telling a small model to avoid double quotes
-#   inside a value makes this more likely, not less, so the rule and the repair
-#   have to travel together.
-
-# One scan, used twice: once to find out whether the text ends inside a string
-#   and what brackets are still open, and again after the quote is put back.
-json_scan <- function(txt) {
-  ch = strsplit(txt, "", fixed = TRUE)[[1]]
-  purrr::reduce(ch, function(s, c1) {
-    if (s$esc) { s$esc = FALSE; return(s) }
-    if (s$ins) {
-      if (identical(c1, "\\")) s$esc = TRUE
-      else if (identical(c1, "\"")) s$ins = FALSE
-      return(s)
-    }
-    if (identical(c1, "\"")) { s$ins = TRUE; return(s) }
-    if (c1 %in% c("{", "[")) s$open = c(s$open, c1)
-    else if (c1 %in% c("}", "]") && length(s$open))
-      s$open = s$open[-length(s$open)]
-    s
-  }, .init = list(ins = FALSE, esc = FALSE, open = character(0)))
-}
-
-repair_json_close <- function(txt) {
-  st = json_scan(txt)
-
-  # The quote goes before whatever closing braces the model did write, not
-  #   after them. Appended at the end instead, the brace lands inside the value
-  #   and the summary ends with a stray character.
-  if (isTRUE(st$ins)) {
-    at = regexpr("[[:space:]}\\]]*$", txt)
-    txt = if (at > 0)
-      paste0(substr(txt, 1, at - 1L), "\"", substr(txt, at, nchar(txt)))
-    else paste0(txt, "\"")
-    st = json_scan(txt)
-  }
-
-  if (!length(st$open)) return(txt)
-  paste0(txt, paste(rev(ifelse(st$open == "{", "}", "]")), collapse = ""))
-}
-
-# Some models wrap valid JSON in prose or fences despite being told not to, so
-#   the object is pulled out by pattern rather than parsed from the whole reply.
-
-# Where there is no closing brace at all, everything from the first one is
-#   taken and repair_json_close() finishes it. The alternative is "No JSON
-#   found" on a reply that is entirely there apart from its last character.
-json_candidate <- function(txt, pattern) {
-  m = regmatches(txt, regexpr(pattern, txt, perl = TRUE))
-  if (length(m)) return(m)
-  i = regexpr("\\{", txt)
-  if (i < 0) return(character(0))
-  substr(txt, i, nchar(txt))
-}
-
-# The reply is carried into the error. "Request failed after 3 attempts" with
-#   nothing else is a message an analyst can act on only by asking someone to
-#   reproduce it.
-parse_json_block <- function(txt, pattern = "(?s)\\{.*\\}") {
-  m = json_candidate(txt, pattern)
-  if (!length(m)) stop("No JSON found in the model reply:\n", txt,
-                       call. = FALSE)
-
-  obj = try(jsonlite::fromJSON(m, simplifyVector = FALSE), silent = TRUE)
-  if (!inherits(obj, "try-error")) return(obj)
-
-  # Three repairs, in the order that makes each one meaningful. A stray quote
-  #   inside a value changes where the scan thinks the strings start and end,
-  #   so closing before escaping would close the wrong string; and a reply can
-  #   need both.
-  done = purrr::compact(purrr::map(
-    list(repair_json_quotes(m),
-         repair_json_close(m),
-         repair_json_close(repair_json_quotes(m))),
-    function(fixed) {
-      if (identical(fixed, m)) return(NULL)
-      r = try(jsonlite::fromJSON(fixed, simplifyVector = FALSE), silent = TRUE)
-      if (inherits(r, "try-error")) NULL else r
-    }))
-  if (length(done)) return(done[[1]])
-
-  stop("The model reply is not valid JSON and could not be repaired.\n",
-       conditionMessage(attr(obj, "condition")), "\n--- reply ---\n",
-       substr(m, 1, 1200), call. = FALSE)
-}
-
-# The distinction that matters is whether a second attempt could plausibly
-#   succeed. A timeout, a 5xx, a rate limit, or a reply the model wrapped in
-#   prose are all worth another try. A reply that parsed but carried the wrong
-#   fields is a prompt problem: the same prompt produces the same rejection,
-#   and retrying it spends quota to learn nothing. So the retry wraps the
-#   request and the parse, and validation sits outside it.
-
-# session_cap stops a systematically broken prompt from draining the window one
-#   retry at a time. It is deliberately low: hitting it means something needs
-#   fixing, not waiting.
-
-# Appended to every JSON prompt rather than written into each one. The prompts
-#   live in engine.R, which is shared by copy with the reference workflow and
-#   has no business knowing how this app parses a reply. Repairing a stray
-#   quote afterwards works; not producing one is cheaper.
-# Worded so it cannot be read as "avoid quotes": told only "no double quotes
-#   inside a value", a model drops the quote that ends the value as well.
-JSON_QUOTE_RULE <- paste(
-  "Return exactly one JSON object and nothing before or after it.",
-  "Every key and every string value must both open AND close with a double",
-  "quote -- including the last value in the object.",
-  "Inside a value, use single quotes for any quoted word: 'Nada', not",
-  "\"Nada\". Do not put a line break inside a value.")
 
 # One request, one fresh chat object: no history is carried from one request
 #   to the next, so each segment is named without seeing the others. ellmer
@@ -337,9 +150,9 @@ JSON_QUOTE_RULE <- paste(
 #   Anthropic's whether the endpoint is Anthropic's or a work server's.
 # The token ceiling, and a temperature only if one is set, come from
 #   WISE_LLM. Reproducibility comes from the freeze file, not from temperature.
-# The reply is plain text; llm_json() finds and repairs the JSON in it, so a
+# The reply is plain text; seg_llm_json() finds and repairs the JSON in it, so a
 #   model that wraps JSON in a code fence or a sentence is still read.
-llm_complete <- function(model, system_prompt, user) {
+seg_llm_complete <- function(model, system_prompt, user) {
   key = llm_api_key()
   old = options(ellmer_timeout_s = WISE_LLM$timeout %||% 120)
   on.exit(options(old), add = TRUE)
@@ -387,26 +200,7 @@ llm_complete <- function(model, system_prompt, user) {
   reply
 }
 
-# Two failures seen from endpoints, neither of which a parse repair can fix:
-#   1. Chat-template tokens leaking into the reply (<|end_header_id|>,
-#      <|eot_id|>, a bare "assistant" line), seen from open-weight models on
-#      a shared endpoint. Stripped before parsing; harmless otherwise.
-#   2. The model echoing the prompt's example object, so every value is "...".
-#      It parses as valid JSON and would reach the app as a segment named
-#      "...". It is treated as a failed attempt, so it is retried.
-clean_model_reply <- function(txt) {
-  txt = gsub("<\\|[^|>]{1,40}\\|>", " ", txt, perl = TRUE)
-  txt = gsub("(?m)^\\s*(assistant|user|system)\\s*$", "", txt, perl = TRUE)
-  trimws(txt)
-}
-
-is_placeholder_reply <- function(obj) {
-  vals = unlist(obj, use.names = FALSE)
-  vals = vals[is.character(vals)]
-  !length(vals) || all(trimws(vals) %in% c("", "...", "\u2026"))
-}
-
-llm_json <- function(prompt, role = "worker", system_prompt = NULL,
+seg_llm_json <- function(prompt, role = "worker", system_prompt = NULL,
                      validate = NULL, pattern = "(?s)\\{.*\\}",
                      max_times = 3L, session_cap = 10L) {
 
@@ -422,7 +216,7 @@ llm_json <- function(prompt, role = "worker", system_prompt = NULL,
            "endpoint needs attention; further attempts would spend quota ",
            "without diagnosing it.", call. = FALSE)
     .llm_state$calls <- .llm_state$calls + 1L
-    raw = llm_complete(model, system_prompt, ask)
+    raw = seg_llm_complete(model, system_prompt, ask)
     # Which model and endpoint, and why the reply stopped, on every failure.
     # Put first, not last: R cuts long error messages short, and a
     #   degenerate reply is long, so a name at the end was lost.
@@ -493,7 +287,7 @@ llm_json <- function(prompt, role = "worker", system_prompt = NULL,
 #   names use role "worker"; everything else the default.
 llm_write <- function(prompt, fields, role = "pm") {
   system = ai_reflexes_prompt()
-  llm_json(prompt, role = role, system_prompt = system,
+  seg_llm_json(prompt, role = role, system_prompt = system,
            validate = validate_all(validate_fields(fields),
                                    validate_numbers(paste(system, prompt))))
 }
@@ -505,26 +299,7 @@ validate_all <- function(...) {
 }
 
 # Numbers in a model's prose that are not in what it was given are the
-#   commonest invention, so every number in the reply is looked for in the
-#   evidence: the request and its instructions. It passes when the evidence
-#   holds it at the precision written, or as a percentage of a proportion
-#   (0.312 in a table may be written 31% or 31.2%). "At the precision written"
-#   means within half a unit of the last digit, so 0.345 may be 35% or 34%:
-#   round() would refuse one of them, since R rounds a half to even.
-# The numbers in txt that the evidence does not hold. Also run on the
-#   analyst's edits on the review step.
-unknown_numbers <- function(txt, evidence) {
-  num = "-?[0-9]+([.][0-9]+)?"
-  ev = as.numeric(regmatches(evidence, gregexpr(num, evidence))[[1]])
-  found = regmatches(txt, gregexpr(num, txt))[[1]]
-  unique(purrr::discard(found, function(s) {
-    d = nchar(sub("^[^.]*[.]?", "", s))
-    x = as.numeric(s)
-    tol = 0.5 * 10^-d + 1e-9
-    any(abs(ev - x) <= tol) || any(abs(100 * ev - x) <= tol)
-  }))
-}
-
+#   commonest invention: unknown_numbers() (the shared R/llm.R) finds them.
 validate_numbers <- function(evidence) {
   function(obj) {
     txt = paste(unlist(purrr::keep(obj, is.character)), collapse = " ")
@@ -551,13 +326,13 @@ validate_fields <- function(need) {
 # One call per message. The reply is one JSON object of one of six types, each
 #   with the fields listed; R checks it before anything is shown, and no type
 #   can press a decision button.
-CHAT_TYPES <- list(explain = "text", point = c("text", "card"),
+WS_CHAT_TYPES <- list(explain = "text", point = c("text", "card"),
                    draft = c("text", "target", "value"), recode = c("text", "map"),
                    ask = "text", cannot = "text")
 
 # No digits here: the format is not evidence, but a number in an example is
 #   the kind of thing a model copies.
-CHAT_FORMAT <- paste(
+WS_CHAT_FORMAT <- paste(
   "REPLY FORMAT",
   "Return exactly one JSON object with a type and that type's fields; its text is at most about one hundred and twenty words unless the analyst asks for more detail:",
   '- {"type": "explain", "text": "..."}: explain, from FACTS and DECISIONS.',
@@ -574,31 +349,31 @@ CHAT_FORMAT <- paste(
 
 # The system prompt is the same on every turn: the reflexes, the chat's rules
 #   from the same file, and the reply format.
-chat_system_prompt <- function(rx = read_ai_reflexes())
+ws_chat_system_prompt <- function(rx = read_ai_reflexes())
   paste0(ai_reflexes_prompt(rx), "\n\nCHAT RULES (where they differ from the above, these hold)\n",
-         paste0("- ", rx$chat, collapse = "\n"), "\n\n", CHAT_FORMAT)
+         paste0("- ", rx$chat, collapse = "\n"), "\n\n", WS_CHAT_FORMAT)
 
 # Four delimited blocks. Item wording, labels, hypotheses and the message are
 #   untrusted text, so the delimiters are taken out of them first.
-chat_prompt <- function(facts, decisions, last, message) {
+ws_chat_prompt <- function(facts, decisions, last, message) {
   block = function(name, x) paste0(name, "\n<<<\n", gsub("<<<|>>>", "", x), "\n>>>")
   paste(block("FACTS", facts), block("DECISIONS", decisions),
         block("LAST", last %||% "None."), block("MESSAGE", message), sep = "\n\n")
 }
 
 # The one live call; tests replace it with a stub.
-chat_ask <- function(prompt, system_prompt)
-  llm_json(prompt, role = "pm", system_prompt = system_prompt, max_times = 1L)
+ws_chat_ask <- function(prompt, system_prompt)
+  seg_llm_json(prompt, role = "pm", system_prompt = system_prompt, max_times = 1L)
 
 # What is wrong with a reply, if anything: an unknown type, a missing field,
 #   or numbers that are not in FACTS or DECISIONS (kept apart, since those
 #   alone may still be shown, flagged).
-chat_problems <- function(obj, evidence) {
+ws_chat_problems <- function(obj, evidence) {
   type = as.character(obj$type %||% "")[1]
-  need = CHAT_TYPES[[type]]
+  need = WS_CHAT_TYPES[[type]]
   if (is.null(need) || !nzchar(type))
     return(list(problem = paste0("'", type, "' is not one of the reply types: ",
-                                 paste(names(CHAT_TYPES), collapse = ", "), ".")))
+                                 paste(names(WS_CHAT_TYPES), collapse = ", "), ".")))
   miss = purrr::keep(need, function(f) !length(unlist(obj[[f]])) ||
                        (f != "map" && !nzchar(paste(unlist(obj[[f]]), collapse = ""))))
   if (length(miss))
@@ -614,12 +389,12 @@ chat_problems <- function(obj, evidence) {
 # One message: a call, and one retry naming what was wrong. A second reply
 #   whose only fault is its numbers is shown flagged, never silently; any other
 #   second failure becomes cannot. An endpoint error is not retried.
-chat_reply <- function(prompt, evidence, system_prompt = chat_system_prompt(), ask = chat_ask) {
+ws_chat_reply <- function(prompt, evidence, system_prompt = ws_chat_system_prompt(), ask = ws_chat_ask) {
   one = function(p) {
     obj = tryCatch(ask(p, system_prompt), error = function(e) e)
     if (inherits(obj, "error"))
       return(list(problem = conditionMessage(obj), retry = grepl("^\\[", conditionMessage(obj))))
-    c(list(obj = obj, retry = TRUE), chat_problems(obj, evidence))
+    c(list(obj = obj, retry = TRUE), ws_chat_problems(obj, evidence))
   }
   r = one(prompt)
   if (is.null(r$problem)) return(r$obj)
@@ -684,101 +459,4 @@ model_key <- function(cfg, items, dimension, data) {
     n_keep = cfg$n_keep,
     K_range = as.integer(cfg$K_range),
     data = digest::digest(lapply(data[c(items, cfg$weight)], unclass))))
-}
-
-
-# ---- the key box -------------------------------------------------------
-
-# On Start here, because every feature that drafts names or prose needs a key.
-
-# WHERE TO GET A KEY -- replace the placeholder text below with the real
-#   instructions for your deployment before handing this to anyone.
-KEY_INSTRUCTIONS <- list(
-  where = "TODO: name the provider and the page to open, e.g. 'Sign in at <URL> and open Settings -> Keys'.",
-  create = "TODO: how to create a key, and which permissions or spending limit to set.",
-  models = "TODO: which models the key must be able to reach, and anything to enable first.",
-  cost   = "TODO: who pays, and what to do when the quota runs out.")
-
-
-mod_key_ui <- function(id) {
-  ns <- NS(id)
-  bslib::card(
-    class = "border-primary",
-    bslib::card_header("Your API key"),
-    uiOutput(ns("status")),
-    passwordInput(ns("key"), NULL, width = "100%",
-                  placeholder = "Paste your key here"),
-    div(actionButton(ns("save"), "Use this key and check it", class = "btn-primary"),
-        actionButton(ns("clear"), "Forget it")),
-    tags$p(class = "small text-muted mb-0",
-           "The check asks the endpoint for its list of models: no prompt is sent and ",
-           "it costs nothing. The key is kept for this session only. Without one the ",
-           "analysis still runs; you lose the chat and the drafted text, not the ",
-           "estimates."),
-    tags$details(
-      class = "small",
-      tags$summary("Where to get a key"),
-      tags$div(style = "white-space: pre-line;",
-               tags$p(KEY_INSTRUCTIONS$where),
-               tags$p(KEY_INSTRUCTIONS$create),
-               tags$p(KEY_INSTRUCTIONS$models),
-               tags$p(KEY_INSTRUCTIONS$cost))))
-}
-
-
-# check is llm_check_connection(); a test passes its own.
-mod_key_server <- function(id, state, check = llm_check_connection) {
-  moduleServer(id, function(input, output, session) {
-    token <- session$token
-    set <- reactiveVal(0L)
-    checked <- reactiveVal(NULL)
-    run_check <- function() checked(if (llm_key_available())
-      withProgress(message = "Checking the connection", value = 0.5, check()))
-
-    observeEvent(input$save, {
-      k <- trimws(input$key %||% "")
-      if (!nzchar(k)) {
-        showNotification("Nothing pasted.", type = "warning")
-        return()
-      }
-      llm_set_session_key(k)
-      updateTextInput(session, "key", value = "")
-      set(set() + 1L)
-      state$key_version <- (state$key_version %||% 0L) + 1L
-      run_check()
-    })
-
-    observeEvent(input$clear, {
-      llm_clear_session_key(token)
-      updateTextInput(session, "key", value = "")
-      set(set() + 1L)
-      state$key_version <- (state$key_version %||% 0L) + 1L
-      run_check()
-    })
-
-    # A key configured on the machine is checked once, when the session opens.
-    observeEvent(TRUE, run_check(), once = TRUE)
-
-    # Dropped when the tab closes rather than left in the registry for the
-    #   lifetime of the R process.
-    session$onSessionEnded(function() llm_clear_session_key(token))
-
-    output$status <- renderUI({
-      set()
-      mine <- !is.null(llm_session_key())
-      r <- checked()
-      if (!mine && !llm_server_key_set())
-        return(warn_box(tags$div(
-          "No key is set, so the drafted names and written sections are ",
-          "unavailable. Everything else works: the model still fits, the ",
-          "estimates and their margins are unaffected, and the report is ",
-          "written with generic names and no prose.")))
-      whose = if (mine) "The key you pasted is in use for this session. "
-              else "Using the key configured on this machine. "
-      if (is.null(r)) status_line("wait", whose, "The connection has not been checked.")
-      else if (isTRUE(r$ok)) status_line("ok", whose, r$message, " You can proceed.")
-      else status_line("bad", whose, r$message,
-                       " The analysis runs without it; drafting and the chat will not.")
-    })
-  })
 }

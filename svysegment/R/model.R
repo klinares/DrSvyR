@@ -652,7 +652,7 @@ resolve_collisions <- function(labels) {
     dplyr::mutate(K = dplyr::row_number()) |>
     dplyr::select(K, Label, Description)
 
-  arr = llm_json(prompt_harmonize(lab), role = "pm",
+  arr = seg_llm_json(prompt_harmonize(lab), role = "pm",
                  system_prompt = ai_reflexes_prompt(), pattern = "(?s)\\[.*\\]")
 
   new = purrr::map(arr, function(x) tibble::tibble(

@@ -400,8 +400,8 @@ stopifnot(WISE_LLM_WORK$max_tokens == 4000, llm_settings("sonnet")$max_tokens ==
           !grepl("may come from a different estimator", f10$c4, fixed = TRUE),
           grepl("may come from a different estimator", domain_prompt(s10, "q2"), fixed = TRUE),
           grepl("run on the same model-based estimates", card_facts(q10, "c4", "q2"), fixed = TRUE),
-          grepl("one hundred and twenty words", chat_system_prompt(), fixed = TRUE),
-          grepl("Rank 1 separates the segments most", chat_system_prompt(), fixed = TRUE))
+          grepl("one hundred and twenty words", ws_chat_system_prompt(), fixed = TRUE),
+          grepl("Rank 1 separates the segments most", ws_chat_system_prompt(), fixed = TRUE))
 cat("P4e. ceiling 4000; ranks said one way; card 4's facts name the estimator printed and tested\n")
 
 # P4g. The middle Methodology card's heading; drafted names in English, labels quoted whole.
@@ -409,8 +409,8 @@ mp10 = as.character(method_page())
 stopifnot(grepl("The sources of error it addresses", mp10, fixed = TRUE),
           grepl("What this tool is", mp10, fixed = TRUE), grepl("How it was tested", mp10, fixed = TRUE),
           grepl("Write the name and the description in English", ai_reflexes_prompt(), fixed = TRUE),
-          grepl("Write the name and the description in English", chat_system_prompt(), fixed = TRUE),
-          grepl("Write the name and the description in English", CHAT_FORMAT, fixed = TRUE))
+          grepl("Write the name and the description in English", ws_chat_system_prompt(), fixed = TRUE),
+          grepl("Write the name and the description in English", WS_CHAT_FORMAT, fixed = TRUE))
 cat("P4g. Methodology heading passed; drafted names in English with labels quoted whole\n")
 
 # P3-3. The validator, with canned replies.
@@ -433,14 +433,14 @@ q_down = function(p, s) stop("The endpoint refused the request for m (HTTP 404):
 unl = c(c1 = TRUE, c2 = TRUE, c3 = FALSE, c4 = FALSE)
 fail_map = chat_map(list(Low = "A", Mid = "B", High = "A", Top = NULL))
 p3 = c(
-  each_type = all(purrr::map_lgl(canned, function(o) !length(chat_problems(o, ev10)))),
-  unknown_type = grepl("not one of", chat_problems(list(type = "decide", text = "x"), ev10)$problem),
-  missing = grepl("needs: value", chat_problems(canned$draft[-4], ev10)$problem),
-  number = identical(chat_problems(bad_num, ev10)$numbers, "87"),
-  retried = identical(chat_reply("p", ev10, "s", q_fix), canned$explain) && calls_of(q_fix) == 2,
-  flagged = isTRUE(chat_reply("p", ev10, "s", q_flag)$flagged) && calls_of(q_flag) == 2,
-  cannot = chat_reply("p", ev10, "s", q_type)$type == "cannot" && calls_of(q_type) == 2,
-  no_retry = chat_reply("p", ev10, "s", q_down)$type == "cannot",
+  each_type = all(purrr::map_lgl(canned, function(o) !length(ws_chat_problems(o, ev10)))),
+  unknown_type = grepl("not one of", ws_chat_problems(list(type = "decide", text = "x"), ev10)$problem),
+  missing = grepl("needs: value", ws_chat_problems(canned$draft[-4], ev10)$problem),
+  number = identical(ws_chat_problems(bad_num, ev10)$numbers, "87"),
+  retried = identical(ws_chat_reply("p", ev10, "s", q_fix), canned$explain) && calls_of(q_fix) == 2,
+  flagged = isTRUE(ws_chat_reply("p", ev10, "s", q_flag)$flagged) && calls_of(q_flag) == 2,
+  cannot = ws_chat_reply("p", ev10, "s", q_type)$type == "cannot" && calls_of(q_type) == 2,
+  no_retry = ws_chat_reply("p", ev10, "s", q_down)$type == "cannot",
   point_open = chat_route(canned$point, unl)$card == "c2",
   point_locked = chat_route(utils::modifyList(canned$point, list(card = "3")), unl)$type == "explain",
   draft_kept = chat_route(canned$draft, unl, n_seg = 3L)$type == "draft",
@@ -467,8 +467,8 @@ cat("P3-4. one set of settings, Claude Sonnet 5.5 for both roles; 'work' and 'so
 
 # P3-5. The chat driven through the module, with the model call stubbed.
 seen = character(0)
-chat_ask0 = chat_ask
-chat_ask = function(prompt, system_prompt) {
+ws_chat_ask0 = ws_chat_ask
+ws_chat_ask = function(prompt, system_prompt) {
   seen <<- c(seen, prompt)
   stub_replies[[length(seen)]]
 }
@@ -534,7 +534,7 @@ shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate({
             !grepl("TASK\n", seen[8], fixed = TRUE))
 })
 Sys.unsetenv("ANTHROPIC_API_KEY")
-chat_ask = chat_ask0   # the app's own again
+ws_chat_ask = ws_chat_ask0   # the app's own again
 cat("P3-5. module drive, model stubbed: a message on each card, a draft name accepted,",
     "a failing then passing recode proposal taken through Apply\n")
 
@@ -589,15 +589,14 @@ stopifnot(grepl("Number of interviewers", html9, fixed = TRUE),
           !grepl("Number of interviewers", html12, fixed = TRUE))
 cat("P4-3. interviewer report with the quota box: workload facts, model-based, no margin of error\n")
 
-# P4-4. Start here builds without the removed cards.
-help_html = as.character(help_ui())
-stopifnot(!any(purrr::map_lgl(c("help_prompt_card", "help_reflexes_card", "help_example_prompt",
-                                "help_models", "help_flowchart"), exists)),
-          !grepl("AI reflexes: the skills|language models and their prompts|One segment, as sent",
-                 help_html),
-          grepl("Who decides what", help_html, fixed = TRUE),
-          grepl("No respondent record reaches a model", help_html, fixed = TRUE))
-cat("P4-4. Start here builds with no reference to the removed cards\n")
+# P4-4. Start here is the shared start_page(): four cards, the tool's text in
+#   its limits. Best practices moved to Methodology.
+start_html = as.character(start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key")))
+stopifnot(all(purrr::map_lgl(START_HEADINGS, grepl, x = start_html, fixed = TRUE)),
+          start_words(START_WHAT) <= START_WHAT_MAX_WORDS, length(START_STEPS_TEXT) == START_STEPS,
+          grepl("No respondent record and no standard error reaches a model", start_html, fixed = TRUE),
+          grepl("Best practices", as.character(method_page()), fixed = TRUE))
+cat("P4-4. Start here is start_page() within its limits; best practices are on Methodology\n")
 
 # P4b. DECISIONS carries the survey context, the research question and the 95
 #   percent line, so "95%" passes the number check on every card.
@@ -641,20 +640,104 @@ stopifnot(all(p4c))
 cat("P4c-1. degrees of freedom agree on the Design screen, the intervals, the domains and the",
     "report: documented 81, interviewer 83, groups 49\n")
 
-# P4c-2. Check design under another kind clears the intervals, so a report
-#   cannot carry one design's degrees of freedom into another's.
-shiny::testServer(mod_design_server, args = list(state = shiny::isolate({
-  s = new_state(); s$raw = raw; s$design_map = doc_map; s$design_kind = "documented"
-  s$design_quota = FALSE; s$design_dat = dd; s$measure = used$measure; s$domains = doms
-  s
-})), {
-  session$setInputs(kind = "interviewer", quota = FALSE, id = "idnum", interviewer = "upm",
-                    weight = "wt")
-  session$setInputs(check = 1)
-  stopifnot(is.null(state$measure), is.null(state$domains), state$design_kind == "interviewer",
-            state$design_checks$value[state$design_checks$check == "Degrees of freedom"] == "83")
+# ---- T2 Part A: the setup cards as fields ---------------------------------------
+# The file, the survey details, the design and the battery set through
+#   field_set() as the chat or the card's selectors do, applied by the setup
+#   module, must leave exactly what the Project, Design, Items and Review
+#   screens left: the same design frame, item frame and configuration.
+demo_name = basename(path)
+doc_value = c(list(kind = "documented", quota = "no"), as.list(doc_map))
+bat_value = list(items = items, na_codes = na, complete = "yes")
+shiny::testServer(mod_setup_server, args = list(state = shiny::isolate(new_state())), {
+  stopifnot(identical(field_next(APP_FIELDS, state)$id, "data"))
+  stopifnot(!length(field_set(state, APP_FIELDS, "data", demo_name, by = "chat")))
+  session$flushReact()
+  stopifnot(identical(dim(state$raw), dim(raw)), identical(state$data_file, demo_name),
+            identical(field_next(APP_FIELDS, state)$id, "survey"))
+  cat("T2a-1. the survey file set as a field is read, and the interview moves to the survey details\n")
+
+  # The design: proposed, not applied until Confirm, then the same frame.
+  stopifnot(grepl("Choose a column for: Stratum", field_set(state, APP_FIELDS, "design",
+                                                          list(kind = "documented", id = "idnum", psu = "upm", weight = "wt"))),
+            grepl("Not a column in the file: nonesuch", field_set(state, APP_FIELDS, "design",
+                                                                 utils::modifyList(doc_value, list(psu = "nonesuch")))))
+  stopifnot(!length(field_set(state, APP_FIELDS, "design", doc_value, by = "chat")))
+  session$flushReact()
+  stopifnot(is.null(state$design_dat), identical(field_slot(state, "design")$status, "proposed"))
+  stopifnot(!length(field_confirm(state, APP_FIELDS, "design")))
+  session$flushReact()
+  stopifnot(identical(state$design_dat, dd), identical(state$design_map, doc_map),
+            identical(state$design_kind, "documented"), identical(state$design_quota, FALSE),
+            identical(state$design_checks, design_checks(dd, "documented")))
+  cat("T2a-2. a design is refused by R with its reason, held until Confirm, then the same frame and checks\n")
+
+  # The battery, then the configuration, as Review wrote it.
+  stopifnot(!length(field_set(state, APP_FIELDS, "battery", bat_value)))
+  session$flushReact()
+  stopifnot(is.null(state$item_frame), is.null(state$cfg))
+  stopifnot(!length(field_confirm(state, APP_FIELDS, "battery")))
+  session$flushReact()
+  old = shiny::isolate({
+    s = new_state(); s$raw = raw; s$item_frame = fr; s$na_codes = na
+    s$design_map = doc_map; s$design_kind = "documented"; s$design_quota = FALSE; s$design_dat = dd
+    # As the Items screen set it with every box empty (": ", from
+    #   survey_context_text(); a known oddity kept as it was).
+    s$context = survey_context_text(purrr::map(SURVEY_FIELDS, function(x) "")); s$question = ""
+    build_cfg(s)
+  })
+  stopifnot(identical(state$item_frame, fr), identical(state$na_codes, na), !is.null(state$cfg_paths),
+            identical(state$cfg[setdiff(names(old), "out_dir")], old[setdiff(names(old), "out_dir")]))
+  cat("T2a-3. the battery is held until Confirm; then the item frame and the configuration are the old path's\n")
+
+  # The survey details: the analyst's words, not known left out.
+  state$chat_log <- list(list(who = "you", text = "It is the AmericasBarometer 2023."))
+  stopifnot(grepl("own words", field_set(state, APP_FIELDS, "survey", "AmericasBarometer survey of 2023", by = "chat")),
+            !length(field_set(state, APP_FIELDS, "survey", "the AmericasBarometer 2023", by = "chat")),
+            !length(field_set(state, APP_FIELDS, "question", SEG_NO_QUESTION, by = "chat")))
+  session$flushReact()
+  stopifnot(identical(state$context, "Survey: the AmericasBarometer 2023"), identical(state$question, ""),
+            identical(state$cfg$items, old$items))
+  cat("T2a-4. survey details are the analyst's words; not known leaves the question empty, as before\n")
+
+  # P4c-2, through the field: another kind clears the intervals and the
+  #   domains and keeps the search, and the configuration is written again.
+  state$measure <- list(x = 1); state$domains <- list(d = 1); state$search <- list(kept = TRUE)
+  int_value = list(kind = "interviewer", quota = "no", id = "idnum", interviewer = "upm", weight = "wt")
+  stopifnot(!length(field_set(state, APP_FIELDS, "design", int_value)))
+  session$flushReact()
+  # Proposed: the old design is no longer used, so the intervals go now, as on
+  #   today's Check design; the search stays; nothing runs on the new one yet.
+  stopifnot(is.null(state$measure), is.null(state$cfg), is.null(state$design_dat),
+            identical(state$search, list(kept = TRUE)), identical(state$ws_cleared$c1, "the design changed on its card"))
+  stopifnot(!length(field_confirm(state, APP_FIELDS, "design")))
+  session$flushReact()
+  stopifnot(is.null(state$measure), is.null(state$domains), identical(state$search, list(kept = TRUE)),
+            state$design_kind == "interviewer", identical(state$cfg$design_kind, "interviewer"),
+            state$design_checks$value[state$design_checks$check == "Degrees of freedom"] == "83",
+            identical(state$ws_cleared$c1, "the design changed on its card"))
+  cat("P4c-2. a design of another kind, once proposed, clears the intervals and the domains and keeps the",
+      "search; once confirmed, the configuration is written again\n")
+
+  # Another file makes the design and the battery stale: nothing is used.
+  state$files <- list(other.sav = path)
+  stopifnot(!length(field_set(state, APP_FIELDS, "data", "other.sav")))
+  session$flushReact()
+  stopifnot(is.null(field_value(state, "design")), is.null(state$design_dat), is.null(state$cfg),
+            is.null(state$item_frame), identical(card_state("design", APP_FIELDS, state), "stale"))
+  cat("T2a-5. another file makes the design and the battery stale; the configuration is cleared\n")
 })
-cat("P4c-2. Check design with another kind clears the intervals and the domains\n")
+
+# The chat on the setup cards: its facts carry names, labels and counts, no
+#   respondent row; the template's contract test passes on this tool.
+facts_t2 = shiny::isolate({
+  s = new_state(); field_set(s, APP_FIELDS, "data", demo_name); tool_facts(s)
+})
+stopifnot(grepl("respondents", facts_t2), grepl("QUESTIONS THAT CAN BE IN A BATTERY", facts_t2, fixed = TRUE),
+          grepl("estratopri", facts_t2), !grepl("NA, NA", facts_t2))
+source("tests/contract.R")
+contract_res = contract_check(".")
+stopifnot(all(contract_res$ok))
+cat("T2a-6. the setup facts hold names and counts; the contract test passes, all eight rules\n")
 
 # 8. The app object builds the way Connect loads it. Last of the quick checks:
 #   it re-runs app.R, which resets the work folder.

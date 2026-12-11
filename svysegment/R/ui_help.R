@@ -1,6 +1,6 @@
-# ui_help.R: the Start here tab, in cards (what the method is and the problem
-# it solves, who decides what, how to use the tool, and best practice), and
-# the content of the Methodology tab. The office logo is in ui_shell.R.
+# ui_help.R: the content of the Methodology tab, and the best practices shown
+# on it. Start here is the shared start_page() (R/shell.R), with the text in
+# R/fields_svysegment.R.
 #
 # The method report is the PDF in www/reports/, which Shiny serves at
 # reports/ with no resource path to register.
@@ -8,88 +8,36 @@
 # Bold text followed by punctuation, without the space HTML would put between.
 b_ <- function(x) tags$strong(x, .noWS = "after")
 
-# key is the key box (mod_key_ui()), which sits at the top beside a short
-#   account of the tool. The method and its testing are on Methodology; what a
-#   number on a card means is a question for the chat.
-help_ui <- function(key = NULL) {
-  tagList(
-    bslib::layout_columns(
-      col_widths = c(7, 5),
-      bslib::card(
-        bslib::card_header("What this tool does"),
-        tags$p(
-          "It finds a small number of ", b_("types of respondent"), ", called ",
-          "segments, in a set of related survey questions, places each respondent ",
-          "in the segment their answers fit best, and compares how common each ",
-          "segment is across groups such as region, age or education. Every ",
-          "interval is computed from the design the file records."),
-        tags$p(class = "small text-muted mb-0",
-               "The method is on the Methodology page. With a key, the chat on the ",
-               "right answers questions about the open card.")),
-      key),
-
-    bslib::layout_columns(
-      col_widths = c(7, 5),
-      bslib::card(
-        bslib::card_header("Using the tool"),
-        tags$ol(class = "mb-2",
-          tags$li(tags$strong("Setup."), " Upload a file or use the demonstration ",
-                  "survey, say how the sample was drawn, choose the questions and ",
-                  "write your research question, then approve the plan."),
-          tags$li(tags$strong("Workspace."), " Four cards, each opening once the one ",
-                  "before is decided: how many segments, which items, their names, ",
-                  "and the groups to compare."),
-          tags$li(tags$strong("Download."), " The report is the one download. You review ",
-                  "any drafted paragraph first.")),
-        tags$p(class = "small text-muted mb-0",
-               "Closing or refreshing this tab ends the session and deletes its ",
-               "work, so download the report first. The search on the Workspace ",
-               "takes a few minutes; leave the tab open while it runs.")),
-      bslib::card(
-        bslib::card_header("Who decides what"),
-        tags$ul(class = "small mb-0",
-          tags$li(tags$strong("You make every decision."), " Each is recorded with the ",
-                  "evidence you had in front of you."),
-          tags$li(tags$strong("R computes every number"), " and decides which groups differ."),
-          tags$li(tags$strong("The chat explains and drafts."), " It cannot press a button."),
-          tags$li(tags$strong("No respondent record reaches a model,"), " and no standard ",
-                  "error: only summaries R has already computed."),
-          tags$li(tags$strong("Drafted paragraphs are marked"), " in the report until you ",
-                  "review them. The model's instructions are in ",
-                  tags$a(href = "ai_reflexes.md", target = "_blank", "ai_reflexes.md"), ".")))),
-
-    bslib::accordion(
-      open = FALSE, class = "mb-3",
-      bslib::accordion_panel(
-        "Best practices",
-        tags$ul(class = "small",
-          tags$li(tags$strong("Write the research question first."), " On Items, ",
-                  "before you see any result. A question written afterwards tends to ",
-                  "be the one the results happen to answer."),
-          tags$li(tags$strong("Choose a coherent battery."), " Several questions ",
-                  "about one subject, with the same kind of answer scale. Drop a ",
-                  "question nearly everyone answers the same way; it cannot tell ",
-                  "people apart."),
-          tags$li(tags$strong("Pick the number of segments on more than one ",
-                              "number."), " Prefer the size where the criterion ",
-                  "levels off, every segment is a meaningful share of the population, ",
-                  "and the profiles differ in ways you can describe."),
-          tags$li(tags$strong("Check the model fits the battery."), " If people ",
-                  "differ mostly in how much they agree with everything, a single ",
-                  "scale describes them better than types. Card 2 shows this; read ",
-                  "it before naming anything."),
-          tags$li(tags$strong("Name from the profile, not the hope."), " A name ",
-                  "should be true of the plot beside it."),
-          tags$li(tags$strong("Write the hypothesis before the comparison."), " The ",
-                  "report prints it beside the result, and counts every variable you ",
-                  "examined."),
-          tags$li(tags$strong("Describe, do not explain."), " A segment that is more ",
-                  "common in one group says who is in it, not why."),
-          tags$li(tags$strong("Go back sparingly."), " Removing a question to ",
-                  "improve the fit tunes the model to this sample. The report says so."),
-          tags$li(tags$strong("Share the report, not screenshots."), " It carries ",
-                  "the decisions, the evidence behind each, and the caveats.")))))
-}
+# Best practices, from what was the Start here page; on Methodology, under the
+#   three cards.
+best_practices <- function()
+  bslib::card(bslib::card_header("Best practices"), tags$ul(class = "small",
+    tags$li(tags$strong("Write the research question first."), " On the survey card, ",
+            "before you see any result. A question written afterwards tends to ",
+            "be the one the results happen to answer."),
+    tags$li(tags$strong("Choose a coherent battery."), " Several questions ",
+            "about one subject, with the same kind of answer scale. Drop a ",
+            "question nearly everyone answers the same way; it cannot tell ",
+            "people apart."),
+    tags$li(tags$strong("Pick the number of segments on more than one ",
+                        "number."), " Prefer the size where the criterion ",
+            "levels off, every segment is a meaningful share of the population, ",
+            "and the profiles differ in ways you can describe."),
+    tags$li(tags$strong("Check the model fits the battery."), " If people ",
+            "differ mostly in how much they agree with everything, a single ",
+            "scale describes them better than types. Card 2 shows this; read ",
+            "it before naming anything."),
+    tags$li(tags$strong("Name from the profile, not the hope."), " A name ",
+            "should be true of the plot beside it."),
+    tags$li(tags$strong("Write the hypothesis before the comparison."), " The ",
+            "report prints it beside the result, and counts every variable you ",
+            "examined."),
+    tags$li(tags$strong("Describe, do not explain."), " A segment that is more ",
+            "common in one group says who is in it, not why."),
+    tags$li(tags$strong("Go back sparingly."), " Removing a question to ",
+            "improve the fit tunes the model to this sample. The report says so."),
+    tags$li(tags$strong("Share the report, not screenshots."), " It carries ",
+            "the decisions, the evidence behind each, and the caveats.")))
 
 # One link per method report found in www/reports/.
 help_reports <- function() {
@@ -104,10 +52,11 @@ help_reports <- function() {
 }
 
 # ---- the Methodology tab ------------------------------------------------------
-# The three cards every DrSvyR tool ends with (method_ui() in ui_shell.R):
+# The three cards every DrSvyR tool ends with (method_ui() in shell.R):
 #   what the tool is, the sources of error it addresses, and how it was tested.
 method_page <- function() method_ui(
   addresses_heading = "The sources of error it addresses",
+  more = best_practices(),
   what = tagList(
     tags$p("svysegment finds a small number of types of respondent in a battery of ",
            "related survey questions, places each respondent in the type their answers ",

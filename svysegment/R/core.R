@@ -76,15 +76,6 @@ assert_outside_repo <- function(path) {
 
 WISE_SUBDIRS <- c("data", "docs", "decisions", "cache", "output")
 
-# The app's tabs, in order. Here rather than in app.R because modules use
-#   them to move the analyst (state$goto), and R/ cannot see app.R's objects.
-#   Start here is first so it is where the app opens.
-WISE_TABS <- c("Start here", "1. Project", "2. Design", "3. Items",
-               "4. Review", "5. Workspace")
-# The pages across the bar. The four numbered steps are inside Setup; Workspace
-#   keeps its WISE_TABS value so state$goto still names it.
-WISE_PAGES <- c("Start here", "Setup", "Workspace", "Methodology")
-
 .wise <- new.env(parent = emptyenv())
 .wise$work_dir <- NULL      # the no-Shiny case: a script, a test, one user
 .wise$sessions <- list()    # browser token -> folder, for a shared server
@@ -218,10 +209,8 @@ survey_context_text <- function(info) {
 #   dplyr or survey internals that mean nothing to an analyst.
 
 # purrr and rlang wrap an error raised inside map() in one that names the
-#   index, and keep the original as $parent. The innermost error is the cause.
-root_cause <- function(e)
-  if (inherits(e$parent, "condition")) root_cause(e$parent) else e
-
+#   index, and keep the original as $parent. The innermost error is the cause:
+#   root_cause(), in the shared R/llm.R.
 # The returned object is shaped exactly like try()'s, so every existing call
 #   site keeps working and simply gets a better message.
 wise_try <- function(expr, what = "This step") {
@@ -371,7 +360,7 @@ log_decision <- function(which, heading, decision, evidence = NULL,
 
 # A table rendered as markdown, for the evidence block. Kept here rather than
 #   pulling in a formatting package for one job.
-log_table <- function(df) {
+md_table <- function(df) {
   hdr = paste0("| ", paste(names(df), collapse = " | "), " |")
   sep = paste0("| ", paste(rep("---", ncol(df)), collapse = " | "), " |")
   rows = purrr::map_chr(seq_len(nrow(df)), function(i)

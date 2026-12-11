@@ -20,14 +20,14 @@ chat_checks = TRUE
 #   and reply as the model returned it are kept and printed at the end.
 call_log = list()
 out_tokens = function() tryCatch(sum(ellmer::token_usage()$output), error = function(e) NA_real_)
-llm_complete0 = llm_complete
-llm_complete = function(model, system_prompt, user) {
+seg_llm_complete0 = seg_llm_complete
+seg_llm_complete = function(model, system_prompt, user) {
   if (length(call_log) >= 15L)
     rlang::abort("The 15-call ceiling of tests/llm_check.R is reached; nothing was sent.",
                  class = "llm_client_error")
   before = out_tokens()
   call_log[[length(call_log) + 1L]] <<- list(finish = "no reply", out = NA_real_, text = "")
-  raw = llm_complete0(model, system_prompt, user)
+  raw = seg_llm_complete0(model, system_prompt, user)
   call_log[[length(call_log)]] <<- list(finish = attr(raw, "finish"), out = out_tokens() - before,
                                         text = as.character(raw))
   raw
@@ -120,7 +120,7 @@ ask_chat = function(name, state, card, msg, domain = NULL, expect = NULL) {
   if (length(call_log) >= 15L) return(cat(name, ": skipped, the call budget is spent\n"))
   facts = card_facts(state, card, domain); dec = chat_decisions(state)
   before = length(call_log)
-  rep = chat_reply(chat_prompt(facts, dec, NULL, msg), paste(facts, dec))
+  rep = ws_chat_reply(ws_chat_prompt(facts, dec, NULL, msg), paste(facts, dec))
   n = length(call_log) - before
   results[[name]] <<- list(type = rep$type, first = n == 1, flagged = isTRUE(rep$flagged), rep = rep)
   cat(sprintf("\n--- %s (card %s): type %s, %s%s ---\n%s\n", name, card, rep$type,

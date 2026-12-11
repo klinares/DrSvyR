@@ -147,12 +147,12 @@ card_facts <- function(state, card, domain = NULL) {
   lines = function(...) paste(c(...), collapse = "\n")
   if (identical(card, "c1") && !is.null(state$search))
     return(lines("ONE ROW PER COUNT FITTED (point estimates; rank 1 on BIC is the lowest BIC)",
-                 log_table(size_facts(state$search$stats, sum(state$item_frame$in_analysis)))))
+                 md_table(size_facts(state$search$stats, sum(state$item_frame$in_analysis)))))
   if (identical(card, "c2") && !is.null(state$model)) {
     r = item_ranks(state$model$diag)
     return(lines("HOW FAR EACH ITEM SEPARATES THE SEGMENTS (rank 1 separates them most, the last rank least)", paste0("  ", r$items),
                  "PAIRS THE SEGMENTS ACCOUNT FOR LEAST WELL", paste0("  ", r$pairs),
-                 "LEVEL AGAINST PATTERN", log_table(state$model$diag$ratio)))
+                 "LEVEL AGAINST PATTERN", md_table(state$model$diag$ratio)))
   }
   if (identical(card, "c3") && !is.null(state$model))
     return(lines(purrr::map_chr(seq_along(state$model$fit$pi), function(k) paste0(
@@ -229,8 +229,9 @@ chat_bubble <- function(m)
 
 # ---- the page ---------------------------------------------------------------
 
-# The chat, docked on the right of every page by the shell (app.R). Same
-#   module as the cards, so its ids are the Workspace's.
+# The Workspace's own chat, beside its four cards on the Segments tab (the
+#   shared chat is docked on the right). Same module as the cards, so its ids
+#   are the Workspace's.
 mod_workspace_chat_ui <- function(id) {
   ns <- NS(id)
   div(class = "ws-chat", id = ns("chat"),
@@ -245,52 +246,61 @@ mod_workspace_chat_ui <- function(id) {
 mod_workspace_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    # point marks the rows of the card it opens that start with the given text.
-    tags$script(HTML("Shiny.addCustomMessageHandler('ws-mark', function(m) {
+    # point marks the rows of the card it opens that start with the given text;
+    #   open scrolls to a card and opens its details; a click on a card makes it
+    #   the one the chat answers about (input$cards).
+    tags$script(HTML(paste0("Shiny.addCustomMessageHandler('ws-mark', function(m) {
       document.querySelectorAll('.ws-mark').forEach(function(e) { e.classList.remove('ws-mark'); });
-      var c = document.querySelector('.accordion-item[data-value=\"' + m.card + '\"]');
+      var c = document.getElementById('", ns("card_"), "' + m.card);
       if (c) c.querySelectorAll('tr, li').forEach(function(e) {
         if (e.textContent.trim().toLowerCase().indexOf(m.row.toLowerCase()) === 0) e.classList.add('ws-mark'); });
-    });")),
+    });
+    Shiny.addCustomMessageHandler('ws-open', function(m) {
+      var c = document.getElementById('", ns("card_"), "' + m.card);
+      if (!c) return;
+      c.querySelectorAll('details.app-card-more').forEach(function(d) { d.open = true; });
+      c.scrollIntoView({behavior: 'smooth', block: 'start'});
+    });
+    document.addEventListener('mousedown', function(ev) {
+      var c = ev.target.closest('.ws-card');
+      if (c) Shiny.setInputValue('", ns("cards"), "', c.dataset.card);
+    });"))),
     uiOutput(ns("gate")),
     div(class = "ws-strip",
         uiOutput(ns("strip"), inline = TRUE),
         div(class = "ms-auto", uiOutput(ns("download"), inline = TRUE))),
-    div(class = "ws-cards", bslib::accordion(
-      id = ns("cards"), multiple = FALSE, open = "c1",
-      bslib::accordion_panel(WS_CARDS[["c1"]], value = "c1", ws_card(
-        uiOutput(ns("note_c1")),
-        hover_plot(ns("sizes"), "320px"),
-        tagList(uiOutput(ns("fit_ui")), uiOutput(ns("facts_ui")), uiOutput(ns("use_ui"))),
-        tagList(hover_plot(ns("bic"), "300px"), tableOutput(ns("stats"))))),
-      bslib::accordion_panel(WS_CARDS[["c2"]], value = "c2", ws_card(
-        uiOutput(ns("note_c2")),
-        hover_plot(ns("items_plot"), "420px"),
-        uiOutput(ns("items_ui")),
-        uiOutput(ns("items_ev")))),
-      bslib::accordion_panel(WS_CARDS[["c3"]], value = "c3", ws_card(
-        uiOutput(ns("note_c3")),
-        hover_plot(ns("names_plot"), "420px"),
-        uiOutput(ns("names_ui")),
-        uiOutput(ns("names_ev")))),
-      bslib::accordion_panel(WS_CARDS[["c4"]], value = "c4", ws_card(
-        uiOutput(ns("note_c4")),
-        uiOutput(ns("dom_list")),
-        tagList(uiOutput(ns("add_ui")), uiOutput(ns("recode_ui")),
-                uiOutput(ns("check_ui"))),
-        uiOutput(ns("dom_ev")))))))
+    bslib::layout_columns(
+      col_widths = c(8, 4),
+      div(class = "ws-cards", purrr::map(names(WS_CARDS), function(k)
+        div(id = ns(paste0("card_", k)), class = "ws-card", `data-card` = k, uiOutput(ns(paste0("card_ui_", k)))))),
+      # The Workspace's own chat, on these four cards until Part B moves them
+      #   to the shared chat docked on the right.
+      bslib::card(class = "ws-old-chat", mod_workspace_chat_ui(id))))
 }
+
+# Each card's body, as the accordion panel held it: the outputs the server fills.
+ws_card_body <- function(ns, k) switch(k,
+  c1 = ws_card(uiOutput(ns("note_c1")), hover_plot(ns("sizes"), "320px"),
+               tagList(uiOutput(ns("fit_ui")), uiOutput(ns("facts_ui")), uiOutput(ns("use_ui"))),
+               tagList(hover_plot(ns("bic"), "300px"), tableOutput(ns("stats")))),
+  c2 = ws_card(uiOutput(ns("note_c2")), hover_plot(ns("items_plot"), "420px"), uiOutput(ns("items_ui")),
+               uiOutput(ns("items_ev"))),
+  c3 = ws_card(uiOutput(ns("note_c3")), hover_plot(ns("names_plot"), "420px"), uiOutput(ns("names_ui")),
+               uiOutput(ns("names_ev"))),
+  c4 = ws_card(uiOutput(ns("note_c4")), uiOutput(ns("dom_list")),
+               tagList(uiOutput(ns("add_ui")), uiOutput(ns("recode_ui")), uiOutput(ns("check_ui"))),
+               uiOutput(ns("dom_ev"))))
 
 mod_workspace_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     calls0 <- .llm_state$calls   # the counter is per process; this session's share
-    keyed <- reactive({ state$key_version; llm_key_available() })
+    keyed <- reactive({ state$key_ok; llm_key_available() })
     labs <- reactive(state$labels$Label %||% paste("Group", seq_along(state$model$fit$pi)))
 
     output$gate <- renderUI({
       if (is.null(state$cfg))
-        tags$p(class = "text-muted", "Approve the configuration on 4. Review first.")
+        tags$p(class = "text-muted", "Confirm the design and the battery above first; the four cards follow.")
     })
 
     # ---- cards: decided, locked, cleared ------------------------------------
@@ -322,25 +332,42 @@ mod_workspace_server <- function(id, state) {
       state$ws_cleared <- cl
     }
 
-    title_of <- function(i) {
+    summary_of <- function(i) {
       d = decided(); k = names(WS_CARDS)[i]
       what = if (i > 1 && !d[[i - 1]]) paste("Waiting on step", i - 1)
       else switch(k,
         c1 = if (d[[1]]) paste0(state$dimension, " segments, from counts ",
                                 min(state$cfg$K_range), " to ", max(state$cfg$K_range))
-             else if (!is.null(state$search)) "fitted; choose a count" else "not fitted yet",
-        c2 = if (d[[2]]) paste0("kept ", length(state$cfg$items), " items")
-             else "keep or refit",
-        c3 = if (d[[3]]) paste(labs(), collapse = ", ") else "name the segments",
-        c4 = if (d[[4]]) paste(length(state$domains), "compared") else "add a variable")
+             else if (!is.null(state$search)) "Fitted; choose a count." else "Not fitted yet.",
+        c2 = if (d[[2]]) paste0("Kept ", length(state$cfg$items), " items.")
+             else "Keep or refit.",
+        c3 = if (d[[3]]) paste(labs(), collapse = ", ") else "Name the segments.",
+        c4 = if (d[[4]]) paste(length(state$domains), "compared.") else "Add a variable.")
       cleared = state$ws_cleared[[k]]
-      paste0(WS_CARDS[[k]], " — ",
-             if (!is.null(cleared) && !d[[i]]) paste0(what, " (cleared: ", cleared, ")") else what)
+      if (!is.null(cleared) && !d[[i]]) paste0(what, " (cleared: ", cleared, ")") else what
     }
 
-    observe(purrr::walk(seq_along(WS_CARDS), function(i)
-      bslib::accordion_panel_update("cards", target = names(WS_CARDS)[i],
-                                    title = title_of(i))))
+    # A card's state: waiting until the configuration is written and the card
+    #   before is decided; confirmed once decided (card 4 stays open, since
+    #   domains are added one after another); stale when it was cleared.
+    state_of <- function(i) {
+      d = decided(); k = names(WS_CARDS)[i]
+      if (is.null(state$cfg) || (i > 1 && !d[[i - 1]])) "waiting"
+      else if (d[[i]] && k != "c4") "confirmed"
+      else if (!is.null(state$ws_cleared[[k]]) && !d[[i]]) "stale"
+      else "open"
+    }
+
+    # Redrawn only when the card's state or summary line changes: a redraw
+    #   recreates the outputs inside it.
+    purrr::walk(seq_along(WS_CARDS), function(i) {
+      k = names(WS_CARDS)[i]
+      key = settled(function() list(state = state_of(i), summary = summary_of(i)))
+      output[[paste0("card_ui_", k)]] <- renderUI({
+        x = key()
+        app_card(WS_CARDS[[k]], x$summary, if (x$state != "waiting") ws_card_body(ns, k), x$state)
+      })
+    })
 
     purrr::walk(names(WS_CARDS), function(k) output[[paste0("note_", k)]] <- renderUI({
       why = state$ws_cleared[[k]]
@@ -348,16 +375,17 @@ mod_workspace_server <- function(id, state) {
         warn_box(tags$strong("Cleared."), " This card was emptied because ", why, ".")
     }))
 
-    # A locked card is closed again as soon as it is opened.
-    observeEvent(input$cards, {
-      i = match(input$cards[1], names(WS_CARDS))
-      if (is.na(i) || i == 1 || all(decided()[seq_len(i - 1)])) return()
-      j = which(!decided())[1]
-      bslib::accordion_panel_set("cards", names(WS_CARDS)[j])
-      showNotification(paste0("Card ", i, " opens once step ", j, " is decided."),
-                       type = "message")
+    # The card the chat answers about: the one last clicked, if it is open,
+    #   else the first card not yet decided.
+    unlocked <- function() rlang::set_names(!is.null(state$cfg) & cumprod(c(TRUE, decided()[1:3])) == 1,
+                                            names(WS_CARDS))
+    focus <- reactive({
+      k = input$cards[1] %||% ""
+      if (isTRUE(unlocked()[k])) return(k)
+      open = names(WS_CARDS)[unlocked() & !decided()]
+      if (length(open)) open[1] else if (is.null(state$cfg)) "c1" else "c4"
     })
-    open_card <- function(k) bslib::accordion_panel_set("cards", k)
+    open_card <- function(k) session$sendCustomMessage("ws-open", list(card = k))
 
     # ---- the chat -------------------------------------------------------------
     # One call per message, never automatic: opening a card sends nothing. A
@@ -365,7 +393,6 @@ mod_workspace_server <- function(id, state) {
     #   analyst presses a button, and no reply can press one.
     chat_log <- reactiveVal(list())
     chat_draft <- reactiveVal(NULL)
-    unlocked <- function() rlang::set_names(cumprod(c(TRUE, decided()[1:3])) == 1, names(WS_CARDS))
     open_dom <- function() intersect(input$doms[1], names(state$domains))
 
     output$chat_log <- renderUI({
@@ -375,7 +402,7 @@ mod_workspace_server <- function(id, state) {
     })
 
     output$chat_suggest <- renderUI({
-      q = CHAT_SUGGESTED[[input$cards[1] %||% ""]]
+      q = CHAT_SUGGESTED[[focus()]]
       req(keyed(), q)
       div(class = "d-flex flex-column gap-1 my-2", purrr::imap(q, function(s, i)
         row_button("chat_pick", i, s, "btn-sm btn-outline-secondary text-start")))
@@ -385,15 +412,15 @@ mod_workspace_server <- function(id, state) {
       msg = trimws(msg %||% "")
       if (!nzchar(msg)) return()
       if (!keyed()) return(showNotification("The chat needs a key.", type = "warning"))
-      card = input$cards[1] %||% ""
+      card = focus()
       facts = card_facts(state, card, open_dom())
       dec = chat_decisions(state)
       evidence = paste(facts, dec)
       prev = utils::tail(chat_log(), 2)
-      prompt = chat_prompt(facts, dec, if (length(prev) == 2)
+      prompt = ws_chat_prompt(facts, dec, if (length(prev) == 2)
         paste0("Analyst: ", prev[[1]]$text, "\nYou: ", prev[[2]]$text), msg)
       d = state$domain_draft
-      rep = withProgress(message = "Asking", value = 0.5, chat_reply(prompt, evidence))
+      rep = withProgress(message = "Asking", value = 0.5, ws_chat_reply(prompt, evidence))
       rep = chat_route(rep, unlocked(), card == "c4" && !is.null(d) && !d$cut,
                        if (isTRUE(state$items_decided)) length(state$model$fit$pi) else 0L, open_dom())
       if (rep$type == "recode") rep = chat_recode(rep, prompt, evidence)
@@ -411,14 +438,14 @@ mod_workspace_server <- function(id, state) {
       updateTextAreaInput(session, "chat_msg", value = "")
     })
     observeEvent(input$chat_pick,
-                 chat_send(CHAT_SUGGESTED[[input$cards[1] %||% "c1"]][as.integer(input$chat_pick)]))
+                 chat_send(CHAT_SUGGESTED[[focus()]][as.integer(input$chat_pick)]))
 
     # A proposed map goes through check_map(); if it fails, one more call with
     #   the failures, then cannot. A passing map fills the boxes and no more.
     chat_recode <- function(rep, prompt, evidence) {
       f = run_check(chat_map(rep$map))
       if (length(f)) {
-        rep2 = chat_reply(paste0(prompt, "\n\nYOUR MAP FAILED THESE CHECKS\n", paste(f, collapse = "\n")),
+        rep2 = ws_chat_reply(paste0(prompt, "\n\nYOUR MAP FAILED THESE CHECKS\n", paste(f, collapse = "\n")),
                           evidence)
         if (identical(rep2$type, "recode")) { rep = rep2; f = run_check(chat_map(rep$map)) }
       }
@@ -646,7 +673,7 @@ mod_workspace_server <- function(id, state) {
     }
     profile_label <- function(r) sprintf("%s, %s: %.2f (%.2f to %.2f)", as.character(r$group), as.character(r$item), r$value, r$lo, r$hi)
 
-    hover_chart("sizes", reactive({ req(state$search); plot_sizes(state$search, APP_PLOT_ACCENT, APP_PLOT_BG) }), function(r)
+    hover_chart("sizes", reactive({ req(state$search); results_shown(state); plot_sizes(state$search, APP_PLOT_ACCENT, APP_PLOT_BG) }), function(r)
       sprintf("%s segments: one is %.0f%% of the population", as.character(r$K), 100 * r$share))
 
     output$facts_ui <- renderUI({
@@ -691,7 +718,7 @@ mod_workspace_server <- function(id, state) {
       log_decision("dimension", paste0("Number of groups: ", K),
         decision = paste0("The analyst chose ", K, " groups, before any ",
                           "interpretation of the evidence was offered."),
-        evidence = log_table(state$search$stats))
+        evidence = md_table(state$search$stats))
       open_card("c2")
     })
 
@@ -750,7 +777,7 @@ mod_workspace_server <- function(id, state) {
       if (wise_failed(new_fr)) return()
       log_decision("iterations",
                    paste0("Round ", iteration_count() + 1, ": removed ", paste(drop, collapse = ", ")),
-                   decision = why, evidence = log_table(state$model$diag$discrimination))
+                   decision = why, evidence = md_table(state$model$diag$discrimination))
       state$item_drops <- dplyr::bind_rows(state$item_drops, tibble(
         items = paste(drop, collapse = ", "), reason = why, count_before = state$dimension))
       clear_from(1, "the items changed on card 2")
@@ -776,7 +803,7 @@ mod_workspace_server <- function(id, state) {
       log_decision("dimension", "Model accepted",
         decision = paste0(state$dimension, " groups accepted after ", iteration_count(),
                           " round(s) of item removal."),
-        evidence = log_table(state$model$diag$discrimination))
+        evidence = md_table(state$model$diag$discrimination))
       open_card("c3")
     })
 
@@ -871,7 +898,7 @@ mod_workspace_server <- function(id, state) {
         decision = if (src == "analyst") "The analyst wrote the names; none were drafted."
           else if (changed) "The analyst edited the drafted names."
           else "The analyst accepted every drafted name unchanged.",
-        evidence = log_table(edited))
+        evidence = md_table(edited))
 
       # Scoring has no screen of its own. Names change nothing computed, so a
       #   renaming keeps the scores and the domains already estimated.
@@ -888,7 +915,7 @@ mod_workspace_server <- function(id, state) {
           decision = paste0(res$coverage$n[3], " of ", res$coverage$n[1],
                             " respondents scored; the measurement model was fitted on ",
                             res$coverage$n[2], "."),
-          evidence = log_table(res$coverage))
+          evidence = md_table(res$coverage))
       }
       open_card("c4")
     })
@@ -1009,7 +1036,7 @@ mod_workspace_server <- function(id, state) {
       req(d, !d$cut)
       sub = dplyr::filter(d$values, !nonresponse)
       ask = function(failures) {
-        res = llm_json(prompt_demo_grouping(d$variable, d$label, sub, state$context %||% "",
+        res = seg_llm_json(prompt_demo_grouping(d$variable, d$label, sub, state$context %||% "",
                                             isTRUE(input$ordered), failures),
                        role = "pm", system_prompt = ai_persona(),
                        validate = validate_fields("groups"))
@@ -1087,7 +1114,7 @@ mod_workspace_server <- function(id, state) {
                                      if (nrow(res$excluded)) paste0(" Excluded from this comparison: ",
                                        paste0(res$excluded$value, " (", res$excluded$n, ")",
                                               collapse = ", "), ".")),
-                   evidence = log_table(res$audit))
+                   evidence = md_table(res$audit))
     })
 
     read_one <- function(v) {

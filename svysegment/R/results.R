@@ -794,20 +794,20 @@ model_evidence <- function(state) {
       "times as wide as unweighted ones."), dw$estimator, ratio),
     block("THE BATTERY (variable: question)", items),
     block("THE SEARCH (one row per number of segments fitted)",
-          log_table(state$search$stats)),
+          md_table(state$search$stats)),
     block(sprintf("THE CHOSEN MODEL: %d segments, chosen by the analyst", state$dimension),
           sprintf("  Relative entropy %.2f (1 = every respondent clearly in one segment).",
                   d$entropy),
           if (!is.null(m)) c("  Segment shares of the population, with 95% intervals:",
-                             log_table(m$shares)),
+                             md_table(m$shares)),
           "  How far each question separates the segments (0 to 1):",
-          log_table(d$discrimination),
+          md_table(d$discrimination),
           "  Question pairs the segments explain least well (local dependence):",
-          log_table(d$bvr),
+          md_table(d$bvr),
           "  Level against pattern (whether a single scale would do):",
-          log_table(d$ratio)),
+          md_table(d$ratio)),
     block("THE SEGMENTS (names written or approved by the analyst)", segs),
-    block("WHO COULD BE PLACED", log_table(state$coverage)),
+    block("WHO COULD BE PLACED", md_table(state$coverage)),
     block("LIMITS THE REPORT ALREADY STATES", paste0("  - ", report_caveats(state)))),
     collapse = "\n")
 }
@@ -1196,13 +1196,13 @@ td { border-bottom: 1px solid #ddd; padding: 4px 8px; vertical-align: top; }
 hr { border: 0; border-top: 1px solid var(--bs-border-color); margin: 2.4rem 0; }
 "
 
-# Bootstrap is not available outside the app, so the variables report_html()
+# Bootstrap is not available outside the app, so the variables seg_report_html()
 #   styles against are defined above rather than the styles being rewritten.
 #   The screen preview and the saved file stay the same document.
 
 
 
-report_html <- function(state, summary_text = NULL, not_answered = NULL) {
+seg_report_html <- function(state, summary_text = NULL, not_answered = NULL) {
   purrr::map(report_blocks(state, summary_text, not_answered), function(x) {
     switch(
       x$type,

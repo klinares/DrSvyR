@@ -49,8 +49,8 @@ library(dplyr)
 # Called as pkg::fn() in R/ and never attached. Listed so a missing one stops
 #   the app here, by name, rather than three screens later.
 APP_PACKAGES <- c(
-  "base64enc", "clue", "digest", "ellmer", "fs", "janitor", "jsonlite", "knitr",
-  "matrixStats", "MetBrewer", "readr", "rlang", "viridis")
+  "base64enc", "clue", "digest", "ellmer", "fs", "htmltools", "httr2", "janitor", "jsonlite",
+  "knitr", "matrixStats", "MetBrewer", "readr", "rlang", "S7", "viridis")
 
 local({
   missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
@@ -82,6 +82,13 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 #   it is put there. The classification is the one setting R/ reads.
 assign("APP_CLASSIFICATION", APP_CLASSIFICATION, envir = globalenv())
 
+# The fields (R/fields_svysegment.R) must be declared whole: a field without
+#   its ask, check or gated stops the app here.
+local({
+  p = fields_problems(APP_FIELDS)
+  if (length(p)) stop(paste(p, collapse = "\n"), call. = FALSE)
+})
+
 
 # ---- 4. process settings ----------------------------------------------------
 
@@ -99,10 +106,14 @@ options(bitmapType = "cairo",
 #   it; they never talk to each other. A stage that needs something a previous
 #   stage has not produced sees NULL and says so, which is what makes the
 #   sequence enforce itself without explicit gating.
-# goto is the exception: a module that has invalidated everything downstream
-#   sets it, and the observer in the server moves the analyst there.
+# fields, log, chat_log, key_ok and results_shown are the shared engine's
+#   (R/fields.R, R/chat.R, R/llm.R); files are the uploads, cache what the
+#   checks build once (R/fields_svysegment.R). The rest is set from the
+#   applied fields (R/ui_data.R) and by the Workspace's four cards.
 new_state <- function() {
   reactiveValues(
+    fields = fields_init(APP_FIELDS), log = list(), chat_log = list(), key_ok = FALSE,
+    results_shown = FALSE, files = list(), cache = new.env(parent = emptyenv()),
     work_dir = NULL, data_file = NULL, format = NULL, raw = NULL,
     codebook = NULL, design_map = NULL, design_dat = NULL,
     design_checks = NULL, design_kind = NULL, design_quota = NULL,
@@ -124,53 +135,37 @@ new_state <- function() {
     #   from, which domain readings it saw, and what the analyst reviewed.
     report_summary = NULL, report_not_answered = NULL, report_evidence = NULL,
     report_summary_for = NULL, prose_reviewed = NULL,
-    ws_cleared = NULL, key_version = 0L,
-    goto = NULL)
+    ws_cleared = NULL)
 }
 
 
 # ---- 6. layout --------------------------------------------------------------
 
-# The shell is R/ui_shell.R, shared by the DrSvyR tools: banner, one bar with
-#   the logo, the pages, Source code and the light/dark switch, and the chat
-#   docked on the right of every page. Methodology is always the last page.
+# The shell is the shared R/shell.R: banner, one bar with the logo, the three
+#   pages and Source code, and the chat docked on the right of every page.
+#   Segments holds the cards: the survey, the design and the battery
+#   (R/ui_data.R), then the Workspace's four (R/ui_workspace.R).
 ui <- app_shell(
   name = "svysegment",
   tagline = paste("Respondent types in a survey battery, compared across groups,",
                   "with intervals built from the design the file records."),
   classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
-  source_url = APP_SOURCE_URL,
-  chat = mod_workspace_chat_ui("workspace"),
+  source_url = APP_SOURCE_URL, tool = APP_TOOL,
+  chat = mod_chat_ui("chat"),
   pages = list(
-    nav_panel(WISE_PAGES[1], help_ui(mod_key_ui("key"))),
-    nav_panel(WISE_PAGES[2], navset_pill(
-      id = "setup",
-      nav_panel(WISE_TABS[2], mod_project_ui("project")),
-      nav_panel(WISE_TABS[3], mod_design_ui("design")),
-      nav_panel(WISE_TABS[4], mod_items_ui("items")),
-      nav_panel(WISE_TABS[5], mod_config_ui("config")))),
-    nav_panel(WISE_PAGES[3], value = WISE_TABS[6], mod_workspace_ui("workspace")),
-    nav_panel(WISE_PAGES[4], method_page())))
+    nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
+    nav_panel(APP_TAB, tool_tab(APP_TOOL, mod_setup_ui("setup"), mod_workspace_ui("workspace"))),
+    nav_panel("Methodology", method_page())))
 
 
 # ---- 7. server --------------------------------------------------------------
 
 server <- function(input, output, session) {
   state <- new_state()
-
-  # A numbered step is inside Setup; anything else is a page of the bar.
-  observeEvent(state$goto, {
-    step = state$goto %in% WISE_TABS[2:5]
-    nav_select("stage", if (step) WISE_PAGES[2] else state$goto)
-    if (step) nav_select("setup", state$goto)
-    state$goto <- NULL
-  }, ignoreNULL = TRUE)
-
   mod_key_server("key", state)
-  mod_project_server("project", state)
-  mod_design_server("design", state)
-  mod_items_server("items", state)
-  mod_config_server("config", state)
+  mod_fields_server(SETUP_FIELDS_NS, state, APP_FIELDS)
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts)
+  mod_setup_server("setup", state)
   mod_workspace_server("workspace", state)
 }
 

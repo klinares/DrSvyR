@@ -293,16 +293,16 @@ build_report_html <- function(state, summary_text = NULL,
     dataframe = "rows", na = "null", auto_unbox = TRUE, digits = 8),
     fixed = TRUE)
 
-  # report_html() already returns the narrative as tags; converted one at a
+  # seg_report_html() already returns the narrative as tags; converted one at a
   #   time so this file takes no shiny dependency of its own.
-  # report_html() renders one tag per block, so the first two are the h1 and
+  # seg_report_html() renders one tag per block, so the first two are the h1 and
   #   the metadata line that report_blocks() always opens with. The header
   #   above prints both, and the report was showing its own title twice.
   #   Dropped by position rather than by rebuilding the block list, because
   #   report_blocks() draws the figures and running it twice would draw them
   #   twice. report_blocks() itself is untouched: the on-screen review has no
   #   header of its own and still needs them.
-  tags = report_html(state, summary_text, not_answered)
+  tags = seg_report_html(state, summary_text, not_answered)
   if (length(tags) >= 2) tags = tags[-(1:2)]
   narrative = paste0(purrr::map_chr(tags, as.character), collapse = "")
 
