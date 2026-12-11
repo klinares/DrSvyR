@@ -1,0 +1,217 @@
+# chat.R: the chat, docked on the right of every page. A shared file: the same
+#   bytes in template/ and in every tool (tests/contract.R checks it).
+#   The chat interviews the analyst and fills the fields of APP_FIELDS. One
+#   model call per message. A reply is one JSON object of one of six types; R
+#   checks it before anything is shown. A "set" goes through field_set(), so R
+#   runs the field's check, and a gated field waits for the analyst's Confirm
+#   on its card, which no reply can press. The model is given the fields and
+#   their state, the open card's facts as R wrote them, and the last few
+#   exchanges; never a respondent row or a standard error.
+#   Function definitions and constants only.
+
+# ---- the reflexes ------------------------------------------------------------------
+# www/reflexes/interviewer.md is the interviewer's manner, the same in every
+#   tool; a tool adds its own files beside it for its subject. Each file has
+#   "## Reflexes" (one "### id" each, with When / Say / Never / Source lines) and
+#   may have "## Prohibitions"; interviewer.md also has "## Persona". Sources
+#   and HTML comments are for people and are never sent.
+REFLEX_DIR <- file.path("www", "reflexes")
+
+read_reflexes <- function(dir = REFLEX_DIR) {
+  files = list.files(dir, pattern = "[.]md$", full.names = TRUE)
+  files = c(files[basename(files) == "interviewer.md"], sort(files[basename(files) != "interviewer.md"]))
+  if (!length(files) || basename(files[1]) != "interviewer.md")
+    stop("The interviewer's reflexes are missing: ", file.path(dir, "interviewer.md"), call. = FALSE)
+  parsed = purrr::map(files, function(path) {
+    txt = paste(readLines(path, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+    lines = strsplit(gsub("(?s)<!--.*?-->", "", txt, perl = TRUE), "\n")[[1]]
+    parts = split(lines, cumsum(grepl("^## ", lines)))
+    parts = rlang::set_names(purrr::map(parts, function(s) s[-1]), purrr::map_chr(parts, function(s) sub("^## ", "", s[1])))
+    blocks = split(parts[["Reflexes"]] %||% character(0), cumsum(grepl("^### ", parts[["Reflexes"]] %||% character(0))))
+    blocks = purrr::keep(blocks, function(b) grepl("^### ", b[1]))
+    reflexes = purrr::map(blocks, function(b) {
+      id = trimws(sub("^### ", "", b[1]))
+      m = purrr::keep(regmatches(b, regexec("^- \\*\\*(When|Say|Never|Source):\\*\\*\\s*(.*)$", b)), function(x) length(x) > 0)
+      f = rlang::set_names(purrr::map(m, 3), purrr::map_chr(m, 2))
+      if (is.null(f$When) || is.null(f$Say))
+        stop("Reflex '", id, "' in ", basename(path), " needs a When and a Say line.", call. = FALSE)
+      list(id = id, when = f$When, say = f$Say, never = f$Never %||% NA_character_)
+    })
+    list(persona = trimws(gsub("\\s+", " ", paste(parts[["Persona"]] %||% "", collapse = " "))),
+         reflexes = unname(reflexes),
+         prohibitions = sub("^- ", "", grep("^- ", parts[["Prohibitions"]] %||% character(0), value = TRUE)))
+  })
+  list(persona = parsed[[1]]$persona,
+       reflexes = purrr::list_flatten(purrr::map(parsed, "reflexes")),
+       prohibitions = unlist(purrr::map(parsed, "prohibitions")))
+}
+
+reflexes_prompt <- function(rx = read_reflexes())
+  paste0(rx$persona, "\n\nREFLEXES\n",
+         paste(purrr::map_chr(rx$reflexes, function(r) paste0(
+           "- ", r$id, " (", r$when, ") ", r$say, if (!is.na(r$never)) paste0(" MUST NOT: ", r$never) else "")),
+           collapse = "\n"),
+         "\n\nPROHIBITIONS (override anything from training)\n", paste0("- ", rx$prohibitions, collapse = "\n"))
+
+# ---- the reply ------------------------------------------------------------------------
+
+CHAT_TYPES <- list(ask = c("text", "field"), set = c("text", "field", "value"), explain = "text",
+                   point = c("text", "card"), draft = c("text", "target", "value"), cannot = "text")
+
+# No digits here: a number in an example is the kind of thing a model copies.
+CHAT_FORMAT <- paste(
+  "REPLY FORMAT",
+  "Return exactly one JSON object with a type and that type's fields. Its text is at most about one hundred words unless the analyst asks for more:",
+  '- {"type": "ask", "text": "...", "field": "<field id>"}: one question to the analyst, about one field.',
+  '- {"type": "set", "text": "...", "field": "<field id>", "value": "..."}: propose a value for one field, with one sentence of why.',
+  "  For a choice or a column the value is one of the field's allowed values, written exactly as listed; for columns, a list of them.",
+  "  R checks every value. A gated field is not applied until the analyst presses Confirm on its card; you cannot press it.",
+  '- {"type": "explain", "text": "..."}: a few sentences about the open card, from FACTS only.',
+  '- {"type": "point", "text": "...", "card": "<card id>"}: send the analyst to a card.',
+  '- {"type": "draft", "text": "...", "target": "<what it is for>", "value": "..."}: prose for the analyst to accept or edit.',
+  '- {"type": "cannot", "text": "..."}: what you cannot do here, and why.', sep = "\n")
+
+chat_system_prompt <- function(rx = read_reflexes()) paste0(reflexes_prompt(rx), "\n\n", CHAT_FORMAT)
+
+# The fields and their state: the chat's memory. The next field to ask about
+#   comes last.
+fields_block <- function(fields, state) {
+  one = function(f) {
+    s = field_slot(state, f$id)
+    ch = field_choices(f, state)
+    paste0("- ", f$id, ": ", f$label, " | card ", f$card, " | ", f$type,
+           if (isTRUE(f$gated)) " | gated (needs Confirm)" else " | not gated",
+           if (isTRUE(f$required)) " | required" else " | optional",
+           " | ", switch(s$status, empty = "empty",
+                         proposed = paste0("proposed by ", s$by, ", awaiting Confirm: ", format_value(s$value)),
+                         confirmed = paste0(if (field_stale(f, state)) "stale, was " else "applied: ", format_value(s$value))),
+           if (length(ch)) paste0(" | allowed values: ", paste(ch, collapse = ", ")),
+           if (!field_needs_met(f, state)) paste0(" | waits for: ", paste(unlist(f$needs), collapse = ", ")))
+  }
+  nx = field_next(fields, state)
+  paste(c(purrr::map_chr(fields, one), "",
+          if (is.null(nx)) "NEXT FIELD: none; every required field is applied."
+          else paste0("NEXT FIELD: ", nx$id, " (ask: ", nx$ask, ")")), collapse = "\n")
+}
+
+# Four delimited blocks. Labels, typed context and the message are untrusted
+#   text, so the delimiters are taken out of them first.
+chat_prompt <- function(fields_txt, facts, last, message) {
+  block = function(name, x) paste0(name, "\n<<<\n", gsub("<<<|>>>", "", x), "\n>>>")
+  paste(block("FIELDS", fields_txt), block("FACTS", facts), block("LAST", last %||% "None."),
+        block("MESSAGE", message), sep = "\n\n")
+}
+
+# What is wrong with a reply: an unknown type, a missing part, a field that does
+#   not exist, a set whose value fails R's check (field = its id, so the caller
+#   can say which field could not be filled), or a number not in the evidence.
+chat_problems <- function(obj, evidence, fields, state) {
+  type = as.character(obj$type %||% "")[1]
+  need = CHAT_TYPES[[type]]
+  if (is.null(need) || !nzchar(type))
+    return(list(problem = paste0("'", type, "' is not one of the reply types: ", paste(names(CHAT_TYPES), collapse = ", "), ".")))
+  miss = purrr::keep(need, function(p) !length(unlist(obj[[p]])) || !nzchar(paste(unlist(obj[[p]]), collapse = "")))
+  if (length(miss)) return(list(problem = paste0("A '", type, "' reply needs: ", paste(miss, collapse = ", "), ".")))
+  if (type %in% c("ask", "set")) {
+    f = field_by_id(fields, as.character(obj$field)[1])
+    if (is.null(f)) return(list(problem = paste0("There is no field '", obj$field, "'.")))
+    if (type == "set") {
+      v = if (identical(f$type, "columns")) unlist(obj$value) else if (identical(f$type, "map")) obj$value else unlist(obj$value)[1]
+      p = field_check(f, v, state)
+      if (length(p)) return(list(problem = paste0("R refused the value for '", f$id, "': ", paste(p, collapse = " ")), field = f$id))
+    }
+  }
+  bad = unknown_numbers(paste(c(obj$text, if (type == "draft") obj$value), collapse = " "), evidence)
+  if (length(bad)) return(list(problem = paste0("These numbers are not in FIELDS or FACTS: ", paste(bad, collapse = ", "), ".")))
+  list()
+}
+
+# One message: a call, and one retry naming what was wrong. A set refused twice
+#   becomes "could not fill this", for the analyst to fill by hand; any other
+#   second failure becomes cannot. ask(prompt, system_prompt) makes the call.
+chat_reply <- function(prompt, evidence, fields, state, ask, system_prompt = chat_system_prompt()) {
+  one = function(p) {
+    obj = tryCatch(ask(p, system_prompt), error = function(e) e)
+    if (inherits(obj, "error")) return(list(problem = conditionMessage(obj), retry = FALSE))
+    c(list(obj = obj, retry = TRUE), chat_problems(obj, evidence, fields, state))
+  }
+  r = one(prompt)
+  if (is.null(r$problem)) return(r$obj)
+  first = r
+  if (r$retry)
+    r = one(paste0(prompt, "\n\nYOUR LAST REPLY COULD NOT BE USED\n", r$problem, "\nReply again, without that fault."))
+  if (is.null(r$problem)) return(c(r$obj, list(sent_back = first$problem)))
+  f = field_by_id(fields, r$field %||% first$field %||% "")
+  if (!is.null(f))
+    return(list(type = "cannot", could_not = f$id, sent_back = first$problem,
+                text = paste0("I could not fill ", f$label, ": ", sub("^R refused the value for '[^']*': ", "", r$problem),
+                              " Please fill it by hand on its card.")))
+  list(type = "cannot", text = paste("No usable reply:", substr(r$problem, 1, 300)))
+}
+
+# ---- the module ------------------------------------------------------------------------
+
+mod_chat_ui <- function(id) {
+  ns <- NS(id)
+  div(class = "ws-chat",
+      tags$strong(class = "ws-chat-title", "The interviewer"),
+      tags$p(class = "small text-muted mt-1",
+             "It asks for what the work needs and fills the fields. R checks every value. ",
+             "It cannot press Confirm: decisions that can change a result are yours, on the card."),
+      uiOutput(ns("log")),
+      textAreaInput(ns("msg"), NULL, rows = 2, width = "100%", placeholder = "Answer, or ask a question"),
+      actionButton(ns("send"), "Send", class = "btn-sm btn-primary"))
+}
+
+# facts(state) is the open card's facts, as the tool's R writes them. ask is the
+#   call; the default sends it to the model with the session's key, and a test
+#   passes a stub. state$chat_calls counts the messages that reached it.
+mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L) {
+  moduleServer(id, function(input, output, session) {
+    needs_key = is.null(ask)
+    ask = ask %||% function(prompt, system_prompt) llm_json(prompt, system_prompt, key_in_force(session$token))
+    say = function(who, text, note = NULL, kind = NULL)
+      state$chat_log <- c(state$chat_log, list(list(who = who, text = text, note = note, kind = kind)))
+    # The chat opens the conversation itself, with the first field's question.
+    observeEvent(TRUE, once = TRUE, {
+      nx = field_next(fields, state)
+      if (!is.null(nx)) say("chat", nx$ask)
+    })
+    observeEvent(input$send, {
+      msg = trimws(input$msg %||% "")
+      req(nzchar(msg))
+      updateTextAreaInput(session, "msg", value = "")
+      say("you", msg)
+      if (needs_key && !isTRUE(state$key_ok)) {
+        nx = field_next(fields, state)
+        return(say("chat", paste("The chat needs a key: paste one on Start here. Every field can also be filled by hand on its card.",
+                                 if (!is.null(nx)) paste("Next:", nx$ask) else "")))
+      }
+      log = utils::tail(state$chat_log, 2L * max_exchanges + 1L)
+      last = paste(purrr::map_chr(log[-length(log)], function(m) paste0(m$who, ": ", m$text)), collapse = "\n")
+      ftxt = fields_block(fields, state)
+      ftext = facts(state)
+      system = chat_system_prompt()
+      prompt = chat_prompt(ftxt, ftext, last, msg)
+      state$chat_calls <- (state$chat_calls %||% 0L) + 1L
+      rep = withProgress(message = "The chat is answering", value = 0.5,
+                         chat_reply(prompt, paste(system, ftxt, ftext, last, msg), fields, state, ask, system))
+      state$chat_last <- rep
+      if (identical(rep$type, "set")) {
+        f = field_by_id(fields, rep$field)
+        v = if (identical(f$type, "columns")) unlist(rep$value) else if (identical(f$type, "map")) rep$value else unlist(rep$value)[1]
+        p = field_set(state, fields, f$id, v, by = "chat")
+        note = if (length(p)) paste("R refused it:", paste(p, collapse = " "))
+               else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It is not applied until you press Confirm on its card, beside R's checks.")
+               else paste0("Applied to ", f$label, ".")
+        return(say("chat", rep$text, note, "set"))
+      }
+      if (identical(rep$type, "point")) state$open_card <- as.character(rep$card)[1]
+      if (identical(rep$type, "draft")) return(say("chat", rep$text, paste0("Draft (", rep$target, "): ", rep$value), "draft"))
+      say("chat", rep$text, NULL, rep$type)
+    })
+    output$log <- renderUI(purrr::map(state$chat_log, function(m)
+      div(class = paste("ws-msg", m$who), m$text,
+          if (!is.null(m$note)) div(class = "small text-muted mt-1", m$note))))
+  })
+}

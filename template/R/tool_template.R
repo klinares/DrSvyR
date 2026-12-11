@@ -1,137 +1,118 @@
-# ui_pages.R: the tool's own pages, as placeholders to replace. Start here, Data,
-#   the chat docked on the right, the Analysis page whose cards become the report,
-#   and the content of the Methodology page. Function definitions and constants
-#   only.
+# tool_template.R: the template's own tab, what R computes, the facts the chat
+#   is given, and the text of the Methodology page. A tool owns this file:
+#   replace it with its own. Its layout may differ; a gated field's Confirm is
+#   always field_ui()'s (fields.R). Function definitions and constants only.
 
-# ---- Start here ---------------------------------------------------------------
+# ---- what R computes ----------------------------------------------------------------
 
-# key is the key box (mod_key_ui()), at the top beside a few lines on the tool.
-#   Keep this page short: the method goes on Methodology, and what a result
-#   means is a question for the chat.
-start_page <- function(key = NULL)
-  tagList(
-    bslib::layout_columns(
-      col_widths = c(7, 5),
-      bslib::card(bslib::card_header("What this tool does"),
-                  tags$p("One short paragraph: the problem, what the tool does about it, ",
-                         "and what the analyst leaves with.")),
-      key),
-    bslib::layout_columns(
-      col_widths = c(7, 5),
-      bslib::card(bslib::card_header("Using the tool"),
-                  tags$ol(tags$li(tags$strong("Data."), " Bring a file."),
-                          tags$li(tags$strong("Analysis."), " Ask, and keep what answers the question."),
-                          tags$li(tags$strong("Download."), " The report is the one download."))),
-      bslib::card(bslib::card_header("Who decides what"),
-                  tags$ul(tags$li(tags$strong("You"), " make every decision."),
-                          tags$li(tags$strong("R"), " computes every number."),
-                          tags$li(tags$strong("The chat"), " explains and drafts; it decides nothing.")))))
+# The weighted count, from applied fields only (field_value()). NULL until the
+#   weight is confirmed.
+weighted_count <- function(state) {
+  d = chosen_data(state)
+  w = field_value(state, "weight")
+  if (is.null(d) || is.null(w)) return(NULL)
+  list(file = field_value(state, "data"), rows = nrow(d), weight = w, total = sum(d[[w]]))
+}
 
-# ---- Data ---------------------------------------------------------------------
+# ---- what the chat is given -------------------------------------------------------------
 
-mod_data_ui <- function(id) {
+# The open card's facts, as R writes them: the file's columns with their type,
+#   missing values and distinct values, and for a number how many are zero or
+#   negative. Counts and names only: never a row.
+tool_facts <- function(state) {
+  d = state$files[[field_slot(state, "data")$value %||% ""]]
+  cols = if (is.null(d)) "No file chosen yet." else paste(purrr::imap_chr(d, function(x, nm) {
+    ck = weight_checks(x)
+    paste0("- ", nm, ": ", if (ck$numeric) "number" else "text", ", ", ck$missing, " missing, ",
+           length(unique(x)), " distinct values",
+           if (ck$numeric) paste0(", ", ck$not_positive, " zero or negative") else "")
+  }), collapse = "\n")
+  r = weighted_count(state)
+  paste(c(paste("Files available:", paste(names(state$files), collapse = ", ")),
+          if (!is.null(d)) paste0("The file under the data field has ", nrow(d), " rows and these columns:"), cols,
+          if (!is.null(r)) paste0("Result: ", r$rows, " rows; the weights in ", r$weight, " sum to ",
+                                  format(round(r$total, 1), nsmall = 1), ".")), collapse = "\n")
+}
+
+# ---- the tab ---------------------------------------------------------------------------
+
+mod_tool_ui <- function(id) {
   ns <- NS(id)
-  tagList(tags$h4("Data"),
-          fileInput(ns("file"), "A data file", width = "100%"),
-          uiOutput(ns("summary")))
-}
-
-mod_data_server <- function(id, state) {
-  moduleServer(id, function(input, output, session) {
-    observeEvent(input$file, { state$data <- input$file$name })
-    output$summary <- renderUI(if (!is.null(state$data)) tags$p("Read: ", tags$code(state$data)))
-  })
-}
-
-# ---- the chat, docked on the right of every page -----------------------------
-
-mod_chat_ui <- function(id) {
-  ns <- NS(id)
-  div(class = "ws-chat",
-      tags$strong(class = "ws-chat-title", "Ask"),
-      tags$p(class = "small text-muted mt-1", "Say what the chat may and may not do."),
-      uiOutput(ns("log")),
-      textAreaInput(ns("msg"), NULL, rows = 2, width = "100%", placeholder = "Ask a question"),
-      actionButton(ns("send"), "Send", class = "btn-sm btn-primary"))
-}
-
-# No model is called here. A message becomes a card on the Analysis page, to show
-#   the path from the chat to the report; replace with the tool's own chat.
-mod_chat_server <- function(id, state) {
-  moduleServer(id, function(input, output, session) {
-    log <- reactiveVal(list())
-    observeEvent(input$send, {
-      msg = trimws(input$msg %||% "")
-      req(nzchar(msg))
-      log(c(log(), list(msg)))
-      state$cards <- c(state$cards, list(list(title = msg, body = "What R computed for this question goes here.")))
-      updateTextAreaInput(session, "msg", value = "")
-    })
-    output$log <- renderUI(purrr::map(log(), function(m) div(class = "ws-msg you", m)))
-  })
-}
-
-# ---- Analysis: its cards are the report --------------------------------------
-# A placeholder for the tool's own analysis page. Figures on it are PNGs: use
-#   hover_plot() and hover_tip() (ui_shell.R) for a chart that answers the pointer.
-
-mod_analysis_ui <- function(id) {
-  ns <- NS(id)
-  tagList(
+  tool_tab(APP_TOOL,
     div(class = "ws-strip",
-        tags$span("The cards here, in order, are what the report holds."),
+        tags$span("The chat fills the fields; you can fill any of them by hand. The weight waits for your Confirm."),
         div(class = "ms-auto", downloadButton(ns("report"), "Download report", class = "btn-sm btn-success"))),
-    bslib::card(class = "mb-3", bslib::card_header("A sample chart: point at a dot"),
-                hover_plot(ns("demo"), "300px")),
     uiOutput(ns("cards")))
 }
 
-mod_analysis_server <- function(id, state) {
+mod_tool_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
-    # A PNG that answers the pointer. Replace with the tool's own figures.
-    demo <- reactive(
-      ggplot2::ggplot(datasets::mtcars, ggplot2::aes(wt, mpg)) +
-        ggplot2::geom_point(size = 2.8, colour = APP_PLOT_ACCENT) +
-        ggplot2::labs(x = "Weight (1,000 lb)", y = "Miles per gallon") +
-        ggplot2::theme_minimal(base_size = 11) + app_plot_theme())
-    output$demo <- renderPlot(demo(), bg = APP_PLOT_BG, res = 96)
-    output$demo_tip <- renderUI(hover_tip(input$demo_hover, demo()$data, function(r)
-      sprintf("%.1f miles per gallon at %.2f thousand lb", r$mpg, r$wt)))
-
+    fns = NS("fields")
+    observeEvent(input$upload, {
+      d = tryCatch(utils::read.csv(input$upload$datapath, stringsAsFactors = FALSE), error = function(e) NULL)
+      if (is.null(d)) return(showNotification("That file could not be read as CSV.", type = "warning"))
+      files = state$files
+      files[[input$upload$name]] = d
+      state$files <- files
+    })
+    card_fields = function(card) purrr::keep(APP_FIELDS, function(f) identical(f$card, card))
     output$cards <- renderUI({
-      if (!length(state$cards))
-        return(tags$p(class = "text-muted", "Nothing here yet. Ask a question in the chat on the right."))
-      purrr::map(state$cards, function(cd)
-        bslib::card(class = "mb-3", bslib::card_header(cd$title), tags$p(cd$body)))
+      r = weighted_count(state)
+      tagList(
+        app_card(APP_CARDS[["data"]], "Which file, and what the survey is.",
+                 tagList(fileInput(session$ns("upload"), "Upload a CSV (optional)", accept = ".csv", width = "100%"),
+                         purrr::map(card_fields("data"), field_ui, ns = fns, state = state)),
+                 card_state("data", APP_FIELDS, state)),
+        app_card(APP_CARDS[["weight"]],
+                 if (is.null(field_value(state, "data"))) "Waits for the data file." else "Which column is the survey weight.",
+                 purrr::map(card_fields("weight"), function(f)
+                   field_ui(fns, f, state, evidence = weight_evidence(field_slot(state, "weight")$value, state))),
+                 card_state("weight", APP_FIELDS, state)),
+        app_card(APP_CARDS[["result"]],
+                 if (is.null(r)) "Waits for a confirmed weight." else paste0("Weighted count: ", format(round(r$total, 1), nsmall = 1)),
+                 if (!is.null(r)) result_body(r),
+                 if (is.null(r)) "waiting" else "open"))
     })
     output$report <- downloadHandler(
       filename = function() "report.html",
-      content = function(file) report_html(file, APP_CLASSIFICATION, "Report", state$cards))
+      content = function(file) {
+        r = weighted_count(state)
+        report_html(file, APP_CLASSIFICATION, paste(APP_TAB, "report"),
+                    list(list(title = APP_CARDS[["result"]],
+                              body = if (is.null(r)) tags$p("Not computed: the weight was not confirmed.") else result_body(r))),
+                    state$log, METHOD_LIMITS)
+      })
   })
 }
 
-# The report: one HTML file, the classification above and below everything.
-report_html <- function(file, classification, title, cards) {
-  mark = tags$div(style = paste("background:#b40404; color:#fff; text-align:center; font-weight:700;",
-                                "letter-spacing:0.08em; padding:4px 0; font-size:12px;"), classification)
-  htmltools::save_html(tags$html(
-    tags$head(tags$meta(charset = "utf-8"), tags$title(title)),
-    tags$body(style = "font-family: system-ui, 'Segoe UI', Arial, sans-serif; margin:0;",
-              mark,
-              tags$main(style = "max-width: 860px; margin: 2rem auto; padding: 0 1rem;",
-                        tags$h1(title),
-                        purrr::map(cards, function(cd) tagList(tags$h2(cd$title), tags$p(cd$body)))),
-              mark)), file)
+result_body <- function(r)
+  tags$p(class = "template-result", "The weights in ", tags$code(r$weight), " of ", r$file, " sum to ",
+         tags$strong(format(round(r$total, 1), nsmall = 1)), " over ", r$rows, " rows.")
+
+# R's checks beside a proposed weight, so the analyst confirms with them in view.
+weight_evidence <- function(value, state) {
+  x = chosen_data(state)[[value %||% ""]]
+  if (is.null(x)) return(NULL)
+  ck = weight_checks(x)
+  tags$ul(class = "small mb-2",
+          tags$li("Numeric: ", if (ck$numeric) "yes" else "no"),
+          tags$li("Missing values: ", ck$missing),
+          tags$li("Zero or negative: ", ck$not_positive),
+          tags$li("Another column could be the weight: check the codebook before you confirm."))
 }
 
-# ---- Methodology: always the last page ----------------------------------------
+# ---- Methodology ------------------------------------------------------------------------
+
+# Placeholders, so a new tool writes its own; the limits also go into the report.
+METHOD_LIMITS <- tags$p("The limits: what the tool does not address and what has not been tested.")
 
 method_page <- function() method_ui(
   what_heading = "Heading: what the tool is",
-  addresses_heading = "Heading: the source or sources of error it addresses",
+  addresses_heading = "Heading: the sources of error it addresses",
   tested_heading = "Heading: how it was tested",
   what = tags$p("What the tool is, in one short paragraph, and where its method is written up."),
-  addresses = tags$p("Which source of error in the total survey error framework the tool addresses ",
-                     "(on the measurement side or the representation side), and which it does not."),
-  tested = tags$p("What the smoke test checks, what was checked by hand or against a live model, ",
+  addresses = tagList(tags$p("Which sources of error in the total survey error framework the tool addresses ",
+                             "(on the measurement side or the representation side), and which it does not."),
+                      METHOD_LIMITS),
+  tested = tags$p("What the smoke test and the contract test check, what was checked against a live model, ",
                   "and what has not been tested."))

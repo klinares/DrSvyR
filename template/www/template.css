@@ -1,0 +1,5 @@
+/* template.css: the template's own styles. Every rule is scoped under its own
+   tab (.app-tool-template); the banner, the bar, the chat, Start here and
+   Methodology are drsvyr.css's and are not restyled here (tests/contract.R). */
+
+.app-tool-template .template-result { font-size: 1rem; }

@@ -2,11 +2,17 @@
 #   Run:     shiny::runApp("TOOLNAME")
 #   Publish: rsconnect::deployApp("TOOLNAME", appName = "TOOLNAME")
 #
-# Started from template/. A plain Shiny app directory, not a package:
+# Started from template/. A plain Shiny app directory, not a package. Three
+#   pages: Start here, the tool's own tab, Methodology. The chat is docked on
+#   the right; it interviews the analyst and fills the fields of APP_FIELDS.
 #     app.R        this file: settings, packages, state, layout, server
-#     R/           function definitions and constants only, sourced below
-#     www/         static files: drsvyr.css (the shared styling) and logo/
-# The endpoint and model the key box checks are APP_LLM in R/llm_key.R.
+#     R/           function definitions and constants only, sourced below.
+#                  Shared, the same bytes in every tool (tests/contract.R):
+#                  shell.R, fields.R, chat.R, llm.R, report.R. The tool's own:
+#                  fields_<tool>.R and the code that computes.
+#     www/         drsvyr.css (shared), <tool>.css (the tool's own tab only),
+#                  reflexes/ (interviewer.md shared, the tool's own beside it), logo/
+# The endpoint and model are APP_LLM in R/llm.R: Claude Sonnet 5.5.
 
 
 # ---- 1. settings an administrator may change -------------------------------
@@ -32,7 +38,7 @@ library(bslib)
 
 # Called as pkg::fn() in R/ and never attached. A missing one stops the app
 #   here, by name.
-APP_PACKAGES <- c("ellmer", "ggplot2", "htmltools", "purrr", "rlang")
+APP_PACKAGES <- c("ellmer", "ggplot2", "htmltools", "httr2", "jsonlite", "purrr", "rlang", "S7", "tibble")
 
 local({
   missing = purrr::discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
@@ -51,28 +57,31 @@ purrr::walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), functio
 #   here is put there.
 assign("APP_CLASSIFICATION", APP_CLASSIFICATION, envir = globalenv())
 
+local({
+  p = fields_problems(APP_FIELDS)
+  if (length(p)) stop("APP_FIELDS is not right: ", paste(p, collapse = "; "), call. = FALSE)
+})
+
 
 # ---- 4. state ---------------------------------------------------------------
 
-# One state object, passed to every module. cards is what the Analysis page
-#   holds: in order, they are what the report holds. key_ok is set by the key
-#   box once the connection has been checked.
-new_state <- function() reactiveValues(data = NULL, cards = list(), key_ok = FALSE)
+# One state object, passed to every module. fields holds every field's value
+#   and status (fields.R); log is the decision log; files are the data files
+#   the data field can name, starting with the made-up example.
+new_state <- function() reactiveValues(fields = fields_init(APP_FIELDS), log = list(), chat_log = list(),
+                                       files = list(example.csv = example_data()), key_ok = FALSE)
 
 
 # ---- 5. layout ---------------------------------------------------------------
 
-# The shell is R/ui_shell.R, the same file in every DrSvyR tool. Keep the pages
-#   to the ones the tool needs; Methodology is always the last.
 ui <- app_shell(
   name = APP_NAME, tagline = APP_TAGLINE,
   classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
-  source_url = APP_SOURCE_URL,
+  source_url = APP_SOURCE_URL, tool = APP_TOOL,
   chat = mod_chat_ui("chat"),
   pages = list(
-    nav_panel("Start here", start_page(mod_key_ui("key"))),
-    nav_panel("Data", mod_data_ui("data")),
-    nav_panel("Analysis", mod_analysis_ui("analysis")),
+    nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
+    nav_panel(APP_TAB, mod_tool_ui("tool")),
     nav_panel("Methodology", method_page())))
 
 
@@ -81,9 +90,9 @@ ui <- app_shell(
 server <- function(input, output, session) {
   state <- new_state()
   mod_key_server("key", state)
-  mod_data_server("data", state)
-  mod_chat_server("chat", state)
-  mod_analysis_server("analysis", state)
+  mod_fields_server("fields", state, APP_FIELDS)
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts)
+  mod_tool_server("tool", state)
 }
 
 
