@@ -206,7 +206,9 @@ rule_6 <- function(t) {
       e$fill_needs(g, fields, state)
       v = e$passing_value(g, state)
       if (is.null(v)) return(paste0("No value passes '", g$id, "''s check, so its gate could not be driven."))
-      e$field_set(state, fields, g$id, v, by = "chat")
+      # Proposed as the chat, unless the field has a chat_check (what the chat may
+      #   not fill unasked): the gate is the same for either, and is what is driven.
+      e$field_set(state, fields, g$id, v, by = if (is.function(g$chat_check)) "analyst" else "chat")
       before = e$field_value(state, g$id)
       do.call(session$setInputs, rlang::set_names(list(1), paste0("confirm_", g$id)))
       c(if (!is.null(before)) paste0("'", g$id, "' is gated but was applied before Confirm."),
