@@ -6,8 +6,9 @@ FROM rocker/r-ver:4.6.1
 # Runtime libraries for xml2, httr2 (curl, TLS) and V8 (katex).
 RUN apt-get update && apt-get install -y --no-install-recommends libxml2 libcurl4 libssl3 && rm -rf /var/lib/apt/lists/*
 ENV DOWNLOAD_STATIC_LIBV8=1
+# shinychat and S7 are for the shared chat (R/chat.R, R/llm.R of the DrSvyR engine).
 RUN install2.r --error --skipinstalled shiny bslib dplyr purrr stringr tibble tidyr DBI duckdb commonmark \
-      ellmer htmltools httr2 jsonlite katex V8 rlang xml2 shinychat
+      ellmer htmltools httr2 jsonlite katex V8 rlang xml2 shinychat S7
 
 # Hugging Face runs the container as user 1000.
 RUN useradd -m -u 1000 user

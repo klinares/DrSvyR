@@ -32,7 +32,15 @@ An answer is made in five stages:
 5. **Check** (no call): R checks citations, formula tokens, that code parses and that its functions
    exist, before the answer is shown.
 
-So a question costs 3 chat calls. What the models are told lives in `www/reflexes/`.
+So a question costs 3 chat calls. What the pipeline's models are told lives in `www/pipeline/`.
+
+The app is built on the DrSvyR engine (the repository's `template/`): three pages (Start here, Ask,
+Methodology) and a chat docked beside them. The analyst types the question on Ask, or tells the chat,
+which puts it on the question's card in the analyst's own words; pressing **Confirm** on the card runs
+the pipeline. The chat never answers a methodology question itself: it interviews, and it explains an
+answer only from what R gives it (the answer as shown, R's check, the sources when shown). It uses the
+profile's endpoint, key and worker model, and each chat reply is one call, counted against the same limits.
+What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexes/survai.md`.
 
 
 ## 2. The work limits
@@ -76,17 +84,23 @@ So a question costs 3 chat calls. What the models are told lives in `www/reflexe
 | `R/_disable_autoload.R` | Empty; stops Shiny loading `R/` twice. Keep it |
 | `R/retrieve.R` | The search: `search_library()`, `store_connect()`, `library_counts()`; BM25, vectors, fusion, rerank |
 | `R/embed.R` | Embeddings through `httr2`: `embed_texts()`, `query_embedder()` |
-| `R/llm.R` | Model calls through ellmer; plan, gather, answer, `ask()` |
+| `R/pipeline.R` | Model calls through ellmer; plan, gather, answer, `ask()` |
 | `R/render.R` | Answer check and rendering (markdown, KaTeX) |
-| `R/report.R` | The Report reader |
-| `R/ui.R` | The tabs, the key box and the call counter |
+| `R/report_reader.R` | The Report reader |
+| `R/fields_survai.R` | The fields (the question, the survey, the data's columns), the Start here text, what the chat is given (`tool_facts()`) |
+| `R/tool_survai.R` | The Ask tab: the question's card, the answer, New topic, the report download; the chat's model and its call count |
+| `R/ui.R` | Methodology, Formulas, the Report reader's tab, the source window, the call counter |
+| `R/shell.R`, `R/fields.R`, `R/chat.R`, `R/llm.R`, `R/report.R`, `www/drsvyr.css`, `www/reflexes/interviewer.md`, `tests/contract.R` | The engine's shared files: the same bytes as in `template/`. Never edit them here; change `template/` first (root `CLAUDE.md`) |
+| `www/survai.css` | This tool's own styles |
+| `www/reflexes/survai.md` | What the chat is told about this tool (with the shared `interviewer.md`) |
 | `www/start_here.md`, `www/methodology.md` | The Start here and Methodology pages |
 | `www/fw_tse.png`, `www/what_it_does.png` | The two figures on Start here |
-| `www/reflexes/plan.md` | What the worker is told when planning a search |
-| `www/reflexes/rerank.md` | What the worker is told when reranking |
-| `www/reflexes/answer.md` | What the adviser is told for a lookup answer |
-| `www/reflexes/advise.md` | What the adviser is told for advice |
-| `www/reflexes/report.md` | What the adviser is told when reading a technical report |
+| `www/pipeline/plan.md` | What the worker is told when planning a search |
+| `www/pipeline/rerank.md` | What the worker is told when reranking |
+| `www/pipeline/answer.md` | What the adviser is told for a lookup answer |
+| `www/pipeline/advise.md` | What the adviser is told for advice |
+| `www/pipeline/report.md` | What the adviser is told when reading a technical report |
+| `www/pipeline/voice.md` | Kevin's voice, for answers on the public profile only |
 | `data/markdown/*.md` | The library, one flat folder (public and `private_*`) |
 | `data/catalog/manifest.csv` | One row per document: id, source, course, type, markdown path |
 | `data/catalog/passages.csv`, `formulas.csv`, `code.csv`, `furniture.csv` | Passages with labels, formulas with symbols, code blocks, repeated page furniture |
@@ -103,7 +117,9 @@ So a question costs 3 chat calls. What the models are told lives in `www/reflexe
 | `.claude/skills/*/SKILL.md` | The skills bank Claude Code loads (section 9) |
 | `inbox/` | Files waiting to be added; finished public files move to `inbox/done/` |
 | `tests/check_env.R` | Machine check: packages, V8, poppler, DuckDB |
-| `tests/smoke.R` | No-call tests of the app, search and rendering |
+| `tests/smoke.R` | No-call tests of the app, search and rendering; runs the contract test and compares the reference |
+| `tests/reference.R`, `tests/reference_requests.rds` | Every request R assembles and what the search returns, saved before the engine; the smoke test rebuilds it and compares |
+| `tests/live_check.R` | Home only: the chat and one question with real calls, 12 or 8 at most (`LIVE_DRY=1` checks it with no call) |
 | `tests/eval.R` | Retrieval comparison (`compare`), accuracy (`answers`), advice (`advice`) |
 | `tests/gold.csv`, `tests/advice.csv` | The gold questions and the 12 advice situations |
 | `tests/retrieval_compare.md` | Home comparison: keyword, vector, hybrid, hybrid + rerank |
@@ -177,8 +193,9 @@ side by side with `tests/eval_report_home.md`.
 first). *Pass:* `tests/eval_report.md` is written; give Kevin its top lines next to the home report.
 
 **9. Try the app.** `shiny::runApp()` from inside `SurvAI_Expert/`. Kevin pastes the key on Start here,
-asks a question, asks for advice with "My survey" filled in, looks up a formula, and gives the Report
-reader one real technical report. *Pass:* each works and the call counter moves by 3 per question.
+asks a question (typed on Ask, or told to the chat, then Confirm on the question's card), asks for advice
+with "Your survey" filled in, looks up a formula, and gives the Report reader one real technical report.
+*Pass:* each works, the call counter moves by 3 per question and by 1 per chat reply.
 
 **10. Deploy.** `rsconnect::deployApp(appDir = ".", appFiles = c("app.R", list.files("R", full.names =
 TRUE), list.files("www", recursive = TRUE, full.names = TRUE), list.files("data/markdown", full.names =
@@ -230,7 +247,7 @@ After adding documents: `tests/smoke.R`, then regenerate the skills (section 8),
 ## 8. Regenerating the skills bank
 
 `Rscript --no-init-file build/skills.R` rewrites `.claude/skills/`: `survey-library` (how to search the
-library from a shell), `survey-methodologist` (written from `www/reflexes/answer.md` and `advise.md`, so
+library from a shell), `survey-methodologist` (written from `www/pipeline/answer.md` and `advise.md`, so
 there is one source of truth) and nine topic skills (sampling design; sample size and design effects;
 estimation and variance; weighting and calibration; nonresponse and missing data; measurement and
 questionnaire design; total survey error and data quality; modelling survey data; causal inference and
@@ -255,7 +272,8 @@ formulas, R patterns, checks and searches of an area.
 
 | To change | Edit |
 | --- | --- |
-| What the models are told | `www/reflexes/*.md` (then rerun `build/skills.R`) |
+| What the pipeline's models are told | `www/pipeline/*.md` (then rerun `build/skills.R`) |
+| What the chat is told about this tool | `www/reflexes/survai.md` (the shared `interviewer.md` only in `template/`) |
 | Start here and Methodology text | `www/start_here.md`, `www/methodology.md` (Start here speaks to a lay audience) |
 | The models, endpoint, call limit | `app.R`, section 1 |
 | Whether citations show to users | `SHOW_SOURCES` in `app.R` (keep `FALSE` unless Kevin asks) |

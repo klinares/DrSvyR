@@ -9,6 +9,11 @@ by reciprocal rank), a rerank by the worker, the answer by the adviser model fro
 (formulas inserted from the catalog, R code built from the library's), and a check in R. Three chat
 calls a question, all through `ellmer`.
 
+It is built on the DrSvyR engine (`template/`): Start here, Ask and Methodology, with a chat docked
+beside them. The question is one field, typed on Ask or given to the chat in your own words; **Confirm**
+on its card asks it. The chat interviews and explains the answer from what R found; it never answers a
+methodology question itself, and each of its replies is one call against the same limits.
+
 **Setting it up, adding documents, the skills bank, troubleshooting: see [WORK_GUIDE.md](WORK_GUIDE.md).**
 
 Quick reference, from inside `SurvAI_Expert/`:
@@ -16,7 +21,8 @@ Quick reference, from inside `SurvAI_Expert/`:
 ```
 Rscript --no-init-file tests/check_env.R           # is the machine ready?
 Rscript --no-init-file build/store.R               # build the store and its embeddings
-Rscript --no-init-file tests/smoke.R               # no-call tests
+Rscript --no-init-file tests/smoke.R               # no-call tests, the contract and the reference
+SURVAI_PROFILE=test Rscript --no-init-file tests/live_check.R   # home only: live chat and one question, 12 calls at most
 Rscript --no-init-file build/ask.R search "..."    # search the library, no chat call
 Rscript --no-init-file build/ask.R ask "..."       # the full answer, 3 calls
 Rscript --no-init-file build/inbox.R               # add the files in inbox/
@@ -39,9 +45,10 @@ The public copy is embedded in the chat panel on klinares.github.io (`SURVAI_URL
   and the page, the logs and the error messages never show it.
 - **Private sources:** the app opens `data/store/survai_public.duckdb`, a separate store built without
   any `private_` document. It refuses to start if that store holds one.
-- **Voice:** Ask is a shinychat conversation. Answers are written in Kevin's first person
-  (`www/reflexes/voice.md`). An "AI assistant… it can be wrong" label sits above every page, and the
-  same line is the chat footer. There is no classification banner, office logo or Report reader.
+- **Voice:** answers are written in Kevin's first person (`www/pipeline/voice.md`); the docked chat
+  interviews and explains, as an AI assistant, never as Kevin. The "AI assistant… it can be wrong"
+  label is the banner above every page and stays in view as the page scrolls. There is no
+  classification banner, office logo or Report reader.
 - **Cost guards:** 30 model calls (10 questions) per visit in 4 hours, and 600 calls (about 200
   questions) a day for everyone together. The daily count is kept in `/tmp`, so it is shared by the
   app's R processes on one machine and starts again after a restart. Also set a credit limit on the
@@ -122,8 +129,8 @@ Cloud). No markdown, no other catalog file, no full store and no `private_` file
 6. Then, in the content's settings, optionally set a custom name (for example `survai`) for a readable
    URL, and leave auto-publish on push on.
 
-**6. Check it.** Open the share URL: the AI label is on top and Ask is a chat. Ask one question (3
-calls, about $0.004).
+**6. Check it.** Open the share URL: the AI label is on top. Type one question on Ask and press
+Confirm on its card (3 calls, about $0.004).
 
 **7. Wire it into the website.** Put the share URL in `SURVAI_URL` in
 `D:\repos\klinares.github.io\assets\site.js`. Open the chat panel there and ask once from inside the

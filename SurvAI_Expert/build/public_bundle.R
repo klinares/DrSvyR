@@ -1,6 +1,7 @@
 # The public app's files, staged in a folder outside this repository: the working tree of the
 #   deploy repository Connect Cloud publishes from (README, "Deploy"), or a folder for another host.
-#   Only what the app reads at run time goes: app.R, R/, www/, the vocabulary and the PUBLIC store,
+#   Only what the app reads at run time goes: app.R, R/ (the engine's shared files with the tool's
+#   own), www/ (drsvyr.css, survai.css, the chat's reflexes and the pipeline's), the vocabulary and the PUBLIC store,
 #   gzipped (63 MB: GitHub refuses files over 100 MB, and the plain store is 135 MB; app.R unpacks it
 #   at startup). No markdown, no catalog but the vocabulary, no full store, no private_ file, no key.
 # Run from SurvAI_Expert/:  Rscript --no-init-file build/public_bundle.R D:/repos/survai-public
