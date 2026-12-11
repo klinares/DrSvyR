@@ -17,7 +17,9 @@ FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs"
 #   the check, for the contract test to drive a field it cannot guess (a map).
 #   prepare: function(state) that computes, from applied values only, what the
 #   field's check needs (a search, say), for the contract test; the app never
-#   calls it.
+#   calls it. chat_check: function(value, state), run after the check and only
+#   on a value the chat sets: what the chat may not fill that the analyst may
+#   (a part of the value the analyst has not stated, say).
 VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
@@ -36,6 +38,7 @@ fields_problems <- function(fields) {
       if (!is.null(f$verbatim) && !(is.logical(f$verbatim) && length(f$verbatim) == 1L && !is.na(f$verbatim))) "has a verbatim that is not TRUE or FALSE",
       if (!is.null(f$example) && !is.function(f$example)) "has an example that is not a function",
       if (!is.null(f$prepare) && !is.function(f$prepare)) "has a prepare that is not a function",
+      if (!is.null(f$chat_check) && !is.function(f$chat_check)) "has a chat_check that is not a function",
       if (!is.null(f$unknown) && !(is.character(f$unknown) && length(f$unknown) == 1L && nzchar(f$unknown))) "has an unknown that is not one piece of text or NULL",
       paste0("needs '", setdiff(unlist(f$needs), ids), "', which is not a field", recycle0 = TRUE))
     if (length(p)) paste0("Field '", id, "' ", p)
@@ -108,7 +111,9 @@ field_check <- function(f, value, state, by = "analyst") {
     text = if (!nzchar(trimws(paste(value, collapse = " ")))) "The text is empty.",
     map = if (!is.list(value) || is.null(names(value))) "The value is not a map of named entries.")
   if (length(base)) return(base)
-  as.character(unlist(f$check(value, state)))
+  own = as.character(unlist(f$check(value, state)))
+  if (length(own) || !identical(by, "chat") || !is.function(f$chat_check)) return(own)
+  as.character(unlist(f$chat_check(value, state)))
 }
 
 # Writes a value to a field, or does not. by is "chat", "analyst" or "R"; R

@@ -269,6 +269,18 @@ d = chat_drive(list(list(type = "set", text = "wt again.", field = "weight", val
 ok("the chat's note on a value already applied says nothing was changed",
    identical(d$log[[3]]$note, paste(ALREADY_APPLIED, "Nothing was changed.")) && !is.null(isolate(weighted_count(d$state))))
 
+# A field's chat_check runs only on a value the chat sets (T2b, the quota ruling).
+isolate({
+  cf = purrr::map(APP_FIELDS, function(f) if (identical(f$id, "weight"))
+    utils::modifyList(f, list(chat_check = function(value, state) if (!any(grepl("weight", analyst_words(state)))) "Ask them.")) else f)
+  s = st_new()
+  field_set(s, cf, "data", "example.csv")
+  ok("a chat_check refuses a value the chat sets, and not one the analyst sets",
+     identical(field_set(s, cf, "weight", "wt", by = "chat"), "Ask them.") && !length(field_set(s, cf, "weight", "wt", by = "analyst")) &&
+       !length(fields_problems(cf)) &&
+       identical(fields_problems(list(utils::modifyList(cf[[1]], list(chat_check = "x")))), "Field 'data' has a chat_check that is not a function"))
+})
+
 # R as a setter, with its reason (T2b ruling 4).
 isolate({
   s = st_new()
