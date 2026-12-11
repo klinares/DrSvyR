@@ -65,6 +65,7 @@ CHAT_FORMAT <- paste(
   '- {"type": "ask", "text": "...", "field": "<field id>"}: one question to the analyst, about one field.',
   '- {"type": "set", "text": "...", "field": "<field id>", "value": "..."}: propose a value for one field, with one sentence of why.',
   "  For a choice or a column the value is one of the field's allowed values, written exactly as listed; for columns, a list of them.",
+  "  For a map the value is a JSON object of named entries, {\"<name>\": \"<value>\"}, never a string that spells one out.",
   "  R checks every value. A gated field is not applied until the analyst presses Confirm on its card; you cannot press it.",
   '- {"type": "explain", "text": "..."}: a few sentences about the open card, from FACTS only.',
   '- {"type": "point", "text": "...", "card": "<card id>"}: send the analyst to a card.',

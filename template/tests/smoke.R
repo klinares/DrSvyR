@@ -177,6 +177,7 @@ chat_drive = function(replies, setup = function(s) NULL, messages = "Hello") {
 d = chat_drive(list(list(type = "ask", text = "Which file?", field = "data")))
 ok("the chat opens with the first field's question, before any message",
    identical(d$log[[1]]$who, "chat") && identical(d$log[[1]]$text, APP_FIELDS[[1]]$ask))
+ok("the reply format says a map is a JSON object, not a string", grepl("For a map the value is a JSON object", CHAT_FORMAT, fixed = TRUE))
 ok("an ask is shown as it came", identical(d$log[[3]]$text, "Which file?") && d$calls == 1L)
 ok("the prompt carries the fields, the facts and the next field, and no respondent row",
    grepl("FIELDS", last_prompt) && grepl("NEXT FIELD: data", last_prompt) && grepl("Files available: example.csv", last_prompt) &&
