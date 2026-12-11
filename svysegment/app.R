@@ -137,7 +137,7 @@ new_state <- function() {
 ui <- app_shell(
   name = "svysegment",
   tagline = paste("Respondent types in a survey battery, compared across groups,",
-                  "with intervals built from how the survey was collected."),
+                  "with intervals built from the design the file records."),
   classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL,
   chat = mod_workspace_chat_ui("workspace"),

@@ -1,4 +1,4 @@
-﻿# svysegment Phase 4g report: card headings, drafted names in English, HANDOVER
+# svysegment Phase 4g report: card headings, drafted names in English, HANDOVER
 
 2026-12-10, Claude Code. Done from `answers_phase4f.md`. No estimate changes, no live model calls,
 `R/engine.R` untouched, no new files but this report, no new packages. QuestionR, chaRt and
@@ -81,3 +81,6 @@ it addresses" and the other two headings; the sentence is in `ai_reflexes_prompt
 2. `svysegment: drafted names and descriptions in English, answer labels quoted whole`
 3. `svysegment: HANDOVER sections 5 and 6 match the app`
 4. `svysegment phase 4g: report`
+
+Added after acceptance: the tagline in `app.R` now says "with intervals built from the design the file records" (the phrase was nowhere else), and HANDOVER section 4 no longer mentions `test`.
+Nothing else changed; the smoke test passes. Not pushed.

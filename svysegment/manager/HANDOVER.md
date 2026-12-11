@@ -82,8 +82,8 @@ install.packages(c(
 | Key help | `R/llm.R`, `KEY_INSTRUCTIONS` | Four TODO lines shown beside the key box: where to get a key, how, which models, who pays |
 | Logo | `app.R`, `APP_LOGO`, `APP_OFFICE`; the file in `www/logo/` | Optional |
 
-Leave `SVYSEGMENT_LLM` unset at work. `test` points the app at OpenRouter; `sonnet` keeps
-the work settings and uses Claude Sonnet 5.5 (`claude-sonnet-5-5`).
+Leave `SVYSEGMENT_LLM` unset at work. Claude Sonnet 5.5 (`claude-sonnet-5-5`) is the only
+model; `work` and `sonnet` are the same settings.
 
 ## 5. What was tested, and what was not
 
