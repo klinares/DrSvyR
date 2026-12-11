@@ -3,19 +3,25 @@
 #   battery. Each decision is a field (R/fields_svysegment.R): the analyst's
 #   own selectors and the chat both hand a value to field_set(), R checks it,
 #   and the design and the battery wait for Confirm on their card. What the
-#   Project, Design, Items and Review screens did once a value was chosen is
-#   done here when it is applied: read the file, build the design, summarise
-#   the battery, and write the configuration once the design and the battery
-#   are both confirmed (Review held no setting of its own, so it is gone).
+#   Project, Design, Items and Review screens did once a value was chosen
+#   (read the file, build the design, summarise the battery, write the
+#   configuration once both are confirmed) is in R/apply_svysegment.R.
 
 # The card's own selectors are in this module's namespace; the field buttons
 #   are in "fields", which mod_fields_server() (shared) observes.
 SETUP_FIELDS_NS <- "fields"
 
+# Shown on the design and battery cards once a value is confirmed.
+SEG_WITHDRAW_NOTE <- "Proposing a new one clears the intervals until you confirm."
+
 mod_setup_ui <- function(id) {
   ns <- NS(id)
-  tagList(uiOutput(ns("card_data")), uiOutput(ns("card_design")), uiOutput(ns("card_battery")))
+  purrr::map(c("data", "design", "battery"), function(k) seg_card_div(k, uiOutput(ns(paste0("card_", k)))))
 }
+
+# Every card on Segments sits in one of these, so a click names it (the chat's
+#   open card) and the chat can point to it.
+seg_card_div <- function(card, ...) div(id = paste0("seg-card-", card), class = "seg-card", `data-card` = card, ...)
 
 # A reactive that changes only when its value does, so a card is redrawn when
 #   its own fields change and not when any other field does (a redraw resets
@@ -48,16 +54,6 @@ mod_setup_server <- function(id, state) {
     fld <- function(id) field_by_id(APP_FIELDS, id)
 
     # ---- the survey file ---------------------------------------------------------
-
-    # A per-session temporary folder (open_session_folder() in core.R), deleted
-    #   when the session ends. The report leaves as the one download.
-    ensure_work_dir <- function() {
-      if (!is.null(state$work_dir)) return(invisible(state$work_dir))
-      res <- wise_try(open_session_folder(), "Opening the work folder")
-      if (wise_failed(res)) return(invisible(NULL))
-      state$work_dir <- as.character(res)
-      invisible(state$work_dir)
-    }
 
     # An upload is kept under the name the analyst recognises and chosen at
     #   once, as the Project screen did.
@@ -143,6 +139,8 @@ mod_setup_server <- function(id, state) {
         do.call(fluidRow, purrr::map(names(DESIGN_ROLE_LABELS), role_input)),
         if (nrow(dup)) tags$p(class = "text-muted small", "Identical partitions, either may be used: ",
                               paste(dup$vars, collapse = "; "), "."),
+        if (identical(field_slot(state, "design")$status, "confirmed"))
+          tags$p(class = "small text-muted", SEG_WITHDRAW_NOTE),
         actionButton(ns("check_design"), "Check and propose this design", class = "btn-sm"))
     }
 
@@ -247,6 +245,8 @@ mod_setup_server <- function(id, state) {
                        choices = rlang::set_names(cand$variable, paste0(cand$variable, " — ", cand$label)),
                        selected = p$items, options = list(placeholder = "Choose the items")),
         checkboxInput(ns("complete"), "Fit on item-complete cases only", value = p$complete %||% TRUE),
+        if (identical(field_slot(state, "battery")$status, "confirmed"))
+          tags$p(class = "small text-muted", SEG_WITHDRAW_NOTE),
         actionButton(ns("build_battery"), "Summarise and propose this battery", class = "btn-sm"))
     }
 
@@ -303,138 +303,12 @@ mod_setup_server <- function(id, state) {
     })
 
     # ---- applying what is applied -------------------------------------------------
-    # One observer, in the order the screens ran: the file, the survey details,
-    #   the design, the battery, then the configuration. Each step acts only
-    #   when its own value changed since it last acted.
-    done <- new.env(parent = emptyenv())
-    changed <- function(what, v) {
-      if (exists(what, envir = done, inherits = FALSE) && identical(get(what, envir = done), v)) return(FALSE)
-      assign(what, v, envir = done)
-      TRUE
-    }
-
-    apply_data <- function(v) {
-      if (!changed("data", v) || is.null(v)) return()
-      if (is.null(ensure_work_dir())) return()
-      raw <- seg_raw(state)
-      state$format <- survey_format(raw)
-      state$data_file <- v
-      state$upload_path <- seg_path(state, v)
-      state$raw <- raw
-      state$codebook <- seg_codebook(state)
-      state$design_dat <- NULL       # a new file invalidates the design
-      state$design_map <- NULL; state$item_drops <- NULL; state$domains_examined <- 0L
-    }
-
-    # The survey details as the prompts read them; not known is left out.
-    apply_context <- function(ctx) {
-      if (!changed("context", ctx)) return()
-      given <- function(x) { x <- format_value(x); if (x %in% c(SEG_NOT_GIVEN, SEG_NO_QUESTION)) "" else x }
-      info <- purrr::map(ctx[names(SURVEY_FIELDS)], given)
-      state$survey <- info
-      state$context <- survey_context_text(info)
-      state$question <- given(ctx$question)
-    }
-
-    # Everything from the configuration on, as a design change cleared it.
-    #   The search, its fits and the names stay.
-    clear_from_config <- function() walk(c("cfg", "cfg_paths", "model", "model_key", "model_dat", "model_accepted",
-                                          "measure", "items_decided", "scored", "score_design", "coverage", "quality",
-                                          "shares", "domains", "domain_reads", "domain_draft",
-                                          "report_summary", "report_not_answered"),
-                                        function(nm) state[[nm]] <- NULL)
-
-    # Today's clearing code for a design change (the Design screen's Check):
-    #   staleness covers the fields, not the intervals or the domains, which are
-    #   state of the four cards.
-    clear_design_work <- function() {
-      if (!is.null(state$measure))
-        state$ws_cleared <- as.list(rlang::set_names(rep("the design changed on its card", 4),
-                                                     c("c1", "c2", "c3", "c4")))
-      clear_from_config()
-    }
-
-    apply_design <- function(v) {
-      if (!changed("design", v)) return()
-      # A design proposed in place of a confirmed one is not used until it is
-      #   confirmed (field_value() is NULL meanwhile), so the configuration and
-      #   everything from the intervals on are cleared now: when today's Check
-      #   design cleared them.
-      if (is.null(v)) {
-        if (!is.null(state$design_dat) || !is.null(state$cfg)) clear_design_work()
-        state$design_dat <- NULL; state$design_checks <- NULL
-        return()
-      }
-      p <- design_parts(v)
-      d <- seg_design(state, v)
-      # A different design is a different replicate set, and its kind and quota
-      #   box are frozen in the configuration. So the configuration and
-      #   everything from the intervals on are cleared and written again.
-      if (!identical(list(p$map, p$kind, p$quota), list(state$design_map, state$design_kind, state$design_quota)))
-        clear_design_work()
-      state$design_map <- p$map
-      state$design_kind <- p$kind
-      state$design_quota <- p$quota
-      state$design_dat <- d$dd
-      state$design_checks <- d$checks
-    }
-
-    apply_battery <- function(v) {
-      if (!changed("battery", v)) return()
-      if (is.null(v)) { state$item_frame <- NULL; state$item_summary <- NULL; return() }
-      b <- seg_battery(state, v)
-      state$item_frame <- b$frame
-      state$item_summary <- b$summary
-      # Carried forward: card 4 needs the same codes, so a "don't know" is
-      #   missing in a demographic exactly as it is in an item.
-      state$na_codes <- battery_parts(v)$na_codes
-    }
-
-    # What the Review screen's Approve did, once the design and the battery are
-    #   both applied. A model fitted under the previous configuration is not
-    #   this one's, so the intervals and everything after them are cleared;
-    #   the search stays, and the Workspace refuses a stale one by its key.
-    write_config <- function(design, battery, data) {
-      ready <- !is.null(design) && !is.null(battery) && !is.null(state$design_dat) && !is.null(state$item_frame)
-      if (!changed("config", if (ready) list(design, battery, data))) return()
-      if (!ready) { if (!is.null(state$cfg)) clear_from_config(); return() }
-      cf <- build_cfg(state)
-      stamp <- format(Sys.time(), "%Y-%m-%d %H:%M")
-      if (wise_failed(wise_try(assert_design_ok(state$design_checks), "Writing the configuration"))) return()
-      paths <- wise_try({
-        p1 <- write_cfg(cf, wise_path("output", "cfg.R"))
-        log_decision("scope", "Analysis configured",
-                     decision = paste0("Battery of ", length(cf$items), " items, fitted on ",
-                                       sum(state$item_frame$in_analysis), " respondents."),
-                     evidence = md_table(config_summary(state, cf)), stamp = stamp)
-        log_decision("design", "Design confirmed",
-                     decision = paste0(paste(names(state$design_map), "=", state$design_map, collapse = ", "),
-                                       ". Variance: ", cfg_design_words(list(cfg = cf, design_dat = state$design_dat))$method,
-                                       "."),
-                     evidence = md_table(state$design_checks), stamp = stamp)
-        p1
-      }, "Writing the configuration")
-      if (wise_failed(paths)) return()
-      walk(c("model", "model_key", "model_dat", "model_accepted", "measure", "items_decided", "scored",
-             "score_design", "coverage", "quality", "shares", "domains", "domain_reads", "domain_draft"),
-           function(nm) state[[nm]] <- NULL)
-      state$cfg <- cf
-      state$cfg_paths <- paths
-    }
-
+    # apply_fields() (R/apply_svysegment.R) writes every slot the computing
+    #   code reads, from the applied fields, in the order the screens ran. The
+    #   Workspace's four cards are applied by the same call.
     observe({
-      data <- field_value(state, "data")
-      ctx <- rlang::set_names(purrr::map(c(names(SURVEY_FIELDS), "question"), function(id) field_value(state, id)),
-                              c(names(SURVEY_FIELDS), "question"))
-      design <- field_value(state, "design")
-      battery <- field_value(state, "battery")
-      isolate({
-        apply_data(data)
-        apply_context(ctx)
-        apply_design(design)
-        apply_battery(battery)
-        write_config(design, battery, data)
-      })
+      fields_now(state)
+      apply_fields(state)
     })
   })
 }

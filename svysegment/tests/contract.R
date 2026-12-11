@@ -53,7 +53,8 @@ call_arg <- function(cl, name, pos) {
 
 # The tool's code in an environment of its own: R/ sourced in, and app.R's
 #   top-level assignments (settings and new_state) evaluated, except ui and
-#   server. The working directory is the tool's while it loads.
+#   server. The packages app.R attaches with library() are attached first, as
+#   the app has them. The working directory is the tool's while it loads.
 contract_load <- function(dir) {
   dir = normalizePath(dir, winslash = "/")
   env = new.env(parent = globalenv())
@@ -61,6 +62,8 @@ contract_load <- function(dir) {
   on.exit(setwd(old), add = TRUE)
   purrr::walk(sort(list.files("R", "[.]R$", full.names = TRUE)), function(f) sys.source(f, envir = env))
   app = parse("app.R", keep.source = FALSE)
+  purrr::walk(purrr::keep(as.list(app), function(e) call_name(e) == "library"), function(e)
+    suppressPackageStartupMessages(eval(e, globalenv())))
   purrr::walk(as.list(app), function(e)
     if (call_name(e) %in% c("<-", "=") && is.symbol(e[[2]]) && !as.character(e[[2]]) %in% c("ui", "server"))
       eval(e, env))
@@ -163,8 +166,10 @@ rule_5 <- function(t) {
 
 # A value that passes a field's check, if one can be found: the field's own
 #   example, else each allowed value in turn, or a short text or a number. NULL
-#   if none passes.
+#   if none passes. A field's prepare runs first: it computes what its check
+#   needs from the values already applied.
 passing_value <- function(f, state) {
+  if (is.function(f$prepare)) f$prepare(state)
   if (is.function(f$example)) {
     v = f$example(state)
     return(if (!is.null(v) && !length(field_check(f, v, state))) v)

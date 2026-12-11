@@ -1,8 +1,8 @@
 # fields_svysegment.R: svysegment's fields, the text of its Start here page,
 #   and the readers R's checks use. Function definitions and constants only.
-#   The fields are the decisions on the three setup cards (data, design,
-#   battery). The four working cards (segments, items, names, groups) become
-#   fields in Part B; until then they keep their own controls.
+#   The fields are the decisions on the seven cards: the setup (data, design,
+#   battery) and the four working cards (segments, items, names, groups). What
+#   an applied field does is in R/apply_svysegment.R.
 
 APP_TOOL <- "svysegment"
 APP_TAB <- "Segments"
@@ -27,6 +27,13 @@ SEG_CARDS <- c(data = "The survey", design = "The sample design", battery = "The
 #   known allowed: the names and the report use whichever are given.
 SEG_NOT_GIVEN <- "Not given"
 SEG_NO_QUESTION <- "No research question set"
+SEG_CONTEXT <- c("survey", "population", "topic", "notes", "question")
+
+# The Workspace's own names for its four cards (ws_cleared, card_facts()).
+WS_CARD_OF <- c(segments = "c1", items = "c2", names = "c3", groups = "c4")
+
+# A value left out of a comparison on purpose, as a recode map writes it.
+SEG_EXCLUDED <- "(excluded)"
 
 # ---- reading what the checks need ----------------------------------------------------
 
@@ -167,6 +174,126 @@ example_battery <- function(state) {
   list(items = items, na_codes = detect_na_codes(seg_raw(state), items)$code, complete = "yes")
 }
 
+# ---- the four working cards ---------------------------------------------------------
+
+# k_range: the counts the search fits, from and to.
+k_range_parts <- function(value) {
+  v = as.list(value)
+  num = function(x) suppressWarnings(as.numeric(unlist(x))[1])
+  from = num(v$from); to = num(v$to)
+  list(from = from, to = to, range = if (isTRUE(is.finite(from) && is.finite(to) && from <= to)) seq(from, to))
+}
+
+check_k_range <- function(value, state) {
+  p = k_range_parts(value)
+  if (!is.finite(p$from) || !is.finite(p$to) || p$from != round(p$from) || p$to != round(p$to))
+    return("Give the counts as whole numbers: from and to.")
+  if (p$from < 2 || p$to > WISE_MAX_K || p$from > p$to)
+    return(paste0("The counts run from two up to ", WISE_MAX_K, ", the first no larger than the last."))
+}
+
+# k: card 1's Use. A count the current search fitted. In a state with no
+#   configuration (the contract test's, before its prepare) only the range is
+#   checked; in the app a configuration exists before k can be set.
+check_k <- function(value, state) {
+  K = suppressWarnings(as.numeric(unlist(value))[1])
+  if (!is.finite(K) || K != round(K)) return("Give the count as a whole number.")
+  kr = k_range_parts(field_value(state, "k_range"))
+  if (!K %in% kr$range) return(paste0("Choose a count the search fitted: from ", kr$from, " to ", kr$to, "."))
+  if (is.null(state$cfg)) return(character(0))
+  if (is.null(state$search)) return("Run the search on card 1 first: press Fit.")
+  if (!search_current(state))
+    return("The battery, the range or the file has changed since the search ran, so its facts no longer describe this analysis. Fit again.")
+  if (is.null(state$search$fits[[as.character(K)]])) paste0("The search holds no fit at ", K, " segments. Fit again.")
+}
+
+example_k <- function(state) k_range_parts(field_value(state, "k_range"))$from
+
+# For the contract test: what the checks need, from the applied fields. For k,
+#   the search too, on the applied range.
+prepare_applied <- function(state) apply_fields(state)
+prepare_search <- function(state) {
+  apply_fields(state)
+  if (!search_current(state)) run_search(state)
+}
+
+# keep_items: card 2's Keep (every item) and Refit (fewer, once, with a reason).
+battery_items_now <- function(state)
+  state$cfg$items %||% battery_parts(field_value(state, "battery"))$items
+
+check_keep <- function(value, state) {
+  kept = as.character(unlist(value))
+  cur = battery_items_now(state)
+  drop = setdiff(cur, kept)
+  if (!length(drop)) return(character(0))
+  if (iteration_count() >= MAX_REFITS) return("The one round of removal has been used: keep every item.")
+  if (length(kept) < 3L) return("At least three items must stay.")
+  if (is.null(field_value(state, "drop_reason")))
+    "Give a one-line reason for removing them first, on card 2; it goes in the log."
+}
+
+# names: card 3. One name per segment, keyed 1 to K; each entry the name, or
+#   the name and a description.
+names_table <- function(value) {
+  v = as.list(value)
+  k = sort(as.integer(names(v)))
+  part = function(i, j) { x = as.character(unlist(v[[as.character(i)]])); trimws(if (length(x) >= j) x[j] else "") }
+  tibble::tibble(target = as.character(k), Label = purrr::map_chr(k, part, j = 1L),
+                 Description = purrr::map_chr(k, part, j = 2L))
+}
+
+check_names <- function(value, state) {
+  n = length(state$model$fit$pi)
+  if (!n) return("Use a count on card 1 and keep the items on card 2 first.")
+  if (!setequal(names(as.list(value)), as.character(seq_len(n))))
+    return(paste0("Give one name for each of the ", n, " segments, keyed 1 to ", n, "."))
+  lab = names_table(value)$Label
+  if (!all(nzchar(lab)) || anyDuplicated(tolower(lab))) "Every segment needs a name, and no two the same."
+}
+
+example_names <- function(state) {
+  n = length(state$model$fit$pi)
+  if (!n) return(NULL)
+  rlang::set_names(as.list(paste("Segment", LETTERS[seq_len(n)])), as.character(seq_len(n)))
+}
+
+# recode: card 4's map for the variable being added: each value to its group,
+#   SEG_EXCLUDED (or nothing) to leave it out. Two optional entries: ".label",
+#   the variable's name in the report, and ".ordered", "yes" when the values
+#   are in order and only neighbours may merge (always so for a cut).
+recode_parts <- function(value, draft) {
+  v = as.list(value)
+  meta = startsWith(names(v), ".")
+  one = function(g) {
+    g = unlist(g)
+    if (!length(g) || is.na(g[1]) || identical(as.character(g[1]), SEG_EXCLUDED)) NA_character_ else as.character(g[1])
+  }
+  list(map = rlang::set_names(purrr::map_chr(v[!meta], one), names(v)[!meta]),
+       ordered = isTRUE(draft$cut) || seg_flag(v[[".ordered"]]),
+       label = trimws(format_value(v[[".label"]])))
+}
+
+# DESIGN section 6, rules 1 to 6 (check_map()), on the replicates of the
+#   scored design, which the chat never sees.
+check_recode <- function(value, state) {
+  d = state$domain_draft
+  if (is.null(d)) return("Add the variable and your hypothesis on card 4 first.")
+  sd = state$score_design
+  if (is.null(sd)) return("Accept the names on card 3 first.")
+  r = recode_parts(value, d)
+  rep_w = weights(sd$rep_des, type = "analysis") * sd$keep
+  check_map(r$map, state$raw[[d$variable]], seg_na(state), seg_weights(state), rep_w,
+            ordered = r$ordered, keep = sd$keep)
+}
+
+example_recode <- function(state) {
+  d = state$domain_draft
+  if (is.null(d)) return(NULL)
+  # Every value its own group: the recode that changes nothing.
+  sub = dplyr::filter(d$values, !nonresponse)$value
+  rlang::set_names(as.list(sub), sub)
+}
+
 # ---- the fields ----------------------------------------------------------------------
 
 no_check <- function(value, state) NULL
@@ -197,13 +324,60 @@ APP_FIELDS <- list(
        type = "map", check = check_design, gated = TRUE, needs = "data", required = TRUE, example = example_design),
   list(id = "battery", card = "battery", label = "Battery",
        ask = "Which questions make up the battery, and which answer codes mean don't know or refused?",
-       type = "map", check = check_battery, gated = TRUE, needs = "data", required = TRUE, example = example_battery))
+       type = "map", check = check_battery, gated = TRUE, needs = "data", required = TRUE, example = example_battery),
+  list(id = "k_range", card = "segments", label = "Counts to fit",
+       ask = "Which numbers of segments should the search fit? The default is from two to ten; the search runs when you press Fit.",
+       type = "map", check = check_k_range, gated = FALSE, needs = c("design", "battery"), required = TRUE,
+       example = function(state) list(from = "2", to = "3")),
+  list(id = "k", card = "segments", label = "Count to use",
+       ask = "Which number of segments should the analysis use, from the counts the search fitted?",
+       type = "number", check = check_k, gated = TRUE, needs = "k_range", required = TRUE,
+       example = example_k, prepare = prepare_search),
+  list(id = "drop_reason", card = "items", label = "Why remove them",
+       ask = "If you remove items, why? One line, in your words; it goes in the log.",
+       type = "text", check = no_check, gated = FALSE, needs = "k", required = FALSE),
+  list(id = "keep_items", card = "items", label = "Items",
+       ask = "Do you keep every item, or remove some and refit once?",
+       type = "columns", choices = battery_items_now, check = check_keep, gated = TRUE, needs = "k",
+       required = TRUE, example = battery_items_now, prepare = prepare_applied),
+  list(id = "names", card = "names", label = "Segment names",
+       ask = "What should each segment be called? I can draft names for you to accept or edit.",
+       type = "map", check = check_names, gated = FALSE, needs = "keep_items", required = TRUE,
+       example = example_names, prepare = prepare_applied),
+  list(id = "domain", card = "groups", label = "Variable to compare by",
+       ask = "Which variable should the segments be compared across?",
+       type = "column", choices = function(state)
+         setdiff((state$codebook %||% seg_codebook(state))$variable, c(names(state$scored), names(state$domains))),
+       check = no_check, gated = FALSE, needs = "names", required = FALSE, prepare = prepare_applied,
+       example = function(state) {
+         ch = field_choices(field_by_id(APP_FIELDS, "domain"), state)
+         if ("estratosec" %in% ch) "estratosec" else ch[1]
+       }),
+  list(id = "hypothesis", card = "groups", label = "Hypothesis",
+       ask = "Before you see the comparison: what do you expect to find, in your own words?",
+       type = "text", check = no_check, gated = FALSE, needs = "domain", required = FALSE),
+  list(id = "recode", card = "groups", label = "Recode",
+       ask = "How should the values of this variable be grouped for the comparison?",
+       type = "map", check = check_recode, gated = TRUE, needs = c("domain", "hypothesis"), required = FALSE,
+       example = example_recode, prepare = prepare_applied))
 
 # ---- what the chat is told ----------------------------------------------------------
 
-# The facts for the setup cards: names, labels and counts R computed; never a
-#   respondent row.
+# The facts for the open card: names, labels and counts R computed, never a
+#   respondent row or a standard error. The open card is the one last clicked
+#   or pointed to; on the four working cards, card_facts() and the decisions so
+#   far (ui_workspace.R), as the Workspace chat had them.
 tool_facts <- function(state) {
+  card = state$open_card %||% ""
+  if (is.null(state$cfg) || card %in% c("data", "design", "battery")) return(setup_facts(state))
+  ws = unname(WS_CARD_OF[card])
+  if (is.na(ws %||% NA)) ws = unname(WS_CARD_OF[field_next(APP_FIELDS, state)$card %||% "groups"])
+  if (is.na(ws %||% NA)) ws = "c4"
+  paste(c(paste0("OPEN CARD: ", names(WS_CARD_OF)[WS_CARD_OF == ws], " (", WS_CARDS[[ws]], ")"),
+          card_facts(state, ws, state$open_domain), "DECISIONS SO FAR", chat_decisions(state)), collapse = "\n")
+}
+
+setup_facts <- function(state) {
   lines = function(...) paste(c(...), collapse = "\n")
   cb = seg_codebook(state)
   if (is.null(cb)) return(lines("FILES AVAILABLE", paste0("  ", names(seg_files(state)))))

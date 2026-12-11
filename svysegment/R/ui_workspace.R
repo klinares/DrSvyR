@@ -1,7 +1,9 @@
 # ui_workspace.R for DrSvyR
-# Screen 5: the workspace. A status strip, the chat on the left, then four
-#   cards -- how many segments, items, names, compare groups -- one open at a
-#   time, each locked until the one before it is decided.
+# The four working cards on the Segments tab -- how many segments, items,
+#   names, compare groups -- below the status strip, each waiting until the one
+#   before it is decided. Each decision is a field (R/fields_svysegment.R);
+#   what an applied one does is in R/apply_svysegment.R. The chat is the
+#   shared one; card_facts() and chat_decisions() are what it is told here.
 
 # ---- the steps, as plain functions ------------------------------------------
 # The cards call these and tests/smoke.R calls the same ones, so what the test
@@ -121,18 +123,7 @@ ws_table <- function(df) HTML(knitr::kable(df, format = "html",
 WS_CARDS <- c(c1 = "1. How many segments", c2 = "2. Items", c3 = "3. Names",
               c4 = "4. Compare groups")
 
-# ---- the chat's facts, decisions and routing --------------------------------
-
-# Up to three questions per card. Fixed text: nothing is sent until one is pressed.
-CHAT_SUGGESTED <- list(
-  c1 = c("What do these facts say about each count?", "Which count should I use?",
-         "Why are intervals given only for the count I use?"),
-  c2 = c("Which items separate the segments most?", "What do the residual pairs mean?",
-         "What does the level against pattern ratio say?"),
-  c3 = c("Draft a name for the first segment.", "What sets each segment apart?",
-         "Draft a description of the second segment."),
-  c4 = c("What does this comparison show?", "Propose a grouping of these values.",
-         "Why can a difference be tested on another estimator?"))
+# ---- what the chat is told on these cards -------------------------------------
 
 # Card 4's facts print and test the design-based shares: the chat is told so, and the engine's hedge is dropped.
 CHAT_HEDGE <- " The estimates printed above may come from a different estimator; where they do, this line says which was tested."
@@ -194,143 +185,99 @@ chat_decisions <- function(state) {
   paste(out, collapse = "\n")
 }
 
-# "name:2" -> list(what = "name", k = 2).
-chat_target <- function(target) {
+# A recode's before and after, beside its Confirm.
+recode_evidence <- function(d, map) {
+  after = dplyr::filter(d$values, !nonresponse) |>
+    dplyr::mutate(Becomes = dplyr::coalesce(unname(map[value]), SEG_EXCLUDED))
+  ns_n = sum(d$values$n[d$values$nonresponse])
+  tagList(
+    tags$h6("Before and after"),
+    ws_table(dplyr::transmute(after, Value = value, Interviews = n,
+                              `Weighted share` = sprintf("%.1f%%", 100 * weighted), Becomes)),
+    if (ns_n > 0)
+      tags$p(class = "small text-muted", "Nonresponse values become ", NOT_STATED, " (",
+             ns_n, " interviews). It is shown but not tested."),
+    if (anyNA(map)) tags$p(class = "small text-muted", "Excluded respondents stay in the design, carried as missing on this variable."))
+}
+
+# "name:2" -> list(what = "name", k = 2): what a chat draft is for.
+draft_target <- function(target) {
   t = tolower(trimws(as.character(target %||% "")[1]))
   list(what = sub(":.*$", "", t), k = suppressWarnings(as.integer(sub("^[^:]*:?", "", t))))
 }
 
-# A recode reply's map as check_map() reads it: value -> group, NA excluded.
-chat_map <- function(map)
-  rlang::set_names(purrr::map_chr(map %||% list(), function(g)
-    if (!length(g) || is.na(g[1])) NA_character_ else as.character(g[1])), names(map))
-
-# What R does with a checked reply before it is shown. A point to a locked
-#   card, a draft for something not on screen, or a recode outside the recode
-#   step is shown as an explanation. Nothing here changes state.
-chat_route <- function(rep, unlocked, recode_step = FALSE, n_seg = 0L, domain = NULL) {
-  plain = list(type = "explain", text = rep$text, flagged = rep$flagged)
-  if (rep$type == "point") {
-    k = paste0("c", gsub("\\D", "", paste(rep$card, collapse = "")))
-    return(if (isTRUE(unlocked[k])) utils::modifyList(rep, list(card = k)) else plain)
-  }
-  t = chat_target(rep$target)
-  if (rep$type == "draft" && !((t$what %in% c("name", "description") && isTRUE(t$k %in% seq_len(n_seg))) ||
-                                (t$what == "reading" && length(domain) > 0)))
-    return(plain)
-  if (rep$type == "recode" && !recode_step) return(plain)
-  rep
-}
-
-chat_bubble <- function(m)
-  div(class = paste("ws-msg", m$role), if (m$role == "you") tags$strong("You: "), m$text,
-      if (isTRUE(m$flagged)) div(class = "small text-danger", "Contains figures that could not be checked."),
-      if (!is.null(m$note)) div(class = "small text-muted", m$note))
-
 # ---- the page ---------------------------------------------------------------
-
-# The Workspace's own chat, beside its four cards on the Segments tab (the
-#   shared chat is docked on the right). Same module as the cards, so its ids
-#   are the Workspace's.
-mod_workspace_chat_ui <- function(id) {
-  ns <- NS(id)
-  div(class = "ws-chat", id = ns("chat"),
-      tags$strong(class = "ws-chat-title", "Ask the methodologist"),
-      tags$p(class = "small text-muted mt-1", "It explains, points and drafts. It decides nothing ",
-             "and computes nothing. It answers about the open Workspace card."),
-      uiOutput(ns("chat_log")), uiOutput(ns("chat_draft_ui")), uiOutput(ns("chat_suggest")),
-      textAreaInput(ns("chat_msg"), NULL, rows = 2, width = "100%", placeholder = "Ask about the open card"),
-      actionButton(ns("chat_send"), "Send", class = "btn-sm btn-primary"))
-}
 
 mod_workspace_ui <- function(id) {
   ns <- NS(id)
   tagList(
-    # point marks the rows of the card it opens that start with the given text;
-    #   open scrolls to a card and opens its details; a click on a card makes it
-    #   the one the chat answers about (input$cards).
-    tags$script(HTML(paste0("Shiny.addCustomMessageHandler('ws-mark', function(m) {
+    # A click on a card makes it the chat's open card; the chat's point
+    #   scrolls to a card, opens its details and marks the rows that start
+    #   with the given text.
+    tags$script(HTML(paste0("Shiny.addCustomMessageHandler('ws-open', function(m) {
+      var c = document.getElementById('seg-card-' + m.card);
+      if (!c) return;
+      c.querySelectorAll('details').forEach(function(d) { d.open = true; });
+      c.scrollIntoView({behavior: 'smooth', block: 'start'});
       document.querySelectorAll('.ws-mark').forEach(function(e) { e.classList.remove('ws-mark'); });
-      var c = document.getElementById('", ns("card_"), "' + m.card);
-      if (c) c.querySelectorAll('tr, li').forEach(function(e) {
+      if (m.row) c.querySelectorAll('tr, li').forEach(function(e) {
         if (e.textContent.trim().toLowerCase().indexOf(m.row.toLowerCase()) === 0) e.classList.add('ws-mark'); });
     });
-    Shiny.addCustomMessageHandler('ws-open', function(m) {
-      var c = document.getElementById('", ns("card_"), "' + m.card);
-      if (!c) return;
-      c.querySelectorAll('details.app-card-more').forEach(function(d) { d.open = true; });
-      c.scrollIntoView({behavior: 'smooth', block: 'start'});
-    });
     document.addEventListener('mousedown', function(ev) {
-      var c = ev.target.closest('.ws-card');
+      var c = ev.target.closest('.seg-card');
       if (c) Shiny.setInputValue('", ns("cards"), "', c.dataset.card);
     });"))),
     uiOutput(ns("gate")),
     div(class = "ws-strip",
         uiOutput(ns("strip"), inline = TRUE),
         div(class = "ms-auto", uiOutput(ns("download"), inline = TRUE))),
-    bslib::layout_columns(
-      col_widths = c(8, 4),
-      div(class = "ws-cards", purrr::map(names(WS_CARDS), function(k)
-        div(id = ns(paste0("card_", k)), class = "ws-card", `data-card` = k, uiOutput(ns(paste0("card_ui_", k)))))),
-      # The Workspace's own chat, on these four cards until Part B moves them
-      #   to the shared chat docked on the right.
-      bslib::card(class = "ws-old-chat", mod_workspace_chat_ui(id))))
+    div(class = "ws-cards", purrr::map(names(WS_CARD_OF), function(card)
+      seg_card_div(card, uiOutput(ns(paste0("card_ui_", WS_CARD_OF[[card]])))))))
 }
 
-# Each card's body, as the accordion panel held it: the outputs the server fills.
+# Each card's body: the outputs the server fills.
 ws_card_body <- function(ns, k) switch(k,
   c1 = ws_card(uiOutput(ns("note_c1")), hover_plot(ns("sizes"), "320px"),
                tagList(uiOutput(ns("fit_ui")), uiOutput(ns("facts_ui")), uiOutput(ns("use_ui"))),
                tagList(hover_plot(ns("bic"), "300px"), tableOutput(ns("stats")))),
   c2 = ws_card(uiOutput(ns("note_c2")), hover_plot(ns("items_plot"), "420px"), uiOutput(ns("items_ui")),
                uiOutput(ns("items_ev"))),
-  c3 = ws_card(uiOutput(ns("note_c3")), hover_plot(ns("names_plot"), "420px"), uiOutput(ns("names_ui")),
-               uiOutput(ns("names_ev"))),
-  c4 = ws_card(uiOutput(ns("note_c4")), uiOutput(ns("dom_list")),
-               tagList(uiOutput(ns("add_ui")), uiOutput(ns("recode_ui")), uiOutput(ns("check_ui"))),
+  c3 = ws_card(uiOutput(ns("note_c3")), hover_plot(ns("names_plot"), "420px"),
+               tagList(uiOutput(ns("names_draft_ui")), uiOutput(ns("names_ui"))), uiOutput(ns("names_ev"))),
+  c4 = ws_card(uiOutput(ns("note_c4")), tagList(uiOutput(ns("dom_list")), uiOutput(ns("reading_draft_ui"))),
+               tagList(uiOutput(ns("add_ui")), uiOutput(ns("recode_ui"))),
                uiOutput(ns("dom_ev"))))
+
+# A Workspace card's state, from its fields: waiting until its first field's
+#   needs are applied; then the shared card_state() over the fields that can
+#   be filled. Card 4 adds domains one after another, so it stays open.
+seg_card_state <- function(state, card) {
+  fs = purrr::keep(APP_FIELDS, function(f) identical(f$card, card))
+  if (!field_needs_met(fs[[1]], state)) return("waiting")
+  s = card_state(card, purrr::keep(APP_FIELDS, function(f) field_needs_met(f, state)), state)
+  if (identical(card, "groups") && identical(s, "confirmed")) "open" else s
+}
 
 mod_workspace_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
+    fns <- NS(SETUP_FIELDS_NS)
+    fld <- function(id) field_by_id(APP_FIELDS, id)
     calls0 <- .llm_state$calls   # the counter is per process; this session's share
     keyed <- reactive({ state$key_ok; llm_key_available() })
-    labs <- reactive(state$labels$Label %||% paste("Group", seq_along(state$model$fit$pi)))
+    names_now <- reactive(state$labels %||% state$names_draft$labels)
+    labs <- reactive(names_now()$Label %||% paste("Group", seq_along(state$model$fit$pi)))
+    notify <- function(p) if (length(p)) showNotification(paste(p, collapse = " "), type = "warning", duration = 12)
 
     output$gate <- renderUI({
       if (is.null(state$cfg))
         tags$p(class = "text-muted", "Confirm the design and the battery above first; the four cards follow.")
     })
 
-    # ---- cards: decided, locked, cleared ------------------------------------
+    # ---- cards ----------------------------------------------------------------
 
     decided <- reactive(c(c1 = !is.null(state$measure), c2 = isTRUE(state$items_decided),
                           c3 = !is.null(state$scored), c4 = length(state$domains) > 0))
-
-    # What a later card held is cleared when an earlier decision changes, and
-    #   the card says why. step 1 clears card 1's own decision too.
-    clear_from <- function(step, why) {
-      had = isolate(decided())
-      gone = names(WS_CARDS)[seq_along(WS_CARDS) > step & had]
-      if (step <= 1) {
-        state$search <- NULL; state$search_key <- NULL
-      }
-      if (step <= 1.5) {
-        state$dimension <- NULL; state$model <- NULL; state$model_key <- NULL
-        state$model_dat <- NULL; state$measure <- NULL; state$model_accepted <- NULL
-      }
-      state$items_decided <- NULL
-      state$labels <- NULL; state$labels_drafted <- NULL
-      state$labels_edited <- NULL; state$labels_source <- NULL
-      state$scored <- NULL; state$score_design <- NULL; state$coverage <- NULL
-      state$quality <- NULL; state$shares <- NULL; state$domains <- NULL
-      state$domain_reads <- NULL; state$domain_draft <- NULL
-      state$report_summary <- NULL; state$report_not_answered <- NULL; chat_draft(NULL)
-      cl = isolate(state$ws_cleared) %||% list()
-      cl[gone] = why
-      state$ws_cleared <- cl
-    }
 
     summary_of <- function(i) {
       d = decided(); k = names(WS_CARDS)[i]
@@ -347,22 +294,12 @@ mod_workspace_server <- function(id, state) {
       if (!is.null(cleared) && !d[[i]]) paste0(what, " (cleared: ", cleared, ")") else what
     }
 
-    # A card's state: waiting until the configuration is written and the card
-    #   before is decided; confirmed once decided (card 4 stays open, since
-    #   domains are added one after another); stale when it was cleared.
-    state_of <- function(i) {
-      d = decided(); k = names(WS_CARDS)[i]
-      if (is.null(state$cfg) || (i > 1 && !d[[i - 1]])) "waiting"
-      else if (d[[i]] && k != "c4") "confirmed"
-      else if (!is.null(state$ws_cleared[[k]]) && !d[[i]]) "stale"
-      else "open"
-    }
-
     # Redrawn only when the card's state or summary line changes: a redraw
     #   recreates the outputs inside it.
     purrr::walk(seq_along(WS_CARDS), function(i) {
       k = names(WS_CARDS)[i]
-      key = settled(function() list(state = state_of(i), summary = summary_of(i)))
+      card = names(WS_CARD_OF)[i]
+      key = settled(function() list(state = seg_card_state(state, card), summary = summary_of(i)))
       output[[paste0("card_ui_", k)]] <- renderUI({
         x = key()
         app_card(WS_CARDS[[k]], x$summary, if (x$state != "waiting") ws_card_body(ns, k), x$state)
@@ -375,130 +312,69 @@ mod_workspace_server <- function(id, state) {
         warn_box(tags$strong("Cleared."), " This card was emptied because ", why, ".")
     }))
 
-    # The card the chat answers about: the one last clicked, if it is open,
-    #   else the first card not yet decided.
-    unlocked <- function() rlang::set_names(!is.null(state$cfg) & cumprod(c(TRUE, decided()[1:3])) == 1,
-                                            names(WS_CARDS))
-    focus <- reactive({
-      k = input$cards[1] %||% ""
-      if (isTRUE(unlocked()[k])) return(k)
-      open = names(WS_CARDS)[unlocked() & !decided()]
-      if (length(open)) open[1] else if (is.null(state$cfg)) "c1" else "c4"
-    })
-    open_card <- function(k) session$sendCustomMessage("ws-open", list(card = k))
+    # ---- the chat's open card, its points and its drafts ------------------------
+    # The chat is the shared one, docked on the right (R/chat.R). Its facts are
+    #   tool_facts(), for the card last clicked or pointed to.
 
-    # ---- the chat -------------------------------------------------------------
-    # One call per message, never automatic: opening a card sends nothing. A
-    #   reply is checked JSON; a draft or a recode changes nothing until the
-    #   analyst presses a button, and no reply can press one.
-    chat_log <- reactiveVal(list())
-    chat_draft <- reactiveVal(NULL)
-    open_dom <- function() intersect(input$doms[1], names(state$domains))
+    observeEvent(input$cards, state$open_card <- input$cards)
+    observeEvent(input$doms, state$open_domain <- intersect(input$doms[1], names(state$domains)), ignoreNULL = FALSE)
 
-    output$chat_log <- renderUI({
-      if (!keyed()) return(tags$p(class = "small text-muted", "The chat needs a key: paste one on ",
-                                  "Start here. Everything else works without one."))
-      purrr::map(chat_log(), chat_bubble)
+    observeEvent(state$chat_last, {
+      rep = state$chat_last
+      if (identical(rep$type, "point"))
+        session$sendCustomMessage("ws-open", list(card = as.character(rep$card)[1],
+                                                 row = as.character(rep$row %||% "")[1]))
     })
 
-    output$chat_suggest <- renderUI({
-      q = CHAT_SUGGESTED[[focus()]]
-      req(keyed(), q)
-      div(class = "d-flex flex-column gap-1 my-2", purrr::imap(q, function(s, i)
-        row_button("chat_pick", i, s, "btn-sm btn-outline-secondary text-start")))
+    # A draft for a name, a description or a reading waits on its card for the
+    #   analyst to accept or edit. Accepting puts it in the boxes (a name) or
+    #   the reading; nothing is applied until the analyst does that.
+    handled <- reactiveVal(NULL)
+    draft_now <- reactive({
+      rep = state$chat_last
+      if (!identical(rep$type, "draft") || identical(rep, handled())) return(NULL)
+      t = draft_target(rep$target)
+      ok = (t$what %in% c("name", "description") && isTRUE(t$k %in% seq_along(state$model$fit$pi)) &&
+              isTRUE(state$items_decided)) ||
+        (t$what == "reading" && length(state$open_domain) > 0)
+      if (ok) c(rep, list(t = t, domain = state$open_domain))
     })
+    editing <- reactiveVal(FALSE)
+    draft_box <- function(dr) div(class = "ws-msg chat mb-2",
+      tags$strong(switch(dr$t$what, name = paste("Name of segment", dr$t$k),
+                         description = paste("Description of segment", dr$t$k),
+                         paste("Reading of", dr$domain)), " (drafted by the chat)"),
+      if (editing()) textAreaInput(ns("draft_value"), NULL, dr$value, rows = 3, width = "100%")
+      else tags$p(class = "mb-1", dr$value),
+      actionButton(ns("draft_accept"), "Accept", class = "btn-sm btn-success"),
+      if (!editing()) actionButton(ns("draft_edit"), "Edit", class = "btn-sm"),
+      actionButton(ns("draft_drop"), "Dismiss", class = "btn-sm"))
+    output$names_draft_ui <- renderUI({ dr = draft_now(); req(dr, dr$t$what != "reading"); draft_box(dr) })
+    output$reading_draft_ui <- renderUI({ dr = draft_now(); req(dr, dr$t$what == "reading"); draft_box(dr) })
+    observeEvent(input$draft_edit, editing(TRUE))
+    observeEvent(input$draft_drop, { handled(state$chat_last); editing(FALSE) })
 
-    chat_send <- function(msg) {
-      msg = trimws(msg %||% "")
-      if (!nzchar(msg)) return()
-      if (!keyed()) return(showNotification("The chat needs a key.", type = "warning"))
-      card = focus()
-      facts = card_facts(state, card, open_dom())
-      dec = chat_decisions(state)
-      evidence = paste(facts, dec)
-      prev = utils::tail(chat_log(), 2)
-      prompt = ws_chat_prompt(facts, dec, if (length(prev) == 2)
-        paste0("Analyst: ", prev[[1]]$text, "\nYou: ", prev[[2]]$text), msg)
-      d = state$domain_draft
-      rep = withProgress(message = "Asking", value = 0.5, ws_chat_reply(prompt, evidence))
-      rep = chat_route(rep, unlocked(), card == "c4" && !is.null(d) && !d$cut,
-                       if (isTRUE(state$items_decided)) length(state$model$fit$pi) else 0L, open_dom())
-      if (rep$type == "recode") rep = chat_recode(rep, prompt, evidence)
-      if (rep$type == "point") {
-        open_card(rep$card)
-        if (nzchar(rep$row %||% ""))
-          session$sendCustomMessage("ws-mark", list(card = rep$card, row = as.character(rep$row)[1]))
-      }
-      if (rep$type == "draft")
-        chat_draft(c(rep, list(editing = FALSE, domain = open_dom(), evidence = evidence)))
-      chat_log(c(chat_log(), list(list(role = "you", text = msg), c(list(role = "chat"), rep))))
-    }
-    observeEvent(input$chat_send, {
-      chat_send(input$chat_msg)
-      updateTextAreaInput(session, "chat_msg", value = "")
-    })
-    observeEvent(input$chat_pick,
-                 chat_send(CHAT_SUGGESTED[[focus()]][as.integer(input$chat_pick)]))
-
-    # A proposed map goes through check_map(); if it fails, one more call with
-    #   the failures, then cannot. A passing map fills the boxes and no more.
-    chat_recode <- function(rep, prompt, evidence) {
-      f = run_check(chat_map(rep$map))
-      if (length(f)) {
-        rep2 = ws_chat_reply(paste0(prompt, "\n\nYOUR MAP FAILED THESE CHECKS\n", paste(f, collapse = "\n")),
-                          evidence)
-        if (identical(rep2$type, "recode")) { rep = rep2; f = run_check(chat_map(rep$map)) }
-      }
-      if (length(f)) return(list(type = "cannot", text = paste(
-        "The proposed recode failed the checks twice:", paste(f, collapse = "; "))))
-      d = state$domain_draft
-      d$filled = chat_map(rep$map); d$proposed = TRUE; d$failed = NULL
-      state$domain_draft <- d
-      c(rep, list(note = "The boxes on card 4 are filled. Press Check the recode, then Apply."))
-    }
-
-    output$chat_draft_ui <- renderUI({
-      dr = chat_draft()
-      req(dr)
-      t = chat_target(dr$target)
-      div(class = "ws-msg chat", tags$strong(switch(t$what, name = paste("Name of segment", t$k),
-                                                  description = paste("Description of segment", t$k),
-                                                  paste("Reading of", dr$domain)), " (draft)"),
-          if (dr$editing) textAreaInput(ns("draft_value"), NULL, dr$value, rows = 3, width = "100%")
-          else tags$p(class = "mb-1", dr$value),
-          actionButton(ns("draft_accept"), "Accept", class = "btn-sm btn-success"),
-          if (!dr$editing) actionButton(ns("draft_edit"), "Edit", class = "btn-sm"))
-    })
-    observeEvent(input$draft_edit, chat_draft(utils::modifyList(chat_draft(), list(editing = TRUE))))
-
-    # Accept is the analyst's: only now does the draft reach a box or a reading.
     observeEvent(input$draft_accept, {
-      dr = chat_draft()
+      dr = draft_now()
       req(dr)
-      val = trimws(if (dr$editing) input$draft_value %||% dr$value else dr$value)
-      t = chat_target(dr$target)
-      if (t$what == "reading") {
+      val = trimws(if (editing()) input$draft_value %||% dr$value else dr$value)
+      if (dr$t$what == "reading") {
         req(dr$domain %in% names(state$domains))
         reads = state$domain_reads %||% list()
         reads[[dr$domain]] = list(finding = val, caution = reads[[dr$domain]]$caution %||% "",
-                                  evidence = dr$evidence)
+                                  evidence = paste(chat_system_prompt(), tool_facts(state)))
         state$domain_reads <- reads
         state$prose_reviewed <- purrr::list_modify(state$prose_reviewed %||% list(),
                                                    !!paste0(dr$domain, "|finding") := FALSE)
       } else {
-        n = length(state$model$fit$pi)
-        req(isTRUE(state$items_decided), t$k <= n)
-        cur = function(id, col, i) input[[paste0(id, i)]] %||% state$labels[[col]][i] %||% ""
-        lab = tibble(target = as.character(seq_len(n)),
-                     Label = purrr::map_chr(seq_len(n), function(i) cur("lab_", "Label", i)),
-                     Description = purrr::map_chr(seq_len(n), function(i) cur("desc_", "Description", i)))
-        lab[[if (t$what == "name") "Label" else "Description"]][t$k] = val
-        state$labels <- lab
+        lab = names_boxes()
+        lab[[if (dr$t$what == "name") "Label" else "Description"]][dr$t$k] = val
+        state$names_draft <- list(labels = lab, source = state$names_draft$source %||% "drafted")
       }
-      log_decision(if (t$what == "reading") "recodes" else "labels",
+      log_decision(if (dr$t$what == "reading") "recodes" else "labels",
                    paste0("Chat draft accepted (", dr$target, ")"),
-                   decision = paste0(if (dr$editing) "Edited by the analyst: " else "Unchanged: ", val))
-      chat_draft(NULL)
+                   decision = paste0(if (editing()) "Edited by the analyst: " else "Unchanged: ", val))
+      handled(state$chat_last); editing(FALSE)
     })
 
     # ---- status strip -------------------------------------------------------
@@ -625,18 +501,20 @@ mod_workspace_server <- function(id, state) {
       }, contentType = "text/html")
 
     # ---- card 1: how many segments ------------------------------------------
-
-    analysis_dat <- function()
-      dplyr::bind_cols(state$design_dat, state$item_frame$item_dat)[state$item_frame$in_analysis, ]
+    # k_range is applied by Fit, which then runs the search (an action, not a
+    #   field). k is card 1's Use: proposed here, applied by Confirm.
 
     output$fit_ui <- renderUI({
       req(state$cfg)
-      tagList(
+      s = field_slot(state, "k_range")
+      kr = if (!is.null(s$value)) k_range_parts(s$value)
+      field_ui(fns, fld("k_range"), state, control = tagList(
         help_box("search"),
         sliderInput(ns("k_range"), "Counts to fit", min = 2, max = WISE_MAX_K,
-                    value = range(state$cfg$K_range), step = 1, width = "100%"),
+                    value = if (!is.null(kr$range)) c(kr$from, kr$to) else range(state$cfg$K_range),
+                    step = 1, width = "100%"),
         textOutput(ns("eta")),
-        actionButton(ns("fit"), "Fit", class = "btn-primary mt-2"))
+        actionButton(ns("fit"), "Fit", class = "btn-primary mt-2")))
     })
 
     output$eta <- renderText({
@@ -649,18 +527,13 @@ mod_workspace_server <- function(id, state) {
 
     observeEvent(input$fit, {
       req(state$cfg, input$k_range)
-      cfg = state$cfg
-      cfg$K_range = seq(input$k_range[1], input$k_range[2])
-      dat = analysis_dat()
-      res = wise_try(withProgress(message = "Fitting", value = 0,
-        search_sizes(cfg, dat, function(k)
-          incProgress(1 / length(cfg$K_range), detail = paste(k, "segments")))), "The search")
-      if (wise_failed(res)) return()
-      clear_from(1, "a new search was run on card 1")
-      state$cfg <- cfg
-      write_cfg(cfg, wise_path("output", "cfg.R"))
-      state$search <- res
-      state$search_key <- model_key(cfg, cfg$items, 0L, dat)
+      p = field_set(state, APP_FIELDS, "k_range", list(from = as.integer(input$k_range[1]),
+                                                       to = as.integer(input$k_range[2])), by = "analyst")
+      if (length(p)) return(notify(p))
+      apply_fields(state)
+      n = length(state$cfg$K_range)
+      withProgress(message = "Fitting", value = 0,
+                   run_search(state, function(k) incProgress(1 / n, detail = paste(k, "segments"))))
     })
 
     # A chart and the label at the pointer: g is a reactive ggplot, label turns
@@ -687,39 +560,23 @@ mod_workspace_server <- function(id, state) {
     output$use_ui <- renderUI({
       req(state$search)
       grid = state$cfg$K_range
-      tagList(
-        help_box("dimension_choice"),
-        div(class = "d-flex gap-2 align-items-end",
-            numericInput(ns("k"), "Count to use", value = NA, min = min(grid),
-                         max = max(grid), step = 1, width = "120px"),
-            actionButton(ns("use"), "Use", class = "btn-primary mb-3")),
-        if (!is.null(state$dimension))
-          tags$p(class = "text-success", "Using ", state$dimension, " segments."))
+      s = field_slot(state, "k")
+      facts = size_facts(state$search$stats, sum(state$item_frame$in_analysis))
+      field_ui(fns, fld("k"), state,
+        evidence = if (identical(s$status, "proposed")) ws_table(dplyr::filter(facts, Segments == as.integer(s$value))),
+        control = tagList(
+          help_box("dimension_choice"),
+          div(class = "d-flex gap-2 align-items-end",
+              numericInput(ns("k"), "Count to use", value = if (!is.null(s$value)) s$value else NA,
+                           min = min(grid), max = max(grid), step = 1, width = "120px"),
+              actionButton(ns("use"), "Use this count", class = "btn-primary mb-3")),
+          if (!is.null(state$dimension))
+            tags$p(class = "text-success", "Using ", state$dimension, " segments.")))
     })
 
     observeEvent(input$use, {
       req(state$search, !is.na(input$k))
-      K = as.integer(input$k)
-      if (!K %in% state$cfg$K_range) {
-        showNotification(paste0("Choose a count between ", min(state$cfg$K_range), " and ",
-                                max(state$cfg$K_range), "."), type = "warning")
-        return()
-      }
-      res = wise_try(withProgress(message = "Refitting in every replicate", value = 0.3,
-        use_count(state$cfg, state$design_dat, state$item_frame, state$search,
-                  state$search_key, K)), "Using this count")
-      if (wise_failed(res)) return()
-      clear_from(1.5, "the count changed on card 1")
-      state$dimension <- K
-      state$model <- res$model
-      state$model_key <- res$key
-      state$model_dat <- res$dat
-      state$measure <- res$measure
-      log_decision("dimension", paste0("Number of groups: ", K),
-        decision = paste0("The analyst chose ", K, " groups, before any ",
-                          "interpretation of the evidence was offered."),
-        evidence = md_table(state$search$stats))
-      open_card("c2")
+      notify(field_set(state, APP_FIELDS, "k", as.numeric(input$k), by = "analyst"))
     })
 
     hover_chart("bic", reactive({ req(state$search); plot_bic(state$search$stats) }), function(r)
@@ -731,6 +588,7 @@ mod_workspace_server <- function(id, state) {
     }, width = "100%")
 
     # ---- card 2: items ------------------------------------------------------
+    # keep_items: every item is Keep; fewer, with a reason, is the one Refit.
 
     hover_chart("items_plot", reactive({
       req(state$measure$profile, state$model)
@@ -743,68 +601,49 @@ mod_workspace_server <- function(id, state) {
       req(state$model, state$measure)
       r = item_ranks(state$model$diag)
       used = iteration_count()
+      s = field_slot(state, "keep_items")
+      kept = if (!is.null(s$value)) as.character(unlist(s$value)) else state$cfg$items
+      drop = setdiff(state$cfg$items, kept)
       tagList(
         tags$h6("How far each item separates the segments"),
         tags$ul(class = "small", purrr::map(r$items, tags$li)),
         tags$h6("Pairs the segments account for least well"),
         tags$ul(class = "small", purrr::map(r$pairs, tags$li)),
         tags$hr(),
-        help_box("refit"),
-        checkboxGroupInput(ns("keep_items"), "Items", choices = state$cfg$items,
-                           selected = state$cfg$items, inline = TRUE),
-        if (used < MAX_REFITS)
-          tagList(textInput(ns("why"), "Why remove them (one line, logged)", width = "100%"),
-                  actionButton(ns("refit"), "Refit"))
-        else tags$p(class = "text-muted", "The one round of removal has been used."),
-        actionButton(ns("keep"), "Keep these items", class = "btn-primary"))
+        field_ui(fns, fld("keep_items"), state,
+          evidence = if (identical(s$status, "proposed"))
+            tags$p(class = "small", if (length(drop))
+              paste0("Removes ", paste(drop, collapse = ", "), " and rebuilds the battery: the search, the ",
+                     "count and everything after it are cleared, and you fit again on card 1.")
+              else "Keeps every item: the model is accepted and the names come next."),
+          control = tagList(
+            help_box("refit"),
+            checkboxGroupInput(ns("keep_items"), "Items", choices = state$cfg$items, selected = kept, inline = TRUE),
+            if (used < MAX_REFITS)
+              tagList(textInput(ns("why"), "Why remove them (one line, logged)",
+                                value = format_value(field_value(state, "drop_reason")), width = "100%"),
+                      actionButton(ns("refit"), "Refit without the unticked items"))
+            else tags$p(class = "text-muted", "The one round of removal has been used."),
+            actionButton(ns("keep"), "Keep these items", class = "btn-primary"))))
     })
 
     observeEvent(input$refit, {
       req(state$model, iteration_count() < MAX_REFITS)
       drop = setdiff(state$cfg$items, input$keep_items)
       why = trimws(input$why %||% "")
-      if (!length(drop) || !nzchar(why)) {
-        showNotification("Untick at least one item and give a one-line reason.",
-                         type = "warning")
-        return()
-      }
-      fr = state$item_frame
-      item_map = rlang::set_names(fr$dictionary$variable, fr$dictionary$item)
-      new_fr = wise_try(build_item_frame(state$raw, item_map[setdiff(fr$items, drop)],
-                                         na_codes = state$na_codes %||% numeric(0),
-                                         complete_cases = isTRUE(state$cfg$complete_cases)),
-                        "Rebuilding the battery")
-      if (wise_failed(new_fr)) return()
-      log_decision("iterations",
-                   paste0("Round ", iteration_count() + 1, ": removed ", paste(drop, collapse = ", ")),
-                   decision = why, evidence = md_table(state$model$diag$discrimination))
-      state$item_drops <- dplyr::bind_rows(state$item_drops, tibble(
-        items = paste(drop, collapse = ", "), reason = why, count_before = state$dimension))
-      clear_from(1, "the items changed on card 2")
-      cl = state$ws_cleared %||% list()
-      cl$c1 = "the items changed on card 2"
-      state$ws_cleared <- cl
-      state$item_frame <- new_fr
-      state$item_summary <- item_summary(new_fr)
-      state$cfg <- build_cfg(state)
-      write_cfg(state$cfg, wise_path("output", "cfg.R"))
-      open_card("c1")
+      if (!length(drop) || !nzchar(why))
+        return(showNotification("Untick at least one item and give a one-line reason.", type = "warning"))
+      p = field_set(state, APP_FIELDS, "drop_reason", why, by = "analyst")
+      if (!length(p)) p = field_set(state, APP_FIELDS, "keep_items", input$keep_items, by = "analyst")
+      notify(p)
     })
 
     observeEvent(input$keep, {
       req(state$model)
-      if (length(setdiff(state$cfg$items, input$keep_items))) {
-        showNotification("Some items are unticked. Tick them all to keep them, or press Refit.",
-                         type = "warning")
-        return()
-      }
-      state$items_decided <- TRUE
-      state$model_accepted <- TRUE
-      log_decision("dimension", "Model accepted",
-        decision = paste0(state$dimension, " groups accepted after ", iteration_count(),
-                          " round(s) of item removal."),
-        evidence = md_table(state$model$diag$discrimination))
-      open_card("c3")
+      if (length(setdiff(state$cfg$items, input$keep_items)))
+        return(showNotification("Some items are unticked. Tick them all to keep them, or press Refit.",
+                                type = "warning"))
+      notify(field_set(state, APP_FIELDS, "keep_items", state$cfg$items, by = "analyst"))
     })
 
     output$items_ev <- renderUI({
@@ -829,15 +668,29 @@ mod_workspace_server <- function(id, state) {
     }), function(r) sprintf("%s, %s: %.2f", as.character(r$item), tolower(as.character(r$measure)), r$value))
 
     # ---- card 3: names ------------------------------------------------------
+    # The boxes hold a draft (state$names_draft: drafted, saved, or a chat draft
+    #   accepted); Accept the names sets the names field, which is applied at
+    #   once and scores the respondents the first time.
 
-    # Saved names written for this model come back when the count is used.
+    # Saved names written for this model come back into the boxes.
     observeEvent(state$model_key, {
+      state$names_draft <- NULL
       saved = try(read_labels(state$model_key, length(state$model$fit$pi)), silent = TRUE)
       if (inherits(saved, "try-error") || is.null(saved)) return()
-      state$labels <- select(saved, target, Label, Description)
-      state$labels_drafted <- state$labels
-      state$labels_source <- saved$source[1] %||% "drafted"
+      state$names_draft <- list(labels = select(saved, target, Label, Description),
+                                source = saved$source[1] %||% "drafted")
     })
+
+    # What the boxes hold now: typed edits, else the draft or the names applied.
+    names_boxes <- function() {
+      n = length(state$model$fit$pi)
+      base = names_now() %||% tibble(target = as.character(seq_len(n)), Label = paste("Group", seq_len(n)),
+                                     Description = "")
+      cur = function(id, col, i) input[[paste0(id, i)]] %||% base[[col]][i] %||% ""
+      tibble(target = as.character(seq_len(n)),
+             Label = purrr::map_chr(seq_len(n), function(i) cur("lab_", "Label", i)),
+             Description = purrr::map_chr(seq_len(n), function(i) cur("desc_", "Description", i)))
+    }
 
     hover_chart("names_plot", reactive({
       req(state$measure$profile)
@@ -846,12 +699,12 @@ mod_workspace_server <- function(id, state) {
 
     output$names_ui <- renderUI({
       req(state$items_decided, state$measure)
-      lab = state$labels %||% tibble(target = as.character(seq_along(state$model$fit$pi)),
-                                     Label = paste("Group", target), Description = "")
+      lab = names_now() %||% tibble(target = as.character(seq_along(state$model$fit$pi)),
+                                    Label = paste("Group", target), Description = "")
       sh = state$measure$shares
       st = list(cfg = state$cfg, item_frame = state$item_frame, model = state$model,
                 measure = state$measure)
-      tagList(
+      field_ui(fns, fld("names"), state, control = tagList(
         help_box("labels"),
         if (keyed()) actionButton(ns("draft"), "Draft the names", class = "mb-2"),
         purrr::map(seq_len(nrow(lab)), function(i) div(class = "border-top pt-2",
@@ -862,7 +715,7 @@ mod_workspace_server <- function(id, state) {
                  100 * sh$share[i], 100 * sh$lo[i], 100 * sh$hi[i])),
           tags$ul(class = "small", purrr::map(segment_evidence(st, i), tags$li)))),
         help_box("labels_check"),
-        actionButton(ns("accept"), "Accept the names", class = "btn-primary"))
+        actionButton(ns("accept"), "Accept the names", class = "btn-primary")))
     })
 
     observeEvent(input$draft, {
@@ -871,53 +724,18 @@ mod_workspace_server <- function(id, state) {
         resolve_collisions(draft_labels(state, function(k) incProgress(1 / n, detail = k)))
       }), "Drafting the names")
       if (wise_failed(res)) return()
-      state$labels <- res$labels
-      state$labels_drafted <- res$labels
-      state$labels_source <- "drafted"
+      state$names_draft <- list(labels = res$labels, source = "drafted")
       write_labels(res$labels, state$model_key, edited = FALSE, source = "drafted")
     })
 
     observeEvent(input$accept, {
       req(state$measure, state$items_decided)
-      n = length(state$model$fit$pi)
-      edited = tibble(target = as.character(seq_len(n)),
-                      Label = purrr::map_chr(seq_len(n), function(i) trimws(input[[paste0("lab_", i)]] %||% "")),
-                      Description = purrr::map_chr(seq_len(n), function(i) input[[paste0("desc_", i)]] %||% ""))
-      if (!all(nzchar(edited$Label)) || anyDuplicated(edited$Label)) {
-        showNotification("Every segment needs a name, and no two the same.", type = "warning")
-        return()
-      }
-      src = if (is.null(state$labels_drafted)) "analyst" else state$labels_source %||% "drafted"
-      changed = src == "analyst" || !identical(edited$Label, state$labels_drafted$Label) ||
-                !identical(edited$Description, state$labels_drafted$Description)
-      state$labels <- edited
-      state$labels_source <- src
-      state$labels_edited <- changed
-      write_labels(edited, state$model_key, edited = changed, source = src)
-      log_decision("labels", "Names settled",
-        decision = if (src == "analyst") "The analyst wrote the names; none were drafted."
-          else if (changed) "The analyst edited the drafted names."
-          else "The analyst accepted every drafted name unchanged.",
-        evidence = md_table(edited))
-
-      # Scoring has no screen of its own. Names change nothing computed, so a
-      #   renaming keeps the scores and the domains already estimated.
-      if (is.null(state$scored)) {
-        res = wise_try(withProgress(message = "Scoring", value = 0.5, score_all(state)),
-                       "Scoring respondents")
-        if (wise_failed(res)) return()
-        state$scored <- res$scored
-        state$score_design <- res$design
-        state$coverage <- res$coverage
-        state$quality <- res$quality
-        state$shares <- res$shares
-        log_decision("labels", "Respondents scored",
-          decision = paste0(res$coverage$n[3], " of ", res$coverage$n[1],
-                            " respondents scored; the measurement model was fitted on ",
-                            res$coverage$n[2], "."),
-          evidence = md_table(res$coverage))
-      }
-      open_card("c4")
+      b = names_boxes()
+      if (!all(nzchar(trimws(b$Label))) || anyDuplicated(trimws(b$Label)))
+        return(showNotification("Every segment needs a name, and no two the same.", type = "warning"))
+      v = rlang::set_names(purrr::map(seq_len(nrow(b)), function(i) c(trimws(b$Label[i]), b$Description[i])),
+                           b$target)
+      notify(field_set(state, APP_FIELDS, "names", v, by = "analyst"))
     })
 
     output$names_ev <- renderUI({
@@ -939,182 +757,128 @@ mod_workspace_server <- function(id, state) {
                                     r$n_items_answered, r$mean_certainty, format(r$n, big.mark = ",")))
 
     # ---- card 4: compare groups ---------------------------------------------
-
-    na <- function() as.numeric(state$na_codes %||% numeric(0))
-    wts <- function() state$design_dat[[state$cfg$weight]]
+    # domain and hypothesis are set by Add; the recode is proposed from the
+    #   boxes (or by the chat, or by Suggest), checked by R on the replicates,
+    #   and applied by Confirm, which adds the domain to the list and empties
+    #   the three fields for the next one.
 
     output$add_ui <- renderUI({
       req(state$scored, state$codebook)
-      cb = dplyr::filter(state$codebook, !variable %in% c(names(state$scored), names(state$domains)))
+      ch = field_choices(fld("domain"), state)
+      cb = dplyr::filter(state$codebook, variable %in% ch)
+      d = state$domain_draft
+      if (!is.null(d))
+        return(tags$p(class = "small", "Adding ", tags$strong(d$variable), ". ", tags$em("Hypothesis: "),
+                      d$hypothesis))
       tagList(
         selectizeInput(ns("var"), "Variable to compare by", width = "100%",
                        choices = rlang::set_names(cb$variable, paste0(cb$variable, " — ",
                                                                       dplyr::coalesce(cb$label, ""))),
+                       selected = field_slot(state, "domain")$value,
                        options = list(placeholder = "Any variable in the file")),
         help_box("hypothesis"),
-        textInput(ns("hyp"), "Hypothesis", width = "100%"),
+        textInput(ns("hyp"), "Hypothesis", value = format_value(field_slot(state, "hypothesis")$value),
+                  width = "100%"),
         actionButton(ns("add"), "Add"))
     })
 
     observeEvent(input$add, {
       req(state$scored, nzchar(input$var %||% ""))
       hyp = trimws(input$hyp %||% "")
-      if (!nzchar(hyp)) {
-        showNotification("Write the hypothesis first; it is logged.", type = "warning")
-        return()
-      }
-      v = input$var
-      x = state$raw[[v]]
-      label = attr(x, "label", exact = TRUE) %||% v
-      vt = value_table(x, wts(), na())
-      state$domains_examined <- (state$domains_examined %||% 0L) + 1L
-      state$domain_draft <- list(variable = v, label = label, hypothesis = hyp, values = vt,
-                                 cut = sum(!vt$nonresponse) > 30, proposed = FALSE, failed = NULL)
-      log_decision("recodes", paste0("Hypothesis for ", v), decision = hyp)
+      if (!nzchar(hyp)) return(showNotification("Write the hypothesis first; it is logged.", type = "warning"))
+      p = field_set(state, APP_FIELDS, "domain", input$var, by = "analyst")
+      if (!length(p)) p = field_set(state, APP_FIELDS, "hypothesis", hyp, by = "analyst")
+      notify(p)
     })
+
+    # What the boxes say, as a recode field value.
+    boxes_value <- function() {
+      d = state$domain_draft
+      sub = dplyr::filter(d$values, !nonresponse)
+      meta = list(.label = trimws(input$dom_label %||% d$label), .ordered = if (isTRUE(input$ordered)) "yes" else "no")
+      if (d$cut) {
+        brk = suppressWarnings(as.numeric(trimws(strsplit(input$breaks %||% "", ",")[[1]])))
+        bands = trimws(strsplit(input$bands %||% "", ",")[[1]])
+        m = if (length(brk) < 2 || anyNA(brk) || length(bands) != length(brk) - 1)
+          rlang::set_names(rep("", nrow(sub)), sub$value)
+        else cut_map(state$raw[[d$variable]], brk, bands, seg_na(state))
+        return(c(as.list(m), meta))
+      }
+      # An excluded value is SEG_EXCLUDED, never a blank box.
+      c(rlang::set_names(purrr::map(seq_len(nrow(sub)), function(i)
+          if (isTRUE(input[[paste0("excl_", i)]])) SEG_EXCLUDED else input[[paste0("map_", i)]] %||% ""),
+        sub$value), meta)
+    }
+
+    check_failed <- reactiveVal(NULL)
+    observeEvent(state$domain_draft, check_failed(NULL), ignoreNULL = FALSE)
 
     output$recode_ui <- renderUI({
       d = state$domain_draft
       req(d)
+      s = field_slot(state, "recode")
+      cur = if (!is.null(s$value)) recode_parts(s$value, d)
       sub = dplyr::filter(d$values, !nonresponse)
-      tagList(
-        tags$hr(),
-        tags$h6(d$variable, " — ", d$label),
-        tags$p(class = "small", tags$em("Hypothesis: "), d$hypothesis),
-        div(style = "max-height: 240px; overflow-y: auto;", ws_table(transmute(d$values,
-          Value = value, Interviews = n, `Weighted share` = sprintf("%.1f%%", 100 * weighted),
-          Nonresponse = if_else(nonresponse, "yes", "")))),
-        textInput(ns("dom_label"), "Name in the report", value = d$label, width = "100%"),
-        help_box("recode"),
-        if (d$cut) tagList(
-          textInput(ns("breaks"), "Cut points", placeholder = "-Inf, 29, 44, 59, Inf", width = "100%"),
-          textInput(ns("bands"), "Band names", placeholder = "one fewer than cut points", width = "100%"))
-        else tagList(
-          checkboxInput(ns("ordered"), "The values are in order: merge only neighbours"),
-          # A suggestion or a chat proposal that passed the checks fills the boxes.
-          purrr::map(seq_len(nrow(sub)), function(i) {
-            f = if (is.null(d$filled)) sub$value[i] else unname(d$filled[sub$value[i]])
-            div(textInput(ns(paste0("map_", i)), sub$value[i], value = dplyr::coalesce(f, sub$value[i]),
-                          width = "100%"),
-                checkboxInput(ns(paste0("excl_", i)), "Exclude from this comparison", is.na(f)))
-          }),
-          if (keyed()) actionButton(ns("suggest"), "Suggest groupings")),
-        if (length(d$failed))
-          warn_box(tags$strong("Could not recode this."), " The suggestion failed the checks ",
-                   "twice; the boxes are as you left them.", tags$ul(purrr::map(d$failed, tags$li))),
-        actionButton(ns("check"), "Check the recode", class = "btn-primary"))
+      field_ui(fns, fld("recode"), state,
+        evidence = if (identical(s$status, "proposed")) recode_evidence(d, cur$map),
+        control = tagList(
+          tags$hr(),
+          tags$h6(d$variable, " — ", d$label),
+          tags$p(class = "small", tags$em("Hypothesis: "), d$hypothesis),
+          div(style = "max-height: 240px; overflow-y: auto;", ws_table(transmute(d$values,
+            Value = value, Interviews = n, `Weighted share` = sprintf("%.1f%%", 100 * weighted),
+            Nonresponse = if_else(nonresponse, "yes", "")))),
+          textInput(ns("dom_label"), "Name in the report",
+                    value = if (nzchar(cur$label %||% "")) cur$label else d$label, width = "100%"),
+          help_box("recode"),
+          if (d$cut) tagList(
+            textInput(ns("breaks"), "Cut points", placeholder = "-Inf, 29, 44, 59, Inf", width = "100%"),
+            textInput(ns("bands"), "Band names", placeholder = "one fewer than cut points", width = "100%"))
+          else tagList(
+            checkboxInput(ns("ordered"), "The values are in order: merge only neighbours", isTRUE(cur$ordered)),
+            # A proposal that passed the checks fills the boxes.
+            purrr::map(seq_len(nrow(sub)), function(i) {
+              f = if (is.null(cur)) sub$value[i] else unname(cur$map[sub$value[i]])
+              div(textInput(ns(paste0("map_", i)), sub$value[i], value = dplyr::coalesce(f, sub$value[i]),
+                            width = "100%"),
+                  checkboxInput(ns(paste0("excl_", i)), "Exclude from this comparison", !is.null(cur) && is.na(f)))
+            }),
+            if (keyed()) actionButton(ns("suggest"), "Suggest groupings")),
+          if (length(check_failed()))
+            warn_box(tags$strong("R refused this recode:"), tags$ul(purrr::map(check_failed(), tags$li))),
+          actionButton(ns("check"), "Check and propose this recode", class = "btn-primary")))
     })
 
-    # The map in the boxes, as check_map() reads it.
-    current_map <- function() {
-      d = state$domain_draft
-      sub = dplyr::filter(d$values, !nonresponse)
-      if (d$cut) {
-        brk = suppressWarnings(as.numeric(trimws(strsplit(input$breaks %||% "", ",")[[1]])))
-        bands = trimws(strsplit(input$bands %||% "", ",")[[1]])
-        if (length(brk) < 2 || anyNA(brk) || length(bands) != length(brk) - 1)
-          return(rlang::set_names(rep("", nrow(sub)), sub$value))
-        return(cut_map(state$raw[[d$variable]], brk, bands, na()))
-      }
-      # An excluded value is NA, never a blank box.
-      rlang::set_names(purrr::map_chr(seq_len(nrow(sub)), function(i)
-        if (isTRUE(input[[paste0("excl_", i)]])) NA_character_
-        else input[[paste0("map_", i)]] %||% ""), sub$value)
-    }
+    observeEvent(input$check, {
+      req(state$domain_draft)
+      p = field_set(state, APP_FIELDS, "recode", boxes_value(), by = "analyst")
+      check_failed(p)
+    })
 
-    run_check <- function(map) {
-      d = state$domain_draft
-      rep_w = weights(state$score_design$rep_des, type = "analysis") * state$score_design$keep
-      check_map(map, state$raw[[d$variable]], na(), wts(), rep_w,
-                ordered = d$cut || isTRUE(input$ordered), keep = state$score_design$keep)
-    }
-
-    # One call, and if the map fails the checks, one more with the failures.
-    #   A second failure leaves the boxes for the analyst.
+    # One call, and if the map fails the checks, one more with the failures. A
+    #   passing map is proposed for the analyst to confirm, as the model's.
     observeEvent(input$suggest, {
       d = state$domain_draft
       req(d, !d$cut)
       sub = dplyr::filter(d$values, !nonresponse)
+      meta = list(.label = trimws(input$dom_label %||% d$label), .ordered = if (isTRUE(input$ordered)) "yes" else "no")
       ask = function(failures) {
         res = seg_llm_json(prompt_demo_grouping(d$variable, d$label, sub, state$context %||% "",
-                                            isTRUE(input$ordered), failures),
-                       role = "pm", system_prompt = ai_persona(),
-                       validate = validate_fields("groups"))
-        rlang::set_names(purrr::map_chr(res$groups, function(g) as.character(g$group %||% "")),
-                         purrr::map_chr(res$groups, function(g) as.character(g$source %||% "")))
+                                                isTRUE(input$ordered), failures),
+                           role = "pm", system_prompt = ai_persona(),
+                           validate = validate_fields("groups"))
+        c(rlang::set_names(purrr::map(res$groups, function(g) as.character(g$group %||% "")),
+                           purrr::map_chr(res$groups, function(g) as.character(g$source %||% ""))), meta)
       }
       res = try(withProgress(message = "Asking", value = 0.4, {
         m = ask(NULL)
-        f = run_check(m)
-        if (length(f)) { m = ask(f); f = run_check(m) }
+        f = check_recode(m, state)
+        if (length(f)) { m = ask(f); f = check_recode(m, state) }
         list(map = m, failed = f)
       }), silent = TRUE)
       if (wise_failed(res)) return()
-      d$failed = res$failed
-      if (!length(res$failed)) { d$proposed = TRUE; d$filled = res$map }
-      state$domain_draft <- d
-    })
-
-    check_res <- reactiveVal(NULL)
-    observeEvent(state$domain_draft, check_res(NULL), ignoreNULL = FALSE)
-
-    observeEvent(input$check, {
-      req(state$domain_draft)
-      map = current_map()
-      check_res(list(map = map, failed = run_check(map)))
-    })
-
-    output$check_ui <- renderUI({
-      r = check_res()
-      req(r, state$domain_draft)
-      if (length(r$failed))
-        return(warn_box(tags$strong("The recode fails these checks:"),
-                        tags$ul(purrr::map(r$failed, tags$li))))
-      d = state$domain_draft
-      after = dplyr::filter(d$values, !nonresponse) |>
-        dplyr::mutate(Becomes = dplyr::coalesce(unname(r$map[value]), "(excluded)"))
-      ns_n = sum(d$values$n[d$values$nonresponse])
-      tagList(
-        tags$h6("Before and after"),
-        ws_table(transmute(after, Value = value, Interviews = n,
-                           `Weighted share` = sprintf("%.1f%%", 100 * weighted), Becomes)),
-        if (ns_n > 0)
-          tags$p(class = "small text-muted", "Nonresponse values become ", NOT_STATED, " (",
-                 ns_n, " interviews). It is shown but not tested."),
-        if (anyNA(r$map)) tags$p(class = "small text-muted", "Excluded respondents stay in the design, carried as missing on this variable."),
-        actionButton(ns("apply"), "Apply", class = "btn-success"))
-    })
-
-    observeEvent(input$apply, {
-      r = check_res(); d = state$domain_draft
-      req(r, d, !length(r$failed))
-      v = d$variable
-      label = trimws(input$dom_label %||% "")
-      if (!nzchar(label)) label = d$label
-      spec = rlang::set_names(list(list(source = v, kind = "map", map = r$map, label = label)), v)
-      res = wise_try(withProgress(message = "Estimating", value = 0, {
-        x = build_demo_frame(state$raw, spec, na())[[v]]
-        out = estimate_domain(state$scored, state$score_design, x, v, state$dimension,
-                              state$cfg$weight, function(what) incProgress(1 / 4, detail = what))
-        c(out, list(label = label, hypothesis = d$hypothesis, levels = levels(x), cut = d$cut,
-                    map = r$map, proposed_by = if (d$proposed) "model, approved by the analyst"
-                                              else "analyst",
-                    excluded = dplyr::filter(d$values, value %in% names(r$map)[is.na(r$map)]) |>
-                      dplyr::select(value, n, weighted),
-                    audit = recode_audit(state$raw, tibble::tibble(!!v := x), spec)))
-      }), "Estimating this domain")
-      if (wise_failed(res)) return()
-      doms = state$domains %||% list()
-      doms[[v]] = res
-      state$domains <- doms
-      state$domain_draft <- NULL
-      log_decision("recodes", paste0("Domain added: ", label, " (", v, ")"),
-                   decision = paste0("Hypothesis: ", d$hypothesis, " Recode proposed by the ",
-                                     res$proposed_by, ".",
-                                     if (nrow(res$excluded)) paste0(" Excluded from this comparison: ",
-                                       paste0(res$excluded$value, " (", res$excluded$n, ")",
-                                              collapse = ", "), ".")),
-                   evidence = md_table(res$audit))
+      check_failed(res$failed)
+      if (!length(res$failed)) notify(field_set(state, APP_FIELDS, "recode", res$map, by = "chat"))
     })
 
     read_one <- function(v) {
@@ -1133,7 +897,7 @@ mod_workspace_server <- function(id, state) {
       v = input$remove_dom
       doms = state$domains
       doms[[v]] = NULL
-      state$domains <- doms
+      put_domains(state, if (length(doms)) doms)
       reads = state$domain_reads
       reads[[v]] = NULL
       state$domain_reads <- reads

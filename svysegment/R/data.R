@@ -765,7 +765,7 @@ plot_items <- function(frame, title = "Response distribution") {
 #   decide, and the analyst's choice stands either way.
 #______________________________________________________________________________
 
-# The persona the model writes as is in www/ai_reflexes.md (ai_persona(),
+# The persona the model writes as is in www/reflexes/svysegment.md (ai_persona(),
 #   ai_reflexes_prompt() in ai_reflexes.R).
 
 # Every code that means "no answer" for THIS variable: the global list the

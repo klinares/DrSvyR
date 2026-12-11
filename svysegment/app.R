@@ -108,8 +108,9 @@ options(bitmapType = "cairo",
 #   sequence enforce itself without explicit gating.
 # fields, log, chat_log, key_ok and results_shown are the shared engine's
 #   (R/fields.R, R/chat.R, R/llm.R); files are the uploads, cache what the
-#   checks build once (R/fields_svysegment.R). The rest is set from the
-#   applied fields (R/ui_data.R) and by the Workspace's four cards.
+#   checks build once (R/fields_svysegment.R). Every slot the computing code
+#   reads is written from the applied fields, each in one function of
+#   R/apply_svysegment.R.
 new_state <- function() {
   reactiveValues(
     fields = fields_init(APP_FIELDS), log = list(), chat_log = list(), key_ok = FALSE,
@@ -123,7 +124,7 @@ new_state <- function() {
     search = NULL, search_key = NULL, dimension = NULL,
     model = NULL, model_key = NULL, model_accepted = NULL, model_dat = NULL,
     measure = NULL, items_decided = NULL, item_drops = NULL,
-    labels = NULL, labels_drafted = NULL, labels_edited = NULL,
+    labels = NULL, labels_edited = NULL,
     labels_source = NULL, survey = NULL,
     scored = NULL, score_design = NULL, coverage = NULL, quality = NULL,
     shares = NULL, question = NULL,
@@ -135,7 +136,12 @@ new_state <- function() {
     #   from, which domain readings it saw, and what the analyst reviewed.
     report_summary = NULL, report_not_answered = NULL, report_evidence = NULL,
     report_summary_for = NULL, prose_reviewed = NULL,
-    ws_cleared = NULL)
+    ws_cleared = NULL,
+    # The names in card 3's boxes before they are applied (drafted, saved or
+    #   a chat draft accepted); the card and domain the chat is told about;
+    #   and what each writer in R/apply_svysegment.R last acted on.
+    names_draft = NULL, open_card = NULL, open_domain = NULL,
+    applied = new.env(parent = emptyenv()))
 }
 
 

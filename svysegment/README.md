@@ -90,7 +90,8 @@ when the tab closes.
 | `R/ui_shell.R` `www/drsvyr.css` | The DrSvyR shell and its styling: banner, bar, docked chat, Methodology layout. The same two files as in `template/`; change them there first. |
 | `www/reports/` | The method report (PDF), linked from Start here. Shiny serves `www/` at the site root. |
 | `www/logo/` | The office logo, `office_logo.png` unless `APP_LOGO` says otherwise. |
-| `www/ai_reflexes.md` | The AI reflexes: what a model writing for the app knows and may say, and the reporting style with examples. Edit it to change them; it is read on every request. |
+| `www/reflexes/svysegment.md` | svysegment's reflexes: what the chat and every model writing for the report know and may say, in the shared format, with no digits. Read after the shared `www/reflexes/interviewer.md`; edit it to change them; it is read on every request. |
+| `www/reporting_style.md` | The reporting style with examples, sent only to the requests that write for the report. |
 | `data/` | The demonstration survey (LAPOP AmericasBarometer, Ecuador 2023). |
 
 ## Settings

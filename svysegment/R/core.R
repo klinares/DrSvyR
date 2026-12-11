@@ -189,6 +189,9 @@ SURVEY_FIELDS <- c(survey = "Survey", population = "Population",
 survey_context_text <- function(info) {
   vals = purrr::map_chr(names(SURVEY_FIELDS), function(f) trimws(info[[f]] %||% ""))
   filled = nzchar(vals)
+  # paste0() keeps the ": " when no field is filled, so none filled is said
+  #   outright.
+  if (!any(filled)) return("")
   paste0(SURVEY_FIELDS[filled], ": ", vals[filled], collapse = "\n")
 }
 

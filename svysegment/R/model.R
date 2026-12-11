@@ -66,7 +66,9 @@ WISE_FIXED <- list(
 #   groups, and each extra size adds the longest fit of the search.
 WISE_MAX_K <- 12L
 
-build_cfg <- function(state) {
+# K_range is the applied k_range field's, given by write_config(); without
+#   one, the default range.
+build_cfg <- function(state, K_range = NULL) {
   fr = state$item_frame
 
   cfg = list(
@@ -85,7 +87,7 @@ build_cfg <- function(state) {
 
       out_dir = wise_path("output"),
 
-      K_range = state$cfg$K_range %||% WISE_FIXED$K_range,
+      K_range = K_range %||% WISE_FIXED$K_range,
       K_force = NULL,
       n_starts = WISE_FIXED$n_starts,
       n_short = WISE_FIXED$n_short,

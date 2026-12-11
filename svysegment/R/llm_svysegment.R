@@ -1,72 +1,15 @@
-# llm_svysegment.R: svysegment's own model calls. The key box, the connection
-#   check, reading JSON from a reply and the number check are the shared
-#   R/llm.R's; what is left here is svysegment's: the endpoint settings and the
-#   two roles, the calls that draft names, readings and the summary, and the
-#   Workspace chat (its own reply types, until Part B replaces it with the
-#   shared chat). The keys pasted on Start here are read from the shared store.
+# llm_svysegment.R: svysegment's own model calls. The endpoint and the model
+#   (APP_LLM), the key box, the connection check, reading JSON from a reply,
+#   the number check and the chat are the shared R/llm.R's and R/chat.R's;
+#   what is left here is the calls that draft names, readings, groupings and
+#   the summary, and the freeze-file key. The keys pasted on Start here are
+#   read from the shared store.
 
-# Every call goes to WISE_LLM$base_url through ellmer::chat_anthropic()
+# Every call goes to APP_LLM$base_url through ellmer::chat_anthropic()
 #   (Anthropic's Messages API: Anthropic's own, or a work server serving Claude
-#   behind it) or, when WISE_LLM$format is "openai", through
-#   ellmer::chat_openai_compatible(). Pointing the app elsewhere means changing
-#   the block below, nothing more.
-
-# ---- configuration -----------------------------------------------------
-
-# Committed to the repository deliberately. The endpoint and the model names
-#   are properties of the deployment rather than of the analyst, so a change is
-#   a reviewable commit and every analyst picks it up on the next pull, rather
-#   than a dozen people editing a dotfile. The analyst's .Renviron holds one
-#   line: the key.
-
-WISE_LLM_WORK <- list(
-  # "anthropic" (Messages API) or "openai" (an OpenAI-compatible endpoint).
-  format = "anthropic",
-  # Anthropic's public API. At work, the server's base URL, ending where
-  #   Anthropic's ends (the part before /messages).
-  base_url = "https://api.anthropic.com/v1",
-  key_var  = "ANTHROPIC_API_KEY",
-
-  # The model IDs exactly as the endpoint names them. Check against
-  #   ellmer::models_anthropic() or the work server's model list: a wrong ID
-  #   fails every call with "model not found". One model for both roles means
-  #   one model's behaviour to understand: Claude Sonnet 5.5, the only model
-  #   this tool uses.
-  pm          = "claude-sonnet-5-5",
-  worker      = "claude-sonnet-5-5",
-  # Tried once after the main model's retries fail. NULL for none.
-  pm_fallback = NULL,
-
-  # "server" reads key_var from the environment. "analyst" ignores the
-  #   environment entirely and requires a key pasted into the app.
-  key_source = "server",
-  timeout    = 120,
-
-  # Ceiling for each reply. The visible answer is a few hundred tokens, and the
-  #   model's thinking is charged against the same ceiling. A reply that
-  #   reaches it is treated as a failed attempt rather than parsed.
-  max_tokens  = 4000,
-  # NULL sends no temperature. Recent Claude models refuse the setting
-  #   ("temperature is deprecated for this model"); set a number only for a
-  #   model that accepts one.
-  temperature = NULL,
-
-  # Prompt caching. The AI reflexes are a long system prompt sent with every
-  #   written passage, so a five-minute cache saves cost across a session.
-  #   "none" if the endpoint rejects cache instructions.
-  cache = "5m")
-
-# The settings in force. There is one set: the block above, with Claude Sonnet
-#   5.5. SVYSEGMENT_LLM may still be set to "work" or "sonnet", which both mean
-#   that block; any other value stops, so a stale setting is not ignored.
-llm_settings <- function(which = Sys.getenv("SVYSEGMENT_LLM")) {
-  switch(if (nzchar(which)) which else "work",
-    work = WISE_LLM_WORK,
-    sonnet = WISE_LLM_WORK,
-    stop("SVYSEGMENT_LLM must be unset, 'work' or 'sonnet', not '", which, "'.", call. = FALSE))
-}
-
-WISE_LLM <- llm_settings()
+#   behind it) or, when APP_LLM$format is "openai", through
+#   ellmer::chat_openai_compatible(). One model, APP_LLM$model (Claude Sonnet
+#   5.5), for every call: the two roles below name the same model.
 
 # ---- zz_llm ------------------------------------------------------------
 
@@ -74,10 +17,10 @@ WISE_LLM <- llm_settings()
 
 #   1. Keys and models
 #   2. Per-process state
-#   3. JSON calls, retry and fallback
+#   3. JSON calls and retry
 #   4. Freeze-file keying
 
-# Endpoint and models come from the block at the top of this file, which is in
+# The endpoint and the model come from APP_LLM (the shared R/llm.R), which is in
 #   the repository. The key comes from the environment or from the analyst and
 #   is never written anywhere: it is passed as an argument and stays local to
 #   the call. Nothing here calls Sys.setenv().
@@ -99,29 +42,24 @@ llm_session_key <- function() {
   if (is.null(k) || !nzchar(k)) NULL else k
 }
 
-# In "analyst" mode the environment is not consulted at all. That is the
-#   point: a key set on a shared server would otherwise be picked up by an
-#   analyst who never supplied one, and spent without anyone noticing.
-llm_server_key_set <- function()
-  identical(WISE_LLM$key_source %||% "server", "server") &&
-    nzchar(Sys.getenv(WISE_LLM$key_var))
-
-# Whether a call would find a key, without making one. Screens that offer
-#   drafting ask this before offering it.
-llm_key_available <- function() !is.null(llm_session_key()) || llm_server_key_set()
+# Whether a call would find a key, without making one: a key pasted this
+#   session, else the server's (key_in_force(), R/llm.R).
+llm_key_available <- function() !is.null(llm_session_key()) || nzchar(Sys.getenv(APP_LLM$key_var))
 
 llm_api_key <- function() {
   if (!llm_key_available())
     stop("No API key is set, so nothing can be drafted. Paste a key on the ",
-         "Start here tab, or set ", WISE_LLM$key_var, " on the server. ",
+         "Start here tab, or set ", APP_LLM$key_var, " on the server. ",
          "Everything else works without one.", call. = FALSE)
-  llm_session_key() %||% Sys.getenv(WISE_LLM$key_var)
+  llm_session_key() %||% Sys.getenv(APP_LLM$key_var)
 }
 
+# Both roles, the project manager (reads the analysis, writes prose) and the
+#   worker (names one segment), are the one model.
+SEG_LLM_ROLES <- c("pm", "worker")
 llm_model <- function(role) {
-  m = WISE_LLM[[role]]
-  if (is.null(m)) stop("No model configured for role '", role, "'.", call. = FALSE)
-  m
+  if (!role %in% SEG_LLM_ROLES) stop("No model configured for role '", role, "'.", call. = FALSE)
+  APP_LLM$model
 }
 
 # Section 2 is per-process state: the keys analysts type, and a call count
@@ -148,25 +86,25 @@ llm_model <- function(role) {
 #   to the next, so each segment is named without seeing the others. ellmer
 #   speaks Anthropic's Messages API, so the request and reply shapes are
 #   Anthropic's whether the endpoint is Anthropic's or a work server's.
-# The token ceiling, and a temperature only if one is set, come from
-#   WISE_LLM. Reproducibility comes from the freeze file, not from temperature.
+# The token ceiling comes from APP_LLM. Reproducibility comes from the
+#   freeze file, not from temperature.
 # The reply is plain text; seg_llm_json() finds and repairs the JSON in it, so a
 #   model that wraps JSON in a code fence or a sentence is still read.
 seg_llm_complete <- function(model, system_prompt, user) {
   key = llm_api_key()
-  old = options(ellmer_timeout_s = WISE_LLM$timeout %||% 120)
+  old = options(ellmer_timeout_s = APP_LLM$timeout %||% 120)
   on.exit(options(old), add = TRUE)
 
-  params = ellmer::params(temperature = WISE_LLM$temperature,
-                          max_tokens = WISE_LLM$max_tokens %||% 1500L)
+  # No temperature: recent Claude models refuse the setting.
+  params = ellmer::params(max_tokens = APP_LLM$max_tokens %||% 1500L)
   # credentials is a function, so the key travels in this closure and never
   #   through the environment, where every session in the process could read it.
-  chat = if (identical(WISE_LLM$format, "openai"))
-    ellmer::chat_openai_compatible(base_url = WISE_LLM$base_url, system_prompt = system_prompt,
+  chat = if (identical(APP_LLM$format, "openai"))
+    ellmer::chat_openai_compatible(base_url = APP_LLM$base_url, system_prompt = system_prompt,
                                    credentials = function() key, model = model,
                                    params = params, echo = "none")
   else ellmer::chat_anthropic(system_prompt = system_prompt, params = params, model = model,
-                              cache = WISE_LLM$cache %||% "5m", base_url = WISE_LLM$base_url,
+                              cache = APP_LLM$cache %||% "5m", base_url = APP_LLM$base_url,
                               credentials = function() key, echo = "none")
 
   reply = tryCatch(chat$chat(user, echo = "none"), error = function(e) {
@@ -194,7 +132,7 @@ seg_llm_complete <- function(model, system_prompt, user) {
     js$stop_reason %||% js$choices[[1]]$finish_reason
   }, error = function(e) NULL)
   reply = as.character(reply)
-  attr(reply, "provider") = sub("^[a-z]+://([^/]+).*$", "\\1", WISE_LLM$base_url)
+  attr(reply, "provider") = sub("^[a-z]+://([^/]+).*$", "\\1", APP_LLM$base_url)
   attr(reply, "finish") = if (isTRUE(stop_reason %in% c("max_tokens", "length"))) "length"
                           else stop_reason %||% "unknown"
   reply
@@ -264,13 +202,6 @@ seg_llm_json <- function(prompt, role = "worker", system_prompt = NULL,
   .llm_state$retries <- .llm_state$retries +
     max(0L, .llm_state$calls - before - 1L)
 
-  # One fallback attempt, for both roles. The failure this catches is an
-  #   endpoint serving a model badly, which a different model does fix.
-  if (inherits(obj, "try-error") && !is.null(WISE_LLM$pm_fallback)) {
-    message("The ", role, " model failed; trying ", llm_model("pm_fallback"), ".")
-    obj = try(logged(llm_model("pm_fallback")), silent = TRUE)
-  }
-
   if (inherits(obj, "try-error"))
     stop(conditionMessage(last %||% attr(obj, "condition")), call. = FALSE)
 
@@ -321,91 +252,6 @@ validate_fields <- function(need) {
     invisible(TRUE)
   }
 }
-
-# ---- the chat ------------------------------------------------------------
-# One call per message. The reply is one JSON object of one of six types, each
-#   with the fields listed; R checks it before anything is shown, and no type
-#   can press a decision button.
-WS_CHAT_TYPES <- list(explain = "text", point = c("text", "card"),
-                   draft = c("text", "target", "value"), recode = c("text", "map"),
-                   ask = "text", cannot = "text")
-
-# No digits here: the format is not evidence, but a number in an example is
-#   the kind of thing a model copies.
-WS_CHAT_FORMAT <- paste(
-  "REPLY FORMAT",
-  "Return exactly one JSON object with a type and that type's fields; its text is at most about one hundred and twenty words unless the analyst asks for more detail:",
-  '- {"type": "explain", "text": "..."}: explain, from FACTS and DECISIONS.',
-  '- {"type": "point", "text": "...", "card": "c<card number>", "row": "<how the row starts>"}:',
-  "  send the analyst to a card, and optionally a row; row may be left out.",
-  '- {"type": "draft", "text": "...", "target": "name:<segment number>" or',
-  '  "description:<segment number>" or "reading", "value": "..."}: a draft of a segment\'s',
-  "  name or description, or of the open domain's reading, for the analyst to accept or edit. In a name or description: Write the name and the description in English; where an answer label is used, quote it whole, in quotation marks, exactly as it appears in the file, or describe it in English, never mixing part of a label into the name.",
-  '- {"type": "recode", "text": "...", "map": {"<value exactly as listed>": "<new group>"}}:',
-  "  only when FACTS list a variable's values. Every value not marked nonresponse gets a",
-  "  group; null instead of a group excludes that value from the comparison.",
-  '- {"type": "ask", "text": "..."}: one question back to the analyst.',
-  '- {"type": "cannot", "text": "..."}: what you cannot do here, and why.', sep = "\n")
-
-# The system prompt is the same on every turn: the reflexes, the chat's rules
-#   from the same file, and the reply format.
-ws_chat_system_prompt <- function(rx = read_ai_reflexes())
-  paste0(ai_reflexes_prompt(rx), "\n\nCHAT RULES (where they differ from the above, these hold)\n",
-         paste0("- ", rx$chat, collapse = "\n"), "\n\n", WS_CHAT_FORMAT)
-
-# Four delimited blocks. Item wording, labels, hypotheses and the message are
-#   untrusted text, so the delimiters are taken out of them first.
-ws_chat_prompt <- function(facts, decisions, last, message) {
-  block = function(name, x) paste0(name, "\n<<<\n", gsub("<<<|>>>", "", x), "\n>>>")
-  paste(block("FACTS", facts), block("DECISIONS", decisions),
-        block("LAST", last %||% "None."), block("MESSAGE", message), sep = "\n\n")
-}
-
-# The one live call; tests replace it with a stub.
-ws_chat_ask <- function(prompt, system_prompt)
-  seg_llm_json(prompt, role = "pm", system_prompt = system_prompt, max_times = 1L)
-
-# What is wrong with a reply, if anything: an unknown type, a missing field,
-#   or numbers that are not in FACTS or DECISIONS (kept apart, since those
-#   alone may still be shown, flagged).
-ws_chat_problems <- function(obj, evidence) {
-  type = as.character(obj$type %||% "")[1]
-  need = WS_CHAT_TYPES[[type]]
-  if (is.null(need) || !nzchar(type))
-    return(list(problem = paste0("'", type, "' is not one of the reply types: ",
-                                 paste(names(WS_CHAT_TYPES), collapse = ", "), ".")))
-  miss = purrr::keep(need, function(f) !length(unlist(obj[[f]])) ||
-                       (f != "map" && !nzchar(paste(unlist(obj[[f]]), collapse = ""))))
-  if (length(miss))
-    return(list(problem = paste0("A '", type, "' reply needs: ", paste(miss, collapse = ", "), ".")))
-  bad = unknown_numbers(paste(c(obj$text, if (is.character(obj$value)) obj$value), collapse = " "),
-                        evidence)
-  if (length(bad))
-    list(problem = paste0("These numbers are not in FACTS or DECISIONS: ",
-                          paste(bad, collapse = ", "), "."), numbers = bad)
-  else list()
-}
-
-# One message: a call, and one retry naming what was wrong. A second reply
-#   whose only fault is its numbers is shown flagged, never silently; any other
-#   second failure becomes cannot. An endpoint error is not retried.
-ws_chat_reply <- function(prompt, evidence, system_prompt = ws_chat_system_prompt(), ask = ws_chat_ask) {
-  one = function(p) {
-    obj = tryCatch(ask(p, system_prompt), error = function(e) e)
-    if (inherits(obj, "error"))
-      return(list(problem = conditionMessage(obj), retry = grepl("^\\[", conditionMessage(obj))))
-    c(list(obj = obj, retry = TRUE), ws_chat_problems(obj, evidence))
-  }
-  r = one(prompt)
-  if (is.null(r$problem)) return(r$obj)
-  if (r$retry)
-    r = one(paste0(prompt, "\n\nYOUR LAST REPLY COULD NOT BE USED\n", r$problem,
-                   "\nReply again, without that fault."))
-  if (is.null(r$problem)) return(r$obj)
-  if (!is.null(r$numbers)) return(c(r$obj, list(flagged = TRUE)))
-  list(type = "cannot", text = paste("No usable reply:", substr(r$problem, 1, 300)))
-}
-
 
 # Section 4 keys the freeze file to the model it was drafted for.
 #______________________________________________________________________________

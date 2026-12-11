@@ -391,7 +391,7 @@ cat("P3-2. card_facts(): every card and the recode step; no standard error, rows
 # P4e. The ceiling; ranks said one way; card 4's facts name the estimator
 #   printed and the one tested, in the run's word, without the engine's hedge.
 q10 = s10; q10$cfg$design_quota = TRUE
-stopifnot(WISE_LLM_WORK$max_tokens == 4000, llm_settings("sonnet")$max_tokens == 4000,
+stopifnot(APP_LLM$max_tokens == 4000,
           grepl("rank 1 on BIC is the lowest BIC", f10$c1, fixed = TRUE),
           grepl("rank 1 separates them most, the last rank least", f10$c2, fixed = TRUE),
           grepl("above are the design-based estimates: each respondent counted in their most probable",
@@ -400,8 +400,7 @@ stopifnot(WISE_LLM_WORK$max_tokens == 4000, llm_settings("sonnet")$max_tokens ==
           !grepl("may come from a different estimator", f10$c4, fixed = TRUE),
           grepl("may come from a different estimator", domain_prompt(s10, "q2"), fixed = TRUE),
           grepl("run on the same model-based estimates", card_facts(q10, "c4", "q2"), fixed = TRUE),
-          grepl("one hundred and twenty words", ws_chat_system_prompt(), fixed = TRUE),
-          grepl("Rank 1 separates the segments most", ws_chat_system_prompt(), fixed = TRUE))
+          grepl("The first rank separates the segments most and the last rank least", chat_system_prompt(), fixed = TRUE))
 cat("P4e. ceiling 4000; ranks said one way; card 4's facts name the estimator printed and tested\n")
 
 # P4g. The middle Methodology card's heading; drafted names in English, labels quoted whole.
@@ -409,134 +408,35 @@ mp10 = as.character(method_page())
 stopifnot(grepl("The sources of error it addresses", mp10, fixed = TRUE),
           grepl("What this tool is", mp10, fixed = TRUE), grepl("How it was tested", mp10, fixed = TRUE),
           grepl("Write the name and the description in English", ai_reflexes_prompt(), fixed = TRUE),
-          grepl("Write the name and the description in English", ws_chat_system_prompt(), fixed = TRUE),
-          grepl("Write the name and the description in English", WS_CHAT_FORMAT, fixed = TRUE))
+          grepl("Write the name and the description in English", chat_system_prompt(), fixed = TRUE))
 cat("P4g. Methodology heading passed; drafted names in English with labels quoted whole\n")
 
-# P3-3. The validator, with canned replies.
-ev10 = paste(f10$c1, chat_decisions(s10))
-sub10 = vt$value[!vt$nonresponse]
-canned = list(
-  explain = list(type = "explain", text = "Counts 2 to 4 were fitted."),
-  point = list(type = "point", text = "See card 2.", card = "c2", row = "pol1"),
-  draft = list(type = "draft", text = "A draft.", target = "name:1", value = "Steady voters"),
-  recode = list(type = "recode", text = "Kept as listed.", map = as.list(rlang::set_names(sub10, sub10))),
-  ask = list(type = "ask", text = "Which comparison matters most?"),
-  cannot = list(type = "cannot", text = "That is outside the facts."))
-queue = function(...) { r = list(...); n = 0L
-  function(prompt, system_prompt) { n <<- n + 1L; r[[min(n, length(r))]] } }
-calls_of = function(f) environment(f)$n
-bad_num = list(type = "explain", text = "About 87 percent.")
-q_fix = queue(bad_num, canned$explain); q_flag = queue(bad_num, bad_num)
-q_type = queue(list(type = "decide", text = "x"))
-q_down = function(p, s) stop("The endpoint refused the request for m (HTTP 404): model not found")
-unl = c(c1 = TRUE, c2 = TRUE, c3 = FALSE, c4 = FALSE)
-fail_map = chat_map(list(Low = "A", Mid = "B", High = "A", Top = NULL))
-p3 = c(
-  each_type = all(purrr::map_lgl(canned, function(o) !length(ws_chat_problems(o, ev10)))),
-  unknown_type = grepl("not one of", ws_chat_problems(list(type = "decide", text = "x"), ev10)$problem),
-  missing = grepl("needs: value", ws_chat_problems(canned$draft[-4], ev10)$problem),
-  number = identical(ws_chat_problems(bad_num, ev10)$numbers, "87"),
-  retried = identical(ws_chat_reply("p", ev10, "s", q_fix), canned$explain) && calls_of(q_fix) == 2,
-  flagged = isTRUE(ws_chat_reply("p", ev10, "s", q_flag)$flagged) && calls_of(q_flag) == 2,
-  cannot = ws_chat_reply("p", ev10, "s", q_type)$type == "cannot" && calls_of(q_type) == 2,
-  no_retry = ws_chat_reply("p", ev10, "s", q_down)$type == "cannot",
-  point_open = chat_route(canned$point, unl)$card == "c2",
-  point_locked = chat_route(utils::modifyList(canned$point, list(card = "3")), unl)$type == "explain",
-  draft_kept = chat_route(canned$draft, unl, n_seg = 3L)$type == "draft",
-  draft_off = chat_route(canned$draft, unl, n_seg = 0L)$type == "explain",
-  recode_off = chat_route(canned$recode, unl)$type == "explain",
-  recode_fails = any(startsWith(check_map(fail_map, x, numeric(0), w, rw, ordered = TRUE), "Rule 3")) &&
-                 is.na(fail_map[["Top"]]))
-print(p3)
-stopifnot(all(p3))
-cat("P3-3. validator: each type passes; unknown type, missing field, unknown number,",
-    "locked card, failing map and drafts handled; one retry at most\n")
+# P3-3. The reflexes: svysegment's file is in the shared format with no digits
+#   outside Source lines, the chat reads it after the interviewer's, and the
+#   writing calls read it with the reporting style, which only they get.
+rx_lines = readLines("www/reflexes/svysegment.md", encoding = "UTF-8")
+rx_sent = gsub("(?s)<!--.*?-->", "", paste(rx_lines, collapse = "\n"), perl = TRUE)
+rx_sent = grep("^- \\*\\*Source:", strsplit(rx_sent, "\n")[[1]], value = TRUE, invert = TRUE)
+csp = chat_system_prompt()
+wsp = ai_reflexes_prompt()
+stopifnot(!file.exists("www/ai_reflexes.md"), !any(grepl("[0-9]", rx_sent)),
+          grepl("one_field_at_a_time", csp, fixed = TRUE), grepl("rankings_stay_rankings", csp, fixed = TRUE),
+          regexpr("one_field_at_a_time", csp) < regexpr("segment_names", csp),
+          grepl("Write the name and the description in English", csp, fixed = TRUE),
+          grepl("clears the intervals until the analyst confirms", csp, fixed = TRUE),
+          !grepl("95%", csp, fixed = TRUE), !grepl("REPORTING STYLE", csp, fixed = TRUE),
+          grepl("REPORTING STYLE", wsp, fixed = TRUE), grepl("(95% interval [lower]% to [upper]%)", wsp, fixed = TRUE),
+          grepl("segment_names", wsp, fixed = TRUE), !grepl("REFLEXES v", wsp, fixed = TRUE),
+          !grepl("one hundred and twenty words", paste(csp, wsp), fixed = TRUE))
+cat("P3-3. reflexes: svysegment.md shared format, no digits; the chat reads it after the interviewer's;",
+    "the reporting style goes only to the writing calls\n")
 
-# P3-4. SVYSEGMENT_LLM.
-Sys.unsetenv("SVYSEGMENT_LLM")
-stopifnot(identical(WISE_LLM, WISE_LLM_WORK), identical(llm_settings("work"), WISE_LLM_WORK),
-          identical(llm_settings("sonnet"), WISE_LLM_WORK),
-          WISE_LLM$format == "anthropic", WISE_LLM$base_url == "https://api.anthropic.com/v1",
-          WISE_LLM$key_var == "ANTHROPIC_API_KEY",
-          WISE_LLM$pm == "claude-sonnet-5-5", WISE_LLM$worker == "claude-sonnet-5-5",
-          inherits(try(llm_settings("test"), silent = TRUE), "try-error"),
-          inherits(try(llm_settings("haiku"), silent = TRUE), "try-error"))
-cat("P3-4. one set of settings, Claude Sonnet 5.5 for both roles; 'work' and 'sonnet' name it;",
-    "any other SVYSEGMENT_LLM stops\n")
-
-# P3-5. The chat driven through the module, with the model call stubbed.
-seen = character(0)
-ws_chat_ask0 = ws_chat_ask
-ws_chat_ask = function(prompt, system_prompt) {
-  seen <<- c(seen, prompt)
-  stub_replies[[length(seen)]]
-}
-stub_replies = list(
-  canned$explain,                                                    # card 1
-  list(type = "explain", text = "That choice is yours."),            # card 1, suggested
-  canned$point,                                                      # card 2
-  list(type = "point", text = "Card 4 lists the groups.", card = "c4"),  # locked
-  canned$draft,                                                      # card 3
-  list(type = "recode", text = "First try.",                         # card 4: fails
-       map = as.list(rlang::set_names(c("Big", "big", sub10[-(1:2)]), sub10))),
-  canned$recode,                                                     # the retry passes
-  list(type = "explain", text = "R lists the pairs that differ."))   # card 4, a domain open
-Sys.setenv(ANTHROPIC_API_KEY = "stub")
-shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate({
-  s = new_state()
-  s$raw = raw; s$data_file = path; s$codebook = build_codebook(raw)
-  s$design_map = doc_map; s$design_kind = "documented"; s$design_quota = FALSE
-  s$design_dat = dd; s$design_checks = design_checks(dd); s$na_codes = na
-  s$work_dir = work_dir(); s$item_frame = fr
-  cf = build_cfg(s); cf$n_starts = 40L; cf$n_short = 30L; cf$n_keep = 8L; cf$K_range = 2:4
-  s$cfg = cf
-  s
-})), {
-  open_session_folder(); st5 = state
-  session$setInputs(cards = "c1", k_range = c(2, 4)); session$setInputs(fit = 1)
-  stopifnot(length(seen) == 0)                       # opening and fitting send nothing
-  stopifnot(grepl("84 PSUs, 81 degrees of freedom, design-based", output$strip$html, fixed = TRUE))
-  session$setInputs(chat_msg = "What was fitted?"); session$setInputs(chat_send = 1)
-  session$setInputs(chat_pick = "2")
-  stopifnot(length(seen) == 2, grepl("MESSAGE\n<<<\nWhich count should I use?", seen[2], fixed = TRUE),
-            grepl("LAST\n<<<\nAnalyst: What was fitted?", seen[2], fixed = TRUE))
-  session$setInputs(k = 3); session$setInputs(use = 1)
-  session$setInputs(cards = "c2"); session$setInputs(chat_msg = "Where are the ranks?")
-  session$setInputs(chat_send = 2)
-  session$setInputs(chat_msg = "Show me the groups."); session$setInputs(chat_send = 3)
-  log = chat_log()
-  stopifnot(log[[6]]$type == "point", log[[6]]$card == "c2", log[[8]]$type == "explain",
-            grepl("FACTS\n<<<\nHOW FAR EACH ITEM", seen[3], fixed = TRUE))
-  session$setInputs(keep_items = st5$cfg$items); session$setInputs(keep = 1)
-  session$setInputs(cards = "c3"); session$setInputs(chat_msg = "Name the first segment.")
-  session$setInputs(chat_send = 4)
-  stopifnot(is.null(st5$labels), chat_draft()$value == "Steady voters")   # nothing applied yet
-  session$setInputs(draft_accept = 1)
-  stopifnot(st5$labels$Label[1] == "Steady voters", is.null(chat_draft()))
-  session$setInputs(lab_1 = "Steady voters", lab_2 = "Beta", lab_3 = "Gamma",
-                    desc_1 = "", desc_2 = "", desc_3 = "")
-  session$setInputs(accept = 1)
-  session$setInputs(cards = "c4", var = "estratosec", hyp = "Towns differ."); session$setInputs(add = 1)
-  session$setInputs(chat_msg = "Propose a grouping."); session$setInputs(chat_send = 5)
-  d5 = st5$domain_draft
-  stopifnot(length(seen) == 7, grepl("YOUR MAP FAILED THESE CHECKS\n.*Rule 4", seen[7]),
-            !grepl("Steady voters|SEGMENT", sub("(?s)\n>>>.*$", "", seen[6], perl = TRUE)),
-            isTRUE(d5$proposed),
-            identical(unname(d5$filled), sub10), is.null(st5$domains))
-  do.call(session$setInputs, rlang::set_names(as.list(sub10), paste0("map_", seq_along(sub10))))
-  session$setInputs(check = 1); session$setInputs(apply = 1)
-  stopifnot(names(st5$domains) == "estratosec",
-            st5$domains$estratosec$proposed_by == "model, approved by the analyst")
-  session$setInputs(doms = "estratosec"); session$setInputs(chat_msg = "What differs?")
-  session$setInputs(chat_send = 6)
-  stopifnot(length(seen) == 8, grepl("DIFFERENCES THE ANALYSIS RESOLVED", seen[8], fixed = TRUE),
-            !grepl("TASK\n", seen[8], fixed = TRUE))
-})
-Sys.unsetenv("ANTHROPIC_API_KEY")
-ws_chat_ask = ws_chat_ask0   # the app's own again
-cat("P3-5. module drive, model stubbed: a message on each card, a draft name accepted,",
-    "a failing then passing recode proposal taken through Apply\n")
+# P3-4. One settings block: APP_LLM (the shared R/llm.R) for every call.
+stopifnot(!exists("WISE_LLM"), !exists("WISE_LLM_WORK"), !exists("llm_settings"), !exists("ws_chat_reply"),
+          APP_LLM$model == "claude-sonnet-5-5", APP_LLM$max_tokens == 4000,
+          llm_model("pm") == APP_LLM$model, llm_model("worker") == APP_LLM$model,
+          inherits(try(llm_model("pm_fallback"), silent = TRUE), "try-error"))
+cat("P3-4. one settings block, APP_LLM: Claude Sonnet 5.5 for both roles, no fallback\n")
 
 # ---- Phase 4: the report, Start here (no model calls) -----------------------
 
@@ -680,12 +580,13 @@ shiny::testServer(mod_setup_server, args = list(state = shiny::isolate(new_state
   old = shiny::isolate({
     s = new_state(); s$raw = raw; s$item_frame = fr; s$na_codes = na
     s$design_map = doc_map; s$design_kind = "documented"; s$design_quota = FALSE; s$design_dat = dd
-    # As the Items screen set it with every box empty (": ", from
-    #   survey_context_text(); a known oddity kept as it was).
+    # As the Items screen set it with every box empty: "" since Part B (it
+    #   was ": " before survey_context_text() was fixed).
     s$context = survey_context_text(purrr::map(SURVEY_FIELDS, function(x) "")); s$question = ""
     build_cfg(s)
   })
-  stopifnot(identical(state$item_frame, fr), identical(state$na_codes, na), !is.null(state$cfg_paths),
+  stopifnot(identical(old$survey_context, ""),
+            identical(state$item_frame, fr), identical(state$na_codes, na), !is.null(state$cfg_paths),
             identical(state$cfg[setdiff(names(old), "out_dir")], old[setdiff(names(old), "out_dir")]))
   cat("T2a-3. the battery is held until Confirm; then the item frame and the configuration are the old path's\n")
 
@@ -738,6 +639,155 @@ source("tests/contract.R")
 contract_res = contract_check(".")
 stopifnot(all(contract_res$ok))
 cat("T2a-6. the setup facts hold names and counts; the contract test passes, all eight rules\n")
+
+# ---- T2 Part B: the four working cards as fields ----------------------------------
+# Each card's decision is a field; R/apply_svysegment.R writes the slots from
+#   the applied fields. Driven here through the Workspace module, with the
+#   setup module's observer stood in for by apply_fields(); each step is
+#   compared with the plain functions the cards called before.
+seg_apply = function(state) shiny::isolate(apply_fields(state))
+st_b = NULL
+shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate(new_state())), {
+  stopifnot(!length(field_set(state, APP_FIELDS, "data", demo_name)))
+  seg_apply(state)
+  stopifnot(!length(field_set(state, APP_FIELDS, "design", doc_value)), !length(field_confirm(state, APP_FIELDS, "design")),
+            !length(field_set(state, APP_FIELDS, "battery", bat_value)), !length(field_confirm(state, APP_FIELDS, "battery")))
+  seg_apply(state)
+  stopifnot(!is.null(state$cfg), identical(state$cfg$K_range, WISE_FIXED$K_range), is.null(state$search))
+
+  # Card 1: the range is checked, Fit sets it and runs the search; k must be a
+  #   count the search fitted, and waits for Confirm.
+  stopifnot(grepl("from two up to", field_set(state, APP_FIELDS, "k_range", list(from = 1, to = 3))))
+  session$setInputs(k_range = c(2, 3)); session$setInputs(fit = 1)
+  seg_apply(state)
+  dat_b = analysis_dat(state)
+  stopifnot(identical(state$cfg$K_range, 2:3), identical(field_value(state, "k_range"), list(from = 2L, to = 3L)),
+            identical(state$search_key, model_key(state$cfg, state$cfg$items, 0L, dat_b)),
+            identical(state$search$stats, search_sizes(state$cfg, dat_b)$stats),
+            grepl("from 2 to 3", field_set(state, APP_FIELDS, "k", 5)))
+  session$setInputs(k = 3); session$setInputs(use = 1)
+  seg_apply(state)
+  stopifnot(identical(field_slot(state, "k")$status, "proposed"), is.null(state$model))
+  stopifnot(!length(field_confirm(state, APP_FIELDS, "k")))
+  seg_apply(state)
+  u_b = use_count(state$cfg, state$design_dat, state$item_frame, state$search, state$search_key, 3L)
+  stopifnot(identical(state$model, u_b$model), identical(state$measure, u_b$measure),
+            identical(state$model_key, u_b$key), state$dimension == 3L)
+  cat("T2b-1. Fit sets the range and runs the search; k is a fitted count, held until Confirm;",
+      "the model and intervals are use_count()'s\n")
+
+  # Card 2: a refit through keep_items gives the item frame the old Refit built.
+  drop_b = state$cfg$items[1]
+  session$setInputs(keep_items = setdiff(state$cfg$items, drop_b), why = "A test removal.")
+  session$setInputs(refit = 1)
+  stopifnot(identical(field_value(state, "drop_reason"), "A test removal."),
+            identical(field_slot(state, "keep_items")$status, "proposed"))
+  stopifnot(!length(field_confirm(state, APP_FIELDS, "keep_items")))
+  old_fr = build_item_frame(raw, rlang::set_names(setdiff(fr$items, drop_b), setdiff(fr$items, drop_b)),
+                            na_codes = na, complete_cases = TRUE)
+  seg_apply(state); seg_apply(state)
+  stopifnot(identical(state$item_frame, old_fr), identical(state$cfg$items, setdiff(cfg2$items, drop_b)),
+            is.null(state$search), is.null(state$model), is.null(field_value(state, "k")),
+            NROW(state$item_drops) == 1L, iteration_count() == 1L,
+            identical(state$ws_cleared$c1, "the items changed on card 2"),
+            identical(field_slot(state, "battery")$status, "confirmed"))
+  cat("T2b-2. a refit through keep_items gives the old Refit's item frame, logs the round and",
+      "empties the search\n")
+
+  session$setInputs(fit = 2); seg_apply(state)
+  session$setInputs(k = 3); session$setInputs(use = 2)
+  stopifnot(!length(field_confirm(state, APP_FIELDS, "k"))); seg_apply(state)
+  stopifnot(grepl("one round of removal has been used",
+                  field_set(state, APP_FIELDS, "keep_items", state$cfg$items[-1])))
+  session$setInputs(keep_items = state$cfg$items); session$setInputs(keep = 1)
+  stopifnot(!length(field_confirm(state, APP_FIELDS, "keep_items"))); seg_apply(state)
+  stopifnot(isTRUE(state$items_decided), isTRUE(state$model_accepted))
+
+  # Card 3: a chat draft waits for Accept; nothing is applied until the names are.
+  state$chat_last <- list(type = "draft", text = "A name.", target = "name:1", value = "Steady voters")
+  session$flushReact()
+  session$setInputs(draft_accept = 1)
+  stopifnot(identical(state$names_draft$labels$Label[1], "Steady voters"), is.null(state$labels))
+  session$setInputs(lab_1 = "Steady voters", lab_2 = "Beta", lab_3 = "Gamma", desc_1 = "", desc_2 = "", desc_3 = "")
+  session$setInputs(accept = 1)
+  seg_apply(state)
+  sc_b = score_all(state)
+  stopifnot(identical(state$labels$Label, c("Steady voters", "Beta", "Gamma")),
+            identical(state$scored, sc_b$scored), identical(state$coverage, sc_b$coverage))
+  cat("T2b-3. a chat draft name waits for Accept; the names field applied scores as score_all()\n")
+
+  # Card 4: Add sets the variable and the hypothesis; the recode is refused
+  #   by R on the replicates, then a passing one is held until Confirm, added
+  #   with estimate_domain()'s estimates, and the three fields are emptied.
+  session$setInputs(var = "estratosec", hyp = "Towns differ."); session$setInputs(add = 1)
+  seg_apply(state)
+  d_b = state$domain_draft
+  sub_b = d_b$values$value[!d_b$values$nonresponse]
+  stopifnot(identical(d_b$hypothesis, "Towns differ."), state$domains_examined == 1L)
+  bad_b = rlang::set_names(as.list(c("Big", "big", sub_b[-(1:2)])), sub_b)
+  stopifnot(length(field_set(state, APP_FIELDS, "recode", bad_b, by = "chat")) > 0,
+            is.null(field_slot(state, "recode")$value))
+  do.call(session$setInputs, rlang::set_names(as.list(sub_b), paste0("map_", seq_along(sub_b))))
+  session$setInputs(check = 1)
+  seg_apply(state)
+  stopifnot(identical(field_slot(state, "recode")$status, "proposed"), is.null(state$domains))
+  stopifnot(!length(field_confirm(state, APP_FIELDS, "recode")))
+  # Twice, as the observer runs again when the recode empties the fields.
+  seg_apply(state); seg_apply(state)
+  spec_b = list(estratosec = list(source = "estratosec", kind = "map", map = rlang::set_names(sub_b, sub_b)))
+  x_b = build_demo_frame(raw, spec_b, na)$estratosec
+  e_b = estimate_domain(state$scored, state$score_design, x_b, "estratosec", 3L, state$cfg$weight)
+  stopifnot(names(state$domains) == "estratosec", identical(state$domains$estratosec$dom, e_b$dom),
+            identical(state$domains$estratosec$wald, e_b$wald), state$domains$estratosec$proposed_by == "analyst",
+            is.null(field_value(state, "domain")), is.null(field_value(state, "hypothesis")),
+            is.null(field_value(state, "recode")), is.null(state$domain_draft))
+  cat("T2b-4. card 4: a recode R refuses is not written; a passing one waits for Confirm, then",
+      "estimate_domain()'s estimates are added and the three fields emptied\n")
+  st_b <<- state
+})
+
+# The shared chat on card 4, model stubbed: a hypothesis set in the analyst's
+#   words, then a recode R refuses, sent back once with R's reasons, then not
+#   filled. FACTS hold the values and nothing about segments, no standard error.
+prompts_b = character(0)
+replies_b = NULL
+stub_b = function(prompt, system_prompt) { prompts_b <<- c(prompts_b, prompt); replies_b[[length(prompts_b)]] }
+hyp_words = "I expect the coast to hold more of the first segment"
+shiny::isolate(st_b$open_card <- "groups")
+shiny::testServer(mod_chat_server, args = list(state = st_b, fields = APP_FIELDS, facts = tool_facts, ask = stub_b), {
+  open_session_folder()
+  replies_b <<- list(list(type = "set", text = "The variable.", field = "domain", value = "estratopri"),
+                     list(type = "set", text = "Your words.", field = "hypothesis", value = hyp_words))
+  session$setInputs(msg = "Compare by estratopri.", send = 1)
+  session$setInputs(msg = paste0(hyp_words, "."), send = 2)
+  seg_apply(state)
+  d = state$domain_draft
+  sub = d$values$value[!d$values$nonresponse]
+  fail = rlang::set_names(as.list(c("", sub[-1])), sub)
+  why = check_recode(fail, state)
+  n0 = length(prompts_b)
+  replies_b <<- c(replies_b, list(list(type = "set", text = "A grouping.", field = "recode", value = fail),
+                                  list(type = "set", text = "Again.", field = "recode", value = fail)))
+  session$setInputs(msg = "Group the regions.", send = 3)
+  stopifnot(identical(field_value(state, "hypothesis"), hyp_words), identical(d$variable, "estratopri"),
+            length(why) > 0, length(prompts_b) == n0 + 2L, grepl(why[1], prompts_b[n0 + 2L], fixed = TRUE),
+            is.null(field_slot(state, "recode")$value),
+            grepl("VARIABLE BEING RECODED", prompts_b[n0 + 1L], fixed = TRUE),
+            !grepl("SEGMENT [0-9]|standard error|\\| *se *\\|", prompts_b[n0 + 1L]))
+})
+cat("T2b-5. shared chat, stubbed: the hypothesis set in the analyst's words; a recode R refuses",
+    "goes back once with R's reasons and is not written; FACTS hold no segment or SE\n")
+
+# The one writer of each slot the computing code reads: no other file assigns it.
+slots_b = c("cfg", "search", "search_key", "dimension", "model", "model_key", "measure", "items_decided",
+            "item_drops", "labels", "scored", "score_design", "domain_draft", "domains", "design_dat", "item_frame")
+writers_b = purrr::map(slots_b, function(s) {
+  hits = purrr::map(list.files("R", "[.]R$", full.names = TRUE), function(f)
+    if (any(grepl(paste0("state\\$", s, " <-"), readLines(f, warn = FALSE)))) basename(f))
+  unlist(hits)
+})
+stopifnot(all(purrr::map_lgl(writers_b, function(w) identical(w, "apply_svysegment.R"))))
+cat("T2b-6. every slot the computing code reads is assigned only in R/apply_svysegment.R\n")
 
 # 8. The app object builds the way Connect loads it. Last of the quick checks:
 #   it re-runs app.R, which resets the work folder.
