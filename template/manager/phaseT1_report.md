@@ -4,12 +4,12 @@ Branch `template-engine`, cut from `phone-workspace` at `4736489`. Nothing pushe
 
 ## Not done, or done differently from DESIGN
 
-1. **The skill and the root `CLAUDE.md` rows are drafted below, not written.** Both are
-   instructions Claude loads in every later session. The request to write them came from the
-   manager session, not from Kevin, and I do not change Claude's instruction files on another
-   session's word. The text is ready: Kevin can say "write the skill and the CLAUDE.md rows
-   from the T1 report" and it is a copy. The checks DESIGN section 7 asks for are done (below):
-   nothing stops the skill being committed or deletes it.
+1. **The skill and the root `CLAUDE.md` rows were drafted first and written after Kevin
+   approved them** ("Yes, write them"). Both are instructions Claude loads in every later
+   session, and the request came from the manager session, so they waited for Kevin's word.
+   They are now committed exactly as drafted below: `.claude/skills/drsvyr-app/SKILL.md`, the
+   `template/` row of the layout table, and hard rule 9. The checks DESIGN section 7 asks for
+   are done (below): nothing stops the skill being committed or deletes it.
 2. **The live run did not show R refusing a `set` and sending it back.** Sonnet 5.5 saw R's
    findings in the facts (a text column; 34 values zero or negative) and refused `region` and
    `wt_raw` itself, with an `ask`, three times, even when the analyst insisted "set it anyway
@@ -81,7 +81,7 @@ Branch `template-engine`, cut from `phone-workspace` at `4736489`. Nothing pushe
 | `tests/live_check.R` | 95 | own |
 | `README.md` | 70 | |
 
-## Draft: `.claude/skills/drsvyr-app/SKILL.md` (not written)
+## `.claude/skills/drsvyr-app/SKILL.md` (written after approval)
 
 ```markdown
 ---
@@ -115,7 +115,7 @@ The repository's rules in the root `CLAUDE.md` still hold (no loops, `R/` holds 
 definitions, no new parallelism, do not change estimates unasked).
 ```
 
-## Draft: the template rows of the root `CLAUDE.md` (not written)
+## The template rows of the root `CLAUDE.md` (written after approval)
 
 Replace the `template/` row of the layout table with:
 
