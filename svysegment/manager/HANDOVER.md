@@ -106,33 +106,39 @@ calls. It checks:
 **Not tested:**
 
 - **The work endpoint and the work server:** no call has been made to either.
-- **The chat has been run twice against a real model**, Claude Sonnet 5.5 on 2026-12-09
-  (`manager/phase4d_report.md` and `manager/live_run2_report.md` have every reply). In the
-  first run one reply was cut off at the 1,500-token ceiling and had to be asked for again.
-  In the second, with the ceiling at 4,000, no reply was cut or retried. It has not been run against
-  the work model. Before use, run `Rscript --no-init-file tests/llm_check.R` with
-  `SVYSEGMENT_LLM` set to `sonnet` or `test` (up to 15 calls), and read every reply.
+- **The model.** Claude Sonnet 5.5 (`claude-sonnet-5-5`) is the only model; `SVYSEGMENT_LLM`
+  may be unset, `work` or `sonnet`, and all three mean the same settings. The chat was run
+  against it twice on 2026-12-09 (`manager/phase4d_report.md` and
+  `manager/live_run2_report.md` have every reply): in the first run one reply was cut off at
+  the 1,500-token ceiling; in the second, at 4,000, none was. On 2026-12-10
+  `tests/llm_check.R` ran again (11 calls, every check passed first time). It has not been
+  run through the work endpoint. Before use, run `Rscript --no-init-file tests/llm_check.R`
+  (up to 15 calls) and read every reply.
 - **A real phone file:** the interviewer design was tested with the demo's sampling units
   standing in for interviewer IDs.
-- **The review step with a strong model**, and the wording of chat replies from any model.
-- **The page in a browser after Phase 3.** The chat column, its fold button and the row
-  marking were driven through `shiny::testServer`, which does not render HTML or run
-  JavaScript.
+- **The wording of chat replies** beyond the replies read in those runs. The sentence asking
+  for drafted names in English (Phase 4g) has not been seen by a model.
+- **The page in a browser:** on 2026-12-10 design A below was driven in a browser with
+  Sonnet 5.5: Setup, all four cards, the chat docked on the right, and the review window of
+  *Download report*. The report file itself was not downloaded, and design B has not been
+  driven in a browser.
 
 ## 6. Click-through on the demo (needs a key for the chat steps)
 
 ### A. Documented design
 
-1. Start here: paste a key (or set `SVYSEGMENT_LLM=test` and an OpenRouter key before
-   starting).
-2. 1. Project: press *Use the demonstration survey*.
+The app has four pages across the top: Start here, Setup (its steps 1 to 4 are pills),
+Workspace and Methodology. The chat is docked on the right.
+
+1. Start here: paste a key in the key box; its status line should say the model is available.
+2. Setup, 1. Project: press *Use the demonstration survey*.
 3. 2. Design: keep "Strata and sampling units are in the file" with idnum, estratopri, upm
    and wt. Press *Check design*.
 4. 3. Items: choose pol1, anestg, soct2, idio2, sd2new2 and sd5new2. Press *Summarise*, then
    *Use this battery and continue*.
 5. 4. Review: press *Approve and write the configuration*. You land on the Workspace.
 6. Card 1: leave 2 to 10 and press *Fit*.
-7. In the chat, press the suggestion "Which count should I use?". The reply should leave
+7. In the chat on the right, press the suggestion "Which count should I use?". The reply should leave
    the choice to you. The strip's model calls go up by one.
 8. Type 3 and press *Use*.
 9. Card 2: ask the chat "Where are the ranks?". It may open card 2 and mark a row.
@@ -162,7 +168,7 @@ calls. It checks:
 ### B. Interviewer design with the quota box
 
 1. Reload the page and press *Use the demonstration survey*.
-2. 2. Design: choose "Phone survey with an interviewer ID". Set Interviewer to upm (a
+2. Setup, 2. Design: choose "Phone survey with an interviewer ID". Set Interviewer to upm (a
    stand-in), Respondent id to idnum and Weight to wt.
 3. Tick "Respondents were selected by quota, not at random", and press *Check design*. The
    checks list the interviewers and their workload.
