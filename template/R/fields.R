@@ -13,7 +13,8 @@ FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs"
 #   the chat sets must be found word for word in what the analyst typed (TRUE by
 #   default for type text). unknown: the words stored when the analyst does not
 #   know (for a choice, one of its allowed values), or NULL when the work cannot
-#   go on without an answer.
+#   go on without an answer. example: function(state) giving a value that passes
+#   the check, for the contract test to drive a field it cannot guess (a map).
 VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
@@ -30,6 +31,7 @@ fields_problems <- function(fields) {
       if (!is.null(f$type) && !f$type %in% FIELD_TYPES) paste0("has an unknown type '", f$type, "'"),
       if (isTRUE(f$type %in% c("choice", "column", "columns")) && !is.function(f$choices)) "has no choices function",
       if (!is.null(f$verbatim) && !(is.logical(f$verbatim) && length(f$verbatim) == 1L && !is.na(f$verbatim))) "has a verbatim that is not TRUE or FALSE",
+      if (!is.null(f$example) && !is.function(f$example)) "has an example that is not a function",
       if (!is.null(f$unknown) && !(is.character(f$unknown) && length(f$unknown) == 1L && nzchar(f$unknown))) "has an unknown that is not one piece of text or NULL",
       paste0("needs '", setdiff(unlist(f$needs), ids), "', which is not a field", recycle0 = TRUE))
     if (length(p)) paste0("Field '", id, "' ", p)
@@ -171,7 +173,9 @@ card_state <- function(card, fields, state) {
 
 format_value <- function(v) {
   if (is.null(v)) return("")
-  if (is.list(v) && !is.null(names(v))) return(paste(names(v), "=", unlist(v), collapse = "; "))
+  if (is.list(v) && !is.null(names(v)))
+    return(paste(names(v), "=", purrr::map_chr(v, function(x) paste(as.character(unlist(x)), collapse = ", ")),
+                 collapse = "; "))
   paste(as.character(unlist(v)), collapse = ", ")
 }
 
@@ -201,7 +205,9 @@ confirm_button <- function(input_id) actionButton(input_id, "Confirm", class = "
 # The input that fills a field by hand, what was set and by whom, and for a
 #   proposed gated field R's check beside the Confirm button. evidence is what
 #   the tool shows beside the proposal (R's own checks), drawn above Confirm.
-field_ui <- function(ns, f, state, evidence = NULL) {
+#   control replaces the input and its button with the tool's own selectors,
+#   which hand their value to field_set() (a map field, say).
+field_ui <- function(ns, f, state, evidence = NULL, control = NULL) {
   s = field_slot(state, f$id)
   ch = field_choices(f, state)
   val = s$value
@@ -219,10 +225,11 @@ field_ui <- function(ns, f, state, evidence = NULL) {
     confirmed = paste0(if (isTRUE(f$gated)) "Confirmed" else "Applied", " (set by ",
                        if (identical(s$by, "chat")) "the chat" else "you", "): ", format_value(val), "."))
   tags$div(class = paste("app-field", s$status),
-    input,
+    if (is.null(control)) input else control,
     tags$div(class = "d-flex align-items-center gap-2 flex-wrap",
-             actionButton(ns(paste0("use_", f$id)), if (isTRUE(f$gated)) "Propose this value" else "Use this value",
-                          class = "btn-sm"),
+             if (is.null(control))
+               actionButton(ns(paste0("use_", f$id)), if (isTRUE(f$gated)) "Propose this value" else "Use this value",
+                            class = "btn-sm"),
              tags$span(class = "small text-muted", who)),
     if (identical(s$status, "proposed"))
       tags$div(class = "app-proposal",

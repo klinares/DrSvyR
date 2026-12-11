@@ -347,6 +347,22 @@ testServer(mod_tool_server, args = list(state = st_new()), {
   ok("the report's log table has the column After results", grepl("After results", paste(readLines(f, warn = FALSE), collapse = "")))
 })
 
+# T2a: maps with several values, a tool's own controls, an example for the contract test.
+ok("a map entry with several values is written as one entry",
+   identical(format_value(list(items = c("a", "b"), complete = "yes")), "items = a, b; complete = yes"))
+isolate({
+  s = st_new(); field_set(s, APP_FIELDS, "data", "example.csv"); field_set(s, APP_FIELDS, "weight", "wt")
+  h = as.character(field_ui(NS("fields"), field_by_id(APP_FIELDS, "weight"), s, control = tags$p("OWN CONTROL")))
+  ok("field_ui() with the tool's own control draws it instead of the input and its button, and keeps Confirm",
+     grepl("OWN CONTROL", h) && !grepl("fields-use_weight", h) && !grepl("fields-in_weight", h) &&
+       grepl("fields-confirm_weight", h))
+})
+ok("the declaration check names an example that is not a function",
+   identical(fields_problems(list(modifyList(UF[[3]], list(example = "x")))), "Field 'why' has an example that is not a function"))
+
+ok("call_name() reads a call whose function is itself a call, such as purrr::map(...)(...)",
+   identical(call_name(quote(purrr::partial(f)(x))), "") && identical(call_name(quote(bslib::page_navbar(x))), "page_navbar"))
+
 # Item 7: the contract test states its one limit.
 ok("tests/contract.R states that it cannot prove the computing code uses only applied values",
    any(grepl("ITS ONE LIMIT", readLines("tests/contract.R", warn = FALSE))))

@@ -29,7 +29,7 @@ CONTRACT_RULES <- c(
 call_name <- function(x) {
   if (!is.call(x)) return("")
   f = x[[1]]
-  if (is.call(f) && as.character(f[[1]]) %in% c("::", ":::")) return(as.character(f[[3]]))
+  if (is.call(f) && is.symbol(f[[1]]) && as.character(f[[1]]) %in% c("::", ":::")) return(as.character(f[[3]]))
   if (is.symbol(f)) as.character(f) else ""
 }
 
@@ -161,9 +161,14 @@ rule_5 <- function(t) {
     paste0(basename(inline), " adds styles in R (tags$style or includeCSS)", recycle0 = TRUE))
 }
 
-# A value that passes a field's check, if one can be found: each allowed value
-#   in turn, or a short text or a number. NULL if none passes.
+# A value that passes a field's check, if one can be found: the field's own
+#   example, else each allowed value in turn, or a short text or a number. NULL
+#   if none passes.
 passing_value <- function(f, state) {
+  if (is.function(f$example)) {
+    v = f$example(state)
+    return(if (!is.null(v) && !length(field_check(f, v, state))) v)
+  }
   cand = switch(f$type, text = list("A test value of several words."), number = list(1),
                 map = list(), columns = purrr::map(field_choices(f, state), function(x) x),
                 purrr::map(field_choices(f, state), function(x) x))
