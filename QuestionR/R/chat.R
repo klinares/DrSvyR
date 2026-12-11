@@ -177,6 +177,33 @@ md_text <- function(x) {
 chat_markdown <- function(text, note = NULL)
   paste(c(md_text(paste(text, collapse = " ")), if (!is.null(note)) paste0("*", md_text(note), "*")), collapse = "\n\n")
 
+# Clickable suggestions: shinychat draws a markdown list whose every item is a
+#   span of class "suggestion" as a card; class "submit" sends the text as the
+#   analyst's message on a click, and data-suggestion is the text sent. The text
+#   is escaped for both places it lands: as an attribute value and as markdown.
+#   (chaRt's suggestion_list(), unchanged.)
+suggestion_list <- function(texts)
+  paste0("- <span class=\"suggestion submit\" data-suggestion=\"", htmltools::htmlEscape(texts, attribute = TRUE), "\">", md_text(texts), "</span>",
+         collapse = "\n")
+
+# What a tool's R says in the chat, as shinychat is sent it. text is a list of
+#   paragraphs; a paragraph of more than one piece is a list, a piece to a line.
+#   Every piece is escaped; the list marks, the asterisks of the note and the
+#   suggestions' markup are the only markdown added.
+chat_tell_markdown <- function(text, note = NULL, suggestions = character(0)) {
+  para = function(p) if (length(p) > 1L) paste0("- ", md_text(p), collapse = "\n") else md_text(p)
+  paste(c(purrr::map_chr(as.list(text), para), if (!is.null(note)) paste0("*", md_text(note), "*"),
+          if (length(suggestions)) suggestion_list(suggestions)), collapse = "\n\n")
+}
+
+# How a tool's R says something in the chat: R's own words (what was read, the
+#   problems, a ready line) or a reply of its own, with suggestions. It is put on
+#   state$chat_tells, and the chat module shows it, escaped, through the one
+#   append. A tool file never appends to the chat itself.
+chat_tell <- function(state, text, note = NULL, suggestions = character(0))
+  state$chat_tells <- c(shiny::isolate(state$chat_tells),
+                        list(list(text = text, note = note, suggestions = as.character(suggestions))))
+
 # The one append. The analyst's own messages are drawn by shinychat as they
 #   are typed, so only the chat's are sent.
 chat_show <- function(content, session = getDefaultReactiveDomain())
@@ -204,16 +231,35 @@ mod_chat_ui <- function(id) {
 #   state$chat_log is the record: who, text, note, kind, and for the chat's
 #   messages `shown`, the markdown sent to shinychat. The verbatim check reads
 #   the analyst's messages from it.
-mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L) {
+# own, optional, is the tool's own turn: own(message, state, who) returns NULL
+#   when the message is not the tool's, and the interviewer answers it; else the
+#   tool has answered it (with its own call, if any) and the interviewer is not
+#   called, so it is still one model call per message. What the tool returns,
+#   list(text, note, suggestions), and what it put through chat_tell(), is shown;
+#   a turn of the tool's must say something, or shinychat's box stays locked.
+#   A message sent by pressing a suggestion (any text the chat has offered as
+#   one) is logged with who "suggestion", not "you": it is not the analyst's own
+#   words, and the verbatim check reads only "you".
+mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL) {
   moduleServer(id, function(input, output, session) {
     needs_key = is.null(ask)
     ask = ask %||% function(prompt, system_prompt) llm_json(prompt, system_prompt, key_in_force(session$token))
-    say = function(who, text, note = NULL, kind = NULL) {
-      shown = if (identical(who, "chat")) chat_markdown(text, note)
-      state$chat_log <- c(state$chat_log, list(list(who = who, text = text, note = note, kind = kind, shown = shown)))
+    log_show = function(entry, shown) {
+      state$chat_log <- c(shiny::isolate(state$chat_log), list(c(entry, list(shown = shown))))
+      if (length(entry$suggestions)) state$chat_offered <- union(shiny::isolate(state$chat_offered), entry$suggestions)
       if (!is.null(shown)) chat_show(shown, session)
       invisible()
     }
+    say = function(who, text, note = NULL, kind = NULL)
+      log_show(list(who = who, text = text, note = note, kind = kind), if (identical(who, "chat")) chat_markdown(text, note))
+    tell = function(x) log_show(list(who = "tool", text = paste(unlist(x$text), collapse = " "), note = x$note, kind = "tool", suggestions = x$suggestions),
+                                chat_tell_markdown(x$text, x$note, x$suggestions))
+    flush_tells = function() {
+      pending = shiny::isolate(state$chat_tells)
+      state$chat_tells <- NULL
+      purrr::walk(pending, tell)
+    }
+    observeEvent(state$chat_tells, flush_tells(), ignoreNULL = TRUE)
     # The chat opens the conversation itself, with the first field's question.
     observeEvent(TRUE, once = TRUE, {
       nx = field_next(fields, state)
@@ -222,13 +268,19 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
     observeEvent(input$chat_user_input, {
       msg = trimws(input$chat_user_input %||% "")
       if (!nzchar(msg)) return(say("chat", "Type an answer or a question."))
-      say("you", msg)
+      say(if (msg %in% shiny::isolate(state$chat_offered)) "suggestion" else "you", msg)
       # Whatever goes wrong in R ends in a message, so shinychat's box, which
       #   stays locked until the chat answers, is never left locked.
       tryCatch(answer(msg), error = function(e)
         say("chat", paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% "")))
     })
     answer = function(msg) {
+      if (is.function(own)) {
+        who = utils::tail(shiny::isolate(state$chat_log), 1L)[[1]]$who
+        mine = withProgress(message = "Working", value = 0.5, own(msg, state, who))
+        flush_tells()
+        if (!is.null(mine)) return(if (length(unlist(mine$text)) || length(mine$suggestions)) tell(mine) else invisible())
+      }
       if (needs_key && !isTRUE(state$key_ok)) {
         nx = field_next(fields, state)
         return(say("chat", paste("The chat needs a key: paste one on Start here. Every field can also be filled by hand on its card.",

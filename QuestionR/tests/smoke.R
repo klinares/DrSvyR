@@ -563,7 +563,7 @@ ok("three pages: Start here, Questions (both jobs), Methodology",
 source(file.path("tests", "contract.R"), local = TRUE)
 contract <- contract_check(".")
 if (!all(contract$ok)) print(contract[!contract$ok, c("rule", "detail")])
-ok("the contract test passes, all nine rules", nrow(contract) == 9L && all(contract$ok))
+ok("the contract test passes, all twelve rules", nrow(contract) == 12L && all(contract$ok))
 
 # The short box: a standard form of each task gives at most 150 words, and the box never holds the
 #   system prompt, the checklist, the reply format or the pasted questions.
