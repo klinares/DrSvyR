@@ -245,6 +245,14 @@ run_ask <- function(show) {
            nrow(state$result$cited) < nrow(g$sources) && !grepl("no citation", h))
       ok("Ask: a question's three calls are counted for the session", calls_per_question() == 3L && calls_made(session$token) == 3L)
       ok("Ask: the answer is kept for a follow-up", identical(context()$turns[[1]]$question, plan$question))
+      propose(state, "population", "pupils; not-a-real-key")
+      rep = paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+      ok("report: the question, the survey as applied, the answer as shown with no app links, R's check, the cited sources, calls and cost, the decision log and the limits; the key taken out",
+         grepl(plan$question, rep, fixed = TRUE) && grepl("Cluster (PSU) variable", rep, fixed = TRUE) && grepl("<math", rep) &&
+           !grepl("Shiny.setInputValue", rep, fixed = TRUE) && grepl("R's check of the answer", rep, fixed = TRUE) &&
+           grepl("<h2>Sources</h2>", rep, fixed = TRUE) && grepl(sprintf("This answer used %d model call", state$result$calls), rep, fixed = TRUE) &&
+           grepl("Decision log", rep) && grepl("confirmed", rep) && grepl("<h2>Limits</h2>", rep, fixed = TRUE) &&
+           grepl("It does not see or run your data", rep, fixed = TRUE) && !grepl("not-a-real-key", rep, fixed = TRUE) && grepl("pupils; [key]", rep, fixed = TRUE))
       ok("Ask: left to the tool, no mode is forced; the mode used is shown under the answer",
          is.null(.stub$mode) && grepl("Quick answer, written from the library", h, fixed = TRUE))
       same = propose(state, "question", plan$question)
@@ -273,6 +281,8 @@ run_ask <- function(show) {
          grepl("<math", h) && !grepl("<summary>Sources", h, fixed = TRUE) && !grepl("survai-open|survai-uncited", h) &&
            state$result$checks$cites == 2L)
       ok("Ask: the data's columns reach the question from their fields", identical(.stub$my_data$weight, "wt") && identical(fields_my_data(state)$strata, "strat"))
+      rep = paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+      ok("report, sources hidden: no source is listed or linked", grepl("does not show the answer's sources", rep, fixed = TRUE) && !grepl("<ol>", rep, fixed = TRUE))
     }
   })
   state

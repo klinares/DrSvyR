@@ -89,6 +89,7 @@ mod_ask_ui <- function(id) {
                  textOutput(ns("topic"), inline = TRUE)),
         tags$p(class = "small text-muted", textOutput(ns("calls"), inline = TRUE)),
         uiOutput(ns("answer")),
+        tags$p(downloadButton(ns("report"), "Download the report", class = "btn-sm btn-outline-secondary")),
         bslib::accordion(open = FALSE, class = "survai-optional",
           bslib::accordion_panel("Your survey and your data (optional)",
                                  uiOutput(ns("survey_card")), uiOutput(ns("data_card"))))),
@@ -151,8 +152,74 @@ mod_ask_server <- function(id, state, con, asker = ask, reader = read_report) {
       bslib::card(class = "survai-answer", bslib::card_header(r$question), answer_view(r, ns("open")))
     })
     observeEvent(input$open, open_source(state$result, input$open))
+    # The report, the one download. It runs outside the session's reactive domain: the key is looked up by its token.
+    output$report <- downloadHandler(
+      filename = function() paste0("survai-report-", format(Sys.time(), "%Y%m%d-%H%M"), ".html"),
+      content = function(file) isolate(survai_report(file, state, session$token)))
 
     formulas_server("formulas", state, con)
     if (!isTRUE(PUBLIC)) report_server("report", state, reader)
   })
+}
+
+
+# ---- the report ------------------------------------------------------------------------------------
+
+# The answer on paper: rendered again with no links (a link opens a source in the app, not on paper),
+#   its sources only when SHOW_SOURCES.
+answer_on_paper <- function(r) {
+  rn = renumber_sources(r$answer, r$gathered)
+  tagList(HTML(render_answer(rn$answer, rn$gathered, NULL)$html),
+          tags$p(tags$em(MODE_LINE[[r$mode %||% "lookup"]])),
+          if (isTRUE(PUBLIC)) tags$p(tags$em(PUBLIC_ANSWER_LINE)))
+}
+
+paper_rows <- function(labels, values)
+  tags$table(style = "border-collapse:collapse; font-size:14px;",
+             tags$tbody(purrr::map2(labels, values, function(l, v) tags$tr(
+               tags$td(style = "padding:3px 12px 3px 0; color:#555; vertical-align:top;", l),
+               tags$td(style = "padding:3px 0;", v)))))
+
+# The limits on paper: the Methodology page's own section.
+survai_limits <- function() {
+  text = read_md(METHODOLOGY_MD)
+  if (isTRUE(PUBLIC)) text = purrr::reduce2(names(PUBLIC_METHOD_EDITS), unname(PUBLIC_METHOD_EDITS),
+                                            function(t, a, b) stringr::str_replace_all(t, stringr::fixed(a), b), .init = text)
+  md_page(md_sections(text)[["Limits"]] %||% "")
+}
+
+# The report: the question and the survey as applied, the answer as shown, R's check, the sources if
+#   shown, the calls and cost, then the decision log and the limits. The key in force is taken out.
+survai_report <- function(file, state, token) {
+  r = state$result
+  q = field_value(state, "question")
+  given = purrr::discard(fields_my_data(state), function(v) !nzchar(v %||% ""))
+  ok = !is.null(r) && is.null(r$error)
+  sections = list(
+    list(title = "Your question", body = tags$p(q %||% r$question %||% "No question has been asked yet.")),
+    list(title = "Your survey and your data",
+         body = if (length(given)) paper_rows(unname(DATA_FIELDS[names(given)]), unname(unlist(given))) else tags$p("None given.")),
+    list(title = "The answer", body = if (is.null(r)) tags$p("No answer yet.") else if (!ok) tags$p("The question could not be answered: ", r$error)
+                                     else answer_on_paper(r)),
+    if (ok) list(title = "R's check of the answer", body = {
+      notes = flag_notes(r$checks)
+      if (length(notes)) tags$ul(purrr::map(notes, tags$li)) else tags$p("R's check flagged nothing.") }),
+    if (ok) list(title = "Sources", body = if (!isTRUE(SHOW_SOURCES)) tags$p("This copy does not show the answer's sources.")
+                                      else if (!nrow(r$cited)) tags$p("The answer cites no source.")
+                                      else tags$ol(purrr::pmap(list(r$cited$description, r$cited$title, r$cited$pages), function(d, ti, pg)
+                                        tags$li(d, tags$span(style = "color:#555;", paste0(" (", paste(purrr::discard(c(ti, pg), function(x) !nzchar(x %||% "")), collapse = ", "), ")")))))),
+    list(title = "Calls and cost", body = tagList(
+      if (ok) tags$p(sprintf("This answer used %d model call%s, about $%.4f.", r$calls, if (r$calls == 1L) "" else "s", r$usd %||% 0)),
+      tags$p(sprintf("This session has used %d calls in the last %s hours.", calls_in_window(token), CALLS_WINDOW_HOURS),
+             if (!is.na(CALLS_PER_WINDOW)) sprintf(" The limit is %d %s.", CALLS_PER_WINDOW, if (isTRUE(SERVER_KEY)) "per visit" else "per person"),
+             if (!is.na(CALLS_PER_DAY)) sprintf(" The daily limit for everyone together is %d.", CALLS_PER_DAY)))))
+  report_html(file, if (isTRUE(PUBLIC)) PUBLIC_LABEL else APP_CLASSIFICATION,
+              paste("SurvAI Expert report,", format(Sys.time(), "%Y-%m-%d %H:%M")),
+              purrr::compact(sections), state$log, survai_limits())
+  key = key_in_force(token)
+  if (nzchar(key %||% "")) {
+    txt = readLines(file, encoding = "UTF-8", warn = FALSE)
+    writeLines(gsub(key, "[key]", txt, fixed = TRUE), file, useBytes = TRUE)
+  }
+  invisible(file)
 }
