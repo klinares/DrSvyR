@@ -1,44 +1,16 @@
 # ui.R for chaRt
-# What the analyst sees: the shared helpers, the office logo, the four pages (Start here, Data,
-#   Explore, Methodology), the connection check, the Data page (the file, then its data dictionary) and
-#   the Explore screen (a chat on the left, the canvas of charts on the right). advice_box, warn_box,
-#   office_logo, model_label, mod_connect_ui and mod_connect_server are copied from QuestionR/R/ui.R
-#   unchanged. Function definitions and constants only.
+# What the analyst sees of chaRt inside the shared shell (R/shell.R, T5): Start here's own column (the key box and the
+#   sentences on what leaves the machine), the Charts tab (the file and the data dictionary as cards, then the canvas of
+#   charts; the chat is the shared one, docked on the right) and the Methodology page. advice_box, warn_box and
+#   model_label are copied from QuestionR/R/ui.R unchanged. Function definitions and constants only.
 
 
 # ---- the pages ---------------------------------------------------------------
 
-CHART_TABS <- c("Start here", "Data", "Explore", "Methodology")
+CHART_TABS <- c("Start here", "Charts", "Methodology")
 
 # What a page that a later phase builds says until then.
 LATER_PHASE <- "Built in a later phase."
-
-# The whole page: the classification banner above a navbar page, in the shared DrSvyR theme (app_theme() and
-#   office_logo() in R/ui_shell.R, www/drsvyr.css): one theme, no light/dark switch, so the [data-bs-theme='dark']
-#   rules further down no longer apply. The logo, title and Source code link are in the bar. bslib::page_navbar() has no place above its bar, so the banner is
-#   the first thing in the page, before the bar; only Explore fills the window, the others scroll.
-app_ui <- function(classification, logo, office, source_url)
-  tagList(
-    tags$head(tags$link(rel = "stylesheet", href = "drsvyr.css"), tags$style(HTML(font_face_css()))),
-    tags$div(class = "chart-classification app-banner", classification),
-    # shiny's page-level pulse while the server is busy, as a second signal; no spinners on the cards.
-    shiny::useBusyIndicators(spinners = FALSE, pulse = TRUE, fade = FALSE),
-    bslib::page_navbar(
-      title = tags$span(class = "d-inline-flex align-items-center gap-3",
-                        office_logo(logo, office),
-                        tags$span(class = "d-inline-flex flex-column lh-sm",
-                                  tags$span(class = "app-name", "chaRt"),
-                                  tags$span(class = "app-tagline d-none d-xxl-inline",
-                                            "Publishable charts from a data file, drawn to written visualization rules."))),
-      id = "stage", window_title = "chaRt", fillable = CHART_TABS[3],
-      theme = app_theme(),
-      bslib::nav_panel(CHART_TABS[1], tags$div(class = "container py-3", start_ui())),
-      bslib::nav_panel(CHART_TABS[2], tags$div(class = "container py-3", data_page_ui())),
-      bslib::nav_panel(CHART_TABS[3], mod_explore_ui("explore")),
-      bslib::nav_panel(CHART_TABS[4], tags$div(class = "container py-3 chart-method", mod_method_ui("method"))),
-      bslib::nav_spacer(),
-      bslib::nav_item(tags$a("Source code", href = source_url, target = "_blank", rel = "noopener",
-                             class = "btn btn-outline-secondary btn-sm"))))
 
 
 # ---- shared helpers (from QuestionR) -----------------------------------------
@@ -66,7 +38,7 @@ busy_button <- function(id, label, busy, ready = TRUE, class = "btn-primary") {
           tags$p(id = busy_id, class = "text-muted small", style = "display:none; margin-top:0.25rem;", busy))
 }
 
-# What went wrong in a call, under the sentence: the reply as llm_json() reported it.
+# What went wrong in a call, under the sentence: the reply as chart_llm_json() reported it.
 call_detail <- function(detail)
   if (!is.null(detail)) tags$details(tags$summary("What the model sent back"), tags$pre(substr(detail, 1, 1500)))
 
@@ -82,21 +54,13 @@ model_label <- function(m)
                                   paste0("API '", m$api, "'")),
                            " at ", m$base_url, "; key pasted below")))
 
-# Start here: what the tool does, the key box, then the connection check.
-start_ui <- function()
-  tagList(
-    tags$p("chaRt builds a data dictionary for a data file you bring, proposes and draws publishable charts ",
-           "that follow written visualization rules, and lets you change a chart by chat. Charts collect ",
-           "on a canvas, each with a headline and a short summary of what it shows. Every chart and ",
-           "summary describes the file, not a population. Start on the Data page, then go to Explore."),
-    privacy_ui(),
-    device_note(),
-    fonts_note(),
-    theme_note(),
-    skills_note(),
-    video_note(),
-    mod_key_ui("key"),
-    mod_connect_ui("connect"))
+# Start here's right-hand column (start_page(), R/shell.R): the shared key box, then what chaRt's calls send, which
+#   device draws the charts, the fonts, the office theme, the design skills and the animation.
+chart_start_key <- function()
+  tags$div(class = "d-flex flex-column gap-3",
+           mod_key_ui("key"),
+           bslib::card(bslib::card_header("What leaves this machine"),
+                       bslib::card_body(privacy_ui(), device_note(), fonts_note(), theme_note(), skills_note(), video_note())))
 
 # What the model is sent, in words, for Start here, the Methodology page and the README (Phase 11 Part B: the model used to be told nothing of the file but
 #   its columns; a design call sends more). The setting APP_DESIGN_IMAGES says which pictures leave this server.
@@ -164,74 +128,66 @@ skills_note <- function(notes = skills_notes()) {
 later_ui <- function() tags$p(class = "text-muted", LATER_PHASE)
 
 
-# ---- the connection check (from QuestionR) -----------------------------------
-
-# The model, and whether it has a key; and a button that makes one very small call to it. Never
-#   shows a key. With no key it is not called: it says what is missing. ping is the function that
-#   calls the model, so a test can stand in for the network.
-mod_connect_ui <- function(id) {
-  ns <- NS(id)
-  tagList(
-    tags$hr(),
-    tags$h4("Settings and connection"),
-    uiOutput(ns("models")),
-    actionButton(ns("check"), "Check the connection"),
-    tags$p(class = "text-muted small mt-2",
-           "Makes one very small call to each model, and shows whether it answered ",
-           "or what the endpoint said. Nothing you have entered is sent."),
-    uiOutput(ns("result")))
-}
-
-mod_connect_server <- function(id, state, ping = llm_ping) {
-  moduleServer(id, function(input, output, session) {
-    results <- reactiveVal(NULL)
-
-    output$models <- renderUI({
-      state$key_version   # a key pasted or forgotten changes whether it is ready
-      purrr::imap(app_models(), function(m, role)
-        tags$p(tags$strong(role), tags$br(), model_label(m), tags$br(),
-               if (length(llm_placeholders(m))) tags$span(class = "text-warning", "Waits for the settings in app.R.")
-               else if (llm_key_ready(m)) tags$span(class = "text-success", "Ready.")
-               else tags$span(class = "text-warning", paste("Waits for a key.", KEY_HINT))))
-    })
-
-    observeEvent(input$check, {
-      withProgress(message = "Checking the connection", value = 0.5,
-                   results(purrr::map(unname(app_models()), function(m)
-                     c(list(model = m$id), if (llm_key_ready(m)) ping(m) else llm_ping(m)))))
-    })
-
-    output$result <- renderUI({
-      out <- results()
-      if (is.null(out)) return(NULL)
-      tags$table(
-        class = "table table-sm",
-        tags$thead(tags$tr(tags$th("Model"), tags$th("Result"), tags$th("Seconds"))),
-        tags$tbody(purrr::map(out, function(r)
-          tags$tr(tags$td(tags$code(r$model)),
-                  tags$td(tags$span(class = if (isTRUE(r$ok)) "text-success" else "text-danger",
-                                    if (isTRUE(r$ok)) "Ready" else r$message)),
-                  tags$td(if (is.na(r$seconds)) "" else sprintf("%.1f", r$seconds))))))
-    })
-  })
-}
-
-
 # ---- Data -----------------------------------------------------------------------------------
 
-# The Data page: the file, what R found in it, and its data dictionary, one under the other.
-data_page_ui <- function()
-  tagList(tags$h4("Data file"),
-          mod_data_ui("data"),
-          tags$hr(),
-          tags$h4("Data dictionary"),
-          tags$p(class = "text-muted small",
-                 "The data dictionary says what one row represents and gives each column a label, a type and a role. ",
-                 "Charts are drawn only after it says what one row represents."),
-          mod_codebook_ui("codebook"),
-          tags$hr(),
-          tags$h4("Summary statistics"),
-          mod_summary_ui("summary"))
+# The Charts tab (T5: the Data page and Explore in one): the data file and its read options; the two cards whose fields
+#   change what every chart is drawn from (app_card(), R/shell.R, fields drawn by field_ui()); the data dictionary and the
+#   summary statistics, folded; then the canvas, which takes the width the chat's sidebar had. The upload and the editor are
+#   not inside a card that is drawn again, so a field changing never empties the file box or a label being typed.
+chart_tab_ui <- function() {
+  sns = NS("setup")
+  tool_tab(APP_TOOL,
+           tags$div(class = "chart-setup",
+                    bslib::card(class = "mb-3", bslib::card_header("Data file"), bslib::card_body(mod_data_ui("data"))),
+                    uiOutput(sns("file_card")),
+                    uiOutput(sns("row_card")),
+                    bslib::accordion(id = sns("more"), open = FALSE, class = "mb-3",
+                                     bslib::accordion_panel("Data dictionary", value = "dictionary",
+                                                            tags$p(class = "text-muted small", "Each column's label, type and role. The model can suggest labels from the column summaries; it does not see the rows."),
+                                                            mod_codebook_ui("codebook")),
+                                     bslib::accordion_panel("Summary statistics", value = "summary", mod_summary_ui("summary")))),
+           mod_explore_ui("explore"))
+}
+
+# The two cards. The file as read: the values that mean missing and, for a sheet, the text columns read as numbers. What one
+#   row is: the row_unit field. Each shows R's offers beside the field (evidence) and closes to its summary line when confirmed.
+chart_card_file <- function(state, ns, fields) {
+  u = state$upload
+  codes = missing_of(field_value(state, "missing_codes"))
+  offers = chart_offers(state)
+  nums = field_by_id(fields, "as_numbers")
+  app_card(APP_CARDS[["file"]],
+           summary = if (is.null(u)) "Choose a data file above." else
+             paste0(u$name, ": ", if (length(codes)) paste0("read with ", paste0("'", codes, "'", collapse = ", "), " as missing") else "no value besides a blank cell or NA means missing",
+                    if (length(applied_numbers(state))) paste0("; read as numbers: ", paste(applied_numbers(state), collapse = ", ")), "."),
+           body = tagList(
+             field_ui(ns, field_by_id(fields, "missing_codes"), state,
+                      evidence = if (length(offers$missing)) tags$p(class = "small", "R flagged these cells as values that may mean missing: ",
+                                                                    paste0("'", offers$missing, "'", collapse = ", "), ".")),
+             tags$p(class = "text-muted small", "One value per line. Blank cells and NA are always missing; anything else is missing only once it is ",
+                    "confirmed here, and a value must match a whole cell. Say ", tags$em(CHART_KEEP_VALUES), " for none."),
+             if (field_applies(nums, state) && length(field_choices(nums, state))) field_ui(ns, nums, state)),
+           state = if (is.null(u)) "waiting" else card_state("file", fields, state))
+}
+chart_card_row <- function(state, ns, fields) {
+  row = field_value(state, "row_unit")
+  guess = chart_offers(state)$row
+  app_card(APP_CARDS[["dictionary"]],
+           summary = if (is.null(state$data)) "Read a data file first." else if (!is.null(row)) paste0("One row is ", row, ".") else "Say what one row represents.",
+           body = tagList(
+             field_ui(ns, field_by_id(fields, "row_unit"), state,
+                      evidence = if (is_text1(guess)) tags$p(class = "small", "The model's guess, which R offers: ", guess, ".")),
+             tags$p(class = "text-muted small", "Charts are drawn only after this is confirmed. Say ", tags$em(CHART_NOT_KNOWN), " if you do not know.")),
+           state = if (is.null(state$data)) "waiting" else card_state("dictionary", fields, state))
+}
+
+mod_setup_server <- function(id, state) {
+  moduleServer(id, function(input, output, session) {
+    fns = NS("fields")
+    output$file_card = renderUI(chart_card_file(state, fns, APP_FIELDS))
+    output$row_card = renderUI(chart_card_row(state, fns, APP_FIELDS))
+  })
+}
 
 # The data file: a delimited file or an Excel workbook, what R found in it, and an optional saved data dictionary. For a workbook the
 #   page also shows which sheet, which table when the sheet holds several, and the row the header is on (excel_box()).
@@ -241,10 +197,6 @@ mod_data_ui <- function(id) {
     fileInput(ns("file"), paste0("Data file: CSV or other delimited text, or an Excel workbook (.xlsx, .xls), up to ", APP_MAX_UPLOAD_MB, " MB"),
               accept = c(".csv", ".tsv", ".txt", ".tab", EXCEL_ACCEPT), width = "100%"),
     uiOutput(ns("excel_box")),
-    textAreaInput(ns("missing"), "Values that mean missing, one per line", rows = 2, width = "100%",
-                  placeholder = "for example: ..\n-99"),
-    tags$p(class = "text-muted small", "Blank cells and NA are always missing. Anything else is missing only if you list it here; ",
-           "a value must match a whole cell."),
     conditionalPanel("!output.excel_file", ns = ns,
       selectInput(ns("encoding"), "File encoding", choices = encoding_choices(NULL), width = "100%"),
       tags$p(class = "text-muted small", "The encoding is guessed. If names with accents look wrong, choose another and read again: ",
@@ -288,14 +240,20 @@ encoding_choices <- function(detected) {
   c(stats::setNames("", guess), stats::setNames(DATA_ENCODINGS, DATA_ENCODINGS))
 }
 
+# Reads the file. Every read is made with the applied values only (T5): the values that mean missing (missing_codes) and the
+#   text columns read as numbers (as_numbers), through applied_missing() and applied_numbers() (R/fields_chart.R). The upload,
+#   the sheet, the table, the header row, the encoding and a saved data dictionary are the analyst's own acts on this card; the
+#   upload sets and confirms the file field, the others are logged (chart_control_log()). A change to an applied value reads the
+#   file again (the reader observer below); a read that changes nothing says so in the chat.
 mod_data_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
     read_error = reactiveVal(NULL)
     codebook_note = reactiveVal(NULL)
     reread_note = reactiveVal(NULL)
-    upload = reactiveVal(NULL)         # the data file as uploaded, kept so it can be read again
     excel_opts = function() isolate(state$excel)$opts   # what was chosen of an Excel workbook (sheet, header, table, numbers), NULL for a delimited file
     detected = reactiveVal(NULL)       # the encoding the guess picked for that file
+    codes_now = function() isolate(applied_missing(state))
+    numbers_now = function() isolate(applied_numbers(state))
 
     # The encoding chosen on the tab: NULL for the guess.
     chosen_encoding = function() if (nzchar(input$encoding %||% "")) input$encoding
@@ -313,7 +271,8 @@ mod_data_server <- function(id, state) {
         return(invisible(FALSE))
       }
       read_error(NULL)
-      state$path = isolate(upload())$path
+      state$read_notes = res$notes
+      state$path = isolate(state$upload)$path
       state$excel = res$read$excel        # kept after an error, so the controls stay to put it right
       state$data = res$read$data          # NULL while the analyst has not said which table of a sheet
       state$problems = res$read$problems
@@ -321,11 +280,17 @@ mod_data_server <- function(id, state) {
       state$codebook = codebook
       invisible(!is.null(res$read$data))
     }
-    # An Excel workbook read again with one thing changed (the sheet, the table, the header row).
+    # The excel options with the applied numbers.
+    excel_applied = function(opts = excel_opts()) if (!is.null(opts)) utils::modifyList(opts, list(numbers = numbers_now()))
+    # A sheet, table or header row chosen: the columns may differ, so the text columns read as numbers and, for a new sheet or table,
+    #   what one row is no longer follow from it.
     excel_again = function(change, keep = TRUE) {
-      u = upload()
+      u = isolate(state$upload)
       if (is.null(u) || is.null(excel_opts())) return()
-      res = tryCatch(reread_data(u$path, u$name, parse_missing(input$missing), old = if (keep) isolate(state$codebook), excel = utils::modifyList(excel_opts(), change)),
+      field_clear(state, APP_FIELDS, "as_numbers", "the sheet, table or header row changed")
+      if (!keep) field_clear(state, APP_FIELDS, "row_unit", "another sheet or table was chosen")
+      chart_control_log(state, "Excel read options", paste(names(change), purrr::map_chr(change, function(x) paste(x %||% "R's choice", collapse = " ")), sep = ": ", collapse = "; "))
+      res = tryCatch(reread_data(u$path, u$name, codes_now(), old = if (keep) isolate(state$codebook), excel = utils::modifyList(excel_opts(), change)),
                      error = function(e) e)
       ok = take(res)
       reread_note(if (ok) advice_box(if (keep) "Read again. Your labels, roles and row sentence are kept for the columns that are still there." else "Read again."))
@@ -343,23 +308,31 @@ mod_data_server <- function(id, state) {
     output$excel_file = renderText(if (!is.null(state$excel)) "yes" else "")
     outputOptions(output, "excel_file", suspendWhenHidden = FALSE)
 
+    # The upload is the analyst's act: it sets and confirms the file field. What one row is and the text columns read as numbers
+    #   belong to the file before; the values that mean missing stay, as the box of them used to.
     observeEvent(input$file, {
       f = input$file
-      upload(list(path = f$datapath, name = f$name))
+      state$upload = list(path = f$datapath, name = f$name)
+      field_clear(state, APP_FIELDS, "row_unit", "a data file was chosen")
+      field_clear(state, APP_FIELDS, "as_numbers", "a data file was chosen")
+      state$offers = list()
+      p = field_set(state, APP_FIELDS, "file", f$name, by = "analyst")
+      if (!length(p) && is.null(attr(p, "note"))) field_confirm(state, APP_FIELDS, "file")
       codebook_note(NULL); reread_note(NULL); detected(NULL)
       state$excel = NULL
-      res = tryCatch(reread_data(f$datapath, f$name, parse_missing(input$missing)), error = function(e) e)
+      res = tryCatch(reread_data(f$datapath, f$name, codes_now()), error = function(e) e)
       take(res)
       show_encoding(res, NULL)
     })
 
-    # The same upload read again with the values that mean missing; what the analyst entered in
-    #   the codebook is kept for every column whose name is unchanged.
+    # The same upload read again (the encoding chosen); what the analyst entered in the codebook is kept for every column whose
+    #   name is unchanged.
     observeEvent(input$reread, {
-      u = upload()
+      u = isolate(state$upload)
       if (is.null(u)) return(reread_note(warn_box("Choose a data file first.")))
       enc = chosen_encoding()
-      res = tryCatch(reread_data(u$path, u$name, parse_missing(input$missing), old = state$codebook, encoding = enc, excel = excel_opts()),
+      chart_control_log(state, "Read again", paste("encoding:", enc %||% "the guess"))
+      res = tryCatch(reread_data(u$path, u$name, codes_now(), old = state$codebook, encoding = enc, excel = excel_applied()),
                      error = function(e) e)
       ok = take(res)
       show_encoding(res, enc)
@@ -370,18 +343,34 @@ mod_data_server <- function(id, state) {
 
     output$reread_note = renderUI(reread_note())
 
-    # Values that mean missing added elsewhere (the chat's "Treat ... as missing" reads the file again)
-    #   are shown in the box, so that Read again here keeps them.
-    observeEvent(missing_codes(state$codebook), {
-      codes = missing_codes(state$codebook)
-      if (!identical(codes, parse_missing(input$missing)))
-        updateTextAreaInput(session, "missing", value = paste(codes, collapse = "\n"))
-    })
+    # The reader: an applied value that changes what is read (missing_codes, as_numbers) reads the file again with it, keeping the
+    #   dictionary and the encoding it was read with. What the data was read with is what its dictionary records (missing_codes(),
+    #   the codes reread_data() was given) and the sheet's options. A read that changes nothing says so in the chat.
+    observeEvent(list(applied_missing(state), applied_numbers(state)), {
+      u = state$upload
+      cb = isolate(state$codebook)
+      now = list(codes = applied_missing(state), numbers = applied_numbers(state))
+      if (is.null(u) || is.null(cb)) return()
+      # A new value proposed over a confirmed one un-applies it (field_value() is NULL until Confirm); the file is not read
+      #   in between, so the data stays as read with the last confirmed values until the proposal is confirmed.
+      if (any(purrr::map_lgl(c("missing_codes", "as_numbers"), function(id) identical(field_slot(state, id)$status, "proposed")))) return()
+      was = list(codes = missing_codes(cb), numbers = isolate(state$excel)$opts$numbers)
+      if (setequal(now$codes, was$codes) && (is.null(isolate(state$excel)) || setequal(now$numbers, was$numbers %||% character(0)))) return()
+      if (!is_text1(isolate(state$path)) || !file.exists(isolate(state$path)))
+        return(chat_tell(state, "The file is no longer there to read again. Choose it again on the Charts tab."))
+      res = tryCatch(reread_data(u$path, cb$file, now$codes, old = cb, encoding = cb$encoding, excel = excel_applied()), error = function(e) e)
+      if (inherits(res, "error")) return(chat_tell(state, conditionMessage(res)))
+      same = identical(res$read$data, isolate(state$data))
+      take(res)
+      added = setdiff(now$codes, was$codes)
+      if (same) chat_tell(state, if (!length(added)) "Nothing changed." else paste0("Nothing changed: no cell is exactly '", paste(added, collapse = "', '"), "'."))
+    }, ignoreInit = TRUE)
 
-    # A saved codebook: the file is first read again with its missing_codes and its encoding, then
-    #   the codebook is applied only when check_codebook() has nothing to say about it.
+    # A saved codebook: the file is first read again with its missing_codes and its encoding, then the codebook is applied only when
+    #   check_codebook() has nothing to say about it. Uploading it is the analyst's act: its values that mean missing and its row
+    #   sentence are set and confirmed on their fields, as the analyst's.
     observeEvent(input$codebook, {
-      u = upload()
+      u = isolate(state$upload)
       if (is.null(u)) return(codebook_note(warn_box("Read the data file first, then the data dictionary.")))
       up = tryCatch(read_codebook(input$codebook$datapath), error = function(e) e)
       if (inherits(up, "error")) return(codebook_note(warn_box(conditionMessage(up))))
@@ -392,10 +381,17 @@ mod_data_server <- function(id, state) {
       why = check_codebook(up, res$profile)
       if (length(why))
         return(codebook_note(warn_box(tags$strong("The data dictionary was not applied."), tags$ul(purrr::map(why, tags$li)))))
-      take(res, apply_codebook(up, res$profile, u$name, nrow(res$read$data), res$read$encoding, res$read$excel))
-      updateTextAreaInput(session, "missing", value = paste(codes, collapse = "\n"))
+      set_confirm = function(id, value) {
+        p = field_set(state, APP_FIELDS, id, value, by = "analyst", why = NULL)
+        if (!length(p) && is.null(attr(p, "note"))) field_confirm(state, APP_FIELDS, id)
+      }
+      set_confirm("missing_codes", if (length(codes)) paste(codes, collapse = "\n") else CHART_KEEP_VALUES)
+      applied = apply_codebook(up, res$profile, u$name, nrow(res$read$data), res$read$encoding, res$read$excel)
+      if (codebook_ready(applied)) set_confirm("row_unit", applied$row_is)
+      take(res, applied)
       show_encoding(res, up$encoding)
       reread_note(NULL)
+      chart_control_log(state, "Saved data dictionary applied", input$codebook$name)
       codebook_note(advice_box("The data dictionary was applied: its values that mean missing, encoding, labels, types, roles and row ",
                                "sentence are in use; every fact comes from the file."))
     })
@@ -419,6 +415,15 @@ mod_data_server <- function(id, state) {
                  Missing = sprintf("%.2f", purrr::map_dbl(prof, "missing")),
                  Distinct = format_num(purrr::map_int(prof, function(p) as.integer(p$distinct))))
     }, striped = TRUE, spacing = "xs")
+
+    # What one row is follows the applied row_unit only: the dictionary's row sentence is written from it (and emptied when it is
+    #   not applied), so no chart is drawn from a row sentence the analyst has not confirmed.
+    observe({
+      cb = state$codebook
+      row = field_value(state, "row_unit")
+      want = if (is.null(row)) "" else as.character(row)
+      if (!is.null(cb) && !identical(cb$row_is %||% "", want)) { cb$row_is = want; state$codebook = cb }
+    })
   })
 }
 
@@ -484,7 +489,7 @@ mod_codebook_server <- function(id, state) {
     # Suggest labels: one label call per CODEBOOK_MAX_DETAIL columns. Only labels still the file's
     #   own change; the page is drawn again where it was.
     output$suggest = renderUI({
-      state$key_version; calls_done()
+      state$key_ok; calls_done()
       if (is.null(state$codebook)) return(NULL)
       ready = llm_key_ready()
       tags$div(class = "my-2",
@@ -507,16 +512,17 @@ mod_codebook_server <- function(id, state) {
                                      if (unsure) paste0(", ", unsure, " of them marked 'check this'"),
                                      ". Labels you wrote were not changed. Edit a label or tick Accept to make it yours.")))
         guess(res$row_is_guess)
+        if (!codebook_ready(res$codebook)) chart_offer(state, "row", res$row_is_guess)
         write_here(res$codebook)
       }
       calls_done(calls_done() + 1L)
     })
 
+    # The row guess pressed: proposed on row_unit as the analyst's; the What one row is card confirms it (T5).
     observeEvent(input$use_guess, {
-      new = state$codebook
-      if (is.null(new) || is.null(guess())) return()
-      new$row_is = guess()
-      write_here(new)
+      if (is.null(state$codebook) || is.null(guess())) return()
+      p = field_set(state, APP_FIELDS, "row_unit", guess(), by = "analyst")
+      if (length(p)) showNotification(paste(p, collapse = " "), type = "warning")
     })
 
     observeEvent(input$accept_all, {
@@ -541,11 +547,10 @@ mod_codebook_server <- function(id, state) {
         output[[input_id("tag", i)]] = renderUI(label_tag(state$codebook$columns[[i]], ns(input_id("accept", i))))
       })
       tagList(
-        tags$div(class = "d-flex align-items-end gap-2",
-                 tags$div(style = "flex:1;",
-                          textInput(ns(input_id("row_is", 0L)), "What does one row represent?", value = cb$row_is, width = "100%",
-                                    placeholder = offer %||% "for example: one order, or one country in one year")),
-                 if (!is.null(offer)) tags$div(class = "mb-3", actionButton(ns("use_guess"), "Use this", class = "btn-sm"))),
+        # What one row is is the row_unit field on its card (T5); the model's guess can be proposed from here.
+        if (!is.null(offer)) tags$div(class = "d-flex align-items-center gap-2 mb-2",
+                                      tags$span(class = "small", paste0("The model guessed that one row is ", offer, ".")),
+                                      actionButton(ns("use_guess"), "Propose it", class = "btn-sm")),
         textInput(ns(input_id("source", 0L)), "Source of the data (optional)", value = cb$source %||% "", width = "100%",
                   placeholder = "for example: Statistics Canada, Labour Force Survey, 2023"),
         tags$p(class = "small text-muted", "Written under every chart as \"Source: ...\". With none, the file name is used."),
@@ -567,13 +572,11 @@ mod_codebook_server <- function(id, state) {
       cb = isolate(state$codebook)
       if (is.null(cb)) return()
       idx = isolate(on_page(cb))
-      row_is = input[[input_id("row_is", 0L)]]
       source = input[[input_id("source", 0L)]]
       vals = purrr::map(idx, function(i) list(label = input[[input_id("label", i)]], type = input[[input_id("type", i)]],
                                               role = input[[input_id("role", i)]], order = input[[input_id("order", i)]],
                                               accept = input[[input_id("accept", i)]]))
       new = cb
-      if (!is.null(row_is)) new$row_is = row_is
       if (!is.null(source)) new = codebook_source(new, source)
       edited = purrr::map2(cb$columns[idx], vals, function(e, v) {
         type_changed = !is.null(v$type) && !identical(v$type, e$type)
@@ -879,7 +882,7 @@ style_choice_ui <- function(style, colour) {
 }
 
 EXPLORE_PLACEHOLDER <- "Ask a question about your data"
-EXPLORE_WIDTH <- "38%"
+
 
 # The wording a chart's spec carries, edited in boxes with no model call; a blank box is R's default.
 WORDING_FIELDS <- c(title = "Title", subtitle = "Subtitle", caption = "Caption", x_label = "X-axis title", y_label = "Y-axis title")
@@ -889,15 +892,12 @@ SUMMARY_STALE <- "The chart has changed since this was written."
 SUMMARY_STALE_DATA <- "The data has changed since this was written, so its numbers may no longer hold."
 
 # What R says in the chat during setup. Each is a sentence R writes; none is ever sent to a model.
-SETUP_WELCOME <- paste("Start on the Data page: choose a data file there. Setup then goes on here, in this chat,",
-                       "with no model call except \"Label the columns\". After that, ask a question about your data.")
 SETUP_LABEL <- "Label the columns"
 SETUP_READY <- "Ask a question about your data, or press Suggest charts."
 SETUP_TRY <- "Try one of these:"
-DATA_PAGE_LINK <- "[Open the Data page](#open-data-page)"
-SETUP_NEED_DATA <- paste("Read a data file on the Data page first.", DATA_PAGE_LINK)
+SETUP_NEED_DATA <- "Read a data file on the Charts tab first."
 SETUP_NEED_ROW <- paste("The data dictionary does not say what one row represents yet, and charts are drawn only after it does.",
-                        "Press \"Label the columns\" and then the row guess, or write it on the Data page.", DATA_PAGE_LINK)
+                        "Press \"Label the columns\" and then the row guess, or write it on the What one row is card, and confirm it there.")
 
 # The headline a chart shows (Phase 13), and who wrote it: the analyst's own (st$headline_by "analyst": typed on the card or in Edit text) as written;
 #   else the model's, when it passed the number and word checks and the limits (and, when the chart or its data has changed since it was written, `stale`,
@@ -947,51 +947,26 @@ check_line <- function(problems, ok = SUMMARY_ALL_OK) {
 TELL_WARNING <- "Not every number here is in the description of the file: "
 TELL_WARNING_CHART <- "Not every number here is in this chart's facts: "
 
-# Text from a model or a file, made safe for a chat message. shinychat 0.4.0 draws an assistant message as markdown
-#   with raw HTML switched on and no sanitiser (see the note above say() in mod_explore_server()), so anything that is
-#   not R's own wording passes through here first: every ASCII punctuation mark gets a backslash (the one escape
-#   CommonMark gives them all, so no emphasis, link, image, code, list, heading or table can start), and "&", "<" and ">"
-#   become entities (so no tag or entity can start). The reader sees the text as it was.
-#   Nothing may become a link either. GFM turns http://, https://, www. and e-mail addresses into links by itself. The
-#   backslash on ":" and "." stops the first three in cmark-gfm (R's commonmark with extensions) but NOT in shinychat's
-#   browser code (remark): it undoes the escapes and then links the text that is left, in a chat message and in a suggestion
-#   card alike (seen in the browser, Phase 8 Part C). An address with "@" is found the same way, and no escape or entity
-#   stops that. So the one mark that completes an address is also written as a <span>: the ":" after "http" or "https", the
-#   "." after "www", and the "@". The text on either side of a span is not one text, so no address is found in it, and the
-#   reader sees and copies the plain character; no zero-width or other hidden character is added.
-md_text <- function(x) {
-  escaped = htmltools::htmlEscape(gsub("([!\"#$%'()*+,./:;=?\\[\\\\\\]^_`{|}~-])", "\\\\\\1", as.character(x), perl = TRUE))
-  gsub("@", "<span>@</span>", gsub("(?i)(https?|www)(\\\\[:.])", "\\1<span>\\2</span>", escaped, perl = TRUE), fixed = TRUE)
-}
+# md_text() and suggestion_list() are the shared R/chat.R's (moved there from this file at T5, the same bytes).
 
 # A reply's text on one line: the whitespace inside it, a newline above all, becomes one space.
 one_line <- function(x) trimws(gsub("[[:space:]]+", " ", as.character(x)))
 
-# The text a chat turn appends, as markdown that is safe to show: for charts each chart's say as a short list and
-#   "Added to the canvas.", then any reason for a chart it could not draw; for a new spec its say and the notes it did
-#   not have before; for ask, cannot and tell the text (a tell with a number that is not in the description of the file
-#   has the warning line under it); for a failure the sentences. Whatever the model wrote goes through md_text().
+# The text a chat turn says, as paragraphs of plain text for chat_tell() (R/chat.R), which escapes every piece: for charts
+#   each chart's say (a list when there are several) and "Added to the canvas.", then any reason for a chart it could not
+#   draw; for a new spec its say and the notes it did not have before; for ask, cannot and tell the text (a tell with a
+#   number that is not in the description of the file has the warning line under it); for a failure the sentences.
 chat_reply_text <- function(r) {
   if (identical(r$kind, "charts")) {
     says = purrr::keep(purrr::map_chr(r$charts, function(ch) if (is_text1(ch$say)) ch$say else if (is_text1(ch$spec$say)) ch$spec$say else NA_character_), Negate(is.na))
     not_drawn = purrr::map_chr(r$failed, function(f)
-      paste0("Chart ", f$number, if (is_text1(f$spec$title)) paste0(" (", md_text(f$spec$title), ")"), " was not drawn: ", md_text(paste(f$sentences, collapse = " "))))
-    return(paste(c(if (length(says)) paste0("- ", md_text(says), collapse = "\n"), if (length(r$charts)) "Added to the canvas.", md_text(r$cannot), not_drawn),
-                 collapse = "\n\n"))
+      paste0("Chart ", f$number, if (is_text1(f$spec$title)) paste0(" (", f$spec$title, ")"), " was not drawn: ", paste(f$sentences, collapse = " ")))
+    return(purrr::compact(c(list(if (length(says)) says), as.list(c(if (length(r$charts)) "Added to the canvas.", r$cannot, not_drawn)))))
   }
-  if (identical(r$kind, "spec")) return(paste(c(md_text(r$text), if (length(r$new_notes)) paste("Note:", md_text(r$new_notes))), collapse = "\n\n"))
-  paste(c(md_text(paste(r$text, collapse = " ")),
-          if (identical(r$kind, "tell") && length(r$problems)) paste0(if (isTRUE(r$facts_used)) TELL_WARNING_CHART else TELL_WARNING, md_text(paste(r$problems, collapse = ", ")), ".")),
-        collapse = "\n\n")
+  if (identical(r$kind, "spec")) return(as.list(c(r$text, if (length(r$new_notes)) paste("Note:", r$new_notes))))
+  as.list(c(paste(r$text, collapse = " "),
+            if (identical(r$kind, "tell") && length(r$problems)) paste0(if (isTRUE(r$facts_used)) TELL_WARNING_CHART else TELL_WARNING, paste(r$problems, collapse = ", "), ".")))
 }
-
-# Clickable suggestions: shinychat 0.4.0 draws a markdown list whose every item is a span of class "suggestion" as a
-#   grid of cards; class "submit" sends the text as the analyst's message on a click (without it the click only fills
-#   the box), and data-suggestion is the text sent. The text is escaped for both places it lands: as an attribute value
-#   (quotes and all) and as markdown in the span.
-suggestion_list <- function(texts)
-  paste0("- <span class=\"suggestion submit\" data-suggestion=\"", htmltools::htmlEscape(texts, attribute = TRUE), "\">", md_text(texts), "</span>",
-         collapse = "\n")
 
 # The words of the setup buttons: what a click sends, which R recognizes and answers without a model call.
 treat_text <- function(value) paste0("Treat '", value, "' as missing")
@@ -1328,25 +1303,19 @@ working_line <- function()
            tags$span(class = "chart-working-dot", `aria-hidden` = "true"), tags$span(class = "chart-working-dot", `aria-hidden` = "true"),
            tags$span(class = "chart-working-dot", `aria-hidden` = "true"), tags$span(class = "chart-working-words", WORKING_WORDS[["chat"]]))
 
-# The Explore screen: the chat (shinychat) in a sidebar 38% wide that is always open and stacks above the canvas
-#   in a narrow window; Suggest charts and Write headlines sit under its input.
+# The canvas of the Charts tab (before T5 the Explore screen, with its own chat in a sidebar).
 mod_explore_ui <- function(id) {
   ns = NS(id)
-  bslib::layout_sidebar(
-    fillable = TRUE,
-    sidebar = bslib::sidebar(
-      id = ns("side"), width = EXPLORE_WIDTH, open = list(desktop = "always", mobile = "always-above"),
-      fillable = TRUE, resizable = FALSE, padding = 12, max_height_mobile = "70vh",
-      shinychat::chat_ui(
-        ns("chat"), width = "100%", fill = TRUE, placeholder = EXPLORE_PLACEHOLDER,
-        messages = list(list(role = "assistant", content = SETUP_WELCOME)),
-        footer = tags$div(tags$div(class = "d-flex flex-wrap gap-2 mt-2",
-                                   actionButton(ns("suggest"), "Suggest charts", class = "btn-sm btn-outline-primary chart-call",
-                                                `data-working` = WORKING_WORDS[["suggest"]]),
-                                   actionButton(ns("write_headlines"), "Write headlines", class = "btn-sm btn-outline-primary chart-call",
-                                                `data-working` = WORKING_WORDS[["headlines"]])),
-                          working_line()))),
+  tagList(
+    # The canvas takes the width the chat's sidebar had (T5: the chat is the shared one, docked on the right). Suggest
+    #   charts and Write headlines are the analyst's buttons on its bar; each is logged when pressed (chart_control_log()).
     tags$div(class = "chart-canvas", `data-drop-input` = ns("canvas_move"),
+             tags$div(class = "d-flex flex-wrap align-items-center gap-2 chart-canvas-actions",
+                      actionButton(ns("suggest"), "Suggest charts", class = "btn-sm btn-outline-primary chart-call",
+                                   `data-working` = WORKING_WORDS[["suggest"]]),
+                      actionButton(ns("write_headlines"), "Write headlines", class = "btn-sm btn-outline-primary chart-call",
+                                   `data-working` = WORKING_WORDS[["headlines"]]),
+                      working_line()),
              uiOutput(ns("gate")), uiOutput(ns("boxes")), uiOutput(ns("bar")), uiOutput(ns("cards")), uiOutput(ns("foot"))),
     tags$style(HTML(EXPLORE_CSS)),
     tags$style(HTML(SUMMARY_CSS)),
@@ -1355,9 +1324,9 @@ mod_explore_ui <- function(id) {
     tags$script(HTML(MOTION_JS)))
 }
 
-# ask is the function that asks the model (llm_json, or a stand-in in a test); build is the function that builds the dashboard zip
+# ask is the function that asks the model (chart_llm_json, or a stand-in in a test); build is the function that builds the dashboard zip
 #   (build_dashboard, or a stand-in in a test).
-mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboard) {
+mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_dashboard) {
   moduleServer(id, function(input, output, session) {
     ns = session$ns
     rule_labels = reflex_labels()
@@ -1417,7 +1386,7 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
 
     cid = function(chart_id, what) paste0(chart_id, "_", what)
     ready = reactive(codebook_ready(state$codebook) && !is.null(state$data))
-    needs_key = function() identical(ask, llm_json) && !llm_key_ready()
+    needs_key = function() identical(ask, chart_llm_json) && !llm_key_ready()
     warn_style = "color: var(--bs-warning-text-emphasis, #8a5a00);"
 
     # A call to the model is running: every Suggest charts, Write headlines and Headline button is disabled in the
@@ -1433,16 +1402,17 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
       force(code)
     }
 
-    # A message in the chat: markdown, then clickable suggestions. shinychat 0.4.0 (lib/shiny/shinychat.js) draws an
-    #   assistant message through remark, remark-rehype with allowDangerousHtml and rehype-raw, with no sanitiser: a tag in
-    #   the text becomes a real element, an <img onerror> would run, a markdown link may carry a javascript: address, and a
-    #   span of class "suggestion" is a button that sends text as the analyst. (Only the analyst's own messages, role "user",
-    #   are sanitised and shown as text.) So `text` is R's own wording, and every piece that comes from a file or a model is
-    #   put through md_text() where it is joined in; the suggestions are escaped by suggestion_list().
+    # A message in the chat (T5): R's words as paragraphs of plain text (a paragraph of several pieces is a list), then
+    #   suggestions, through chat_tell() of the shared R/chat.R, which escapes every piece and makes the one append. made$log
+    #   keeps what was said, for the tests: as plain text (content), its suggestions, and the markdown the chat is sent (shown);
+    #   a "user" entry is a button the analyst pressed, logged and not shown.
     say = function(text, suggestions = character(0), role = "assistant") {
-      body = paste(c(paste(text, collapse = "\n\n"), if (length(suggestions)) suggestion_list(suggestions)), collapse = "\n\n")
-      made$log = c(made$log, list(list(role = role, content = body)))
-      shinychat::chat_append_message("chat", list(role = role, content = body), chunk = FALSE)
+      paras = purrr::compact(as.list(text))
+      plain = paste(purrr::map_chr(paras, function(p) if (length(p) > 1L) paste0("- ", p, collapse = "\n") else as.character(p)), collapse = "\n\n")
+      made$log = c(made$log, list(list(role = role, content = plain, suggestions = as.character(suggestions),
+                                       shown = if (!identical(role, "user")) chat_tell_markdown(paras, suggestions = suggestions))))
+      if (identical(role, "user")) chart_control_log(state, plain)
+      else chat_tell(state, paras, suggestions = suggestions)
       invisible()
     }
 
@@ -1661,10 +1631,10 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
       got = purrr::keep(out$charts, function(r) !is.null(r$headline))
       missed = purrr::keep(out$charts, function(r) is.null(r$headline))
       title_of = function(i) chart_name(i, i)
-      paste(c(if (length(got)) paste0("Wrote the headline and summary for ", length(got), if (length(got) == 1L) " chart." else " charts."),
-              purrr::map_chr(purrr::keep(got, function(r) length(r$problems) > 0L),
-                             function(r) paste0("Check the text of ", md_text(title_of(r$id)), ": ", md_text(paste(r$problems, collapse = "; ")), ".")),
-              purrr::map_chr(missed, function(r) paste0(md_text(title_of(r$id)), ": ", md_text(r$text)))), collapse = "\n\n")
+      as.list(c(if (length(got)) paste0("Wrote the headline and summary for ", length(got), if (length(got) == 1L) " chart." else " charts."),
+                purrr::map_chr(purrr::keep(got, function(r) length(r$problems) > 0L),
+                               function(r) paste0("Check the text of ", title_of(r$id), ": ", paste(r$problems, collapse = "; "), ".")),
+                purrr::map_chr(missed, function(r) paste0(title_of(r$id), ": ", r$text))))
     }
 
     # ---- the chat -----------------------------------------------------------------------------------
@@ -1673,7 +1643,7 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
     send_ok = function(what = "Asking") {
       if (is.null(isolate(state$data)) || is.null(isolate(state$codebook))) { say(SETUP_NEED_DATA); return(FALSE) }
       if (!codebook_ready(isolate(state$codebook))) { say(SETUP_NEED_ROW); return(FALSE) }
-      if (needs_key()) { say(paste(what, "needs a key.", KEY_HINT)); return(FALSE) }
+      if (needs_key()) { say(CHAT_NEEDS_KEY); return(FALSE) }
       TRUE
     }
 
@@ -1705,16 +1675,16 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
       col = purrr::detect(numbers_offer(), function(w) identical(m, numbers_text(w)))
       if (!is.null(col)) return(function() treat_missing(numbers = col))
       if (grepl(NUMBERS_PATTERN, m, perl = TRUE))
-        return(function() say(paste0("No button offers to read '", md_text(sub(NUMBERS_PATTERN, "\\1", m, perl = TRUE)), "' as numbers now: the sheet holds no such column of numbers stored as text, ",
+        return(function() say(paste0("No button offers to read '", sub(NUMBERS_PATTERN, "\\1", m, perl = TRUE), "' as numbers now: the sheet holds no such column of numbers stored as text, ",
                                      "or it is already read as numbers. Nothing was changed and the model was not asked.")))
       if (grepl(TREAT_PATTERN, m, perl = TRUE))
-        return(function() say(paste0("No button offers '", md_text(sub(TREAT_PATTERN, "\\1", m, perl = TRUE)), "' now: the file holds no such value among its numbers, ",
+        return(function() say(paste0("No button offers '", sub(TREAT_PATTERN, "\\1", m, perl = TRUE), "' now: the file holds no such value among its numbers, ",
                                      "or it is already treated as missing. Nothing was changed and the model was not asked.")))
       if (identical(m, SETUP_LABEL)) return(if (isTRUE(made$label_offer)) label_now else function()
-        say("The Label the columns button is not on offer now: the columns were labelled already, or the data dictionary did not need it. Edit the labels on the Data page, which also has Suggest labels."))
+        say("The Label the columns button is not on offer now: the columns were labelled already, or the data dictionary did not need it. Edit the labels in the data dictionary on the Charts tab, which also has Suggest labels."))
       g = guess()
       if (!is.null(g) && identical(m, row_text(g))) return(function() use_guess(g))
-      if (m %in% made$rows_offered) return(function() say("That row guess is not on offer now. Write what one row is on the Data page."))
+      if (m %in% made$rows_offered) return(function() say("That row guess is not on offer now. Write what one row is on the What one row is card."))
       # A message that only asks for the selected chart to be animated is answered by R: no model call.
       if (animate_request(m)) return(animate_selected)
       # So is one that only asks for it to be designed, and one that asks for a specific look of a selected chart (a wish for the design call).
@@ -1732,10 +1702,17 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
       invisible()
     }
 
-    observeEvent(input$chat_user_input, {
-      msg = trimws(input$chat_user_input)
-      if (nzchar(msg)) with_busy(handle_message(msg))
-    })
+    # chaRt's own turn in the shared chat (mod_chat_server(own = chart_own), R/fields_chart.R). A setup button's text is
+    #   R's (no model call); once the data is read and the dictionary is ready every other message goes to chat_turn(), one
+    #   call; before that it is not chaRt's, and the interviewer answers it (NULL). Whatever chaRt does it says in the chat.
+    own_turn = function(msg, who = "you") {
+      m = trimws(msg)
+      if (!nzchar(m)) return(NULL)
+      if (is.null(setup_action(m)) && !isTRUE(isolate(ready()))) return(NULL)
+      with_busy(handle_message(m))
+      list()
+    }
+    state$chart_turn = own_turn
 
     observeEvent(input$suggest, with_busy({
       say("Suggest charts", role = "user")
@@ -1754,55 +1731,52 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
 
     # ---- setup: R's own messages --------------------------------------------------------------------
 
-    # Treat a value as missing: the file is read again with it, as the Data page does, and the new read is said.
-    #   For an Excel sheet `numbers` names a column of text to read as numbers; the sheet, table and header the analyst chose are kept.
+    # Treat a value as missing, or read a text column of a sheet as numbers: proposed as the analyst's, on the field
+    #   (missing_codes, as_numbers; R/fields_chart.R), with what is applied already. Nothing is read until the analyst
+    #   confirms it on The file card; the Charts tab then reads the file again and the new read is said here.
     treat_missing = function(value = NULL, numbers = NULL) {
-      cb = isolate(state$codebook)
-      path = isolate(state$path)
-      if (is.null(cb) || !is_text1(path) || !file.exists(path))
-        return(say("The file is no longer there to read again. Choose it again on the Data page."))
-      excel = isolate(state$excel)$opts
-      if (!is.null(excel) && length(numbers)) excel$numbers = unique(c(excel$numbers, numbers))
-      res = tryCatch(reread_data(path, cb$file, unique(c(missing_codes(cb), value)), old = cb, encoding = cb$encoding, excel = excel), error = function(e) e)
-      if (inherits(res, "error")) return(say(md_text(conditionMessage(res))))
-      same = identical(res$read$data, isolate(state$data))
-      made$reread = if (!same && length(value)) paste(value, collapse = "', '")
-      made$reread_numbers = if (!same) numbers
-      made$notes = res$notes
-      state$data = res$read$data; state$problems = res$read$problems; state$profile = res$profile; state$codebook = res$codebook; state$excel = res$read$excel
-      if (same) say(if (is.null(value)) "Nothing changed." else paste0("Nothing changed: no cell is exactly '", paste(md_text(value), collapse = "', '"), "'."))
-      invisible()
+      if (is.null(isolate(state$codebook))) return(say(SETUP_NEED_DATA))
+      id = if (length(numbers)) "as_numbers" else "missing_codes"
+      v = if (length(numbers)) unique(c(applied_numbers(state), numbers)) else unique(c(applied_missing(state), value))
+      p = field_set(state, APP_FIELDS, id, v, by = "analyst")
+      if (length(p)) return(say(paste(c("Nothing was proposed:", p), collapse = " ")))
+      if (!is.null(attr(p, "note"))) return(say(attr(p, "note")))
+      say(paste0("Proposed: ", if (length(numbers)) paste0("read ", paste0("'", numbers, "'", collapse = ", "), " as numbers")
+                 else paste0("treat ", paste0("'", value, "'", collapse = ", "), " as missing"),
+                 ". Press Confirm on The file card and the file is read again; nothing is changed until then."))
     }
 
     # The one setup call: labels for the columns, and the model's guess at what one row is.
     label_now = function() {
       cb = isolate(state$codebook)
       if (is.null(cb)) return(say(SETUP_NEED_DATA))
-      if (needs_key()) return(say(paste("Labelling needs a key.", KEY_HINT)))
+      if (needs_key()) return(say(CHAT_NEEDS_KEY))
       res = label_columns(cb, ask = ask)
       state$calls = dplyr::bind_rows(isolate(state$calls), res$calls)
-      if (!is.null(res$error)) return(say(md_text(res$error)))
+      if (!is.null(res$error)) return(say(res$error))
       made$label_offer = FALSE
       landed = sum(purrr::map2_lgl(cb$columns, res$codebook$columns, function(a, b) !identical(a$label, b$label)))
       unsure = sum(purrr::map_lgl(res$codebook$columns, function(e) identical(e$label_source, "ai_guess") && identical(e$sure, FALSE)))
       state$codebook = res$codebook
       g = if (!codebook_ready(res$codebook)) res$row_is_guess
       guess(g)
+      chart_offer(state, "row", g)
       if (!is.null(g)) made$rows_offered = union(made$rows_offered, row_text(g))
       say(c(paste0(format_num(landed), if (landed == 1L) " label was" else " labels were", " proposed",
                    if (unsure) paste0(", ", unsure, " of them marked 'check this'"),
-                   ". Labels you wrote were not changed. Review and edit them on the Data page. ", DATA_PAGE_LINK),
-            if (!is.null(g)) "The model also guessed what one row is. You can edit it on the Data page."),
+                   ". Labels you wrote were not changed. Review and edit them in the data dictionary on the Charts tab."),
+            if (!is.null(g)) "The model also guessed what one row is. Press it to propose it, or write your own on the What one row is card."),
           if (!is.null(g)) row_text(g))
     }
 
+    # The row guess pressed: proposed as the analyst's on row_unit (R/fields_chart.R); the dictionary says it once the
+    #   analyst confirms it on its card.
     use_guess = function(g) {
-      cb = isolate(state$codebook)
-      if (is.null(cb)) return(say(SETUP_NEED_DATA))
-      cb$row_is = g
-      guess(NULL)
-      state$codebook = cb
-      say(paste0("One row is ", md_text(g), "."))
+      if (is.null(isolate(state$codebook))) return(say(SETUP_NEED_DATA))
+      p = field_set(state, APP_FIELDS, "row_unit", g, by = "analyst")
+      if (length(p)) return(say(paste(c("Nothing was proposed:", p), collapse = " ")))
+      if (!is.null(attr(p, "note"))) return(say(attr(p, "note")))
+      say(paste0("Proposed: one row is ", g, ". Press Confirm on the What one row is card to use it."))
     }
 
     # A file was read (or read again): what was read and what was wrong with it, a button for each value that may
@@ -1817,10 +1791,9 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
         reset_canvas()
         guess(NULL)
         made$log = list()
-        shinychat::chat_clear("chat")
-        say(paste0("A different ", if (identical(made$key$file, key$file)) "sheet" else "file", " was read, so the canvas and the conversation start again."))
+        say(paste0("A different ", if (identical(made$key$file, key$file)) "sheet" else "file", " was read, so the canvas starts again."))
       }
-      if (fresh) { made$ready_for = NULL; made$rows_offered = character(0) }
+      if (fresh) { made$ready_for = NULL; made$rows_offered = character(0); made$codes = missing_codes(cb); made$numbers = isolate(state$excel)$opts$numbers }
       made$key = key
       # The same file read again keeps the canvas. When the data changed, the charts are drawn again from it (they read the
       #   data as it is) with their notes made again, and every written headline and summary is stale (story_stale()), as
@@ -1837,27 +1810,31 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
       # A value on a button must be one line, to sit in the markup of one suggestion.
       words = purrr::discard(missing_candidates(data), function(w) grepl("[\r\n]", w))
       treat(words)
+      chart_offer(state, "missing", union(chart_offers(state)$missing, words))
       cols = if (is_text1(cb$sheet)) text_number_columns(data) else character(0)
       numbers_offer(cols)
-      again = made$reread
-      again_numbers = made$reread_numbers
-      made$reread = NULL
-      made$reread_numbers = NULL
+      chart_offer(state, "numbers", union(chart_offers(state)$numbers, cols))
+      # What this read added to the last: the values now missing and the columns now read as numbers (confirmed on The file card).
+      again = setdiff(missing_codes(cb), made$codes)
+      again = if (length(again) && !fresh) paste(again, collapse = "', '")
+      again_numbers = if (!fresh) setdiff(isolate(state$excel)$opts$numbers, made$numbers)
+      made$codes = missing_codes(cb)
+      made$numbers = isolate(state$excel)$opts$numbers
       problems = state$problems
-      say(c(paste0("Read ", md_text(cb$file), if (is_text1(cb$sheet)) paste0(", sheet ", md_text(cb$sheet)),
-                   if (!is.null(again)) paste0(" again with '", md_text(again), "' as missing"),
-                   if (length(again_numbers)) paste0(" again with ", paste0("'", md_text(again_numbers), "'", collapse = ", "), " read as numbers"),
+      say(c(list(paste0("Read ", cb$file, if (is_text1(cb$sheet)) paste0(", sheet ", cb$sheet),
+                   if (!is.null(again)) paste0(" again with '", again, "' as missing"),
+                   if (length(again_numbers)) paste0(" again with ", paste0("'", again_numbers, "'", collapse = ", "), " read as numbers"),
                    ": ", format_num(nrow(data)), " rows, ", format_num(ncol(data)), " columns."),
-            if (length(problems)) paste0("- ", md_text(problems), collapse = "\n") else "No problems found.",
-            md_text(read_cautions(data)),
-            if (length(made$notes)) paste0("- ", md_text(made$notes), collapse = "\n"),
+            if (length(problems)) problems else "No problems found."),
+            as.list(read_cautions(data)),
+            list(if (length(made$notes)) made$notes),
             if (changed && length(chart_ids()))
               paste0("The data changed, so the ", length(chart_ids()), if (length(chart_ids()) == 1L) " chart on the canvas was" else " charts on the canvas were",
                      " drawn again from it.", if (n_texts) paste0(" ", n_texts, if (n_texts == 1L) " headline and summary is" else " headlines and summaries are",
                                                                   " marked as changed since written, because their numbers may no longer hold. Press Write headlines to write them again.")),
-            if (length(words)) "If one of these stands for missing, press it and the file is read again:",
-            if (length(cols)) paste0("The sheet stores ", if (length(cols) == 1L) "this column" else "these columns", " of numbers as text: ", paste(md_text(cols), collapse = ", "),
-                                     ". To read ", if (length(cols) == 1L) "it" else "one", " as numbers, press its button.")),
+            if (length(words)) "If one of these stands for missing, press it to propose it, then confirm it on The file card:",
+            if (length(cols)) paste0("The sheet stores ", if (length(cols) == 1L) "this column" else "these columns", " of numbers as text: ", paste(cols, collapse = ", "),
+                                     ". To read ", if (length(cols) == 1L) "it" else "one", " as numbers, press its button and confirm it on The file card.")),
           c(if (length(words)) treat_text(words), if (length(cols)) numbers_text(cols)))
       made$notes = character(0)
       made$label_offer = FALSE
@@ -1866,36 +1843,29 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
       } else {
         made$label_offer = TRUE
         say(c("Next, the data dictionary: each column needs a label, and it needs to say what one row represents.",
-              "The model can propose both from the column summaries; it does not see the rows. You can also fill them in on the Data page."),
+              "The model can propose both from the column summaries; it does not see the rows. You can also fill them in on the Charts tab."),
             SETUP_LABEL)
       }
     })
 
-    # The dictionary became ready (a row guess pressed, or the row written on the Data page).
+    # The dictionary became ready (the row unit confirmed on its card, T5). The row guess is no longer on offer.
     observeEvent(ready(), {
+      if (isTRUE(ready())) guess(NULL)
       if (isTRUE(ready()) && !is.null(made$key) && !identical(made$ready_for, made$key)) {
         made$ready_for = made$key
         say_ready()
       }
     }, ignoreInit = TRUE)
 
-    # A question that Methodology's "Ask this" button put in state$ask_request: sent as if the analyst had pressed a suggestion
-    #   card, so it shows as the analyst's message and goes the same way (setup_action(), then chat_turn()).
-    observeEvent(state$ask_request, {
-      req = state$ask_request
-      if (is.list(req) && is_text1(req$text) && nzchar(trimws(req$text)))
-        shinychat::update_chat_user_input("chat", value = req$text, submit = TRUE, focus = FALSE)
-    }, ignoreInit = TRUE)
 
     # ---- the canvas ---------------------------------------------------------------------------------
 
     output$gate = renderUI({
       if (is.null(state$codebook) || is.null(state$data))
-        return(warn_box("Read a data file on the Data page first. ", tags$a(href = "#open-data-page", "Open the Data page")))
+        return(warn_box("Choose a data file on The file card above first."))
       if (!codebook_ready(state$codebook))
         return(warn_box("The data dictionary does not say what one row represents yet, and charts are drawn only after it does. ",
-                        "Press \"Label the columns\" in the chat and then the row guess, or write it on the Data page. ",
-                        tags$a(href = "#open-data-page", "Open the Data page")))
+                        "Press \"Label the columns\" in the chat and then the row guess, or write it on the What one row is card above, and confirm it."))
       NULL
     })
 
@@ -1972,8 +1942,14 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
       tin = if (n) sum(calls$tokens_in, na.rm = TRUE) else 0
       tcache = if (n) sum(calls$tokens_cached, na.rm = TRUE) else 0
       tout = if (n) sum(calls$tokens_out, na.rm = TRUE) else 0
-      tags$p(class = "small text-muted mt-3", paste0("Model calls this session: ", format_num(n), "; tokens in ", format_num(tin),
-                                                     " (and ", format_num(tcache), " read from the cache), out ", format_num(tout), "."))
+      # The shared chat's interviewer counts its own calls (state$chat_calls, R/chat.R); they are in the count, and the tokens are
+      #   those of chaRt's own calls, which are the ones recorded with their tokens (state$calls).
+      m = as.integer(state$chat_calls %||% 0L)
+      tags$p(class = "small text-muted mt-3",
+             if (!m) paste0("Model calls this session: ", format_num(n), "; tokens in ", format_num(tin),
+                            " (and ", format_num(tcache), " read from the cache), out ", format_num(tout), ".")
+             else paste0("Model calls this session: ", format_num(n + m), ", ", format_num(m), " of them the setup chat's; tokens of chaRt's own ",
+                         format_num(n), " in ", format_num(tin), " (and ", format_num(tcache), " read from the cache), out ", format_num(tout), "."))
     })
 
     # Style: the chart style and the three palettes, in a dialog; changing one draws every chart again and makes no
@@ -2045,7 +2021,7 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
       if (is.null(sel) || is.null(made$chart[[sel]])) return(EXPLORE_PLACEHOLDER)
       paste0("Change ", chart_title(made$chart[[sel]]()), ", or ask something new")
     })
-    observe(shinychat::update_chat_user_input("chat", placeholder = placeholder()))
+    observe(chat_placeholder(state, placeholder()))
 
     # ---- exporting the dashboard ------------------------------------------------------------------------------------
 
@@ -2427,13 +2403,13 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
     # The chat's "design this" (and a wish for a look): the selected chart, or the sentence that says to click one. No chat call is made.
     design_selected = function(wish = NULL) {
       sel = isolate(selected())
-      if (is.null(sel) || is.null(chart_of(sel))) return(say(md_text(DESIGN_NONE)))
+      if (is.null(sel) || is.null(chart_of(sel))) return(say(DESIGN_NONE))
       if (!send_ok("Designing")) return(invisible())
       before = calls_made()
       if (isTRUE(design_now(sel, wish))) {
         dz = isolate(made$design[[sel]]())
         say(design_one_text(chart_name(sel), dz$skill$title, dz$wish, calls_made() - before))
-      } else say(md_text(isolate(made$dnote[[sel]]()) %||% "The design was not used."))
+      } else say(isolate(made$dnote[[sel]]()) %||% "The design was not used.")
     }
     observeEvent(input$design_all, with_busy({
       say("Design all", role = "user")
@@ -2481,7 +2457,7 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
                                   on_frame = function(i, n) session$sendCustomMessage("chart-progress", list(words = paste0(words, ", ", i, " of ", n, " frames")))),
                        error = function(e) e)
         if (inherits(res, "error")) {
-          say(paste0("The animation could not be made: ", md_text(conditionMessage(res)), " The chart is unchanged."))
+          say(paste0("The animation could not be made: ", conditionMessage(res), " The chart is unchanged."))
           return(invisible(FALSE))
         }
         made$video[[chart_id]](c(list(key = key), dash_motion_of(res, "desk")))
@@ -2493,10 +2469,10 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
     # The chat's "animate": the selected chart, or the sentence that says to click one. No model is asked.
     animate_selected = function() {
       why = video_unavailable_text()
-      if (!is.null(why)) return(say(md_text(why)))
+      if (!is.null(why)) return(say(why))
       sel = isolate(selected())
-      if (is.null(sel) || is.null(chart_of(sel))) return(say(md_text(ANIMATE_NONE)))
-      if (isTRUE(animate_chart(sel))) say(paste0("Animated ", md_text(chart_name(sel)), ". It plays once on the card and stops on the finished chart: Replay plays it again and Picture goes back. No model was asked."))
+      if (is.null(sel) || is.null(chart_of(sel))) return(say(ANIMATE_NONE))
+      if (isTRUE(animate_chart(sel))) say(paste0("Animated ", chart_name(sel), ". It plays once on the card and stops on the finished chart: Replay plays it again and Picture goes back. No model was asked."))
     }
 
     # A chart's outputs and observers, made once, when it is added.
@@ -2612,7 +2588,7 @@ mod_explore_server <- function(id, state, ask = llm_json, build = build_dashboar
         codes = attr(isolate(drawn()), "codes")
         if (!length(codes)) return()
         state$codebook = codes_keep(isolate(state$codebook), codes)
-        say(paste0("Kept as real values: ", paste(md_text(codes_sentences(codes) |> sub(pattern = ", which look like.*$", replacement = "")), collapse = "; "), "."))
+        say(paste0("Kept as real values: ", paste(codes_sentences(codes) |> sub(pattern = ", which look like.*$", replacement = ""), collapse = "; "), "."))
       })
 
       # The buttons of the header.
@@ -4208,14 +4184,14 @@ dash_table_row <- function(it, i, cb, on_id = NULL, on = TRUE, in_section = NULL
 # How a design names its skill in a file or a page: the title and version of an app skill; an office's own skill is only called one (its name is the office's).
 design_skill_label <- function(skill) if (isTRUE(skill$office)) "an office design skill" else paste0(skill$title, " (version ", skill$version, ")")
 
-# What the chat says after designs (Phase 11 Part B): every piece that came from the file, the analyst or the model goes through md_text().
+# What the chat says after designs (Phase 11 Part B), as paragraphs of plain text: chat_tell() escapes every piece.
 design_many_text <- function(skill_title, titles, notes, designed, calls)
-  paste(c(paste0("Designed ", sum(designed), " of ", length(designed), if (length(designed) == 1L) " chart" else " charts", " with ", md_text(skill_title),
-                 ". Each card has a switch between the designed and the standard drawing, and Code shows what the model wrote."),
-          if (any(!designed)) paste0(md_text(titles[!designed]), ": ", md_text(notes[!designed])),
-          paste0(calls, " model calls.")), collapse = "\n\n")
+  as.list(c(paste0("Designed ", sum(designed), " of ", length(designed), if (length(designed) == 1L) " chart" else " charts", " with ", skill_title,
+                   ". Each card has a switch between the designed and the standard drawing, and Code shows what the model wrote."),
+            if (any(!designed)) paste0(titles[!designed], ": ", notes[!designed]),
+            paste0(calls, " model calls.")))
 design_one_text <- function(title, skill_title, wish, calls)
-  paste0("Designed ", md_text(title), " with ", md_text(skill_title), if (!is.null(wish)) paste0(", with your wish: ", md_text(wish)), ". ",
+  paste0("Designed ", title, " with ", skill_title, if (!is.null(wish)) paste0(", with your wish: ", wish), ". ",
          "The card's \"Designed drawing\" switch goes back to the standard drawing; Code shows what the model wrote. No chat call was made: ", calls, " design calls.")
 
 # The code as the Code dialog shows it: what it is, then the model's code as written.
@@ -4700,18 +4676,7 @@ method_styles_ui <- function() {
     tags$ul(class = "list-unstyled", purrr::map(names(CHART_FONTS), font_ui)))
 }
 
-METHOD_CSS <- "
-.chart-method { max-width: 62rem; }
-.chart-method h2 { margin-top: 2rem; }
-.chart-method-toc li { margin: .15rem 0; }
-.chart-method-table td, .chart-method-table th { vertical-align: top; }
-.chart-method-thumb { width: 9.5rem; min-width: 9.5rem; }
-.chart-method-thumb img { display: block; width: 9rem; height: auto; border: 1px solid rgba(128, 128, 128, .5); }
-.chart-method .chart-style-sample { width: 100%; max-width: 12rem; }
-.chart-rule-file > summary { cursor: pointer; }
-.chart-question { display: flex; gap: .75rem; align-items: baseline; padding: .35rem 0; border-bottom: 1px solid rgba(128, 128, 128, .25); }
-.chart-question .btn { flex: none; }
-"
+# The Methodology page's styles are in www/chart.css under .app-tool-chart (T5); the page is wrapped in tool_tab().
 
 # The Methodology page: its parts, and a place for the questions, which depend on the file.
 mod_method_ui <- function(id) {
@@ -4722,9 +4687,25 @@ mod_method_ui <- function(id) {
     tags$section(id = "method-questions", tags$h2("Questions for your file"), uiOutput(ns("questions"))),
     method_rules_ui(),
     method_checks_ui(),
-    method_styles_ui(),
-    tags$style(HTML(METHOD_CSS)))
+    method_styles_ui())
 }
+
+# The Methodology page (method_ui(), R/shell.R): what chaRt is, the sources of error it addresses and how it was tested, as
+#   chaRt's DESIGN.md and tests/smoke.R say them; then chaRt's own page, the manager's text (www/methodology.md) with the
+#   questions for the file, the rules of the calls, the checks and the styles.
+method_page <- function()
+  method_ui(
+    what = tagList(tags$p("chaRt draws publishable charts from one data file. A model reads a description of the columns, never the rows, ",
+                          "and chooses a chart by written rules; R checks the choice, computes every number and draws the chart. ",
+                          "Every number in a headline or summary is checked against the numbers R computed for that chart.")),
+    addresses = tagList(tags$p("Processing error: a code such as -99 read as a value. R flags cells that may mean missing and nothing is ",
+                               "treated as missing until the analyst confirms it."),
+                        tags$p("Specification error: a chart read as describing a population. chaRt applies no weight and no survey design; ",
+                               "every chart and number describes the rows of the file, and what one row is must be confirmed first.")),
+    tested = tagList(tags$p("tests/smoke.R recomputes the numbers of the gold charts, checks the lint, the number and word checks of every ",
+                            "headline, the design checks and the export, and runs the DrSvyR contract test. It makes no model call; ",
+                            "tests/llm_check.R makes live ones.")),
+    more = tool_tab(APP_TOOL, tags$div(class = "chart-method", mod_method_ui("method"))))
 
 # Put above the manager's text (www/methodology.md, which is not edited here): its first paragraph says the model never sees the rows, which holds for
 #   choosing a chart and writing a headline and is not the whole of it once a chart can be designed.
@@ -4739,25 +4720,24 @@ method_privacy_ui <- function(setting = design_images_setting())
 #   text by htmltools, which escapes it, and the button sends the question the server holds, not a text from the browser.
 method_questions_ui <- function(ns, cb, questions, ready) {
   if (is.null(cb))
-    return(tags$p(class = "text-muted", "Read a data file on the Data page, and questions made from its columns appear here. ",
-                  tags$a(href = "#open-data-page", "Open the Data page")))
+    return(tags$p(class = "text-muted", "Read a data file on the Charts tab, and questions made from its columns appear here."))
   if (!nrow(questions))
     return(tags$p(class = "text-muted", "None of the question templates above fits the columns of this file: they need columns with the ",
                   "measure, group or time role, and a column with fewer than two different values or mostly missing is not used."))
   tagList(
-    tags$p("Made from the labels of your columns by filling in the templates above, with no model call. A button sends the question to Explore.",
-           if (!ready) " Explore will first ask what one row of the file is, because the data dictionary does not say yet."),
+    tags$p("Made from the labels of your columns by filling in the templates above, with no model call. A button sends the question in the chat.",
+           if (!ready) " The chat will first ask what one row of the file is, because the data dictionary does not say yet."),
     purrr::map(seq_len(nrow(questions)), function(i)
       tags$div(class = "chart-question",
                actionButton(ns(paste0("ask_", i)), "Ask this", class = "btn-sm btn-outline-primary chart-call",
                             `data-working` = WORKING_WORDS[["chat"]],
-                            onclick = "var t = document.querySelector('.navbar [data-value=\"Explore\"]'); if (t) t.click();"),
+                            onclick = "var t = document.querySelector('.navbar [data-value=\"Charts\"]'); if (t) t.click();"),
                tags$span(questions$question[[i]]),
                tags$span(class = "badge text-bg-secondary flex-none", questions$family[[i]]))))
 }
 
-# The questions follow the data dictionary. A button puts its question in state$ask_request, which the Explore server sends
-#   as the analyst's message (a question, not a model call made here).
+# The questions follow the data dictionary. A button sends its question in the shared chat with chat_send() (R/chat.R): it is
+#   recorded as offered, so the chat logs it as a suggestion the analyst pressed, and it goes the way a typed message goes.
 mod_method_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
     ns = session$ns
@@ -4766,7 +4746,7 @@ mod_method_server <- function(id, state) {
     purrr::walk(seq_len(EXAMPLE_QUESTIONS_MAX), function(i)
       observeEvent(input[[paste0("ask_", i)]], {
         q = questions()
-        if (!is.null(q) && i <= nrow(q)) state$ask_request = list(text = q$question[[i]], t = as.numeric(Sys.time()))
+        if (!is.null(q) && i <= nrow(q)) chat_send(state, q$question[[i]])
       }))
   })
 }

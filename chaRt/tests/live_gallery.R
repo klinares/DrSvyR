@@ -3,7 +3,7 @@
 #     Rscript --no-init-file tests/live_gallery.R
 #   live_summary() is Phase 5's ten headlines and summaries (LIVE_SUMMARY), saved as `phase5`; live_chat() is Phase 6's
 #   twelve chat turns on tests/data/orders.csv (LIVE_TURNS) and then a headline and summary for every chart on the canvas,
-#   saved as `phase6`. Both go through llm_json() with the key (Sonnet only, the key passed in and never printed), print what
+#   saved as `phase6`. Both go through chart_llm_json() with the key (Sonnet only, the key passed in and never printed), print what
 #   each call cost and returned, and save everything, the raw replies included, to tests/live_replies.rds. That file is git-ignored
 #   (it holds replies about the course files) and need not exist: the first live run makes it. tests/smoke.R does not read it;
 #   check 7b-11 reads tests/reply_7b11.rds, one reply taken from it.
@@ -38,7 +38,7 @@ live_load <- function(lf, work_dir) {
   list(path = path, data = r$data, cb = cb)
 }
 
-# llm_json() with the key, keeping every raw reply (and every failure) in order, and counting the calls. With max_calls, the
+# chart_llm_json() with the key, keeping every raw reply (and every failure) in order, and counting the calls. With max_calls, the
 #   call after the last one allowed is not made: it fails with a sentence and `stopped` is set, so a runner can stop.
 live_asker <- function(key, max_calls = Inf) {
   env = new.env()
@@ -53,7 +53,7 @@ live_asker <- function(key, max_calls = Inf) {
       stop("The limit of ", max_calls, " calls is reached, so no further call is made.", call. = FALSE)
     }
     env$n = env$n + 1L
-    r = tryCatch(llm_json(user, m, system_prompt = system_prompt, max_tokens = max_tokens, validate = validate, key = key),
+    r = tryCatch(chart_llm_json(user, m, system_prompt = system_prompt, max_tokens = max_tokens, validate = validate, key = key),
                  error = function(e) e)
     failed = inherits(r, "error")
     env$log[[length(env$log) + 1L]] = list(system = system_prompt, user = user, raw = if (failed) r$raw %||% NA_character_ else r$raw,
@@ -101,7 +101,7 @@ LIVE_SUMMARY <- list(
                                      title = "Revenue by year, one panel per region")),
     list(id = "pn_bar", exploratory = TRUE, spec = list(family = "bar", x = "region", y = "revenue", fn = "sum", title = "Total revenue by region")))))
 
-# The summaries, through summarize_inputs() and llm_json() with the key, on the codebooks labelled
+# The summaries, through summarize_inputs() and chart_llm_json() with the key, on the codebooks labelled
 #   in the saved run when it has them. Prints each call, each chart's facts, headline, summary and
 #   checks, and the totals; adds the run to the saved file as `phase5`. Returns the results.
 live_summary <- function(m, key, say = function(...) cat(..., "\n", sep = ""), rds = LIVE_RDS, labelled = live_labelled(rds)) {

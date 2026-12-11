@@ -92,6 +92,34 @@ code_files <- c("app.R", r_files)
 
 # Loaded the way Connect loads it. source("app.R") would hide an object that R/ cannot see.
 app <- tryCatch(shiny::shinyAppDir("."), error = function(e) e)
+
+# T5: chaRt's chat is the shared one (R/chat.R), and a message reaches chaRt through its own turn, state$chart_turn, which
+#   mod_explore_server() registers and mod_chat_server(own = chart_own) calls. A test sends a message as the shared chat
+#   passes it: `who` is "you" for what the analyst typed and "suggestion" for a pressed suggestion. Inside testServer() of
+#   mod_explore_server, `state` and `session` are the module's. NULL when the message is not chaRt's (the interviewer's).
+# T5: chat_reply_text() gives paragraphs of plain text, which chaRt's say() joins as made$log keeps them (a paragraph of several
+#   pieces as a "- " list), and chat_tell() escapes for the chat (contract rule 11). This is that joined text.
+reply_plain <- function(r) paste(purrr::map_chr(chat_reply_text(r), function(p) if (length(p) > 1L) paste0("- ", p, collapse = "\n") else as.character(p)), collapse = "\n\n")
+# T5: the page as app.R builds it with the shared shell, for the checks that read the page (app_ui() before T5).
+chart_page <- function(classification, logo, office, source_url)
+  app_shell(name = "chaRt", tagline = "Publishable charts from a data file, drawn to written visualization rules.",
+            classification = classification, logo = logo, office = office, source_url = source_url, tool = APP_TOOL,
+            chat = mod_chat_ui("chat"),
+            pages = list(bslib::nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, chart_start_key())),
+                         bslib::nav_panel(APP_TAB, chart_tab_ui()),
+                         bslib::nav_panel("Methodology", method_page())))
+# T5: the analyst's Confirm on a proposed field, as its card's button does (mod_fields_server), then a flush, so that the Charts tab's reader
+#   (mod_data_server, run beside the module under test) reads the file again with the applied value or writes the applied row unit.
+t5_confirm <- function(state, session, id) {
+  p = shiny::isolate(field_confirm(state, APP_FIELDS, id))
+  session$flushReact()
+  invisible(p)
+}
+chart_says <- function(state, session, text, who = "you") {
+  r = shiny::isolate(state$chart_turn)(text, who)
+  session$flushReact()
+  invisible(r)
+}
 check("the app loads through shiny::shinyAppDir(\".\")",
       inherits(app, "shiny.appobj") && is.function(app$serverFuncSource()))
 
@@ -157,16 +185,23 @@ check("with no key, llm_key_ready() is FALSE", identical(ready, FALSE))
 check("with no key, llm_ping() returns the \"Waits for a key\" message and makes no call",
       identical(ping$ok, FALSE) && startsWith(ping$message, "Waits for a key.") && identical(.llm_state$calls, 0L))
 
-# The app never reads the key from the environment: the name appears only in a comment saying so.
-env_lines <- unlist(purrr::map(code_files, function(f) {
+# The app never reads the key from the environment: the name appears in chaRt's own files only in a comment saying so (T5:
+#   rewritten). The shared R/llm.R names ANTHROPIC_API_KEY as its default key_var; app.R replaces APP_LLM with the profile's,
+#   whose key_var is empty, so the shared key box and the interviewer read only a pasted key, and an environment key is not used.
+T5_SHARED_R <- file.path("R", c("shell.R", "fields.R", "chat.R", "llm.R", "report.R"))
+env_lines <- unlist(purrr::map(setdiff(code_files, T5_SHARED_R), function(f) {
   txt = readLines(f, warn = FALSE, encoding = "UTF-8")
   at = grep("ANTHROPIC_API_KEY", txt, fixed = TRUE)
   ok_line = grepl("^\\s*#", txt[at]) & grepl("ignored", txt[at], fixed = TRUE)
   if (any(!ok_line)) paste0(f, ":", at[!ok_line])
 }))
-check(paste0("ANTHROPIC_API_KEY appears in app.R and R/ only in a comment saying it is ignored",
+old_env <- Sys.getenv("ANTHROPIC_API_KEY", unset = NA)
+Sys.setenv(ANTHROPIC_API_KEY = "env-key-should-be-ignored")
+t5_env_key <- tryCatch(key_in_force("no-such-session"), error = function(e) "error")
+if (is.na(old_env)) Sys.unsetenv("ANTHROPIC_API_KEY") else Sys.setenv(ANTHROPIC_API_KEY = old_env)
+check(paste0("ANTHROPIC_API_KEY appears in app.R and chaRt's own R/ files only in a comment saying it is ignored, and the shared chat's key (APP_LLM, key_var empty) is never one from the environment",
              if (length(env_lines)) paste0(" (", paste(env_lines, collapse = "; "), ")")),
-      !length(env_lines))
+      !length(env_lines) && identical(APP_LLM$key_var, "") && !identical(t5_env_key, "env-key-should-be-ignored") && !nzchar(t5_env_key %||% ""))
 
 
 # ---- data files: read, profile, codebook ------------------------------------------
@@ -1002,7 +1037,7 @@ if (!inherits(rfiles, "error")) {
 # Phase 11: the manager's design reflex file and the design skills (not ours to edit), with the checksum this test holds (sha256, line endings
 #   normalised, as for the reflex files). Update it here when the manager sends a new copy.
 MANAGER_FILE_SHA <- c(
-  "www/reflexes/design.md" = "71094f87d90516f907208179414cf4c466d130d0dc1aa13fc3f15f03c461d6a5",
+  "www/chart_calls/design.md" = "71094f87d90516f907208179414cf4c466d130d0dc1aa13fc3f15f03c461d6a5",
   "www/skills/README.md" = "6ec60afd19f2aec5fe83a4c4e5b60aa928ce18dcf7b02c9124dc6bbde3c9795a",
   "www/skills/editorial.md" = "53f340b2f766ad9ee1e0c57c3f1d4c9f9c7c8b05e7284bbe1b5b136af035ad99")
 manager_sha <- purrr::map_chr(names(MANAGER_FILE_SHA), function(f) {
@@ -1010,7 +1045,7 @@ manager_sha <- purrr::map_chr(names(MANAGER_FILE_SHA), function(f) {
   b = readBin(f, "raw", file.size(f))
   digest::digest(b[b != as.raw(13)], algo = "sha256", serialize = FALSE)
 })
-check(paste0("11-0: the manager's design files (www/reflexes/design.md, www/skills/README.md, www/skills/editorial.md) have the checksums this test holds",
+check(paste0("11-0: the manager's design files (www/chart_calls/design.md, www/skills/README.md, www/skills/editorial.md) have the checksums this test holds",
              if (any(is.na(manager_sha) | manager_sha != MANAGER_FILE_SHA)) paste0(" (changed or missing: ", paste(names(MANAGER_FILE_SHA)[is.na(manager_sha) | manager_sha != MANAGER_FILE_SHA], collapse = ", "), ")")),
       identical(unname(manager_sha), unname(MANAGER_FILE_SHA)))
 
@@ -1124,8 +1159,8 @@ check("spec_reference() is plain text with no R syntax, under 5,000 characters",
 
 # ---- Phase 3: the two calls, with stand-in replies -----------------------------------------------
 
-# A stand-in for llm_json(): it hands back the next canned reply, read and checked the way
-#   llm_json() reads and checks one (parse_json_block(), then validate), and keeps what it was sent.
+# A stand-in for chart_llm_json(): it hands back the next canned reply, read and checked the way
+#   chart_llm_json() reads and checks one (chart_parse_json_block(), then validate), and keeps what it was sent.
 #   No model is called.
 stand_in <- function(replies) {
   env = new.env()
@@ -1134,7 +1169,7 @@ stand_in <- function(replies) {
     i = length(env$sent) + 1L
     env$sent[[i]] = list(user = user, system = system_prompt)
     raw = replies[[min(i, length(replies))]]
-    obj = parse_json_block(raw)
+    obj = chart_parse_json_block(raw)
     if (!is.null(validate)) validate(obj)
     list(obj = obj, raw = raw, finish = "success", tokens = c(100, 20, 0), seconds = 0.1)
   }
@@ -1167,7 +1202,7 @@ if (!is.null(ball_g)) {
         length(si$sent) == 1L && nrow(lab$calls) == 1L && identical(si$sent[[1]]$system, assemble_system("label")) &&
           grepl(paste0("Detail:\n", codebook_detail(b_cb, b_names[1])), si$sent[[1]]$user, fixed = TRUE) &&
           grepl(codebook_detail(b_cb, b_names[44]), si$sent[[1]]$user, fixed = TRUE))
-  lab_bad <- tryCatch(label_columns(b_cb, ask = function(...) llm_json(..., key = "stand-in", max_times = 1L,
+  lab_bad <- tryCatch(label_columns(b_cb, ask = function(...) chart_llm_json(..., key = "stand-in", max_times = 1L,
                                                                         complete = function(...) "I would label these columns as follows: Position is the position.")),
                       error = function(e) e)
   check("label_columns(): a reply that is not JSON gives one plain sentence and changes nothing",
@@ -1226,7 +1261,7 @@ if (!is.null(ball_g)) {
         length(r_none$charts) == 1L && isTRUE(r_none$charts[[1]]$exploratory) &&
           grepl(paste0("\n\nANALYST: ", SUGGEST_MESSAGE, "\n\n"), si_none$sent[[1]]$user, fixed = TRUE))
 
-  r_junk <- turn_of("Positions", list(ask = function(...) llm_json(..., key = "stand-in", max_times = 1L,
+  r_junk <- turn_of("Positions", list(ask = function(...) chart_llm_json(..., key = "stand-in", max_times = 1L,
                                                                     complete = function(...) "Here are some charts I would draw.")))
   check("chat_turn(): a reply that is not JSON gives one plain sentence and no charts",
         identical(r_junk$kind, "failed") && identical(r_junk$text, CHAT_FAILED) && !length(r_junk$charts) && nrow(r_junk$calls) == 1L && !r_junk$calls$ok)
@@ -1505,7 +1540,7 @@ if (!is.null(ball_g)) {
         identical(both$r$kind, "failed") && identical(both$r$text, CHAT_NOT_ONE) && identical(both$r$chart, chart0) &&
           identical(none$r$kind, "failed") && identical(none$r$text, CHAT_NOT_ONE) && length(both$si$sent) == 1L)
   junk_r <- chat_turn("make it a dot plot", list(chart0), "c1", ball_g$cb, ball_g$data,
-                      ask = function(...) llm_json(..., key = "stand-in", max_times = 1L, complete = function(...) "Sure, a dot plot."))
+                      ask = function(...) chart_llm_json(..., key = "stand-in", max_times = 1L, complete = function(...) "Sure, a dot plot."))
   check("4-C: chat_turn(): a reply that is not JSON gives one sentence and leaves the chart unchanged",
         identical(junk_r$kind, "failed") && identical(junk_r$text, CHAT_FAILED) && identical(junk_r$chart, chart0) && nrow(junk_r$calls) == 1L)
 }
@@ -1694,7 +1729,7 @@ stand_by <- function(reply) {
     i = length(env$sent) + 1L
     env$sent[[i]] = list(user = user, system = system_prompt)
     raw = reply(user, i)
-    obj = parse_json_block(raw)
+    obj = chart_parse_json_block(raw)
     if (!is.null(validate)) validate(obj)
     list(obj = obj, raw = raw, finish = "success", tokens = c(100, 20, 50), seconds = 0.1)
   }
@@ -1910,8 +1945,8 @@ if (!is.null(ball_g)) {
   k_tell_still <- b6_run(list(list(tell = "The file has 9,999 rows."), list(tell = "The file has 8,888 rows.")), "what is in this file?")
   check("6-B 7: tell still wrong after the repair: no second repair; the text is returned with the numbers in problems for the warning line",
         identical(k_tell_still$r$kind, "tell") && length(k_tell_still$si$sent) == 2L && identical(k_tell_still$r$problems, "8,888") &&
-          identical(k_tell_still$r$text, "The file has 8,888 rows.") && grepl("Not every number here", chat_reply_text(k_tell_still$r), fixed = TRUE) &&
-          grepl(md_text("8,888"), chat_reply_text(k_tell_still$r), fixed = TRUE) && !grepl("Not every number", chat_reply_text(k_tell$r), fixed = TRUE))
+          identical(k_tell_still$r$text, "The file has 8,888 rows.") && grepl("Not every number here", reply_plain(k_tell_still$r), fixed = TRUE) &&
+          grepl("8,888", reply_plain(k_tell_still$r), fixed = TRUE) && !grepl("Not every number", reply_plain(k_tell$r), fixed = TRUE))
   k_tell_down <- b6_run(list(list(tell = "The file has 9,999 rows."), "not json at all"), "what is in this file?")
   check("6-B 8: tell wrong and the repair call fails: the first text is returned with its numbers in problems",
         identical(k_tell_down$r$kind, "tell") && identical(k_tell_down$r$text, "The file has 9,999 rows.") && identical(k_tell_down$r$problems, "9,999") &&
@@ -2093,10 +2128,16 @@ local({
 c6_read <- reread_data(c6_path, "sales.csv", character())
 c6_cb <- c6_read$codebook                     # row_is blank: not ready
 c6_cb_ready <- utils::modifyList(c6_cb, list(row_is = "one order"))
+# T5: the file field is set and confirmed, as the upload does (mod_data_server), so that row_unit, which needs it, can be proposed.
+t5_fields <- function(name) {
+  f = fields_init(APP_FIELDS)
+  f$file = list(value = name, status = "confirmed", by = "analyst", basis = NULL)
+  f
+}
 c6_state <- function(cb = c6_cb_ready, read = c6_read)
   shiny::reactiveValues(key_version = 0L, data = read$read$data, problems = read$read$problems, profile = read$profile, codebook = cb,
                         path = c6_path, calls = NULL, charts = list(), canvas = character(0), stories = list(),
-                        palette = chart_palette_default())
+                        palette = chart_palette_default(), fields = t5_fields("sales.csv"), upload = list(name = "sales.csv", path = c6_path))
 c6_set <- function(session, id, what, value) do.call(session$setInputs, stats::setNames(list(value), paste0(id, "_", what)))
 
 c6_bar <- list(family = "bar", x = "region", fn = "count", title = "Orders by region")
@@ -2139,31 +2180,46 @@ a_out <- new.env()
 shiny::testServer(mod_explore_server, args = list(state = a_state, ask = a_si$ask), {
   session$flushReact()
   first <- made$log
-  a_out$read <- length(first) == 2L && grepl(paste0("Read ", md_text("sales.csv"), ": 240 rows, 5 columns."), first[[1]]$content, fixed = TRUE) &&
+  a_out$read <- length(first) == 2L && grepl(paste0("Read ", "sales.csv", ": 240 rows, 5 columns."), first[[1]]$content, fixed = TRUE) &&
     grepl("Column units is mostly numbers", first[[1]]$content, fixed = TRUE) &&
-    grepl(paste0("<span class=\"suggestion submit\" data-suggestion=\"Treat &#39;N/A&#39; as missing\">", md_text("Treat 'N/A' as missing"), "</span>"), first[[1]]$content, fixed = TRUE) &&
-    grepl("Label the columns", first[[2]]$content, fixed = TRUE) && grepl("class=\"suggestion submit\"", first[[2]]$content, fixed = TRUE) &&
+    identical(first[[1]]$suggestions, "Treat 'N/A' as missing") && identical(chart_offers(a_state)$missing, "N/A") &&
+    grepl("Next, the data dictionary", first[[2]]$content, fixed = TRUE) && identical(first[[2]]$suggestions, SETUP_LABEL) &&
     length(a_si$sent) == 0L && is.null(a_state$calls) && identical(treat(), "N/A")
   data_before <- a_state$data
-  session$setInputs(chat_user_input = "Treat 'N/A' as missing")
-  a_out$treat <- identical(missing_codes(a_state$codebook), "N/A") && is.numeric(a_state$data$units) && !identical(a_state$data, data_before) &&
+  # T5: a press proposes the value on missing_codes as the analyst's; nothing is read until Confirm. The Charts tab's reader
+  #   (mod_data_server, T5-7) then reads the file again with the applied value; here that read is put in the state as it does.
+  chart_says(state, session, "Treat 'N/A' as missing", who = "suggestion")
+  a_out$proposed <- identical(field_slot(a_state, "missing_codes")$status, "proposed") && identical(field_slot(a_state, "missing_codes")$value, "N/A") &&
+    identical(a_state$data, data_before) && !length(applied_missing(a_state)) && grepl("Press Confirm on The file card", made$log[[3]]$content, fixed = TRUE)
+  field_confirm(a_state, APP_FIELDS, "missing_codes")
+  a_reread <- reread_data(c6_path, "sales.csv", applied_missing(a_state), old = a_state$codebook, encoding = a_state$codebook$encoding)
+  a_state$data <- a_reread$read$data; a_state$problems <- a_reread$read$problems; a_state$profile <- a_reread$profile; a_state$codebook <- a_reread$codebook
+  session$flushReact()
+  a_out$treat <- isTRUE(a_out$proposed) && identical(missing_codes(a_state$codebook), "N/A") && is.numeric(a_state$data$units) && !identical(a_state$data, data_before) &&
     sum(is.na(a_state$data$units)) == 3L && length(a_si$sent) == 0L && is.null(a_state$calls) && length(treat()) == 0L &&
-    grepl(paste0("Read ", md_text("sales.csv"), " again with '", md_text("N/A"), "' as missing: 240 rows, 5 columns."), made$log[[3]]$content, fixed = TRUE) &&
-    length(made$log) == 4L && grepl("Label the columns", made$log[[4]]$content, fixed = TRUE) &&
+    grepl(paste0("Read ", "sales.csv", " again with '", "N/A", "' as missing: 240 rows, 5 columns."), made$log[[4]]$content, fixed = TRUE) &&
+    length(made$log) == 5L && identical(made$log[[5]]$suggestions, SETUP_LABEL) &&
     identical(a_state$codebook$columns[[1]]$label, "region") && identical(a_state$codebook$row_is, "")
-  session$setInputs(chat_user_input = "Label the columns")
+  chart_says(state, session, "Label the columns")
   lab <- made$log[[length(made$log)]]$content
   a_out$label <- length(a_si$sent) == 1L && nrow(a_state$calls) == 1L && identical(a_state$calls$call, "label") &&
     identical(a_state$codebook$columns[[1]]$label, "Label of region") && identical(a_state$codebook$columns[[1]]$label_source, "ai_guess") &&
-    grepl("5 labels were proposed, 1 of them marked 'check this'.", lab, fixed = TRUE) && grepl("#open-data-page", lab, fixed = TRUE) &&
-    grepl("You can edit it on the Data page.", lab, fixed = TRUE) && grepl("data-suggestion=\"A row is one order\"", lab, fixed = TRUE) &&
-    identical(a_state$codebook$row_is, "") && !isTRUE(ready())
-  session$setInputs(chat_user_input = "A row is one order")
-  a_out$row <- length(a_si$sent) == 1L && identical(a_state$codebook$row_is, "one order") && isTRUE(ready()) &&
+    grepl("5 labels were proposed, 1 of them marked 'check this'.", lab, fixed = TRUE) && grepl("in the data dictionary on the Charts tab", lab, fixed = TRUE) &&
+    grepl("write your own on the What one row is card", lab, fixed = TRUE) && identical(made$log[[length(made$log)]]$suggestions, "A row is one order") &&
+    identical(chart_offers(a_state)$row, "one order") && identical(a_state$codebook$row_is, "") && !isTRUE(ready())
+  # T5: the row guess pressed is proposed on row_unit; the dictionary says it once confirmed (mod_data_server writes the applied value
+  #   to it, T5-8; here that write is done as it does).
+  chart_says(state, session, "A row is one order", who = "suggestion")
+  a_row_proposed <- identical(field_slot(a_state, "row_unit")$status, "proposed") && !isTRUE(ready()) &&
+    grepl("Press Confirm on the What one row is card", made$log[[length(made$log)]]$content, fixed = TRUE)
+  field_confirm(a_state, APP_FIELDS, "row_unit")
+  a_cb <- a_state$codebook; a_cb$row_is <- field_value(a_state, "row_unit"); a_state$codebook <- a_cb
+  session$flushReact()
+  a_out$row <- a_row_proposed && length(a_si$sent) == 1L && identical(a_state$codebook$row_is, "one order") && isTRUE(ready()) &&
     startsWith(made$log[[length(made$log)]]$content, SETUP_READY) && nrow(a_state$calls) == 1L
   # now questions: the last exchange is the analyst's message and the model's reply, never a setup line
-  session$setInputs(chat_user_input = "How many orders in each region?")
-  session$setInputs(chat_user_input = "Orders by channel too")
+  chart_says(state, session, "How many orders in each region?")
+  chart_says(state, session, "Orders by channel too")
   users <- purrr::map_chr(c6_chat_calls(a_si), "user")
   setup_lines <- c("Read sales.csv", "Treat 'N/A'", "Treat &#39;N/A&#39;", "stands for missing", "Label the columns", "Next, the data dictionary",
                    SETUP_READY, "A row is one order", "labels were proposed", "Start on the Data page", "Open the Data page")
@@ -2176,11 +2232,11 @@ shiny::testServer(mod_explore_server, args = list(state = a_state, ask = a_si$as
 })
 check("6-C 2: a file read says 'Read <file>: n rows, m columns.', the problems, a clickable suggestion for each value that may mean missing and the Label button, with no model call",
       isTRUE(a_out$read))
-check("6-C 3: 'Treat N/A as missing' (a click is the text sent) reads the file again with it, says so, makes no model call and does not go to the model",
+check("6-C 3: 'Treat N/A as missing' (a click is the text sent) proposes it on the file card and reads nothing; confirmed, the file is read again with it and the chat says so; no model call, and it does not go to the model",
       isTRUE(a_out$treat))
-check("6-C 4: 'Label the columns' makes exactly one label call, applies the labels, says how many were proposed and how many say 'check this', links to the Data page and offers the row guess",
+check("6-C 4: 'Label the columns' makes exactly one label call, applies the labels, says how many were proposed and how many say 'check this', points to the Charts tab and offers the row guess (recorded as R's offer)",
       isTRUE(a_out$label))
-check("6-C 5: 'A row is <guess>' sets row_is with no call, and the line 'Ask a question about your data, or press Suggest charts.' follows",
+check("6-C 5: 'A row is <guess>' proposes it on the What one row is card with no call; confirmed, the dictionary says it and the line 'Ask a question about your data, or press Suggest charts.' follows",
       isTRUE(a_out$row))
 check("6-C 6: LAST EXCHANGE is only the analyst's last message and the reply to it; none of R's setup lines is in any message sent to the model",
       isTRUE(a_out$last) && identical(a_out$calls_n, 3L))
@@ -2204,7 +2260,7 @@ shiny::testServer(mod_explore_server, args = list(state = b_state, ask = b_ask),
   last_ids <- function() sent_ids(b_si$sent[[sent_n()]]$user)
 
   # the ready message and the canvas before anything is drawn
-  b_out$ready <- length(made$log) == 2L && grepl(paste0("Read ", md_text("sales.csv"), ": 240 rows, 5 columns."), made$log[[1]]$content, fixed = TRUE) &&
+  b_out$ready <- length(made$log) == 2L && grepl(paste0("Read ", "sales.csv", ": 240 rows, 5 columns."), made$log[[1]]$content, fixed = TRUE) &&
     startsWith(made$log[[2]]$content, SETUP_READY) && sent_n() == 0L && grepl("No charts yet", html("cards"), fixed = TRUE)
   boxes <- html("boxes")
   # Phase 10 Part D: a strip of key numbers, plain statements, no value boxes
@@ -2214,10 +2270,10 @@ shiny::testServer(mod_explore_server, args = list(state = b_state, ask = b_ask),
     !grepl("240 rows|5 columns", boxes) && lengths(gregexpr("class=\"key-label\"", boxes, fixed = TRUE)) == 3L
 
   # a question adds cards, newest first
-  session$setInputs(chat_user_input = "How many orders in each region?")
+  chart_says(state, session, "How many orders in each region?")
   after_q1 <- b_state$canvas
   say1 <- made$log[[length(made$log)]]$content
-  session$setInputs(chat_user_input = "Orders by channel too")
+  chart_says(state, session, "Orders by channel too")
   b_out$cards <- identical(after_q1, c("c1", "c2")) && identical(b_state$canvas, c("c3", "c1", "c2")) &&
     identical(b_state$charts$c1$spec$family, "bar") && identical(b_state$charts$c2$spec$family, "histogram") &&
     identical(b_state$charts$c3$spec$title, "Orders by channel") && sent_n() == 2L && calls_n() == 2L && !isTRUE(b_state$charts$c1$exploratory) &&
@@ -2256,15 +2312,15 @@ shiny::testServer(mod_explore_server, args = list(state = b_state, ask = b_ask),
 
   # selecting then changing replaces that card's chart and pushes the old spec; the others are untouched
   c2_before <- b_state$charts$c2; c3_before <- b_state$charts$c3
-  session$setInputs(chat_user_input = "make it a dot plot")
+  chart_says(state, session, "make it a dot plot")
   sent_change <- b_si$sent[[sent_n()]]$user
   c1_changed <- b_state$charts$c1
   b_out$change <- identical(c1_changed$spec$family, "dot") && length(c1_changed$history) == 1L && identical(c1_changed$history[[1]]$family, "bar") &&
     identical(b_state$charts$c2, c2_before) && identical(b_state$charts$c3, c3_before) && identical(b_state$canvas, c("c3", "c1", "c2")) &&
-    grepl("<SELECTED>\nc1\nCURRENT SPEC", sent_change, fixed = TRUE) && grepl(md_text("Now a dot plot."), made$log[[length(made$log)]]$content, fixed = TRUE) &&
+    grepl("<SELECTED>\nc1\nCURRENT SPEC", sent_change, fixed = TRUE) && grepl("Now a dot plot.", made$log[[length(made$log)]]$content, fixed = TRUE) &&
     identical(selected(), "c1") && !grepl("disabled[^>]*c1_undo", html("c1_card")) && grepl("Orders by region, as dots", html("c1_card"), fixed = TRUE)
   # a charts reply with a chart selected leaves it untouched
-  session$setInputs(chat_user_input = "show channels as well")
+  chart_says(state, session, "show channels as well")
   b_out$untouched <- identical(b_state$charts$c1, c1_changed) && identical(b_state$canvas, c("c4", "c3", "c1", "c2")) &&
     identical(b_state$charts$c4$spec$title, "Orders by channel, again") && identical(selected(), "c1") &&
     grepl("<SELECTED>\nc1\nCURRENT SPEC", b_si$sent[[sent_n()]]$user, fixed = TRUE)
@@ -2319,7 +2375,7 @@ shiny::testServer(mod_explore_server, args = list(state = b_state, ask = b_ask),
   c6_set(session, "c1", "headline", 1)
   n2 <- sent_n()
   story1_hash <- b_state$stories$c1$hash
-  session$setInputs(chat_user_input = "make it a dot plot")    # c1 is selected, changes again
+  chart_says(state, session, "make it a dot plot")    # c1 is selected, changes again
   marked <- html("c1_card")
   hl_before <- b_state$stories$c1$headline
   b_out$marked <- grepl(SUMMARY_STALE, marked, fixed = TRUE) && identical(b_state$stories$c1$headline, hl_before) &&
@@ -2328,7 +2384,7 @@ shiny::testServer(mod_explore_server, args = list(state = b_state, ask = b_ask),
   session$setInputs(write_headlines = 1)
   b_out$write <- sent_n() == n3 + 1L && identical(last_ids(), c("c4", "c3", "c1")) && !is.null(b_state$stories$c4) && !is.null(b_state$stories$c3) &&
     !grepl(SUMMARY_STALE, html("c1_card"), fixed = TRUE) && grepl("Wrote the headline and summary for 3 charts.", made$log[[length(made$log)]]$content, fixed = TRUE) &&
-    identical(made$log[[length(made$log) - 1L]], list(role = "user", content = "Write headlines")) &&
+    identical(made$log[[length(made$log) - 1L]][c("role", "content")], list(role = "user", content = "Write headlines")) &&
     identical(b_state$stories$c2$headline, "A different headline") && !any(purrr::map_lgl(c("c1", "c2", "c3", "c4"), function(i) needs_story(i)))
   n4 <- sent_n()
   session$setInputs(write_headlines = 2)
@@ -2351,7 +2407,7 @@ shiny::testServer(mod_explore_server, args = list(state = b_state, ask = b_ask),
   session$setInputs(suggest = 1)
   b_out$suggest <- identical(c6_msg(b_si$sent[[sent_n()]]$user), SUGGEST_MESSAGE) && isTRUE(b_state$charts[[b_state$canvas[1]]]$exploratory) &&
     grepl("Exploratory", html(paste0(b_state$canvas[1], "_card")), fixed = TRUE) &&
-    identical(made$log[[length(made$log) - 1L]], list(role = "user", content = "Suggest charts")) && !isTRUE(b_state$charts$c3$exploratory)
+    identical(made$log[[length(made$log) - 1L]][c("role", "content")], list(role = "user", content = "Suggest charts")) && !isTRUE(b_state$charts$c3$exploratory)
 
   # Style: no call; a palette change is kept
   n6 <- sent_n()
@@ -2382,7 +2438,7 @@ shiny::testServer(mod_explore_server, args = list(state = b_state, ask = b_ask),
   b_state$data <- other$read$data; b_state$codebook <- other_cb
   session$flushReact()
   b_out$fresh <- length(b_state$canvas) == 0L && length(b_state$charts) == 0L && length(b_state$stories) == 0L && is.null(selected()) && is.null(last()) &&
-    grepl("A different file was read", made$log[[1]]$content, fixed = TRUE) && grepl(paste0("Read ", md_text("other.csv"), ": 240 rows"), made$log[[2]]$content, fixed = TRUE) &&
+    grepl("A different file was read", made$log[[1]]$content, fixed = TRUE) && grepl(paste0("Read ", "other.csv", ": 240 rows"), made$log[[2]]$content, fixed = TRUE) &&
     startsWith(made$log[[3]]$content, SETUP_READY) && length(made$log) == 3L
 })
 check("6-C 7: the Explore server starts ready: the read line, then the 'ask a question' line; the canvas says there are no charts; a strip of three key numbers as plain statements (240 rows, 5 columns, the period of the time column)",
@@ -2410,7 +2466,7 @@ check("6-C 18: Write headlines sends one call with only the charts that have non
 check("6-C 19: Undo on a chart whose text was written marks it changed since it was written; Headline on it writes again and clears the mark",
       isTRUE(b_out$undo_marked) && isTRUE(b_out$rewrite))
 check("6-C 20: Interactive swaps in the girafe output (the button then says Static) and Code opens its dialog, neither with a call", isTRUE(b_out$views))
-check("6-C 21: Suggest charts sends exactly the suggestion message, its charts are exploratory, and the click shows as the analyst's line in the chat", isTRUE(b_out$suggest))
+check("6-C 21: Suggest charts sends exactly the suggestion message, its charts are exploratory, and the press is logged as the analyst's (a control, T5)", isTRUE(b_out$suggest))
 check("6-C 22: Style: a palette chosen in its dialog is kept and shared through state, with no call", isTRUE(b_out$style))
 check("6-C 23: Remove takes the chart off the canvas, state and stories; removing the selected chart clears the selection, removing another keeps it", isTRUE(b_out$remove))
 check("6-C 24: every model call ran with the busy flag set and it is clear afterwards, each start logged with its end", isTRUE(b_out$busy) && b_out$busy_n >= 8L)
@@ -2424,22 +2480,30 @@ k_state <- c6_state()
 k_out <- new.env()
 shiny::testServer(mod_explore_server, args = list(state = k_state), {
   session$flushReact()
-  session$setInputs(chat_user_input = "How many orders in each region?")
+  k_tells0 <- length(shiny::isolate(k_state$chat_tells))
+  k_own <- chart_says(state, session, "How many orders in each region?")
   asked <- made$log[[length(made$log)]]$content
+  k_told <- shiny::isolate(k_state$chat_tells)
   session$setInputs(suggest = 1)
+  suggested <- made$log[[length(made$log)]]$content
   session$setInputs(write_headlines = 1)
-  k_out$ok <- grepl("needs a key", asked, fixed = TRUE) && grepl(KEY_HINT, asked, fixed = TRUE) && length(k_state$canvas) == 0L &&
-    is.null(k_state$calls) && length(made$busy_log) == 6L
+  written <- made$log[[length(made$log)]]$content
+  # T5 (answers_T5a, ruling 4): chaRt's own turn says the key is missing in the shared chat's words, CHAT_NEEDS_KEY, with no call;
+  #   it is chaRt's turn (not NULL), so the interviewer is not asked either; and the two buttons are logged as the analyst's controls.
+  k_out$ok <- !is.null(k_own) && identical(asked, CHAT_NEEDS_KEY) && identical(unlist(k_told[[length(k_told)]]$text), CHAT_NEEDS_KEY) &&
+    length(k_told) == k_tells0 + 1L && identical(suggested, CHAT_NEEDS_KEY) && identical(written, CHAT_NEEDS_KEY) && length(k_state$canvas) == 0L &&
+    is.null(k_state$calls) && length(made$busy_log) == 6L && is.null(shiny::isolate(k_state$chat_calls)) &&
+    identical(purrr::map_chr(shiny::isolate(k_state$controls), "what"), c("Suggest charts", "Write headlines"))
 })
 # Label the columns is on offer only while the data dictionary is not ready, so its own server starts with a file that has no row sentence.
 kl_state <- c6_state(cb = c6_cb)
 shiny::testServer(mod_explore_server, args = list(state = kl_state), {
   session$flushReact()
-  session$setInputs(chat_user_input = "Label the columns")
-  k_out$ok <- isTRUE(k_out$ok) && grepl("Labelling needs a key", made$log[[length(made$log)]]$content, fixed = TRUE) && is.null(kl_state$calls) &&
+  chart_says(state, session, "Label the columns")
+  k_out$ok <- isTRUE(k_out$ok) && identical(made$log[[length(made$log)]]$content, CHAT_NEEDS_KEY) && is.null(kl_state$calls) &&
     length(made$busy_log) == 2L
 })
-check("6-C 26: with no key a question, Suggest charts, Write headlines and Label the columns make no call and say a key is needed", isTRUE(k_out$ok) && identical(.llm_state$calls, k_calls))
+check("6-C 26: with no key a question (chaRt's own turn), Suggest charts, Write headlines and Label the columns make no call and say the key is missing in the shared chat's words (CHAT_NEEDS_KEY); the two buttons are logged as the analyst's", isTRUE(k_out$ok) && identical(.llm_state$calls, k_calls))
 
 # Before the file is read, and before the dictionary says what a row is.
 n_out <- new.env()
@@ -2449,48 +2513,49 @@ n_si <- stand_by(c6_reply)
 shiny::testServer(mod_explore_server, args = list(state = n_state, ask = n_si$ask), {
   session$flushReact()
   gate_none <- as.character(output$gate$html)
-  session$setInputs(chat_user_input = "How many orders in each region?")
-  said_none <- made$log[[length(made$log)]]$content
+  # T5: before the dictionary is ready a message that is no setup button is not chaRt's: its own turn returns NULL and the
+  #   shared chat's interviewer answers it (contract rule 10).
+  said_none <- chart_says(state, session, "How many orders in each region?")
   n_state$data <- c6_read$read$data; n_state$codebook <- c6_cb; n_state$problems <- c6_read$read$problems; n_state$path <- c6_path
   session$flushReact()
   gate_row <- as.character(output$gate$html)
-  session$setInputs(chat_user_input = "How many orders in each region?")
-  said_row <- made$log[[length(made$log)]]$content
-  n_out$ok <- grepl("Read a data file on the Data page first", gate_none, fixed = TRUE) && grepl("Read a data file on the Data page first", said_none, fixed = TRUE) &&
-    grepl("does not say what one row represents", gate_row, fixed = TRUE) && grepl("does not say what one row represents", said_row, fixed = TRUE) &&
+  said_row <- chart_says(state, session, "How many orders in each region?")
+  n_out$ok <- grepl("Choose a data file on The file card above first", gate_none, fixed = TRUE) && is.null(said_none) &&
+    grepl("does not say what one row represents", gate_row, fixed = TRUE) && is.null(said_row) &&
     length(n_si$sent) == 0L && length(n_state$canvas) == 0L && !any(grepl("_card", as.character(output$cards$html), fixed = TRUE))
 })
-check("6-C 27: before a file is read, and before the dictionary says what one row is, the canvas says what is missing and a question makes no call", isTRUE(n_out$ok))
+check("6-C 27: before a file is read, and before the dictionary says what one row is, the canvas says what is missing, and a question is not chaRt's (the interviewer answers it) and makes no chart call", isTRUE(n_out$ok))
 
 
 # ---- the screen builds ----------------------------------------------------------------------------------------------
 
 c6_ui <- as.character(mod_explore_ui("explore"))
-c6_page <- paste(as.character(app_ui("TEST BANNER", "office_logo.png", "An Office", "https://example.org/source")), collapse = "")
+c6_page <- paste(as.character(chart_page("TEST BANNER", "office_logo.png", "An Office", "https://example.org/source")), collapse = "")
 c6_nav_at <- regexpr("<nav", c6_page, fixed = TRUE)[1]
-check("6-C 28: the Explore UI renders with the chat (shinychat), the two always-present buttons under its input, the value boxes' place, the card area, a 38% sidebar that is always open, and the script that disables the call buttons",
-      grepl("<shiny-chat-container[^>]*id=\"explore-chat\"", c6_ui) && grepl("<shiny-chat-footer>", c6_ui, fixed = TRUE) &&
-        regexpr("explore-suggest", c6_ui, fixed = TRUE) > regexpr("<shiny-chat-footer>", c6_ui, fixed = TRUE) &&
+check("6-C 28: the canvas renders with no chat of its own (T5: the shared chat is docked beside it) and no sidebar, the two always-present buttons on its bar above the value boxes' place, the card area, and the script that disables the call buttons",
+      !grepl("shiny-chat-container", c6_ui, fixed = TRUE) && !grepl("bslib-sidebar-layout", c6_ui, fixed = TRUE) && grepl("chart-canvas-actions", c6_ui, fixed = TRUE) &&
+        regexpr("explore-suggest", c6_ui, fixed = TRUE) > regexpr("chart-canvas-actions", c6_ui, fixed = TRUE) &&
         regexpr("explore-write_headlines", c6_ui, fixed = TRUE) > regexpr("explore-suggest", c6_ui, fixed = TRUE) &&
+        regexpr("id=\"explore-boxes\"", c6_ui, fixed = TRUE) > regexpr("explore-write_headlines", c6_ui, fixed = TRUE) &&
         grepl(">Suggest charts<", c6_ui, fixed = TRUE) && grepl(">Write headlines<", c6_ui, fixed = TRUE) && grepl("id=\"explore-boxes\"", c6_ui, fixed = TRUE) &&
-        grepl("id=\"explore-cards\"", c6_ui, fixed = TRUE) && grepl("bslib-sidebar-layout", c6_ui, fixed = TRUE) && grepl("38%", c6_ui, fixed = TRUE) &&
+        grepl("id=\"explore-cards\"", c6_ui, fixed = TRUE) &&
         grepl("class=\"[^\"]*chart-call[^\"]*\"[^>]* id=\"explore-suggest\"", c6_ui) && grepl("class=\"[^\"]*chart-call[^\"]*\"[^>]* id=\"explore-write_headlines\"", c6_ui) &&
-        grepl("addCustomMessageHandler('chart-busy'", c6_ui, fixed = TRUE) && grepl("disabled = !!on", c6_ui, fixed = TRUE) &&
-        grepl("Start on the Data page", c6_ui, fixed = TRUE))
-check("6-C 29: the page is a navbar with the banner above it, the logo and title and the Source code link in the bar (one theme, no dark-mode switch), and four pages: Start here, Data, Explore, Methodology",
+        grepl("addCustomMessageHandler('chart-busy'", c6_ui, fixed = TRUE) && grepl("disabled = !!on", c6_ui, fixed = TRUE))
+check("6-C 29: the page is the shared shell's navbar with the banner above it, the logo and title and the Source code link in the bar (one theme, no dark-mode switch), and three pages: Start here, Charts, Methodology",
       c6_nav_at > 0 && regexpr("TEST BANNER", c6_page, fixed = TRUE)[1] < c6_nav_at && grepl("navbar", c6_page, fixed = TRUE) &&
-        identical(CHART_TABS, c("Start here", "Data", "Explore", "Methodology")) &&
+        identical(CHART_TABS, c("Start here", "Charts", "Methodology")) && identical(APP_TAB, CHART_TABS[2]) &&
         all(purrr::map_lgl(CHART_TABS, function(p) grepl(paste0("data-value=\"", p, "\""), c6_page, fixed = TRUE))) &&
         !grepl("data-value=\"Codebook\"", c6_page, fixed = TRUE) && !grepl("data-value=\"Report\"", c6_page, fixed = TRUE) &&
         grepl("href=\"https://example.org/source\"", c6_page, fixed = TRUE) && grepl("Source code", c6_page, fixed = TRUE) && !grepl("id=\"dark_mode\"", c6_page, fixed = TRUE) &&
         regexpr("Source code", c6_page, fixed = TRUE)[1] < regexpr("<div class=\"tab-content", c6_page, fixed = TRUE)[1] &&
         grepl("An Office", c6_page, fixed = TRUE) && grepl(">chaRt<", c6_page, fixed = TRUE))
-check("6-C 30: the Data page holds the data file and the data dictionary one under the other and says 'data dictionary'; the download is data_dictionary.yaml; no 'Codebook' tab or 'Report' page is left",
+check("6-C 30: the Charts tab holds the data file and then the data dictionary and says 'data dictionary'; the download is data_dictionary.yaml; no 'Codebook' tab or 'Report' page is left",
       grepl("Data file", c6_page, fixed = TRUE) && regexpr("Data file", c6_page, fixed = TRUE)[1] < regexpr(">Data dictionary<", c6_page, fixed = TRUE)[1] &&
         regexpr("id=\"data-file\"", c6_page, fixed = TRUE)[1] < regexpr("id=\"codebook-status\"", c6_page, fixed = TRUE)[1] &&
+        regexpr("id=\"codebook-status\"", c6_page, fixed = TRUE)[1] < regexpr("id=\"explore-cards\"", c6_page, fixed = TRUE)[1] &&
         grepl("a saved data_dictionary.yaml", c6_page, fixed = TRUE) && !grepl("Download codebook.yaml", c6_page, fixed = TRUE) &&
         !exists("mod_report_ui") && !exists("mod_report_server") && !exists("OLD_SCREEN_NEW_CHART") &&
-        all(c("mod_data_ui", "mod_codebook_ui", "mod_explore_ui", "start_ui", "later_ui") %in% ls(globalenv())))
+        all(c("mod_data_ui", "mod_codebook_ui", "mod_explore_ui", "chart_start_key", "chart_tab_ui", "later_ui") %in% ls(globalenv())))
 c6_dd <- new.env()
 local({
   st = shiny::reactiveValues(codebook = c6_cb_ready, data = c6_read$read$data)
@@ -2501,10 +2566,11 @@ local({
 check("6-C 31: the data dictionary's download button says data_dictionary.yaml and the file it saves is named that", grepl("Download data_dictionary.yaml", c6_dd$footer, fixed = TRUE) &&
         grepl("filename = \"data_dictionary.yaml\"", paste(deparse(mod_codebook_server), collapse = " "), fixed = TRUE) &&
         !grepl("\"codebook.yaml\"", paste(deparse(mod_codebook_server), collapse = " "), fixed = TRUE))
-check("6-C 32: chat_reply_text() adds a line for a chart that was not drawn, and the reply of a charts turn lists each say as a short list",
-      grepl(paste0("Chart 2 (Bad one) was not drawn: ", md_text("pie is not a family.")), chat_reply_text(list(kind = "charts", charts = list(list(spec = list(say = "By region."))), cannot = character(0),
+check("6-C 32: chat_reply_text() adds a line for a chart that was not drawn, and the reply of a charts turn gives one chart's say as a line and several as a short list",
+      grepl(paste0("Chart 2 (Bad one) was not drawn: ", "pie is not a family."), reply_plain(list(kind = "charts", charts = list(list(spec = list(say = "By region."))), cannot = character(0),
                                                                                               failed = list(list(number = 2L, spec = list(title = "Bad one"), sentences = "pie is not a family.")))), fixed = TRUE) &&
-        grepl("^- By region\\\\.\n\nAdded to the canvas.", chat_reply_text(list(kind = "charts", charts = list(list(spec = list(say = "By region."))), cannot = character(0), failed = list()))))
+        grepl("^By region\\.\n\nAdded to the canvas.", reply_plain(list(kind = "charts", charts = list(list(spec = list(say = "By region."))), cannot = character(0), failed = list()))) &&
+        grepl("^- By region\\.\n- By channel\\.\n\nAdded to the canvas.", reply_plain(list(kind = "charts", charts = list(list(spec = list(say = "By region.")), list(spec = list(say = "By channel."))), cannot = character(0), failed = list()))))
 
 
 # ---- Phase 6 D: what reaches the chat is escaped, setup texts are matched exactly, a data change marks the texts ------------
@@ -2543,7 +2609,8 @@ d6_cb_ready <- utils::modifyList(d6_cb, list(row_is = "one order"))
 d6_names <- names(d6_read$read$data)
 d6_state <- function(cb = d6_cb_ready, read = d6_read)
   shiny::reactiveValues(key_version = 0L, data = read$read$data, problems = read$read$problems, profile = read$profile, codebook = cb,
-                        path = d6_path, calls = NULL, charts = list(), canvas = character(0), stories = list(), palette = chart_palette_default())
+                        path = d6_path, calls = NULL, charts = list(), canvas = character(0), stories = list(), palette = chart_palette_default(),
+                        fields = t5_fields(cb$file), upload = list(name = cb$file, path = d6_path))
 d6_replies <- list(
   "q ask" = list(ask = paste("Pick one", d6_bad), `next` = list(d6_bad, "[go](javascript:alert(1))")),
   "q tell" = list(tell = paste("The file is", d6_bad)),
@@ -2588,60 +2655,65 @@ d1_si <- stand_by(d6_reply)
 d1_state <- d6_state(cb = d6_cb)
 d1_out <- new.env()
 shiny::testServer(mod_explore_server, args = list(state = d1_state, ask = d1_si$ask), {
+  mod_data_server("data", state)   # T5: the Charts tab's reader, which reads the file again once a value is confirmed
   session$flushReact()
-  m1 <- made$log[[1]]$content
+  m1 <- made$log[[1]]$shown
   offered <- d6_sugg(m1)
   d1_out$read <- length(made$log) == 2L && !grepl("<img", m1, fixed = TRUE) && !grepl("<u>", m1, fixed = TRUE) && !grepl("<i>", m1, fixed = TRUE) && d6_clean(m1) &&
     d6_n_spans(m1) == 3L && setequal(offered, treat_text(c(d6_odd1, d6_odd2, "N/A"))) && setequal(d6_shown(m1), offered) &&
     grepl(d6_file, d6_seen(m1), fixed = TRUE) && grepl(d6_units, d6_seen(m1), fixed = TRUE) && grepl(d6_odd1, d6_seen(m1), fixed = TRUE) &&
-    grepl(paste0("Read ", md_text(d6_file), ": 240 rows, 7 columns."), m1, fixed = TRUE) && d6_clean(made$log[[2]]$content) && !grepl("two", paste(offered, collapse = " "), fixed = TRUE) &&
+    grepl(paste0("Read ", d6_file, ": 240 rows, 7 columns."), d6_seen(m1), fixed = TRUE) && d6_clean(made$log[[2]]$shown) && !grepl("two", paste(offered, collapse = " "), fixed = TRUE) &&
     length(d1_si$sent) == 0L && is.null(d1_state$calls) && setequal(treat(), c(d6_odd1, d6_odd2, "N/A"))
   # the Treat button for the value with both quotes, then the one that is markup: each re-reads the file with exactly that value
   click2 <- offered[d6_shown(m1) == treat_text(d6_odd2)]
-  session$setInputs(chat_user_input = click2)
+  chart_says(state, session, click2, who = "suggestion")
+  t5_confirm(state, session, "missing_codes")
   d1_out$treat2 <- identical(click2, treat_text(d6_odd2)) && identical(missing_codes(d1_state$codebook), d6_odd2) &&
     sum(is.na(d1_state$data[[d6_units]])) == 2L && length(d1_si$sent) == 0L && is.null(d1_state$calls)
-  m3 <- made$log[[length(made$log) - 1L]]$content
+  m3 <- made$log[[length(made$log) - 1L]]$shown
   click1 <- d6_sugg(m3)[d6_shown(m3) == treat_text(d6_odd1)]
-  session$setInputs(chat_user_input = click1)
-  m4 <- made$log[[length(made$log) - 1L]]$content
+  chart_says(state, session, click1, who = "suggestion")
+  t5_confirm(state, session, "missing_codes")
+  m4 <- made$log[[length(made$log) - 1L]]$shown
   d1_out$treat1 <- identical(click1, treat_text(d6_odd1)) && setequal(missing_codes(d1_state$codebook), c(d6_odd2, d6_odd1)) &&
     sum(is.na(d1_state$data[[d6_units]])) == 4L && length(d1_si$sent) == 0L && !grepl("<img", m4, fixed = TRUE) && d6_clean(m4) &&
-    grepl(paste0("again with '", md_text(d6_odd1), "' as missing"), m4, fixed = TRUE) && grepl(d6_odd1, d6_seen(m4), fixed = TRUE) && identical(treat(), "N/A")
+    grepl(paste0("again with '", d6_odd1, "' as missing"), d6_seen(m4), fixed = TRUE) && grepl(d6_odd1, d6_seen(m4), fixed = TRUE) && identical(treat(), "N/A")
   # Label the columns, then the row guess, which is markup: the button sends exactly the guess
-  session$setInputs(chat_user_input = "Label the columns")
-  lab <- made$log[[length(made$log)]]$content
+  chart_says(state, session, "Label the columns")
+  lab <- made$log[[length(made$log)]]$shown
   d1_out$guess <- length(d1_si$sent) == 1L && d6_clean(lab) && !grepl("<b>", lab, fixed = TRUE) && identical(d6_sugg(lab), row_text(d6_guess)) &&
     identical(d6_shown(lab), row_text(d6_guess)) && !isTRUE(ready())
-  session$setInputs(chat_user_input = d6_sugg(lab))
-  d1_out$row <- identical(d1_state$codebook$row_is, d6_guess) && isTRUE(ready()) && length(d1_si$sent) == 1L && d6_clean(made$log[[length(made$log) - 1L]]$content)
+  chart_says(state, session, d6_sugg(lab), who = "suggestion")
+  t5_confirm(state, session, "row_unit")
+  d1_out$row <- identical(d1_state$codebook$row_is, d6_guess) && isTRUE(ready()) && length(d1_si$sent) == 1L && d6_clean(made$log[[length(made$log) - 1L]]$shown)
 
   # an analyst's own message that merely contains a setup text goes to the model; a setup text is acted on only while its button is on offer
   data0 <- d1_state$data; n0 <- length(d1_si$sent); log0 <- length(made$log)
-  session$setInputs(chat_user_input = "why does it say Treat 'N/A' as missing?")
+  chart_says(state, session, "why does it say Treat 'N/A' as missing?")
   d1_out$contains <- length(d1_si$sent) == n0 + 1L && identical(d1_state$data, data0) && identical(treat(), "N/A") && grepl("ANALYST: why does it say Treat 'N/A' as missing?\n", d1_si$sent[[n0 + 1L]]$user, fixed = TRUE)
-  session$setInputs(chat_user_input = "please Label the columns now")
-  session$setInputs(chat_user_input = paste("A row is", d6_guess, "or not?"))
+  chart_says(state, session, "please Label the columns now")
+  chart_says(state, session, paste("A row is", d6_guess, "or not?"))
   d1_out$contains2 <- length(d1_si$sent) == n0 + 3L && identical(d1_state$data, data0)
-  session$setInputs(chat_user_input = "Treat 'ZZ' as missing")
+  chart_says(state, session, "Treat 'ZZ' as missing")
   d1_out$unknown <- length(d1_si$sent) == n0 + 3L && identical(d1_state$data, data0) && identical(treat(), "N/A") && identical(missing_codes(d1_state$codebook), c(d6_odd2, d6_odd1)) &&
     grepl("No button offers 'ZZ' now", made$log[[length(made$log)]]$content, fixed = TRUE) && grepl("the model was not asked", made$log[[length(made$log)]]$content, fixed = TRUE)
-  session$setInputs(chat_user_input = "Treat 'N/A' as missing")
+  chart_says(state, session, "Treat 'N/A' as missing")
+  t5_confirm(state, session, "missing_codes")
   data1 <- d1_state$data
   d1_out$offered_works <- !identical(data1, data0) && is.numeric(data1[[d6_units]]) && length(d1_si$sent) == n0 + 3L && length(treat()) == 0L
-  session$setInputs(chat_user_input = "Treat 'N/A' as missing")
-  d1_out$gone <- identical(d1_state$data, data1) && length(d1_si$sent) == n0 + 3L && grepl(paste0("No button offers '", md_text("N/A"), "' now"), made$log[[length(made$log)]]$content, fixed = TRUE)
+  chart_says(state, session, "Treat 'N/A' as missing")
+  d1_out$gone <- identical(d1_state$data, data1) && length(d1_si$sent) == n0 + 3L && grepl(paste0("No button offers '", "N/A", "' now"), made$log[[length(made$log)]]$content, fixed = TRUE)
   calls0 <- nrow(d1_state$calls)
-  session$setInputs(chat_user_input = "Label the columns")
+  chart_says(state, session, "Label the columns")
   d1_out$label_gone <- nrow(d1_state$calls) == calls0 && length(d1_si$sent) == n0 + 3L && grepl("not on offer now", made$log[[length(made$log)]]$content, fixed = TRUE)
-  session$setInputs(chat_user_input = row_text(d6_guess))
+  chart_says(state, session, row_text(d6_guess))
   d1_out$row_gone <- length(d1_si$sent) == n0 + 3L && identical(d1_state$codebook$row_is, d6_guess) && grepl("That row guess is not on offer now", made$log[[length(made$log)]]$content, fixed = TRUE)
 })
 check("6-D 2: a file name, a column name, a value and a problem line that are markup arrive as visible text, the three Treat suggestions are the only spans, and what each sends is the exact text",
       isTRUE(d1_out$read))
-check("6-D 3: the Treat button for a value holding a single and a double quote, and for the value '\"><img src=x onerror=1>', re-reads the file with exactly that value, with no model call",
+check("6-D 3: the Treat button for a value holding a single and a double quote, and for the value '\"><img src=x onerror=1>', proposes exactly that value, and confirmed the file is read again with it, with no model call",
       isTRUE(d1_out$treat2) && isTRUE(d1_out$treat1))
-check("6-D 4: a row guess that is markup arrives as visible text and its button sets row_is to exactly the guess", isTRUE(d1_out$guess) && isTRUE(d1_out$row))
+check("6-D 4: a row guess that is markup arrives as visible text and its button proposes exactly the guess, which confirmed is the dictionary's row_is", isTRUE(d1_out$guess) && isTRUE(d1_out$row))
 check("6-D 5: an analyst's own message that merely contains a setup text ('why does it say Treat ... as missing?', 'please Label the columns now', 'A row is ... or not?') goes to the model, and changes nothing",
       isTRUE(d1_out$contains) && isTRUE(d1_out$contains2))
 check("6-D 6: a Treat text for a value the file does not hold does nothing and says so, with no model call; the same text for a value already treated, the label text once labelled, and a row guess no longer on offer, the same",
@@ -2654,15 +2726,15 @@ d2_state <- d6_state()
 d2_out <- new.env()
 shiny::testServer(mod_explore_server, args = list(state = d2_state, ask = d2_si$ask), {
   session$flushReact()
-  last_msg <- function() made$log[[length(made$log)]]$content
-  ask_msg <- function(q) { session$setInputs(chat_user_input = q); last_msg() }
+  last_msg <- function() made$log[[length(made$log)]]$shown   # T5: the markdown the shared chat is sent
+  ask_msg <- function(q) { chart_says(state, session, q); last_msg() }
   a <- ask_msg("q ask")
   d2_out$ask <- d6_clean(a) && d6_n_spans(a) == 2L && identical(d6_sugg(a), c(d6_bad, "[go](javascript:alert(1))")) && identical(d6_shown(a), c(d6_bad, "[go](javascript:alert(1))")) &&
     grepl(paste("Pick one", d6_bad), d6_seen(sub("\n\n- .*$", "", a)), fixed = TRUE) && !grepl("data-suggestion=\"x\"", a, fixed = TRUE)
   t <- ask_msg("q tell")
   d2_out$tell <- !grepl("<", t, fixed = TRUE) && identical(d6_seen(t), paste("The file is", d6_bad))
   ch <- ask_msg("q charts")
-  d2_out$charts <- !grepl("<", ch, fixed = TRUE) && lengths(gregexpr(md_text(d6_bad), ch, fixed = TRUE)) == 2L && grepl("Added to the canvas.", ch, fixed = TRUE) &&
+  d2_out$charts <- !grepl("<", ch, fixed = TRUE) && lengths(gregexpr(md_text(d6_bad), ch, fixed = TRUE)) == 2L && grepl("Added to the canvas.", d6_seen(ch), fixed = TRUE) &&
     identical(d2_state$charts$c1$spec$title, "<b>Bars</b> by region")
   cn <- ask_msg("q cannot")
   d2_out$cannot <- !grepl("<", cn, fixed = TRUE) && identical(d6_seen(cn), d6_bad)
@@ -2694,7 +2766,7 @@ shiny::testServer(mod_explore_server, args = list(state = d3_state, ask = d3_si$
   session$flushReact()
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
   png_digest <- function(id) digest::digest(output[[paste0(id, "_static")]]$src)
-  session$setInputs(chat_user_input = "q hist")
+  chart_says(state, session, "q hist")
   session$setInputs(write_headlines = 1)
   ids <- d3_state$canvas
   before <- png_digest("c1")
@@ -2755,13 +2827,13 @@ check("6-D 17: an e-mail address arrives with no link, and reads as it was (the 
       d7_form("write a.b@evil.test now") && d7_form("X@Y.ORG, and c_d+e@f.g.test") && identical(md_text("a@b"), "a<span>@</span>b") &&
         !grepl("[^ -~]", md_text("a@b http://x.test www.y.test")))
 
-# ---- every text that reaches chat_append_message() was made safe ----------------------------------------------------------------
+# ---- every text that reaches the chat is made safe (T5: rewritten) -------------------------------------------------------------
 #
-# R/ui.R is read as code. Exactly one chat_append_message() call exists in R/ and app.R, inside say(), and it sends what say() built from its
-#   `text` and its suggestions. Every say() call's text must be built only from: a string, a SETUP_* constant or one of the named symbols below,
-#   md_text(), the helpers that call md_text() (chat_reply_text(), story_line()), numbers (format_num(), length(), nrow(), ncol()), and
-#   paste(), paste0(), c(), if and ( over those. Its suggestions go through suggestion_list(), which escapes. Anything else, a value from a file
-#   or a model passed bare, fails.
+# Before T5, R/ui.R appended to its own shinychat with one chat_append_message() inside say(), and this read every say() call's text to
+#   hold that each piece was built through md_text(). Since T5 chaRt has no chat of its own: say() hands its paragraphs and suggestions
+#   to chat_tell() of the shared R/chat.R, whose chat_tell_markdown() puts every piece through md_text() and the suggestions through
+#   suggestion_list(), and the shared module makes the one append (contract rules 9 and 11, run on chaRt in T5-1). So what holds is that no
+#   file of chaRt's own calls shinychat, and that say() goes through chat_tell().
 ui_all <- parse(if (exists("ui_file_override")) ui_file_override else "R/ui.R", keep.source = FALSE)   # the override is for a scratch mutation run only
 ui_find <- function(e, names) {
   if (is.expression(e) || is.list(e)) return(unlist(purrr::map(as.list(e), ui_find, names = names), recursive = FALSE))
@@ -2770,31 +2842,19 @@ ui_find <- function(e, names) {
   nm <- if (is.symbol(f)) as.character(f) else if (is.call(f) && identical(f[[1]], as.name("::"))) as.character(f[[3]]) else ""
   c(if (nm %in% names) list(e), unlist(purrr::map(as.list(e), ui_find, names = names), recursive = FALSE))
 }
-SAY_OK_SYMBOLS <- c("KEY_HINT", "DATA_PAGE_LINK", "what", "landed", "unsure", "n_texts")
-SAY_OK_HELPERS <- c("md_text", "chat_reply_text", "story_line", "design_many_text", "design_one_text")   # Phase 11 Part B: the two that say what a design did
-say_safe <- function(e) {
-  if (is.character(e) || is.numeric(e) || is.logical(e) || is.null(e)) return(TRUE)
-  if (is.symbol(e)) return(grepl("^SETUP_", as.character(e)) || as.character(e) %in% SAY_OK_SYMBOLS)
-  if (!is.call(e)) return(FALSE)
-  nm <- if (is.symbol(e[[1]])) as.character(e[[1]]) else ""
-  if (nm %in% c(SAY_OK_HELPERS, "format_num", "length", "nrow", "ncol")) return(TRUE)
-  if (identical(nm, "if")) return(all(purrr::map_lgl(as.list(e)[-c(1L, 2L)], say_safe)))     # the condition is not text
-  nm %in% c("paste", "paste0", "c", "(", "{") && all(purrr::map_lgl(as.list(e)[-1L], say_safe))
-}
 ui_def <- function(name) {
   d <- purrr::keep(ui_find(ui_all, c("<-", "=")), function(e) is.symbol(e[[2]]) && identical(as.character(e[[2]]), name))
   if (length(d)) paste(deparse(d[[1]]), collapse = " ")
 }
 ui_say_calls <- ui_find(ui_all, "say")
-ui_append <- ui_find(ui_all, "chat_append_message")
-ui_text_ok <- purrr::map_lgl(ui_say_calls, function(cl) say_safe(cl[[2]]))
-ui_other_appends <- purrr::map_lgl(setdiff(c(r_files, "app.R"), "R/ui.R"), function(f) grepl("chat_append_message(", paste(readLines(f, warn = FALSE), collapse = "\n"), fixed = TRUE))
-check("6-D 18: R/ui.R has one chat_append_message() call, inside say(), and every say() call's text is built only through md_text(), a helper that calls it (chat_reply_text, story_line), a constant or a number",
-      length(ui_append) == 1L && !any(ui_other_appends) && grepl("chat_append_message", ui_def("say"), fixed = TRUE) && length(ui_say_calls) >= 20L &&
-        all(ui_text_ok) && grepl("suggestion_list(suggestions)", ui_def("say"), fixed = TRUE) &&
-        all(purrr::map_lgl(c("chat_reply_text", "story_line", "suggestion_list", "design_many_text", "design_one_text"), function(h) grepl("md_text(", ui_def(h), fixed = TRUE))) &&
-        grepl("htmlEscape(texts, attribute = TRUE)", ui_def("suggestion_list"), fixed = TRUE) && grepl("htmlEscape", ui_def("md_text"), fixed = TRUE) &&
-        say_safe(quote(paste0("a ", md_text(x)))) && !say_safe(quote(res$error)) && !say_safe(quote(paste0("a ", cb$file))) && !say_safe(quote(some_value)))
+d18_own_files <- setdiff(c(r_files, "app.R"), T5_SHARED_R)
+d18_shinychat <- purrr::keep(d18_own_files, function(f) grepl("shinychat::", paste(readLines(f, warn = FALSE), collapse = "\n"), fixed = TRUE))
+d18_fn <- function(f) paste(deparse(f), collapse = " ")
+check(paste0("6-D 18: no file of chaRt's own calls shinychat; say() goes through chat_tell() of the shared R/chat.R, which puts every piece through md_text() and the suggestions through suggestion_list()",
+             if (length(d18_shinychat)) paste0(" (", paste(d18_shinychat, collapse = ", "), ")")),
+      !length(d18_shinychat) && grepl("chat_tell(state, paras", ui_def("say"), fixed = TRUE) && !grepl("chat_append_message", ui_def("say"), fixed = TRUE) &&
+        length(ui_say_calls) >= 20L && grepl("md_text(p)", d18_fn(chat_tell_markdown), fixed = TRUE) && grepl("suggestion_list(suggestions)", d18_fn(chat_tell_markdown), fixed = TRUE) &&
+        grepl("htmlEscape(texts, attribute = TRUE)", d18_fn(suggestion_list), fixed = TRUE) && grepl("htmlEscape", d18_fn(md_text), fixed = TRUE))
 
 
 
@@ -2868,7 +2928,7 @@ check("6b-1: choosing a palette that fails the colour-vision check shows the one
 assign("paletteer_installed", function() FALSE, envir = globalenv())
 p6_groups_without <- purrr::map(c("qualitative", "sequential", "diverging"), chart_palette_groups)
 p6_drawn_without <- if (!is.null(pan_g)) inherits(tryCatch(spec_plot(p6_line, pan_g$data, pan_g$cb), error = function(e) e), "ggplot") else TRUE
-p6_ui_without <- tryCatch(nchar(as.character(app_ui("UNCLASSIFIED", "x.png", "", "https://example.org"))) > 0L, error = function(e) FALSE)
+p6_ui_without <- tryCatch(nchar(as.character(chart_page("UNCLASSIFIED", "x.png", "", "https://example.org"))) > 0L, error = function(e) FALSE)
 assign("paletteer_installed", real_paletteer_installed, envir = globalenv())
 check("6b-1: without paletteer the selects offer only the built-in palettes, a chart still draws and the page still builds",
       setequal(unname(unlist(p6_groups_without)), names(purrr::keep(CHART_PALETTES, function(e) !is.null(e$colours)))) &&
@@ -2878,7 +2938,7 @@ check("6b-1: without paletteer the selects offer only the built-in palettes, a c
 
 # ---- Phase 6b 2: the working line ---------------------------------------------------------------------------------------------
 
-w6_page <- paste(as.character(app_ui("UNCLASSIFIED", "x.png", "", "https://example.org")), collapse = "")
+w6_page <- paste(as.character(chart_page("UNCLASSIFIED", "x.png", "", "https://example.org")), collapse = "")
 w6_explore <- paste(as.character(mod_explore_ui("explore")), collapse = "")
 w6_line <- regmatches(w6_explore, regexpr("<div class=\"chart-working\"[^>]*>", w6_explore))
 check("6b-2: the working line is in the page under the chat's input: hidden, role=\"status\", aria-live polite, three dots hidden from screen readers, and words",
@@ -2915,7 +2975,7 @@ w6_out <- new.env()
 shiny::testServer(mod_explore_server, args = list(state = d6_state(), ask = w6_si$ask), {
   session$flushReact()
   log0 <- length(made$log)
-  session$setInputs(chat_user_input = "q hist")
+  chart_says(state, session, "q hist")
   added <- made$log[(log0 + 1L):length(made$log)]
   w6_out$quiet <- !any(purrr::map_lgl(added, function(m) any(purrr::map_lgl(WORKING_WORDS, function(w) identical(trimws(m$content), w))))) &&
     identical(last()$message, "q hist") && identical(made$busy_log[(length(made$busy_log) - 1L):length(made$busy_log)], c(TRUE, FALSE)) && !busy()
@@ -2923,8 +2983,8 @@ shiny::testServer(mod_explore_server, args = list(state = d6_state(), ask = w6_s
 check("6b-2: the working line adds nothing to the chat's messages: after a turn the chat holds the reply only, LAST EXCHANGE is the question and its reply, and busy was set and cleared",
       isTRUE(w6_out$quiet) && !any(grepl("WORKING_WORDS", deparse(body(mod_explore_server)), fixed = TRUE) &
                                      grepl("say(", deparse(body(mod_explore_server)), fixed = TRUE)))
-check("6b-2: shiny's page-level pulse is on as a second signal (useBusyIndicators(spinners = FALSE, pulse = TRUE, fade = FALSE)); no spinner on the cards",
-      grepl("shiny::useBusyIndicators(spinners = FALSE, pulse = TRUE, fade = FALSE)", paste(readLines(file.path("R", "ui.R"), encoding = "UTF-8"), collapse = "
+check("6b-2: shiny's page-level pulse is on as a second signal (useBusyIndicators(spinners = FALSE, pulse = TRUE, fade = FALSE), in the shared shell since T5); no spinner on the cards",
+      grepl("shiny::useBusyIndicators(spinners = FALSE, pulse = TRUE, fade = FALSE)", paste(readLines(file.path("R", "shell.R"), encoding = "UTF-8"), collapse = "
 "), fixed = TRUE) &&
         grepl("document.documentElement.dataset.shinyBusyPulse = 'true'", w6_page, fixed = TRUE) &&
         grepl("delete document.documentElement.dataset.shinyBusySpinners", w6_page, fixed = TRUE))
@@ -3042,15 +3102,15 @@ if (!is.null(ball_g)) {
   a7_ch_one <- a7_ch$r$charts[[1]]
   a7_new <- new_chart("c3", a7_ch_one$spec)
   a7_seen <- function(text, s) lengths(regmatches(text, gregexpr(s, text, fixed = TRUE)))
-  a7_txt_sp <- chat_reply_text(a7_sp$r)
-  a7_txt_ch <- chat_reply_text(a7_ch$r)
+  a7_txt_sp <- reply_plain(a7_sp$r)
+  a7_txt_ch <- reply_plain(a7_ch$r)
   check("7A-3b: after a spec reply the stored spec, the undo history and the SELECTED block carry no say, and the chat shows the reply's sentence once",
         !"say" %in% names(a7_chart$spec) && !any(purrr::map_lgl(a7_chart$history, function(h) "say" %in% names(h))) &&
           !grepl("\"say\"|old sentence", selected_block(a7_chart), ignore.case = TRUE) && identical(a7_sp$r$text, "Now a dot plot.") &&
-          a7_seen(a7_txt_sp, md_text("Now a dot plot.")) == 1L && !grepl("old sentence", a7_txt_sp, ignore.case = TRUE))
+          a7_seen(a7_txt_sp, "Now a dot plot.") == 1L && !grepl("old sentence", a7_txt_sp, ignore.case = TRUE))
   check("7A-3b: after a charts reply the chart's spec carries no say (stored and as a new chart), the sentence travels beside it, and the chat shows each sentence once; spec_check() still accepts a say",
         !"say" %in% names(a7_ch_one$spec) && identical(a7_ch_one$say, "Height against weight.") && !"say" %in% names(a7_new$spec) &&
-          !grepl("\"say\"", selected_block(a7_new)) && a7_seen(a7_txt_ch, md_text("Height against weight.")) == 1L &&
+          !grepl("\"say\"", selected_block(a7_new)) && a7_seen(a7_txt_ch, "Height against weight.") == 1L &&
           !length(spec_check(c(b6_sc, list(say = "A sentence.")), ball_g$cb)))
 }
 
@@ -3163,7 +3223,9 @@ if (!is.null(pan_g) && requireNamespace("colorspace", quietly = TRUE)) {
   b7_ttf <- purrr::keep(b7_wanted, function(f) endsWith(f, ".ttf"))
   b7_lic <- readLines(file.path(b7_dir, "Inter-LICENSE.txt"), warn = FALSE, encoding = "UTF-8")
   b7_lic2 <- readLines(file.path(b7_dir, "SourceSerif4-LICENSE.md"), warn = FALSE, encoding = "UTF-8")
-  b7_page <- paste(htmltools::renderTags(app_ui("UNCLASSIFIED", "x.png", "", "https://example.org"))$head, collapse = "")
+  # T5: the faces are in www/chart.css, the tool's style sheet, which the shared shell links in the page's head
+  b7_head <- paste(htmltools::renderTags(chart_page("UNCLASSIFIED", "x.png", "", "https://example.org"))$head, collapse = "")
+  b7_page <- if (grepl("href=\"chart.css\"", b7_head, fixed = TRUE)) paste(readLines(file.path("www", "chart.css"), warn = FALSE, encoding = "UTF-8"), collapse = "\n") else ""
   b7_urls <- regmatches(b7_page, gregexpr("(?<=url\\('fonts/)[^']+(?=')", b7_page, perl = TRUE))[[1]]
   b7_git <- if (nzchar(Sys.which("git"))) purrr::map_int(file.path(b7_dir, b7_wanted), function(f) system2("git", c("check-ignore", "-q", f), stdout = FALSE, stderr = FALSE)) else 1L
   b7_ignore <- if (file.exists(".rscignore")) readLines(".rscignore", warn = FALSE) else character(0)
@@ -3189,8 +3251,8 @@ if (!is.null(pan_g) && requireNamespace("colorspace", quietly = TRUE)) {
   b7_real_avail <- chart_font_available
   assign("chart_font_available", function(name) FALSE, envir = globalenv())
   b7_none <- tryCatch(chart_fonts_register(tempfile("nofonts_")), error = function(e) e)
-  b7_start <- paste(as.character(start_ui()), collapse = "")
-  b7_miss_page <- tryCatch(nchar(paste(as.character(app_ui("UNCLASSIFIED", "x.png", "", "https://example.org")), collapse = "")) > 0L, error = function(e) FALSE)
+  b7_start <- paste(as.character(chart_start_key()), collapse = "")
+  b7_miss_page <- tryCatch(nchar(paste(as.character(chart_page("UNCLASSIFIED", "x.png", "", "https://example.org")), collapse = "")) > 0L, error = function(e) FALSE)
   b7_chart_font_family_missing <- list(sans = chart_font_family("sans"), serif = chart_font_family("serif"))
   b7_np <- tryCatch(spec_plot(list(family = "bar", x = "region", y = "revenue", fn = "sum", title = "t"), pan_g$data, pan_g$cb, b7_pal("newspaper")), error = function(e) e)
   b7_np_png <- tempfile(fileext = ".png")
@@ -3199,7 +3261,7 @@ if (!is.null(pan_g) && requireNamespace("colorspace", quietly = TRUE)) {
   b7_wid_missing <- if (inherits(b7_np, "ggplot")) spec_widget(b7_np) else NULL
   b7_fam_missing <- unique(unlist(regmatches(b7_wid_missing$x$html, gregexpr("(?<=font-family=')[^']*", b7_wid_missing$x$html, perl = TRUE))))
   assign("chart_font_available", b7_real_avail, envir = globalenv())
-  b7_start_ok <- paste(as.character(start_ui()), collapse = "")
+  b7_start_ok <- paste(as.character(chart_start_key()), collapse = "")
   check("7B-1: with the fonts missing the app still builds, charts draw (static, in the default sans and serif), the written code says it falls back, and Start here says so once; with them there it says nothing",
         inherits(b7_none, "logical") && identical(unname(b7_none), c(FALSE, FALSE, FALSE)) && b7_miss_page && b7_drawn &&
           identical(b7_chart_font_family_missing, list(sans = "sans", serif = "serif")))
@@ -3326,7 +3388,7 @@ if (!is.null(pan_g) && requireNamespace("colorspace", quietly = TRUE)) {
   shiny::testServer(mod_explore_server, args = list(state = b7_state, ask = b7_si$ask), {
     session$flushReact()
     html <- function(name) gsub("&#39;", "'", paste(as.character(output[[name]]$html), collapse = ""), fixed = TRUE)
-    session$setInputs(chat_user_input = "How many orders in each region?")
+    chart_says(state, session, "How many orders in each region?")
     session$setInputs(write_headlines = 1)
     stories0 <- b7_state$stories; charts0 <- b7_state$charts; canvas0 <- b7_state$canvas; log0 <- length(made$log); sent0 <- length(b7_si$sent); calls0 <- nrow(b7_state$calls)
     cards0 <- html("c1_card")
@@ -3980,7 +4042,7 @@ if (c7_ok) {
     assign("showModal", function(ui, session = NULL) assign("modal", ui, envir = c7_dlg), envir = globalenv())
     tryCatch(shiny::testServer(mod_explore_server, args = list(state = c7_state, ask = c7_si$ask), {
       session$flushReact()
-      session$setInputs(chat_user_input = "price by region over the years")
+      chart_says(state, session, "price by region over the years")
       session$setInputs(c1_code = 1)
     }), finally = rm("showModal", envir = globalenv()))
     c7_pre <- if (!is.null(c7_dlg$modal)) regmatches(paste(as.character(c7_dlg$modal), collapse = ""), regexpr("(?s)<pre[^>]*>.*?</pre>", paste(as.character(c7_dlg$modal), collapse = ""), perl = TRUE))
@@ -4005,7 +4067,7 @@ if (run_fast && exists("c6_state") && exists("stand_by") && !is.null(c6_read)) {
   assign("showModal", function(ui, session = NULL) assign("modal", ui, envir = d7_dlg), envir = globalenv())
   tryCatch(shiny::testServer(mod_explore_server, args = list(state = c6_state(), ask = stand_by(c6_reply)$ask), {
     session$flushReact()
-    session$setInputs(chat_user_input = "How many orders in each region?")
+    chart_says(state, session, "How many orders in each region?")
     session$flushReact()
     assign("html", gsub("&#39;", "'", paste(as.character(output[["c1_card"]]$html), collapse = ""), fixed = TRUE), envir = d7_card)
     session$setInputs(style = 1)
@@ -4081,7 +4143,7 @@ if (run_fast) {   # the fast run (moved from the heavy run in Phase 10b: the hea
           all(purrr::map_lgl(c("bar", "dot", "line", "slope", "scatter", "bubble", "histogram", "box", "heatmap"), function(f) grepl(paste0("alt=\"", f, ", "), d7_sheet, fixed = TRUE) && grepl(paste0(f, ", (labels and annotate|labels|cell values|no labels or annotate for this family), Newspaper"), d7_sheet) && grepl(paste0(f, ", [a-z ,]*Dark"), d7_sheet))) &&
           all(purrr::map_lgl(unname(chart_palettes("qualitative")), function(l) grepl(paste0(htmltools::htmlEscape(l), " on Clean"), d7_sheet, fixed = TRUE) && grepl(paste0(htmltools::htmlEscape(l), " on Dark"), d7_sheet, fixed = TRUE))) &&
           all(purrr::map_lgl(unname(chart_palettes("sequential"))[names(chart_palettes("sequential")) %in% d7_met], function(l) grepl(paste0("alt=\"", l, " (sequential"), d7_sheet, fixed = TRUE))))
-  check("7D-2: the style sheet is written without a model call and is git-ignored: build_style_sheet() holds no call to llm_json, llm_chat, ellmer or the key, and 'tests/style_sheet.html' is in chaRt/.gitignore",
+  check("7D-2: the style sheet is written without a model call and is git-ignored: build_style_sheet() holds no call to chart_llm_json, llm_chat, ellmer or the key, and 'tests/style_sheet.html' is in chaRt/.gitignore",
         nzchar(d7_build_src) && !grepl("llm_|ellmer|ANTHROPIC", d7_build_src) && "tests/style_sheet.html" %in% trimws(readLines(".gitignore")) && grepl("^<!doctype html>", d7_sheet))
 
 }
@@ -4136,7 +4198,7 @@ if (run_fast && exists("c6_state") && exists("stand_by") && !is.null(c6_read)) {
           grepl("if (step_on(9))", d7_check_src, fixed = TRUE) && grepl("grepl(\"opus\", CHART_TEST_MODEL", d7_check_src, fixed = TRUE) && grepl("Live tests call Sonnet models only", d7_check_src, fixed = TRUE) &&
           grepl("sonnet", APP_PROFILES$home$id, ignore.case = TRUE) && !grepl("opus", APP_PROFILES$home$id, ignore.case = TRUE) &&
           inherits(tryCatch(live_chat(list(id = "claude-opus-4-1"), "k"), error = function(e) e), "error"))
-  # a dry run of the six turns and the summary through a stand-in for llm_json(): the script runs end to end, the calls are counted, and the call after the
+  # a dry run of the six turns and the summary through a stand-in for chart_llm_json(): the script runs end to end, the calls are counted, and the call after the
   #   limit is not made; the two checks from the output read what the facts hold
   d7_orders <- reread_data(file.path("tests", "data", "orders.csv"), "orders.csv", LIVE_ORDERS_MISSING)
   d7_line <- list(family = "line", x = "order_month", y = "revenue", color = "region", fn = "sum", title = "Revenue by month and region")
@@ -4155,9 +4217,9 @@ if (run_fast && exists("c6_state") && exists("stand_by") && !is.null(c6_read)) {
   }
   d7_dry <- function(max_calls) {
     si = stand_by(d7_reply)
-    old = llm_json
-    assign("llm_json", function(user, m, system_prompt = NULL, max_tokens, validate = NULL, key = NULL) si$ask(user, m, system_prompt, max_tokens, validate), envir = globalenv())
-    on.exit(assign("llm_json", old, envir = globalenv()))
+    old = chart_llm_json
+    assign("chart_llm_json", function(user, m, system_prompt = NULL, max_tokens, validate = NULL, key = NULL) si$ask(user, m, system_prompt, max_tokens, validate), envir = globalenv())
+    on.exit(assign("chart_llm_json", old, envir = globalenv()))
     lines = character(0)
     say = function(...) lines <<- c(lines, paste0(...))
     run = live_chat(APP_PROFILES$home, "stand-in-key", say, rds = tempfile(fileext = ".rds"), max_calls = max_calls, plan = LIVE_TURNS_7, phase = "phase7")
@@ -4293,39 +4355,35 @@ if (!is.null(e7_rr) && identical(e7_rr$turns[[1]]$kind, "charts")) {
   e7_orders <- read_data(file.path("tests", "data", "orders.csv"), "orders.csv", e7_rr$missing)$data
   e7_raw <- e7_rr$turns[[1]]$replies$first
   e7_r1 <- chat_turn(e7_rr$turns[[1]]$message, list(), NULL, e7_rr$cb, e7_orders, ask = stand_by(function(user, i) e7_raw)$ask)
-  e7_say <- parse_json_block(e7_raw)$charts[[1]]$say
-  e7_txt <- chat_reply_text(e7_r1)
+  e7_say <- chart_parse_json_block(e7_raw)$charts[[1]]$say
+  e7_txt <- reply_plain(e7_r1)
   check("7b-11: for a charts reply (the Phase 7 live run's first, from tests/reply_7b11.rds) the chat shows the chart's say once, escaped, then 'Added to the canvas.'; the stored spec has no say; the live run's printout now prints it too",
-        is_text1(e7_say) && lengths(regmatches(e7_txt, gregexpr(md_text(e7_say), e7_txt, fixed = TRUE))) == 1L && grepl("Added to the canvas.", e7_txt, fixed = TRUE) &&
+        is_text1(e7_say) && lengths(regmatches(e7_txt, gregexpr(e7_say, e7_txt, fixed = TRUE))) == 1L && grepl("Added to the canvas.", e7_txt, fixed = TRUE) &&
           is.null(e7_r1$charts[[1]]$spec$say) && identical(live_reply_text(e7_r1), e7_say))
 } else cat("SKIP  7b-11 NOT RUN: ", e7_rds, if (file.exists(e7_rds)) " cannot be read as a Phase 7 charts reply" else " is missing; it is committed, so restore it with git checkout",
            " (this check is left out of the count line)\n", sep = "")
 
-# 12. a row typed on the Data page after a second file reaches Explore
-e7_file1 <- profile_data(data.frame(region = c("a", "b"), revenue = c(1, 2)))
-e7_file2 <- profile_data(data.frame(area = c("x", "y", "z"), units = c(3, 4, 5)))
+# 12. what one row is, after a second file (T5: the What one row is card, row_unit, in place of the Data page's box)
 e7_srv <- new.env()
 local({
-  st = shiny::reactiveValues(codebook = NULL, data = NULL)
-  shiny::testServer(mod_codebook_server, args = list(state = st), {
+  f1 = file.path(work_dir, "one.csv"); f2 = file.path(work_dir, "two.csv")
+  utils::write.csv(data.frame(region = c("a", "b"), revenue = c(1, 2)), f1, row.names = FALSE)
+  utils::write.csv(data.frame(area = c("x", "y", "z"), units = c(3, 4, 5)), f2, row.names = FALSE)
+  st = shiny::reactiveValues(fields = fields_init(APP_FIELDS), log = list(), chat_log = list(), upload = NULL, offers = list(), codebook = NULL, data = NULL)
+  shiny::testServer(mod_data_server, args = list(state = st), {
     ready = function() codebook_ready(st$codebook) && !is.null(st$data)
-    type_row = function(id, text) do.call(session$setInputs, stats::setNames(list(text), id))
-    st$data = data.frame(region = c("a", "b"), revenue = c(1, 2)); st$codebook = new_codebook(e7_file1, "one.csv", 2L, character(0), "UTF-8")
-    session$flushReact()
-    id1 = input_id("row_is", 0L)
-    type_row(id1, "one sale"); session$flushReact()
-    e7_srv$first = ready()
-    st$data = data.frame(area = c("x", "y", "z"), units = c(3, 4, 5)); st$codebook = new_codebook(e7_file2, "two.csv", 3L, character(0), "UTF-8")
-    session$flushReact()
-    id2 = input_id("row_is", 0L)
-    e7_srv$new_box = !identical(id1, id2) && !ready()
-    type_row(id1, "an old box"); session$flushReact()          # the first file's box, if its page were still on screen
-    e7_srv$old_box_ignored = !ready()
-    type_row(id2, "one shipment"); session$flushReact()
+    upload = function(f) session$setInputs(file = data.frame(name = basename(f), size = file.size(f), type = "text/csv", datapath = f))
+    upload(f1)
+    field_set(st, APP_FIELDS, "row_unit", "one sale", by = "analyst"); field_confirm(st, APP_FIELDS, "row_unit"); session$flushReact()
+    e7_srv$first = ready() && identical(st$codebook$row_is, "one sale")
+    upload(f2); session$flushReact()
+    e7_srv$new_box = is.null(field_value(st, "row_unit")) && !ready() && identical(st$codebook$file, "two.csv")
+    e7_srv$old_box_ignored = !identical(st$codebook$row_is, "one sale")
+    field_set(st, APP_FIELDS, "row_unit", "one shipment", by = "analyst"); field_confirm(st, APP_FIELDS, "row_unit"); session$flushReact()
     e7_srv$second = ready() && identical(st$codebook$row_is, "one shipment") && identical(st$codebook$file, "two.csv")
   })
 })
-check("7b-12: file one, row typed, Explore ready; file two (a new data dictionary): the Data page's boxes are new (a new generation of ids) and Explore is not ready; a value sent from the first file's box is not applied; the row typed in the new box makes Explore ready",
+check("7b-12: file one, row confirmed, ready; file two: the upload clears what one row is (the field is open again) and the canvas is not ready; the first file's row is not carried over; the row confirmed for the new file makes it ready",
       isTRUE(e7_srv$first) && isTRUE(e7_srv$new_box) && isTRUE(e7_srv$old_box_ignored) && isTRUE(e7_srv$second))
 
 
@@ -4333,11 +4391,11 @@ check("7b-12: file one, row typed, Explore ready; file two (a new data dictionar
 #   headline..." and a second object): the first complete object is read
 e7_first <- "{\"charts\": [{\"id\": \"c1\", \"headline\": \"West ended at 69,700 {its high}\", \"summary\": \"A \\\"quoted\\\" } brace.\"}]}"
 e7_after <- paste0("Here it is: ", e7_first, "  Wait, I must check that headline. {\"charts\": [{\"id\": \"c1\", \"headline\": \"Another\"}]}")
-e7_parsed <- tryCatch(parse_json_block(e7_after), error = function(e) e)
-e7_cut <- tryCatch(parse_json_block("{\"charts\": [{\"id\": \"c1\", \"headline\": \"Cut off"), error = function(e) e)
-e7_via <- tryCatch(llm_json("u", APP_PROFILES$home, max_tokens = 10, key = "stand-in", max_times = 1L,
+e7_parsed <- tryCatch(chart_parse_json_block(e7_after), error = function(e) e)
+e7_cut <- tryCatch(chart_parse_json_block("{\"charts\": [{\"id\": \"c1\", \"headline\": \"Cut off"), error = function(e) e)
+e7_via <- tryCatch(chart_llm_json("u", APP_PROFILES$home, max_tokens = 10, key = "stand-in", max_times = 1L,
                             complete = function(...) structure(e7_after, finish = "success"))$obj, error = function(e) e)
-check("7b-14: a reply with text after its JSON object, braces and quotes inside its strings, and a second object after it, is read as its first complete object (by parse_json_block() and by llm_json()); a reply cut off inside a string is still repaired as before",
+check("7b-14: a reply with text after its JSON object, braces and quotes inside its strings, and a second object after it, is read as its first complete object (by chart_parse_json_block() and by chart_llm_json()); a reply cut off inside a string is still repaired as before",
       !inherits(e7_parsed, "error") && identical(e7_parsed$charts[[1]]$headline, "West ended at 69,700 {its high}") &&
         identical(e7_parsed$charts[[1]]$summary, "A \"quoted\" } brace.") && !inherits(e7_via, "error") && identical(e7_via, e7_parsed) &&
         identical(json_first_object("no object here"), character(0)) && identical(json_first_object("{\"a\": 1"), character(0)) &&
@@ -4431,7 +4489,7 @@ check("8A-3: chart_device_options() sets bitmapType to \"cairo\" when R has cair
         identical(getOption("bitmapType"), "cairo") && isTRUE(shiny_has_useragg()))
 
 # 4. Start here says once which device is in use
-p8_note <- function(kind) paste(as.character(p8_with(p8_paths[[kind]], start_ui())), collapse = "")
+p8_note <- function(kind) paste(as.character(p8_with(p8_paths[[kind]], chart_start_key())), collapse = "")
 p8_says <- purrr::map_chr(names(p8_paths), p8_note)
 names(p8_says) <- names(p8_paths)
 p8_count <- function(x, pat) lengths(gregexpr(pat, x, fixed = TRUE)) * grepl(pat, x, fixed = TRUE)
@@ -4493,28 +4551,32 @@ check("8A-8: the form and the fence: a negative code needs the rest of the colum
 
 p8_si <- stand_by(c6_reply)
 p8_state <- shiny::reactiveValues(key_version = 0L, data = p8_d, problems = p8_read$read$problems, profile = p8_read$profile, codebook = p8_read$codebook,
-                                  path = p8_path, calls = NULL, charts = list(), canvas = character(0), stories = list(), palette = chart_palette_default())
+                                  path = p8_path, calls = NULL, charts = list(), canvas = character(0), stories = list(), palette = chart_palette_default(),
+                                  fields = t5_fields(p8_read$codebook$file), upload = list(name = p8_read$codebook$file, path = p8_path))
 p8_out7 <- new.env()
 shiny::testServer(mod_explore_server, args = list(state = p8_state, ask = p8_si$ask), {
+  mod_data_server("data", state)   # T5: the Charts tab's reader, which reads the file again once a value is confirmed
   session$flushReact()
-  m1 <- made$log[[1]]$content
+  m1 <- made$log[[1]]$shown
   p8_out7$offer <- identical(d6_sugg(m1), treat_text(c("-99", "9999"))) && identical(d6_shown(m1), treat_text(c("-99", "9999"))) &&
-    grepl("If one of these stands for missing, press it and the file is read again:", m1, fixed = TRUE) && setequal(treat(), c("-99", "9999")) &&
+    grepl("If one of these stands for missing, press it to propose it, then confirm it on The file card:", made$log[[1]]$content, fixed = TRUE) && setequal(treat(), c("-99", "9999")) &&
     sum(p8_state$data$income == -99) == 9L && sum(is.na(p8_state$data$income)) == 0L && identical(p8_state$data, p8_d) &&
     length(p8_si$sent) == 0L && is.null(p8_state$calls) && identical(missing_codes(p8_state$codebook), character(0))
-  session$setInputs(chat_user_input = treat_text("-99"))
-  p8_out7$click <- identical(missing_codes(p8_state$codebook), "-99") && sum(is.na(p8_state$data$income)) == 9L && !any(p8_state$data$income == -99, na.rm = TRUE) &&
+  chart_says(state, session, treat_text("-99"), who = "suggestion")
+  p8_out7$proposed <- identical(p8_state$data, p8_d) && identical(field_slot(p8_state, "missing_codes")$status, "proposed")
+  t5_confirm(state, session, "missing_codes")
+  p8_out7$click <- isTRUE(p8_out7$proposed) && identical(missing_codes(p8_state$codebook), "-99") && sum(is.na(p8_state$data$income)) == 9L && !any(p8_state$data$income == -99, na.rm = TRUE) &&
     identical(p8_state$data$score, p8_d$score) && identical(p8_state$data$big, p8_d$big) && is.numeric(p8_state$data$income) &&
     identical(treat(), "9999") && length(p8_si$sent) == 0L && is.null(p8_state$calls) &&
-    grepl(paste0("again with '", md_text("-99"), "' as missing"), made$log[[length(made$log) - 1L]]$content, fixed = TRUE) &&
-    !grepl("-99", paste(d6_sugg(made$log[[length(made$log) - 1L]]$content), collapse = " "), fixed = TRUE)
-  session$setInputs(chat_user_input = treat_text("-99"))
+    grepl(paste0("again with '", "-99", "' as missing"), made$log[[length(made$log) - 1L]]$content, fixed = TRUE) &&
+    !grepl("-99", paste(made$log[[length(made$log) - 1L]]$suggestions, collapse = " "), fixed = TRUE)
+  chart_says(state, session, treat_text("-99"))
   p8_out7$again <- identical(missing_codes(p8_state$codebook), "-99") && length(p8_si$sent) == 0L &&
-    grepl(paste0("No button offers '", md_text("-99"), "' now"), made$log[[length(made$log)]]$content, fixed = TRUE)
+    grepl(paste0("No button offers '", "-99", "' now"), made$log[[length(made$log)]]$content, fixed = TRUE)
 })
 check("8A-9: the chat offers \"Treat '-99' as missing\" and \"Treat '9999' as missing\" as buttons, the same ones as for a word, and nothing is applied until the click (the data, the data dictionary and the model are untouched)",
       isTRUE(p8_out7$offer))
-check("8A-10: a click on \"Treat '-99' as missing\" (the same TREAT_PATTERN text) reads the file again with -99 as missing: nine cells of income are missing, no other column changes, the offer for -99 is gone and the one for 9999 stays, and no model call is made; pressing it again is refused as a button no longer on offer",
+check("8A-10: a click on \"Treat '-99' as missing\" (the same TREAT_PATTERN text) proposes it on The file card, and confirmed the file is read again with -99 as missing: nine cells of income are missing, no other column changes, the offer for -99 is gone and the one for 9999 stays, and no model call is made; pressing it again is refused as a button no longer on offer",
       isTRUE(p8_out7$click) && isTRUE(p8_out7$again))
 
 # 8. the probe's Graphics section (probe/ is a separate app: it is loaded as Connect loads it, then its functions are run in an
@@ -4662,7 +4724,8 @@ p8b_hstate <- c6_state(cb = p8b_hcb)
 p8b_hout <- new.env()
 shiny::testServer(mod_explore_server, args = list(state = p8b_hstate, ask = stand_by(c6_reply)$ask), {
   session$flushReact()
-  p8b_hout$said <- made$log[[length(made$log)]]$content
+  p8b_hout$said <- made$log[[length(made$log)]]$shown
+  p8b_hout$plain <- made$log[[length(made$log)]]$content
 })
 check("8B-3: a label holding markup, a link, a brace slot, an address and a newline stays text: the question is one line with the label as written (its {measure} not filled again), a long label is cut to 60 characters; the cards (md_text and an escaped attribute) hold no raw tag and send the question as it is; the Methodology page escapes it; the Explore message built from it is clean",
       identical(p8b_hq$question[1], paste0("Which ", one_line(p8b_hostile), " has the highest ", p8b_cut, "?")) && !any(grepl("\n", p8b_hq$question, fixed = TRUE)) &&
@@ -4671,7 +4734,7 @@ check("8B-3: a label holding markup, a link, a brace slot, an address and a newl
         lengths(gregexpr("class=\"suggestion submit\"", p8b_cards, fixed = TRUE)) == nrow(p8b_hq) && p8b_clean(p8b_cards) && identical(d6_sugg(p8b_cards), p8b_hq$question) &&
         all(purrr::map_lgl(p8b_hq$question, function(q) grepl(paste0(">", md_text(q), "</span>"), p8b_cards, fixed = TRUE))) &&
         !grepl("<img", p8b_hpage, fixed = TRUE) && grepl("&lt;img src=x onerror=1&gt;", p8b_hpage, fixed = TRUE) && !grepl("<a ", p8b_hpage, fixed = TRUE) &&
-        p8b_clean(p8b_hout$said) && identical(d6_sugg(p8b_hout$said), p8b_hq$question) && startsWith(p8b_hout$said, SETUP_READY))
+        p8b_clean(p8b_hout$said) && identical(d6_sugg(p8b_hout$said), p8b_hq$question) && startsWith(p8b_hout$plain, SETUP_READY))
 
 # 4. the page, with no file
 p8b_page <- paste(as.character(mod_method_ui("method")), collapse = "")
@@ -4696,8 +4759,8 @@ check("8B-4: the page with no file: the manager's text as HTML (commonmark with 
         length(p8b_table) == 1L && grepl("<thead>", p8b_table, fixed = TRUE) && grepl("<th scope=\"col\">Example</th>", p8b_table, fixed = TRUE) && length(p8b_rows) == 14L &&
         grepl("Which {group} has the highest {measure}?", p8b_table, fixed = TRUE) && grepl("{measure3}", p8b_table, fixed = TRUE) && !grepl("|---", p8b_page, fixed = TRUE) &&
         grepl("<div class=\"table-responsive\"><table", p8b_page, fixed = TRUE) && grepl(METHOD_THUMB_NOTE, p8b_page, fixed = TRUE) &&
-        grepl("Read a data file on the Data page", p8b_none$html, fixed = TRUE) && !grepl("ask_1", p8b_none$html, fixed = TRUE) && !grepl("later phase", p8b_page, fixed = TRUE) &&
-        grepl("<div class=\"container py-3 chart-method\">", paste(as.character(app_ui("B", "office_logo.png", "", "https://example.org/")), collapse = ""), fixed = TRUE))
+        grepl("Read a data file on the Charts tab", p8b_none$html, fixed = TRUE) && !grepl("ask_1", p8b_none$html, fixed = TRUE) && !grepl("later phase", p8b_page, fixed = TRUE) &&
+        grepl("<div class=\"app-tool app-tool-chart\">\\s*<div class=\"chart-method\">", paste(as.character(chart_page("B", "office_logo.png", "", "https://example.org/")), collapse = "")))
 
 # 5. the page, with a file: a button for each question, and what a click does
 p8b_state <- c6_state(cb = p8b_cb)
@@ -4707,9 +4770,9 @@ shiny::testServer(mod_method_server, args = list(state = p8b_state), {
   p8b_with$html <- as.character(output$questions$html)
   calls_before <- .llm_state$calls
   session$setInputs(ask_3 = 1)
-  p8b_with$first <- p8b_state$ask_request
+  p8b_with$first <- p8b_state$chat_sends
   session$setInputs(ask_3 = 2)
-  p8b_with$second <- p8b_state$ask_request
+  p8b_with$second <- p8b_state$chat_sends
   p8b_with$none <- is.null(p8b_state$calls) && identical(.llm_state$calls, calls_before)
 })
 p8b_nr_state <- c6_state(cb = c6_cb)
@@ -4722,15 +4785,15 @@ p8b_warned <- character(0)
 withCallingHandlers(shiny::testServer(mod_method_server, args = list(state = p8b_short_state), {
   session$flushReact()
   session$setInputs(ask_5 = 1)
-  p8b_with$beyond <- is.null(p8b_short_state$ask_request)
+  p8b_with$beyond <- is.null(p8b_short_state$chat_sends)
 }), warning = function(w) { p8b_warned <<- c(p8b_warned, conditionMessage(w)); invokeRestart("muffleWarning") })
 p8b_with$beyond <- isTRUE(p8b_with$beyond) && !length(p8b_warned)
-check("8B-5: with a file the section lists the questions, each with its family and an Ask this button (a call button that also opens Explore); a click puts that question, as the server holds it, in state$ask_request (a second click is a new request); a button past the last question does nothing; nothing is sent to the model; before the dictionary says what a row is, the section says Explore will ask first",
+check("8B-5: with a file the section lists the questions, each with its family and an Ask this button (a call button that also opens the Charts tab); a click sends that question, as the server holds it, through the shared chat_send() (a second click sends it again); a button past the last question does nothing; nothing is sent to the model; before the dictionary says what a row is, the section says Explore will ask first",
       length(gregexpr("id=\"proxy[0-9]+-ask_[0-9]\"", p8b_with$html)[[1]]) == 8L && all(purrr::map_lgl(p8b_q$question, function(q) grepl(htmltools::htmlEscape(q), p8b_with$html, fixed = TRUE))) &&
         all(purrr::map_lgl(unique(p8b_q$family), function(f) grepl(paste0(">", f, "<"), p8b_with$html, fixed = TRUE))) && grepl("chart-call", p8b_with$html, fixed = TRUE) &&
-        grepl("data-value=&quot;Explore&quot;", p8b_with$html, fixed = TRUE) && grepl("Ask this", p8b_with$html, fixed = TRUE) && !grepl("Explore will first ask", p8b_with$html, fixed = TRUE) &&
-        grepl("Explore will first ask what one row of the file is", p8b_with$not_ready, fixed = TRUE) &&
-        identical(p8b_with$first$text, p8b_q$question[3]) && identical(p8b_with$second$text, p8b_q$question[3]) && !identical(p8b_with$first, p8b_with$second) &&
+        grepl("data-value=&quot;Charts&quot;", p8b_with$html, fixed = TRUE) && grepl("Ask this", p8b_with$html, fixed = TRUE) && !grepl("The chat will first ask", p8b_with$html, fixed = TRUE) &&
+        grepl("The chat will first ask what one row of the file is", p8b_with$not_ready, fixed = TRUE) &&
+        identical(p8b_with$first, p8b_q$question[3]) && identical(p8b_with$second, rep(p8b_q$question[3], 2L)) &&
         isTRUE(p8b_with$none) && isTRUE(p8b_with$beyond))
 
 # 6. Explore: the questions as suggestion cards, only while the canvas is empty; a card sends its question; a request from Methodology is sent as a message
@@ -4739,10 +4802,10 @@ p8b_si <- stand_by(c6_reply)
 p8b_st <- c6_state(cb = p8b_cb)
 shiny::testServer(mod_explore_server, args = list(state = p8b_st, ask = p8b_si$ask), {
   session$flushReact()
-  m <- made$log[[length(made$log)]]$content
-  p8b_ex$ready <- length(made$log) == 2L && startsWith(m, SETUP_READY) && grepl(SETUP_TRY, m, fixed = TRUE) && identical(d6_sugg(m), p8b_q$question) &&
+  m <- made$log[[length(made$log)]]$shown
+  p8b_ex$ready <- length(made$log) == 2L && startsWith(made$log[[length(made$log)]]$content, SETUP_READY) && grepl(SETUP_TRY, made$log[[length(made$log)]]$content, fixed = TRUE) && identical(d6_sugg(m), p8b_q$question) &&
     identical(d6_shown(m), p8b_q$question) && d6_clean(m) && length(p8b_si$sent) == 0L && is.null(p8b_st$calls)
-  session$setInputs(chat_user_input = d6_sugg(m)[2])
+  chart_says(state, session, d6_sugg(m)[2], who = "suggestion")
   p8b_ex$click <- length(p8b_si$sent) == 1L && identical(c6_msg(p8b_si$sent[[1]]$user), p8b_q$question[2]) && !grepl(SETUP_TRY, p8b_si$sent[[1]]$user, fixed = TRUE)
 })
 p8b_busy <- c6_state(cb = p8b_cb)
@@ -4757,31 +4820,15 @@ shiny::testServer(mod_explore_server, args = list(state = p8b_nr, ask = stand_by
   before <- purrr::map_lgl(made$log, function(x) grepl(SETUP_TRY, x$content, fixed = TRUE))
   p8b_nr$codebook <- p8b_cb
   session$flushReact()
-  m <- made$log[[length(made$log)]]$content
-  p8b_ex$late <- !any(before) && startsWith(m, SETUP_READY) && identical(d6_sugg(m), p8b_q$question)
+  p8b_ex$late <- !any(before) && startsWith(made$log[[length(made$log)]]$content, SETUP_READY) && identical(made$log[[length(made$log)]]$suggestions, p8b_q$question)
 })
-p8b_sent <- list()
-p8b_ns <- asNamespace("shinychat")
-p8b_orig <- get("update_chat_user_input", p8b_ns)
-unlockBinding("update_chat_user_input", p8b_ns)
-assign("update_chat_user_input", function(id, ..., value = NULL, placeholder = NULL, submit = FALSE, focus = FALSE, session = shiny::getDefaultReactiveDomain())
-  if (!is.null(value)) p8b_sent[[length(p8b_sent) + 1L]] <<- list(id = id, value = value, submit = submit), p8b_ns)
-p8b_rq <- c6_state()
-p8b_rsi <- stand_by(c6_reply)
-tryCatch(shiny::testServer(mod_explore_server, args = list(state = p8b_rq, ask = p8b_rsi$ask), {
-  session$flushReact()
-  p8b_rq$ask_request <- list(text = "How many orders in each region?", n = 1L)
-  session$flushReact()
-  p8b_rq$ask_request <- list(text = "  ", n = 2L)
-  session$flushReact()
-  p8b_rq$ask_request <- "not a list"
-  session$flushReact()
-  p8b_ex$sent_n <- length(p8b_rsi$sent)
-}), finally = { assign("update_chat_user_input", p8b_orig, p8b_ns); lockBinding("update_chat_user_input", p8b_ns) })
-check("8B-6: Explore, when the dictionary is ready and the canvas is empty, says so and then 'Try one of these:' with the questions as suggestion cards (a click is the question, sent as the analyst's message, making no call of its own); a canvas with a chart gets no cards; a dictionary that becomes ready later gets them then; a request from Methodology is passed to the chat as a submitted message (one, with its text), a blank or malformed request is ignored, and neither makes a model call",
+# T5: a request from Methodology is chat_send() of the shared R/chat.R (8B-5), which the shared chat submits as a suggestion (contract rule
+#   12, run on chaRt in T5-1); the canvas's server holds no observer of a request and calls no shinychat function (6-D 18).
+p8b_ex$no_request <- !grepl("ask_request", paste(deparse(mod_explore_server), collapse = " "), fixed = TRUE) &&
+  !grepl("update_chat_user_input", paste(deparse(mod_explore_server), collapse = " "), fixed = TRUE)
+check("8B-6: Explore, when the dictionary is ready and the canvas is empty, says so and then 'Try one of these:' with the questions as suggestion cards (a click is the question, sent as the analyst's message, making no call of its own); a canvas with a chart gets no cards; a dictionary that becomes ready later gets them then; a request from Methodology is sent by the shared chat_send(), and the canvas holds no request observer of its own",
       isTRUE(p8b_ex$ready) && isTRUE(p8b_ex$click) && isTRUE(p8b_ex$canvas) && isTRUE(p8b_ex$late) &&
-        identical(p8b_sent, list(list(id = "chat", value = "How many orders in each region?", submit = TRUE))) && identical(p8b_ex$sent_n, 0L) &&
-        identical(get("update_chat_user_input", p8b_ns), p8b_orig))
+        isTRUE(p8b_ex$no_request))
 
 # 7. the rules: every reflex rule with a Label, once, with its When, Say and Source, a collapsed section for each file
 p8b_rules_html <- paste(as.character(method_rules_ui()), collapse = "")
@@ -4838,7 +4885,7 @@ p8b_spec_png <- get("spec_png", envir = globalenv())
 assign("spec_png", function(...) { p8b_draws <<- p8b_draws + 1L; p8b_spec_png(...) }, envir = globalenv())
 p8b_again <- tryCatch({
   invisible(paste(as.character(mod_method_ui("method")), collapse = ""))
-  invisible(app_ui("B", "office_logo.png", "", "https://example.org/"))
+  invisible(chart_page("B", "office_logo.png", "", "https://example.org/"))
   shiny::testServer(mod_method_server, args = list(state = p8b_state), session$flushReact())
   method_thumbs()
 }, finally = assign("spec_png", p8b_spec_png, envir = globalenv()))
@@ -4857,13 +4904,13 @@ check("8B-10: each row of the table has a thumbnail (fourteen real PNGs, one for
 p8b_fns <- c("mod_method_ui", "mod_method_server", "method_text_ui", "method_rules_ui", "method_checks_ui", "method_styles_ui", "method_questions_ui", "method_thumbs", "method_thumb_draw",
              "method_add_thumbs", "example_questions", "example_slots", "example_label", "fill_template", "methodology_templates", "methodology_cells", "check_methodology_file")
 p8b_calls_in <- function(f) unique(all.names(body(get(f, envir = globalenv()))))
-p8b_ask_calls <- c("llm_json", "chat_turn", "summarize_charts", "label_columns", "make_call", "llm_ping", "ask", "chat_anthropic", "chat_openai_compatible", "httr2", "ellmer")
+p8b_ask_calls <- c("chart_llm_json", "chat_turn", "summarize_charts", "label_columns", "make_call", "llm_ping", "ask", "chat_anthropic", "chat_openai_compatible", "httr2", "ellmer")
 p8b_say_ready <- paste(deparse(mod_explore_server), collapse = " ")
-check("8B-11: nothing in the page, the questions or the thumbnails calls the model (none of the functions of this part names llm_json, chat_turn, summarize_charts, label_columns, make_call, llm_ping, ellmer or httr2); app.R checks www/methodology.md at start-up (check_methodology_file()), draws the thumbnails (method_thumbs()), starts mod_method_server(), and new_state() holds ask_request; commonmark is a listed package; no function of this part has a for or while",
+check("8B-11: nothing in the page, the questions or the thumbnails calls the model (none of the functions of this part names chart_llm_json, chat_turn, summarize_charts, label_columns, make_call, llm_ping, ellmer or httr2); app.R checks www/methodology.md at start-up (check_methodology_file()), draws the thumbnails (method_thumbs()), starts mod_method_server(); commonmark is a listed package; no function of this part has a for or while",
       !any(purrr::map_lgl(p8b_fns, function(f) any(p8b_ask_calls %in% p8b_calls_in(f)))) && all(purrr::map_lgl(p8b_fns, exists)) &&
         all(c("check_methodology_file", "method_thumbs") %in% p8b_top_calls) &&
         grepl("mod_method_server(\"method\", state)", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE) &&
-        grepl("palette = chart_palette_default(), ask_request = NULL)", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE) &&
+
         grepl("APP_PACKAGES <- c(\"commonmark\", ", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE) && grepl("say_ready = function", p8b_say_ready, fixed = TRUE) &&
         inherits(tryCatch(check_methodology_file(p8b_no_table), error = function(e) e), "error") &&
         !any(purrr::map_lgl(p8b_fns, function(f) any(c("for", "while", "repeat") %in% p8b_calls_in(f)))))
@@ -5199,8 +5246,8 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p8c_st, ask =
   session$flushReact()
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
   squash <- function(h) gsub(">[[:space:]]+<", "><", h)
-  session$setInputs(chat_user_input = "q one")
-  session$setInputs(chat_user_input = "q two")
+  chart_says(state, session, "q one")
+  chart_says(state, session, "q two")
   calls_before <- nrow(p8c_st$calls)
   sent_before <- length(p8c_si$sent)
   # the switch is on when the card is made, and the header says so
@@ -5245,8 +5292,8 @@ assign("showModal", p8c_show, envir = globalenv())
 tryCatch(shiny::testServer(mod_explore_server, args = list(state = p8c_st2, ask = p8c_si2$ask), {
   session$flushReact()
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
-  session$setInputs(chat_user_input = "q one")
-  session$setInputs(chat_user_input = "q two")
+  chart_says(state, session, "q one")
+  chart_says(state, session, "q two")
   session$setInputs(c2_dash = FALSE)
   session$setInputs(c3_up = 1)
   # c1 has a headline that is current, c4 one written for an earlier chart (marked as changed), c3 has none, c2 is out
@@ -5319,8 +5366,8 @@ assign("showModal", p8c_show, envir = globalenv())
 tryCatch(shiny::testServer(mod_explore_server, args = list(state = p8c_st3, ask = p8c_si3$ask), {
   session$flushReact()
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
-  session$setInputs(chat_user_input = "q one")
-  session$setInputs(chat_user_input = "q two")
+  chart_says(state, session, "q one")
+  chart_says(state, session, "q two")
   session$setInputs(c2_dash = FALSE)
   session$setInputs(c3_up = 1)
   s1 <- utils::modifyList(p8c_story(chart_of("c1"), "Orders are spread across four regions"), list(data = isolate(data_key())))
@@ -5389,7 +5436,7 @@ assign("showModal", p8c_show, envir = globalenv())
 tryCatch(shiny::testServer(mod_explore_server, args = list(state = p8c_st4, ask = p8c_si4$ask, build = p8c_fail_build), {
   session$flushReact()
   html <- function(name) gsub("&#39;", "'", paste(as.character(output[[name]]$html), collapse = ""), fixed = TRUE)
-  session$setInputs(chat_user_input = "q one")
+  chart_says(state, session, "q one")
   log_before <- length(made$log)
   busy_before <- length(made$busy_log)
   session$setInputs(export = 1)
@@ -5423,9 +5470,9 @@ p8c_fns <- c("chart_from_rows", "dashboard_default_mode", "dashboard_warnings", 
 p8c_called <- unique(unlist(purrr::map(p8c_fns, function(f) all.names(body(get(f))))))
 p8c_strings <- unlist(purrr::map(c(r_files, "app.R"), function(f) { pd <- utils::getParseData(parse(f, keep.source = TRUE)); pd$text[pd$token == "STR_CONST"] }))
 p8c_fncalls <- unlist(purrr::map(c(r_files, "app.R"), function(f) { pd <- utils::getParseData(parse(f, keep.source = TRUE)); pd$text[pd$token == "SYMBOL_FUNCTION_CALL"] }))
-check("8C-25: no Quarto, no pandoc and no model in the export: no string of R/ or app.R names quarto or pandoc, no call of saveWidget, render, system, system2 or shell is made in R/ or app.R, no function of the export calls the model (llm_json, ask, make_call, chat_turn, summarize_charts) or reads the session, none has a for, while or repeat, and zip, svglite and htmlwidgets' dependency files are all that is written with",
+check("8C-25: no Quarto, no pandoc and no model in the export: no string of R/ or app.R names quarto or pandoc, no call of saveWidget, render, system, system2 or shell is made in R/ or app.R, no function of the export calls the model (chart_llm_json, ask, make_call, chat_turn, summarize_charts) or reads the session, none has a for, while or repeat, and zip, svglite and htmlwidgets' dependency files are all that is written with",
       !any(grepl("quarto|pandoc", p8c_strings, ignore.case = TRUE)) && !any(c("saveWidget", "render", "system", "system2", "shell", "shell.exec") %in% p8c_fncalls) &&
-        !any(c("llm_json", "ask", "make_call", "chat_turn", "summarize_charts", "summarize_inputs", "label_columns", "chat_append_message") %in% p8c_called) &&
+        !any(c("chart_llm_json", "ask", "make_call", "chat_turn", "summarize_charts", "summarize_inputs", "label_columns", "chat_append_message") %in% p8c_called) &&
         !any(c("for", "while", "repeat") %in% p8c_called) && "zipr" %in% p8c_called &&
         all(c("htmlwidgets", "girafe-binding", "girafe-css") %in% purrr::map_chr(get("dash_widget")(spec_widget(spec_plot(p8c_s$bar, p8c_data, p8c_cb)))$deps, "name")))
 }   # end of the fast run's 8C part (sections 1 to 16)
@@ -6073,7 +6120,7 @@ p9d_state <- function(cb = p9_cb, read = p9_o, path = p9_path)
   shiny::reactiveValues(key_version = 0L, data = read$read$data, problems = read$read$problems, profile = read$profile, codebook = cb,
                         path = path, calls = NULL, charts = list(), canvas = character(0), stories = list(), tables = list(),
                         palette = chart_palette_default())
-p9d_page <- paste(as.character(data_page_ui()), collapse = "")
+p9d_page <- paste(as.character(chart_tab_ui()), collapse = "")
 p9d_sum <- new.env()
 shiny::testServer(mod_summary_server, args = list(state = shiny::reactiveValues(data = NULL, codebook = NULL)), {
   session$flushReact()
@@ -6105,7 +6152,7 @@ check("9D-10: the Data page has a 'Summary statistics' section under the diction
         regexpr("Data dictionary", p9d_page, fixed = TRUE)[[1]] < regexpr("Summary statistics", p9d_page, fixed = TRUE)[[1]] && grepl("Read a data file above first", p9d_page, fixed = TRUE) &&
         grepl("output.has_data", p9d_page, fixed = TRUE) && isTRUE(p9d_sum$none_has) && isTRUE(p9d_sum$none_html) && isTRUE(p9d_sum$has) && isTRUE(p9d_sum$first) && isTRUE(p9d_sum$by) &&
         isTRUE(p9d_sum$off) && isTRUE(p9d_sum$csv) && isTRUE(p9d_sum$csv_by) && any(grepl("mod_summary_server(\"summary\", state)", readLines("app.R"), fixed = TRUE)) &&
-        !any(c("llm_json", "ask", "make_call", "chat_turn") %in% all.names(body(mod_summary_server))) && !grepl("for (|while (", p9d_srv, fixed = TRUE))
+        !any(c("chart_llm_json", "ask", "make_call", "chat_turn") %in% all.names(body(mod_summary_server))) && !grepl("for (|while (", p9d_srv, fixed = TRUE))
 
 # the table card on the canvas, the dialog, the chat, the privacy, the export dialog (testServer, a stand-in for the model)
 p9d_reply <- function(user, i) {
@@ -6153,7 +6200,7 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p9d_st, ask =
   session$setInputs(style_choice = "clean")
   # a chart too: the order, Move, the counts
   calls_before <- nrow(p9d_st$calls)
-  session$setInputs(chat_user_input = "q one")
+  chart_says(state, session, "q one")
   p9d_e$order <- identical(p9d_st$canvas, c("c1", "t1")) && grepl("1 chart, 1 table", html("bar"), fixed = TRUE) && grepl("2 of 2 in the dashboard", html("bar"), fixed = TRUE)
   session$setInputs(t1_up = 1)
   moved <- identical(p9d_st$canvas, c("t1", "c1"))
@@ -6180,19 +6227,19 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p9d_st, ask =
   log_before <- length(made$log)
   calls_mid <- NROW(p9d_st$calls)
   p9d_modal$modal <- NULL
-  session$setInputs(chat_user_input = "summary statistics")
+  chart_says(state, session, "summary statistics")
   m1 <- p9d_modal_html()
   asked <- purrr::map_lgl(c("summary table", "Summary table.", "describe the columns", "Describe the columns!", "Give me summary statistics", "show the summary table please", "Please make a summary table"), function(msg) {
     p9d_modal$modal <- NULL
-    session$setInputs(chat_user_input = msg)
+    chart_says(state, session, msg)
     grepl("Add a summary table", p9d_modal_html(), fixed = TRUE)
   })
   p9d_e$chat <- grepl("Add a summary table", m1, fixed = TRUE) && all(asked) && length(p9d_si$sent) == sent_before && NROW(p9d_st$calls) == calls_mid && calls_mid == 1L &&
     identical(made$log[[log_before + 1L]]$content, SETUP_SUMMARY) && grepl("no model is asked", SETUP_SUMMARY, fixed = TRUE)
   # a message that asks for more than the table goes to the model, as any other
   p9d_modal$modal <- NULL
-  session$setInputs(chat_user_input = "summary statistics of revenue by region")
-  session$setInputs(chat_user_input = "describe the columns that matter")
+  chart_says(state, session, "summary statistics of revenue by region")
+  chart_says(state, session, "describe the columns that matter")
   p9d_e$more <- length(p9d_si$sent) == sent_before + 2L && is.null(p9d_modal$modal) && !summary_request("summary statistics of revenue") && !summary_request("how do I make a summary table of this") &&
     summary_request("Summary statistics") && summary_request("  describe columns.  ") && !summary_request("") && !summary_request(NA)
   # the privacy: what the model is sent holds nothing of the table
@@ -6201,7 +6248,7 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p9d_st, ask =
   p9d_tokens <<- unique(cells[nchar(cells) >= 3L])
   p9d_e$tokens <- length(p9d_tokens) >= 40L
   p9d_si$sent <- list()
-  session$setInputs(chat_user_input = "q two")
+  chart_says(state, session, "q two")
   p9d_e$sent <- p9d_si$sent[[1]]$user
   p9d_e$n_charts <- length(chart_ids())
 })
@@ -6324,8 +6371,8 @@ p9d_fns <- c("summary_kind", "summary_scale", "summary_t_ci", "summary_wilson", 
              "summary_title", "summary_request", "mod_summary_ui", "mod_summary_server", "dash_table", "dash_table_card", "dash_table_row", "dash_value_em")
 p9d_called <- unique(unlist(purrr::map(p9d_fns, function(f) all.names(body(get(f))))))
 p9d_code <- unlist(purrr::map(p9d_fns, function(f) deparse(get(f))))
-check("9D-17: the code of the summary tables calls no model (no llm_json, ask, make_call, chat_turn, summarize_charts, label_columns), has no for, while or repeat, opens no device, uses no prop.test, no Quarto or pandoc, and the Wilson interval and the t interval are written in it (qnorm and qt of 0.975); the summary section of R/ holds only definitions (as every R/ file does: checked above); and the table cards are not in the chat's canvas: run_turn() hands chat_turn() the charts only",
-      !any(c("llm_json", "ask", "make_call", "chat_turn", "summarize_charts", "summarize_inputs", "label_columns", "chat_append_message") %in% p9d_called) && !any(c("for", "while", "repeat") %in% p9d_called) &&
+check("9D-17: the code of the summary tables calls no model (no chart_llm_json, ask, make_call, chat_turn, summarize_charts, label_columns), has no for, while or repeat, opens no device, uses no prop.test, no Quarto or pandoc, and the Wilson interval and the t interval are written in it (qnorm and qt of 0.975); the summary section of R/ holds only definitions (as every R/ file does: checked above); and the table cards are not in the chat's canvas: run_turn() hands chat_turn() the charts only",
+      !any(c("chart_llm_json", "ask", "make_call", "chat_turn", "summarize_charts", "summarize_inputs", "label_columns", "chat_append_message") %in% p9d_called) && !any(c("for", "while", "repeat") %in% p9d_called) &&
         !any(c("png", "agg_png", "pdf", "svg", "ggsave", "dev.new", "prop.test", "saveWidget", "system", "system2") %in% p9d_called) && !any(grepl("quarto|pandoc", p9d_code, ignore.case = TRUE)) &&
         any(grepl("qnorm(0.975)", p9d_code, fixed = TRUE)) && any(grepl("qt(0.975", p9d_code, fixed = TRUE)) && !any(grepl("prop.test", p9d_code, fixed = TRUE)) &&
         any(grepl("chart_ids", deparse(body(mod_explore_server)), fixed = TRUE)) && any(grepl("purrr::map(chart_ids(), chart_of)", deparse(body(mod_explore_server)), fixed = TRUE)))
@@ -6524,25 +6571,25 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p9b_st, ask =
   session$flushReact()
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
   last_say <- function() made$log[[length(made$log)]]$content
-  session$setInputs(chat_user_input = "How many orders in each region?")
+  chart_says(state, session, "How many orders in each region?")
   card <- html("c1_card")
   p9b_e$button <- grepl(">Animate<", card, fixed = TRUE) && grepl("data-working=\"Drawing the animation\"", regmatches(card, regexpr("<button[^>]*id=\"proxy1-c1_animate\"[^>]*>", card)), fixed = TRUE) &&
     grepl("chart-call", regmatches(card, regexpr("<button[^>]*id=\"proxy1-c1_animate\"[^>]*>", card)), fixed = TRUE)
   sent0 <- length(p9b_si$sent)
   # no chart selected: R says to click one, with no model call and no video
   none <- purrr::map_chr(c("animate", "Animate this", "play it!", "make it a video", "Make a video of this."), function(msg) {
-    session$setInputs(chat_user_input = msg)
+    chart_says(state, session, msg)
     last_say()
   })
-  p9b_e$none <- all(none == md_text(ANIMATE_NONE)) && identical(ANIMATE_NONE, "Click a chart first, then ask me to animate it.") && length(p9b_si$sent) == sent0 && !length(p9b_made$calls) && is.null(made$video[["c1"]]())
+  p9b_e$none <- all(none == ANIMATE_NONE) && identical(ANIMATE_NONE, "Click a chart first, then ask me to animate it.") && length(p9b_si$sent) == sent0 && !length(p9b_made$calls) && is.null(made$video[["c1"]]())
   # a chart selected: each of the phrases is handled by R (no model call)
   session$setInputs(c1_select = 1)
   log0 <- length(made$log)
-  session$setInputs(chat_user_input = "animate")
+  chart_says(state, session, "animate")
   v1 <- made$video[["c1"]]()
   p9b_e$first <- !is.null(v1) && length(p9b_made$calls) == 1L && identical(p9b_made$calls[[1]]$width, 1080) && !dir.exists(p9b_made$calls[[1]]$dir) &&
     identical(spec_public(p9b_made$calls[[1]]$spec), spec_public(chart_of("c1")$spec)) && isTRUE(p9b_made$calls[[1]]$spec$.untitled) && length(p9b_si$sent) == sent0 && isTRUE(made$showv[["c1"]]()) &&
-      grepl("Animated ", last_say(), fixed = TRUE) && grepl(md_text("(Orders by region)"), last_say(), fixed = TRUE) && length(made$log) == log0 + 1L
+      grepl("Animated ", last_say(), fixed = TRUE) && grepl("(Orders by region)", last_say(), fixed = TRUE) && length(made$log) == log0 + 1L
   view <- html("c1_view")
   b64 <- function(x) jsonlite::base64_enc(charToRaw(x))
   js <- regmatches(view, regexpr("(?s)<script type=\"application/json\" class=\"motion-frames\">.*?</script>", view, perl = TRUE))
@@ -6554,7 +6601,7 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p9b_st, ask =
   p9b_e$download <- is.null(tryCatch(output$c1_mp4, error = function(e) NULL))
   # the other phrases, with a polite word or a different case
   phrases <- c("animate this", "Play it.", "make it a video", "MAKE A VIDEO OF THIS!", "please animate it", "Can you animate the chart?")
-  purrr::walk(phrases, function(msg) { session$setInputs(chat_user_input = msg) })
+  purrr::walk(phrases, function(msg) { chart_says(state, session, msg) })
   p9b_e$phrases <- length(p9b_si$sent) == sent0 && length(p9b_made$calls) == 1L && all(purrr::map_lgl(phrases, animate_request)) && !any(purrr::map_lgl(c("animate the bars slowly", "why animate", "animate the line chart for 2023", "play it again with a title", "video", "", NA), animate_request))
   # Picture goes back to the picture, and Animate shows the same video again, without drawing it again
   session$setInputs(c1_picture = 1)
@@ -6562,11 +6609,11 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p9b_st, ask =
   session$setInputs(c1_animate = 1)
   p9b_e$again <- isTRUE(made$showv[["c1"]]()) && length(p9b_made$calls) == 1L && grepl("motion-frames", html("c1_view"), fixed = TRUE)
   # a message that asks for more than the animation goes to the model as any other
-  session$setInputs(chat_user_input = "animate the bars slowly")
+  chart_says(state, session, "animate the bars slowly")
   p9b_e$more <- length(p9b_si$sent) == sent0 + 1L && length(p9b_made$calls) == 1L
   # the video is dropped when the chart's spec changes (the card shows its picture again, the files are removed), also when the style does
   files <- p9b_made$calls[[1]]$dir
-  session$setInputs(chat_user_input = "make it a dot plot")
+  chart_says(state, session, "make it a dot plot")
   session$flushReact()
   p9b_e$dropped <- is.null(made$video[["c1"]]()) && !isTRUE(made$showv[["c1"]]()) && !any(file.exists(files)) && !grepl("motion-frames", html("c1_view"), fixed = TRUE) && identical(chart_of("c1")$spec$family, "dot")
   session$setInputs(c1_animate = 2)
@@ -6597,7 +6644,7 @@ check("9B-11: a chart whose spec changes drops its motion (the card shows the pi
 p9b_real_kind <- chart_device_kind
 p9b_none <- new.env()
 assign("chart_device_kind", function() "svglite", envir = globalenv())
-p9b_none$start <- paste(as.character(start_ui()), collapse = "")
+p9b_none$start <- paste(as.character(chart_start_key()), collapse = "")
 p9b_none$text <- video_unavailable_text()
 p9b_none$avail <- video_available()
 p9b_none$calls_before <- length(p9b_made$calls)
@@ -6605,9 +6652,9 @@ p9b_nst <- p9b_state()
 tryCatch(shiny::testServer(mod_explore_server, args = list(state = p9b_nst, ask = stand_by(p9b_reply)$ask), {
   session$flushReact()
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
-  session$setInputs(chat_user_input = "How many orders in each region?")
+  chart_says(state, session, "How many orders in each region?")
   session$setInputs(c1_select = 1)
-  session$setInputs(chat_user_input = "animate this")
+  chart_says(state, session, "animate this")
   p9b_none$card <- grepl(">Animate<", html("c1_card"), fixed = TRUE)
   p9b_none$say <- made$log[[length(made$log)]]$content
   p9b_none$calls <- length(p9b_made$calls) - p9b_none$calls_before
@@ -6619,8 +6666,8 @@ p9b_pst <- p9b_state()
 tryCatch(shiny::testServer(mod_explore_server, args = list(state = p9b_pst, ask = stand_by(p9b_reply)$ask), {
   session$flushReact()
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
-  session$setInputs(chat_user_input = "How many orders in each region?")
-  session$setInputs(chat_user_input = "a scatter")
+  chart_says(state, session, "How many orders in each region?")
+  chart_says(state, session, "a scatter")
   p9b_has$card <- grepl(">Animate<", html("c1_card"), fixed = TRUE)
   session$setInputs(export = 1)
   p9b_has$dialog <- paste(as.character(p9b_modal$modal), collapse = "")
@@ -6630,10 +6677,10 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p9b_pst, ask 
   session$setInputs(dash_mode_c2 = "video")
   p9b_has$note_rows <- paste(as.character(output$dash_note_c2$html), collapse = "")
 }), error = function(e) message("note  a Part B dialog scenario stopped: ", conditionMessage(e)), finally = rm("showModal", envir = globalenv()))
-p9b_has$start <- paste(as.character(start_ui()), collapse = "")
+p9b_has$start <- paste(as.character(chart_start_key()), collapse = "")
 check("9B-12: a server whose only device is svglite (a stand-in for chart_device_kind(): video_available() is FALSE and video_unavailable_text() says the frames cannot be made of SVG pictures) has no Animate button on the card, offers no Animated in the export dialog, says on Start here that motion is unavailable, and answers a chat 'animate this' with that and draws nothing; with ragg there are the button and the choice and Start here says charts can be animated; nothing of it names av",
       !p9b_none$avail && grepl("SVG", p9b_none$text, fixed = TRUE) && grepl("Motion is unavailable on this server", p9b_none$start, fixed = TRUE) && !isTRUE(p9b_none$card) &&
-        !grepl("value=\"video\"", p9b_none$dialog, fixed = TRUE) && grepl("value=\"picture\"", p9b_none$dialog, fixed = TRUE) && identical(p9b_none$say, md_text(p9b_none$text)) && identical(p9b_none$calls, 0L) &&
+        !grepl("value=\"video\"", p9b_none$dialog, fixed = TRUE) && grepl("value=\"picture\"", p9b_none$dialog, fixed = TRUE) && identical(p9b_none$say, p9b_none$text) && identical(p9b_none$calls, 0L) &&
         isTRUE(p9b_has$card) && grepl("value=\"video\"", p9b_has$dialog, fixed = TRUE) && !grepl("Motion is unavailable", p9b_has$start, fixed = TRUE) && grepl("Charts can be animated", p9b_has$start, fixed = TRUE) &&
         !grepl("\\bav\\b", paste(p9b_none$text, p9b_none$start, p9b_has$start), perl = TRUE) && isTRUE(video_available()))
 
@@ -6836,7 +6883,7 @@ p9c_list <- function(dir) if (p9c_has_rsconnect) sort(rsconnect::listDeploymentF
 #   nothing of tests/, probe/, build/, the notes, a key file or a stray plot is.
 p9c_bundle_ok <- function(dir, files = p9c_list(dir)) {
   must = c("app.R", file.path("R", list.files(file.path(dir, "R"))), file.path("www", list.files(file.path(dir, "www"), recursive = TRUE)))
-  all(must %in% files) && any(grepl("^www/fonts/.*[.]ttf$", files)) && any(grepl("^www/reflexes/.*[.]md$", files)) && "www/methodology.md" %in% files &&
+  all(must %in% files) && any(grepl("^www/fonts/.*[.]ttf$", files)) && any(grepl("^www/reflexes/.*[.]md$", files)) && any(grepl("^www/chart_calls/.*[.]md$", files)) && "www/methodology.md" %in% files &&
     identical(files[!grepl("/", files)], "app.R") && identical(sort(unique(sub("/.*$", "", files[grepl("/", files)]))), c("R", "www")) &&
     !any(grepl("(^|/)phase[0-9a-z]*_prompt[.]md$|(^|/)\\.Renviron$|(^|/)\\.env$|Rplots[.]pdf$|(^|/)\\.rscignore$", files))
 }
@@ -6844,7 +6891,7 @@ p9c_bundle_ok <- function(dir, files = p9c_list(dir)) {
 p9c_tree <- function(rscignore = readLines(".rscignore")) {
   d = tempfile("p9c_tree_")
   dir.create(d)
-  ff = c("app.R", "R/a.R", "www/fonts/Inter-Regular.ttf", "www/reflexes/core.md", "www/methodology.md", "tests/smoke.R", "tests/data/orders.csv", "probe/app.R", "build/x.txt",
+  ff = c("app.R", "R/a.R", "www/fonts/Inter-Regular.ttf", "www/reflexes/chart.md", "www/chart_calls/core.md", "www/methodology.md", "tests/smoke.R", "tests/data/orders.csv", "probe/app.R", "build/x.txt",
          "README.md", "DESIGN.md", "STATUS.md", ".gitignore", ".Rhistory", ".Renviron", "Rplots.pdf")
   purrr::walk(ff, function(f) { dir.create(dirname(file.path(d, f)), recursive = TRUE, showWarnings = FALSE); writeLines("x", file.path(d, f)) })
   writeLines(rscignore, file.path(d, ".rscignore"))
@@ -6899,7 +6946,7 @@ p9c_bundle_loads <- p9c_loads(p9c_stage(p9c_files))
 check("9C-9: the files of the bundle alone (copied into a new folder, nothing else of chaRt/ beside them) load as the app through shiny::shinyAppDir: app.R finds its R/ files, the reflex files, methodology.md and the fonts, and its start-up checks pass",
       isTRUE(p9c_bundle_loads) && p9c_bundle_ok(".", p9c_files))
 p9c_no_meth <- p9c_loads(p9c_stage(p9c_files, drop = "www/methodology.md"))
-p9c_no_reflex <- p9c_loads(p9c_stage(p9c_files, drop = grep("^www/reflexes/", p9c_files, value = TRUE)))
+p9c_no_reflex <- p9c_loads(p9c_stage(p9c_files, drop = grep("^www/(reflexes|chart_calls)/", p9c_files, value = TRUE)))
 p9c_no_zip_deps <- if (p9c_has_rsconnect) tryCatch(rsconnect:::appDependencies(p9c_stage(p9c_files, edit = list(file = "R/ui.R", from = "zip::", to = "utils::"))), error = function(e) e)
 # Phase 11 Part B: the same for ggtext, which the toolkit of a design takes by name from a string: without the requireNamespace() call in app.R a deployment would not ask for it
 p9c_no_ggtext_deps <- if (p9c_has_rsconnect && requireNamespace("ggtext", quietly = TRUE))
@@ -7086,7 +7133,7 @@ p10_si <- local({
     i <- length(env$sent) + 1L
     env$sent[[i]] <- list(user = user, system = system_prompt)
     raw <- p10_reply(user, i)
-    obj <- parse_json_block(raw)
+    obj <- chart_parse_json_block(raw)
     if (!is.null(validate)) validate(obj)
     list(obj = obj, raw = raw, finish = "success", tokens = c(100, 20, 50), seconds = 0.1)
   }
@@ -7116,7 +7163,7 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p10_state, as
   session$flushReact()
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
   modal_html <- function() paste(as.character(p10_modal$modal), collapse = "")
-  session$setInputs(chat_user_input = "q one")
+  chart_says(state, session, "q one")
   # a card's motion before any marking is typed: drawn with no marking (the stand-in for spec_video() records what it was asked for)
   session$setInputs(c1_animate = 1)
   p10_e$video0 <- p10_calls$list
@@ -7127,12 +7174,12 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = p10_state, as
                     dash_mode_c1 = "picture")
   session$flushReact()
   p10_e$dropped0 <- is.null(made$video[["c1"]]())
-  session$setInputs(chat_user_input = "q two")
+  chart_says(state, session, "q two")
   p10_e$sent_before <- p10_si$sent
   session$setInputs(dash_build = 1)
   p10_e$res <- dash_result()
   p10_e$action <- html("dash_action")
-  session$setInputs(chat_user_input = "q three")
+  chart_says(state, session, "q three")
   p10_e$sent_after <- p10_si$sent
   p10_e$log <- purrr::map_chr(made$log, function(m) paste(as.character(m$content), collapse = ""))
   # and again with the marking typed
@@ -9073,7 +9120,7 @@ b11_png_dim <- function(f) { b = readBin(f, "raw", 24L); c(width = sum(as.intege
 
 # The stand-in for the model: it answers each call from `replies` in order (an object, a function of the message that gives one, or an error), writes down what it
 #   was sent (the message, the system prompt and any picture files, whose size it reads then, since the file is removed when the design is replaced), and
-#   returns what llm_json() returns. A reply is checked by `validate`, as llm_json() does.
+#   returns what chart_llm_json() returns. A reply is checked by `validate`, as chart_llm_json() does.
 b11_si <- function(replies) {
   env = new.env()
   env$sent = list()
@@ -9180,7 +9227,7 @@ check("11B-6: no picture allowed: APP_DESIGN_IMAGES \"none\" skips the review (o
         identical(design_images_setting(), old_images %||% "all") &&
         identical(c(design_image_ok("all", b11_scatter$spec), design_image_ok("aggregated", b11_scatter$spec), design_image_ok("aggregated", b11_bar$spec), design_image_ok("none", b11_bar$spec)), c(TRUE, FALSE, TRUE, FALSE)))
 
-# ---- the transport: what llm_json() and ellmer do with a picture -----------------------------------------------
+# ---- the transport: what chart_llm_json() and ellmer do with a picture -----------------------------------------------
 b11_png <- b11_p1$r$design$file
 b11_seen <- new.env()
 b11_complete <- function(m, system_prompt, user, max_tokens, key, images = NULL) {
@@ -9190,19 +9237,19 @@ b11_complete <- function(m, system_prompt, user, max_tokens, key, images = NULL)
 }
 b11_old_complete <- function(m, system_prompt, user, max_tokens, key) structure('{"ok": true}', provider = "stand-in", finish = "success", tokens = c(10, 5, 0), seconds = 0.01)
 calls_before <- .llm_state$calls
-b11_a <- llm_json("hi", APP_MODEL, system_prompt = "s", max_tokens = 100L, key = "k", complete = b11_complete, images = b11_png)
-b11_b <- llm_json("hi", APP_MODEL, system_prompt = "s", max_tokens = 100L, key = "k", complete = b11_complete)
-b11_c <- llm_json("hi", APP_MODEL, system_prompt = "s", max_tokens = 100L, key = "k", complete = b11_old_complete)
+b11_a <- chart_llm_json("hi", APP_MODEL, system_prompt = "s", max_tokens = 100L, key = "k", complete = b11_complete, images = b11_png)
+b11_b <- chart_llm_json("hi", APP_MODEL, system_prompt = "s", max_tokens = 100L, key = "k", complete = b11_complete)
+b11_c <- chart_llm_json("hi", APP_MODEL, system_prompt = "s", max_tokens = 100L, key = "k", complete = b11_old_complete)
 b11_ci <- ellmer::content_image_file(b11_png, resize = "none")
 b11_turn <- ellmer::Turn("user", list(ellmer::ContentText("hello"), b11_ci))
 b11_json <- purrr::map(list(anthropic = ellmer::chat_anthropic(credentials = function() "k", echo = "none", model = "m"),
                             openai = ellmer::chat_openai_compatible(base_url = "http://localhost:1/v1", credentials = function() "k", model = "m", echo = "none")),
                        function(ch) ellmer:::as_json(ch$get_provider(), b11_turn))
 b11_kinds <- list(anthropic = purrr::map_chr(b11_json$anthropic$content, "type"), openai = purrr::map_chr(b11_json$openai[[1]]$content, "type"))
-check("11B-7: the picture's way to the model: llm_json(images =) hands the file paths to the transport only when there are some (a transport written before this phase, with no `images`, still works for every other call), the calls are counted (3 here); the installed ellmer (0.4.2) makes a picture with content_image_file(resize = \"none\") (no magick, the file as drawn) and writes it into the request as an image block for the Anthropic provider and an image_url part for the OpenAI style; app.R checks that content_image_file() has those arguments; llm_complete() sends the pictures after the text",
+check("11B-7: the picture's way to the model: chart_llm_json(images =) hands the file paths to the transport only when there are some (a transport written before this phase, with no `images`, still works for every other call), the calls are counted (3 here); the installed ellmer (0.4.2) makes a picture with content_image_file(resize = \"none\") (no magick, the file as drawn) and writes it into the request as an image block for the Anthropic provider and an image_url part for the OpenAI style; app.R checks that content_image_file() has those arguments; chart_llm_complete() sends the pictures after the text",
       identical(b11_seen$images[[1]], b11_png) && is.null(b11_seen$images[[2]]) && identical(b11_seen$n, 2L) && .llm_state$calls - calls_before == 3L && isTRUE(b11_a$obj$ok) && isTRUE(b11_c$obj$ok) &&
         inherits(b11_ci, "ellmer::ContentImageInline") && identical(b11_ci@type, "image/png") && identical(b11_kinds$anthropic, c("text", "image")) && identical(b11_kinds$openai, c("text", "image_url")) &&
-        identical(names(formals(llm_complete))[7], "images") && grepl("content_image_file", paste(deparse(body(llm_complete)), collapse = " "), fixed = TRUE) &&
+        identical(names(formals(chart_llm_complete))[7], "images") && grepl("content_image_file", paste(deparse(body(chart_llm_complete)), collapse = " "), fixed = TRUE) &&
         grepl("content_image_file = c(\"path\", \"resize\")", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE) &&
         identical(LLM_MAX_TOKENS[["review"]], 16000L) && identical(LLM_MAX_TOKENS[["design"]], 16000L))
 
@@ -9302,7 +9349,7 @@ check("11B-11: an office skill's text is in no log or record: the call reached t
         !any(purrr::map_lgl(list.files(tempdir(), pattern = "[.](log|txt|rds|md)$", full.names = TRUE), function(f) grepl(b11_mark, paste(readLines(f, warn = FALSE), collapse = " "), fixed = TRUE))))
 
 # ---- the words about what the model is sent ---------------------------------------------------------------
-b11_start <- as.character(start_ui())
+b11_start <- as.character(chart_start_key())
 b11_method <- as.character(mod_method_ui("method"))
 b11_readme <- paste(readLines("README.md", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 b11_app_txt <- paste(readLines("app.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
@@ -9349,8 +9396,8 @@ shiny::testServer(mod_explore_server, args = list(state = b11_state(), ask = b11
   html <- function(name) gsub("&#39;", "'", paste(as.character(output[[name]]$html), collapse = ""), fixed = TRUE)
   n_kind <- function(k) sum(b11_ui_si$kinds() == k)
   st <- function() get("state", envir = parent.env(environment()))
-  session$setInputs(chat_user_input = "revenue by region")
-  session$setInputs(chat_user_input = "average revenue by region")
+  chart_says(state, session, "revenue by region")
+  chart_says(state, session, "average revenue by region")
   ids <- isolate(state$canvas)
   b11_ui$cards <- identical(ids, c("c2", "c1")) && grepl(">Design<", html("c1_card"), fixed = TRUE) && !grepl("Designed with", html("c1_card"), fixed = TRUE) &&
     !grepl("Designed drawing", html("c1_card"), fixed = TRUE) && grepl("chart-call", html("c1_card"), fixed = TRUE) && grepl("data-working=\"Designing\"", html("c1_card"), fixed = TRUE) &&
@@ -9378,18 +9425,18 @@ shiny::testServer(mod_explore_server, args = list(state = b11_state(), ask = b11
   session$setInputs(c1_interactive = 2)
   # the chat: phrases that ask for a design are R's own (no chat call), with a chart selected; a wish goes to the design call; without a selection they say so
   chat_before <- n_kind("chat")
-  session$setInputs(chat_user_input = "make it look better")
-  b11_ui$no_selection <- n_kind("chat") == chat_before && n_kind("design") == 1L && grepl(md_text(DESIGN_NONE), made$log[[length(made$log)]]$content, fixed = TRUE)
+  chart_says(state, session, "make it look better")
+  b11_ui$no_selection <- n_kind("chat") == chat_before && n_kind("design") == 1L && grepl(DESIGN_NONE, made$log[[length(made$log)]]$content, fixed = TRUE)
   session$setInputs(c1_select = 1)
-  session$setInputs(chat_user_input = "Make it publication ready.")
+  chart_says(state, session, "Make it publication ready.")
   after_phrase <- list(chat = n_kind("chat"), design = n_kind("design"), review = n_kind("review"), said = made$log[[length(made$log)]]$content)
-  session$setInputs(chat_user_input = "put the legend inside and use a darker background")
+  chart_says(state, session, "put the legend inside and use a darker background")
   wish_msg <- b11_ui_si$sent[[length(b11_ui_si$sent) - 1L]]$user
   after_wish <- list(chat = n_kind("chat"), design = n_kind("design"), said = made$log[[length(made$log)]]$content)
-  session$setInputs(chat_user_input = "redesign this")
-  session$setInputs(chat_user_input = "design this")
-  session$setInputs(chat_user_input = "which is biggest?")
-  b11_ui$chat <- after_phrase$chat == chat_before && after_phrase$design == 2L && after_phrase$review == 2L && grepl("Designed ", after_phrase$said, fixed = TRUE) && grepl(paste0(md_text("(Revenue by region)"), " with Editorial"), after_phrase$said, fixed = TRUE) &&
+  chart_says(state, session, "redesign this")
+  chart_says(state, session, "design this")
+  chart_says(state, session, "which is biggest?")
+  b11_ui$chat <- after_phrase$chat == chat_before && after_phrase$design == 2L && after_phrase$review == 2L && grepl("Designed ", after_phrase$said, fixed = TRUE) && grepl(paste0("(Revenue by region)", " with Editorial"), after_phrase$said, fixed = TRUE) &&
     grepl("No chat call was made", after_phrase$said, fixed = TRUE) && after_wish$chat == chat_before && after_wish$design == 3L && grepl("<WISH>", wish_msg, fixed = TRUE) &&
     grepl("put the legend inside and use a darker background", b11_block(wish_msg, "WISH"), fixed = TRUE) && grepl("with your wish", after_wish$said, fixed = TRUE) &&
     n_kind("design") == 5L && n_kind("chat") == chat_before + 1L && identical(isolate(made$design$c1())$wish, NULL) &&
@@ -9417,10 +9464,10 @@ shiny::testServer(mod_explore_server, args = list(state = b11_state(), ask = b11
   skill_kept <- identical(isolate(dopts$skill), "editorial")
   session$setInputs(design_auto = TRUE)
   designs_before <- n_kind("design")
-  session$setInputs(chat_user_input = "revenue by region")
+  chart_says(state, session, "revenue by region")
   b11_ui$auto <- skill_kept && isTRUE(isolate(dopts$auto)) && n_kind("design") == designs_before + 1L && !is.null(isolate(made$design$c3())) && grepl("Designed 1 of 1 chart with Editorial", made$log[[length(made$log)]]$content, fixed = TRUE)
   session$setInputs(design_auto = FALSE)
-  session$setInputs(chat_user_input = "revenue by region")
+  chart_says(state, session, "revenue by region")
   b11_ui$auto_off <- !isTRUE(isolate(dopts$auto)) && n_kind("design") == designs_before + 1L && is.null(isolate(made$design$c4()))
   b11_ui$closing <- length(ls(made$design)) == 4L
 })
@@ -9839,7 +9886,7 @@ check("11C-9: the code keeps the rules: Part C's code in R/spec.R has no for or 
       !grepl("\\b(for|while|repeat)\\s*\\(", c11_part_code) && !grepl("\\b(ragg|svglite)::|grDevices::(png|pdf|jpeg|svg|dev[.]new)\\(|[^_:A-Za-z.]png\\(|\\bpdf\\(|dev[.]new\\(", c11_part_code) &&
         grepl("chart_device(file, w_in, h_in, dpi, bg = bg)", c11_part_code, fixed = TRUE) &&
         identical(sort(unique(regmatches(c11_part_code, gregexpr("png::[A-Za-z]+", c11_part_code))[[1]])), c("png::readPNG", "png::writePNG")) &&
-        !grepl("llm_json|ellmer|make_call|\\bask\\(|av::|av_encode", c11_part_code) && length(dim(c11_tx_png)) == 3L && dim(c11_tx_png)[3] == 4L && c11_tx_png[1, 1, 4] == 0 &&
+        !grepl("chart_llm_json|ellmer|make_call|\\bask\\(|av::|av_encode", c11_part_code) && length(dim(c11_tx_png)) == 3L && dim(c11_tx_png)[3] == 4L && c11_tx_png[1, 1, 4] == 0 &&
         "bands" %in% names(formals(marking_draw)) && "bg" %in% names(formals(chart_device)) && !any(grepl("design_video", list.files("R", full.names = FALSE))) &&
         identical(design_video_available(), video_available() && png_installed()) &&
         (function() { x = c11_stub("png_installed", function() FALSE, design_video_available()); !x })())
@@ -10017,21 +10064,27 @@ d11_asked <- new.env(); d11_asked$n <- 0L
 d11_ask <- function(...) { d11_asked$n <- d11_asked$n + 1L; stop("no model call is expected here") }
 d11_rt <- reread_data(f_text, "text.xlsx", character(0))
 d11_st <- shiny::reactiveValues(key_version = 0L, data = d11_rt$read$data, problems = d11_rt$read$problems, profile = d11_rt$profile, codebook = d11_rt$codebook, excel = d11_rt$read$excel,
-                                path = f_text, calls = NULL, charts = list(), canvas = character(0), stories = list(), palette = chart_palette_default())
+                                path = f_text, calls = NULL, charts = list(), canvas = character(0), stories = list(), palette = chart_palette_default(),
+                                fields = t5_fields("text.xlsx"), upload = list(name = "text.xlsx", path = f_text))
 d11_chat <- new.env()
 shiny::testServer(mod_explore_server, args = list(state = d11_st, ask = d11_ask), {
+  mod_data_server("data", state)   # T5: the Charts tab's reader, which reads the file again once a value is confirmed
   session$flushReact()
   first <- made$log[[1]]$content
-  d11_chat$first <- grepl(paste0("Read ", md_text("text.xlsx"), ", sheet ", md_text("Sheet1"), ": 3 rows, 4 columns."), first, fixed = TRUE) &&
-    grepl(md_text("Column n holds only numbers, but the sheet stores them as text"), first, fixed = TRUE) &&
-    grepl(paste0("data-suggestion=\"Read &#39;n&#39; as numbers\">", md_text("Read 'n' as numbers"), "</span>"), first, fixed = TRUE) && grepl("Treat &#39;n/a&#39; as missing", first, fixed = TRUE) &&
-    identical(numbers_offer(), "n") && !grepl("Read &#39;amount&#39; as numbers", first, fixed = TRUE)
-  session$setInputs(chat_user_input = "Read 'n' as numbers")
-  d11_chat$read <- is.numeric(d11_st$data$n) && identical(d11_st$data$n, c(12, 7, 1000)) && identical(d11_st$excel$opts$numbers, "n") && identical(d11_st$codebook$text_numbers, list("n")) &&
-    any(purrr::map_lgl(made$log, function(m) grepl(paste0("Read ", md_text("text.xlsx"), ", sheet ", md_text("Sheet1"), " again with 'n' read as numbers: 3 rows, 4 columns."), m$content, fixed = TRUE))) && length(numbers_offer()) == 0L
-  session$setInputs(chat_user_input = "Treat 'n/a' as missing")
+  shown <- made$log[[1]]$shown
+  d11_chat$first <- grepl(paste0("Read ", "text.xlsx", ", sheet ", "Sheet1", ": 3 rows, 4 columns."), first, fixed = TRUE) &&
+    grepl("Column n holds only numbers, but the sheet stores them as text", first, fixed = TRUE) &&
+    grepl(paste0("data-suggestion=\"Read &#39;n&#39; as numbers\">", md_text("Read 'n' as numbers"), "</span>"), shown, fixed = TRUE) && grepl("Treat &#39;n/a&#39; as missing", shown, fixed = TRUE) &&
+    identical(numbers_offer(), "n") && !grepl("Read &#39;amount&#39; as numbers", shown, fixed = TRUE) && identical(chart_offers(d11_st)$numbers, "n")
+  chart_says(state, session, "Read 'n' as numbers", who = "suggestion")
+  d11_chat$proposed <- !is.numeric(d11_st$data$n) && identical(field_slot(d11_st, "as_numbers")$value, "n")
+  t5_confirm(state, session, "as_numbers")
+  d11_chat$read <- isTRUE(d11_chat$proposed) && is.numeric(d11_st$data$n) && identical(d11_st$data$n, c(12, 7, 1000)) && identical(d11_st$excel$opts$numbers, "n") && identical(d11_st$codebook$text_numbers, list("n")) &&
+    any(purrr::map_lgl(made$log, function(m) grepl(paste0("Read ", "text.xlsx", ", sheet ", "Sheet1", " again with 'n' read as numbers: 3 rows, 4 columns."), m$content, fixed = TRUE))) && length(numbers_offer()) == 0L
+  chart_says(state, session, "Treat 'n/a' as missing", who = "suggestion")
+  t5_confirm(state, session, "missing_codes")
   d11_chat$kept <- is.numeric(d11_st$data$n) && identical(missing_codes(d11_st$codebook), "n/a") && identical(numbers_offer(), "amount") && identical(d11_st$codebook$sheet, "Sheet1") && is.numeric(d11_st$data$n)
-  session$setInputs(chat_user_input = "Read 'word' as numbers")
+  chart_says(state, session, "Read 'word' as numbers")
   d11_chat$refused <- grepl("No button offers to read 'word' as numbers now", made$log[[length(made$log)]]$content, fixed = TRUE) && !is.numeric(d11_st$data$word)
 })
 check("11D-11: the chat for a sheet: the setup message names the file and the sheet, offers \"Read 'n' as numbers\" for the column of text numbers (not for \"001\" or a word column), a press reads the file again with it as numbers (no model call) and says so, the same sheet is read when \"n/a\" is then treated as missing and the column stays numbers, and a button that is not on offer does nothing and says so",
@@ -10150,7 +10203,7 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = e11_st, ask =
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
   at <- function(h, id) regexpr(paste0(id, "_card"), h, fixed = TRUE)[[1]]
   squash <- function(h) gsub(">[[:space:]]+<", "><", h)
-  session$setInputs(chat_user_input = "six charts")
+  chart_says(state, session, "six charts")
   e11_out$six <- identical(isolate(state$canvas), paste0("c", 1:6)) && length(isolate(state$sections)) == 0L && grepl(">Add a section<", html("bar"), fixed = TRUE) &&
     grepl(">6 charts<", html("bar"), fixed = TRUE)
   # "Add a section" with nothing selected: at the top; with a card selected: before it
@@ -10310,7 +10363,7 @@ assign("showModal", function(ui, session = NULL) assign("modal", ui, envir = e11
 tryCatch(shiny::testServer(mod_explore_server, args = list(state = e11_st2, ask = e11_si$ask, build = e11_build), {
   session$flushReact()
   html <- function(name) paste(as.character(output[[name]]$html), collapse = "")
-  session$setInputs(chat_user_input = "six charts")
+  chart_says(state, session, "six charts")
   session$setInputs(c1_headline = 1)
   session$setInputs(c2_headline = 1)
   st1 <- isolate(state$stories$c1)
@@ -10463,13 +10516,13 @@ check("11E-11: with a chart selected the message carries a FACTS block (the char
 check("11E-12: a question about the selected chart is a tell checked against its facts: \"what is the highest month?\"-style answers (a number the facts give, as the facts write it or rounded) pass in one call and with no problem; \"how much higher is West than East?\" answered with a number the facts do not have (406,000, which the model worked out) is caught, gets one repair call, and when the repair still has it the text is returned with the number in the problems, and the chat's warning names the chart's facts; \"what does this chart show?\" with a count the facts give passes; a question the facts cannot answer gets \"the chart's facts do not say\" (a tell with no number) or a chart, never a figure of the model's own",
       identical(e11_a$r$kind, "tell") && !length(e11_a$r$problems) && nrow(e11_a$r$calls) == 1L && isTRUE(e11_a$r$facts_used) && identical(e11_a$r$text, "West is the highest region, at 940,000.") &&
         identical(e11_b$r$kind, "tell") && identical(e11_b$r$problems, "406,000") && nrow(e11_b$r$calls) == 2L && length(e11_b$sent) == 2L && isTRUE(e11_b$r$repaired) && grepl("numbers that are not in DATA: 406,000", e11_b$sent[[2]]$user, fixed = TRUE) &&
-        grepl("use only numbers that DATA or FACTS gives", e11_b$sent[[2]]$user, fixed = TRUE) && grepl(paste0(TELL_WARNING_CHART, md_text("406,000")), chat_reply_text(e11_b$r), fixed = TRUE) && !grepl(TELL_WARNING, chat_reply_text(e11_b$r), fixed = TRUE) &&
+        grepl("use only numbers that DATA or FACTS gives", e11_b$sent[[2]]$user, fixed = TRUE) && grepl(paste0(TELL_WARNING_CHART, "406,000"), reply_plain(e11_b$r), fixed = TRUE) && !grepl(TELL_WARNING, reply_plain(e11_b$r), fixed = TRUE) &&
         identical(e11_c$r$kind, "tell") && !length(e11_c$r$problems) && nrow(e11_c$r$calls) == 1L &&
-        identical(e11_d$r$kind, "tell") && !length(e11_d$r$problems) && grepl("facts do not say", e11_d$r$text, fixed = TRUE) && nrow(e11_d$r$calls) == 1L && !grepl(TELL_WARNING_CHART, chat_reply_text(e11_d$r), fixed = TRUE) &&
+        identical(e11_d$r$kind, "tell") && !length(e11_d$r$problems) && grepl("facts do not say", e11_d$r$text, fixed = TRUE) && nrow(e11_d$r$calls) == 1L && !grepl(TELL_WARNING_CHART, reply_plain(e11_d$r), fixed = TRUE) &&
         identical(e11_e$r$kind, "charts") && length(e11_e$r$charts) == 1L && nrow(e11_e$r$calls) == 1L &&
         !length(check_numbers("West is the highest region, at 940,000.", e11_facts)) && identical(check_numbers("West is higher than East by 406,000.", e11_facts), "406,000") && identical(check_numbers("The highest is 4.55 times the lowest.", e11_facts), character(0)) &&
         identical(check_numbers("West is 4.6 times Central.", e11_facts), character(0)) && identical(check_numbers("West is 7 times Central.", e11_facts), "7") &&
-        identical(chat_reply_text(e11_n$r), md_text("A file of 3,000 orders.")) && !isTRUE(e11_n$r$facts_used %||% FALSE))
+        identical(reply_plain(e11_n$r), "A file of 3,000 orders.") && !isTRUE(e11_n$r$facts_used %||% FALSE))
 
 # names stay placeholders: a chart of the biggest orders (an identifier) and the messy file (identifier, free text, a 45-level text column, SECRET_VALUE_123 planted in each)
 e11_ids_chart <- new_chart("c1", list(family = "bar", x = "order_id", y = "revenue", fn = "none", top_n = 3, title = "The biggest orders"))
@@ -10527,26 +10580,26 @@ tryCatch(shiny::testServer(mod_explore_server, args = list(state = e11_st3, ask 
            "how much higher is West than East?" = list(tell = "West is higher than East by 406,000."),
            "which is the highest?" = list(tell = "West is the highest, at 940,000."), list(ask = "Which?"))
   }
-  session$setInputs(chat_user_input = "revenue by region")
-  session$setInputs(chat_user_input = "which is the highest?")
+  chart_says(state, session, "revenue by region")
+  chart_says(state, session, "which is the highest?")
   unselected <- e11_si$sent[[2L]]$user
   said_unselected <- made$log[[length(made$log)]]$content
   session$setInputs(c1_select = 1)
-  session$setInputs(chat_user_input = "which is the highest?")
+  chart_says(state, session, "which is the highest?")
   selected_msg <- e11_si$sent[[4L]]$user
   said_ok <- made$log[[length(made$log)]]$content
-  session$setInputs(chat_user_input = "how much higher is West than East?")
+  chart_says(state, session, "how much higher is West than East?")
   said_bad <- made$log[[length(made$log)]]$content
   e11_app$msgs <- list(unselected = unselected, selected = selected_msg, said_ok = said_ok, said_bad = said_bad, said_unselected = said_unselected)
   e11_app$calls <- nrow(isolate(state$calls))
 }), error = function(e) message("note  a Part E chat scenario stopped: ", conditionMessage(e)), finally = if (is.null(e11_old_show)) rm("showModal", envir = globalenv()) else assign("showModal", e11_old_show, envir = globalenv()))
 check("11E-15: in the app, with no chart selected the question goes to the model as it did (no FACTS block, so a figure in the answer is not in the description of the file and is warned about after one repair) and with the card selected it carries that chart's FACTS, so the same figure passes; the answer is shown in the chat, and a figure of the model's own is shown with the warning that names the chart's facts",
       !grepl("<FACTS>", e11_app$msgs$unselected, fixed = TRUE) && grepl("<FACTS>", e11_app$msgs$selected, fixed = TRUE) && grepl("Highest: West (940,000)", e11_app$msgs$selected, fixed = TRUE) &&
-        grepl(md_text("West is the highest, at 940,000."), e11_app$msgs$said_ok, fixed = TRUE) && !grepl("Not every number", e11_app$msgs$said_ok, fixed = TRUE) &&
-        grepl(TELL_WARNING_CHART, e11_app$msgs$said_bad, fixed = TRUE) && grepl(md_text("406,000"), e11_app$msgs$said_bad, fixed = TRUE) &&
-        grepl(paste0(TELL_WARNING, md_text("940,000")), e11_app$msgs$said_unselected, fixed = TRUE) && e11_app$calls == 6L)
+        grepl("West is the highest, at 940,000.", e11_app$msgs$said_ok, fixed = TRUE) && !grepl("Not every number", e11_app$msgs$said_ok, fixed = TRUE) &&
+        grepl(TELL_WARNING_CHART, e11_app$msgs$said_bad, fixed = TRUE) && grepl("406,000", e11_app$msgs$said_bad, fixed = TRUE) &&
+        grepl(paste0(TELL_WARNING, "940,000"), e11_app$msgs$said_unselected, fixed = TRUE) && e11_app$calls == 6L)
 # the reflex files are the manager's: nothing here edits them, and the chat reflex still says only what it said (the gap is for the manager)
-e11_chat_md <- paste(readLines(file.path("www", "reflexes", "chat.md"), warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+e11_chat_md <- paste(readLines(file.path("www", "chart_calls", "chat.md"), warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 check("11E-16: the reflex files are not edited by this part: chat.md holds no FACTS (the line that tells the model to answer from them is for the manager) and its checksum is the one the smoke test holds; no loop is in the new code; the new functions are defined once",
       !grepl("FACTS", e11_chat_md, fixed = TRUE) && !any(purrr::map_lgl(c("canvas_section_of", "canvas_blocks", "canvas_move_block", "canvas_reorder", "drag_handle", "editable_tag", "dash_layout_by", "dash_section_head", "dash_cards", "dash_row_switch", "dash_section_row",
                                                                          "chat_facts", "facts_block", "names_back_deep"), function(f) {
@@ -11072,7 +11125,7 @@ h13_ask <- function(first, second) { env <- new.env(); env$n <- 0L
   env$ask <- function(user, m, system_prompt = NULL, max_tokens, validate = NULL) { env$n <- env$n + 1L
     h <- if (env$n == 1L) first else second
     raw <- as.character(jsonlite::toJSON(list(charts = list(list(id = "c1", headline = h, summary = "West leads the regions."))), auto_unbox = TRUE))
-    obj <- parse_json_block(raw); if (!is.null(validate)) validate(obj)
+    obj <- chart_parse_json_block(raw); if (!is.null(validate)) validate(obj)
     list(obj = obj, raw = raw, finish = "success", tokens = c(100, 20, 0), seconds = 0.1) }
   env }
 h13_rep <- purrr::map(list(fixed = h13_ask("West 940,000, Central 206,000, in all 2,740,000", "West has the highest total revenue, 940,000"),
@@ -11089,7 +11142,7 @@ check("13C-4: the manager's ruling on length: a headline carries at most two num
         h13_rep$still$calls == 2L && !isTRUE(h13_rep$still$checked) && identical(h13_rep$still$shown[c("text", "by")], list(text = h13_now$text, by = "r")) &&
         identical(h13_rep$still$shown$note, HEADLINE_MODEL_FAILED) &&
         identical(headline_shown(h13_own, h13_now)$by, "analyst") && any(grepl("3 numbers", h13_own$problems, fixed = TRUE)) &&
-        grepl("It may carry one number, or two when it states a change from one value to another.", paste(readLines(file.path("www", "reflexes", "summary.md"), warn = FALSE), collapse = "\n"), fixed = TRUE))
+        grepl("It may carry one number, or two when it states a change from one value to another.", paste(readLines(file.path("www", "chart_calls", "summary.md"), warn = FALSE), collapse = "\n"), fixed = TRUE))
 }
 
 if (run_heavy) {   # the heavy run only (13B-1 and 13B-4): every gold spec in every style, and an exported dashboard
@@ -11180,8 +11233,8 @@ shiny::testServer(mod_explore_server, args = list(state = n2_state, ask = n2_ask
   n2_out$m1 <- made$log[[1]]$content
 })
 check("N2-2: when a file is read the chat says, in a sentence each, which columns of numbers hold values that look like codes for missing and that chaRt counts them as numbers until they are entered as missing, and that chaRt applies no survey weight or design, every row counting once; no model is called; a file with neither (a weight in kg) gets neither sentence",
-      is.character(n2_out$m1) && grepl(md_text(paste0(MISSING_CODES_SAY, "q1 (98, 99, -9); q3 (97). ", MISSING_CODES_THEN)), n2_out$m1, fixed = TRUE) &&
-        grepl(md_text(paste0("Column weight looks like a survey weight, and columns stratum, psu like the survey's design. ", WEIGHTS_THEN)), n2_out$m1, fixed = TRUE) &&
+      is.character(n2_out$m1) && grepl(paste0(MISSING_CODES_SAY, "q1 (98, 99, -9); q3 (97). ", MISSING_CODES_THEN), n2_out$m1, fixed = TRUE) &&
+        grepl(paste0("Column weight looks like a survey weight, and columns stratum, psu like the survey's design. ", WEIGHTS_THEN), n2_out$m1, fixed = TRUE) &&
         is.null(n2_asked$n) && !length(read_cautions(n2_players)) && length(read_cautions(n2_survey)) == 2L)
 # a model's headline whose names hold digits: checked as when it was written (names as tokens), it passes and is shown, now and after the chart changes
 n2_tickets <- data.frame(customer_id = c(rep(c("CUST-46909", "CUST-48618", "CUST-74834"), each = 10), rep(c("CUST-11308", "CUST-12870"), each = 8),
@@ -11291,7 +11344,7 @@ n3_rh <- r_headline(new_chart("c1", n3_bar), n3_og$cb, n3_og$data)
 n3_story <- function(h, by) list(headline = h, summary = NULL, facts = names_back(n3_rh$facts$text, n3_rh$facts$names), spec = n3_bar, problems = character(0), headline_by = by)
 n3_ask <- function(user, m, system_prompt = NULL, max_tokens, validate = NULL) {
   raw <- as.character(jsonlite::toJSON(list(charts = list(list(id = "c1", headline = "West has the highest total revenue, 940,000.", summary = "West leads the regions."))), auto_unbox = TRUE))
-  obj <- parse_json_block(raw); if (!is.null(validate)) validate(obj)
+  obj <- chart_parse_json_block(raw); if (!is.null(validate)) validate(obj)
   list(obj = obj, raw = raw, finish = "success", tokens = c(100, 20, 0), seconds = 0.1)
 }
 n3_sum <- summarize_charts(list(new_chart("c1", n3_bar)), n3_og$cb, n3_og$data, ask = n3_ask)$charts[[1]]
@@ -11490,7 +11543,7 @@ t7_ask <- function(user, m, system_prompt = NULL, max_tokens, validate = NULL, .
   h <- if (first) "Median trust in the media is 2" else "With 98, 99, -9 counted as values, median trust is 2"
   sm <- if (first) "Most answers are low." else "Answers of 98, 99 and -9 are counted as values; most answers are low."
   raw <- as.character(jsonlite::toJSON(list(charts = list(list(id = "c1", headline = h, summary = sm))), auto_unbox = TRUE))
-  obj <- parse_json_block(raw); if (!is.null(validate)) validate(obj)
+  obj <- chart_parse_json_block(raw); if (!is.null(validate)) validate(obj)
   list(obj = obj, raw = raw, finish = "success", tokens = c(100, 20, 0), seconds = 0.1)
 }
 t7_sum <- summarize_charts(list(t7_hist), t7_svcb, t7_sv$data, ask = t7_ask)$charts[[1]]
@@ -11549,6 +11602,147 @@ check("T7-C3: Part C 3, on the chart a small group's axis label carries its coun
 }
 # <<< task07 end
 
+
+# ---- T5: chaRt on the engine (template/manager/DESIGN.md, section 15) -----------------------------------------------------------
+#   The contract test, the reference made before the conversion, the gated fields, the reader, and the reflex files.
+if (run_fast) {
+  t5_ct <- new.env()
+  sys.source(file.path("tests", "contract.R"), envir = t5_ct)
+  t5_contract <- tryCatch(t5_ct$contract_check("."), error = function(e) NULL)
+  check(paste0("T5-1: the DrSvyR contract test passes on chaRt, all twelve rules",
+               if (!is.null(t5_contract) && !all(t5_contract$ok)) paste0(" (failing: ", paste(t5_contract$rule[!t5_contract$ok], collapse = ", "), ")")),
+        !is.null(t5_contract) && nrow(t5_contract) == 12L && all(t5_contract$ok))
+
+  t5_ref <- new.env()
+  sys.source(file.path("tests", "reference.R"), envir = t5_ref)
+  t5_rebuilt <- tryCatch(t5_ref$build_reference(), error = function(e) e)
+  check("T5-2: tests/reference.rds, made before the conversion, is rebuilt identically: every number R computes (the gold tables, facts and R's headlines, the summary table, the dictionary and read notes) and every request of the four calls (label, chat, summarize, design), system and user, character for character",
+        !inherits(t5_rebuilt, "error") && identical(readRDS(t5_ref$REFERENCE_FILE), t5_rebuilt))
+
+  # The gated fields: what the chat may set, and nothing applied before Confirm.
+  t5_o <- reread_data(file.path("tests", "data", "orders.csv"), "orders.csv", character(0))
+  t5_state <- function() shiny::reactiveValues(fields = fields_init(APP_FIELDS), log = list(), chat_log = list(), key_ok = FALSE, upload = NULL,
+                                               data = t5_o$read$data, problems = t5_o$read$problems, profile = t5_o$profile, codebook = t5_o$codebook,
+                                               path = file.path("tests", "data", "orders.csv"), offers = list(), calls = NULL, charts = list(),
+                                               canvas = character(0), stories = list(), tables = list(), sections = list(),
+                                               palette = chart_palette_default(), controls = list(), chart_turn = NULL)
+  t5_gate <- shiny::isolate(local({
+    st = t5_state(); out = list()
+    out$file_chat = field_set(st, APP_FIELDS, "file", "orders.csv", by = "chat")
+    st$upload = list(name = "orders.csv", path = file.path("tests", "data", "orders.csv"))
+    out$file_chat2 = field_set(st, APP_FIELDS, "file", "orders.csv", by = "chat")
+    out$file_hand = field_set(st, APP_FIELDS, "file", "orders.csv", by = "analyst")
+    field_confirm(st, APP_FIELDS, "file")
+    chart_offer(st, "missing", c("-99", ".."))
+    out$code_unoffered = field_set(st, APP_FIELDS, "missing_codes", "-1", by = "chat")
+    out$code_offered = field_set(st, APP_FIELDS, "missing_codes", "-99", by = "chat")
+    out$code_before = applied_missing(st)
+    out$code_status = field_slot(st, "missing_codes")$status
+    field_confirm(st, APP_FIELDS, "missing_codes")
+    out$code_after = applied_missing(st)
+    out$keep = field_set(st, APP_FIELDS, "missing_codes", CHART_KEEP_VALUES, by = "chat")
+    field_confirm(st, APP_FIELDS, "missing_codes")
+    out$keep_applied = applied_missing(st)
+    st$chat_log = list(list(who = "you", text = "the missing value here is 777"))
+    out$code_typed = field_set(st, APP_FIELDS, "missing_codes", "777", by = "chat")
+    out$row_unoffered = field_set(st, APP_FIELDS, "row_unit", "one customer", by = "chat")
+    chart_offer(st, "row", "one order")
+    out$row_offered = field_set(st, APP_FIELDS, "row_unit", "one order", by = "chat")
+    out$row_before = field_value(st, "row_unit")
+    out$row_unknown = field_set(st, APP_FIELDS, "row_unit", CHART_NOT_KNOWN, by = "chat")
+    out$nums_no_sheet = field_set(st, APP_FIELDS, "as_numbers", "units", by = "chat")
+    out
+  }))
+  check("T5-3: the gated fields: the chat cannot set the file (only the upload does); it may propose a missing code only when R flagged it or the analyst typed it, and a row unit only when R offered it or the analyst typed it; 'keep as values' and 'not known' are answers; nothing is applied before Confirm; the text columns read as numbers apply only to a sheet",
+        length(t5_gate$file_chat) > 0L && length(t5_gate$file_chat2) > 0L && !length(t5_gate$file_hand) &&
+          length(t5_gate$code_unoffered) > 0L && !length(t5_gate$code_offered) && identical(t5_gate$code_status, "proposed") && !length(t5_gate$code_before) &&
+          identical(t5_gate$code_after, "-99") && !length(t5_gate$keep) && !length(t5_gate$keep_applied) && !length(t5_gate$code_typed) &&
+          length(t5_gate$row_unoffered) > 0L && !length(t5_gate$row_offered) && is.null(t5_gate$row_before) && !length(t5_gate$row_unknown) &&
+          length(t5_gate$nums_no_sheet) > 0L)
+
+  # The reader (mod_data_server): the upload sets and confirms the file field; a proposed value changes nothing read; confirmed, the
+  #   file is read again with it; what one row is in the dictionary follows the applied row_unit only.
+#   (Compared with all.equal(): two reads of one file differ only in readr's problems pointer, as in tests/reference.R.)
+  t5_read <- new.env()
+  t5_rs <- t5_state()
+  t5_rs$data <- NULL; t5_rs$codebook <- NULL; t5_rs$problems <- NULL; t5_rs$profile <- NULL; t5_rs$path <- NULL
+  t5_orders <- file.path("tests", "data", "orders.csv")
+  shiny::testServer(mod_data_server, args = list(state = t5_rs), {
+    session$setInputs(file = data.frame(name = "orders.csv", size = file.size(t5_orders), type = "text/csv", datapath = t5_orders))
+    t5_read$file <- field_slot(t5_rs, "file")
+    t5_read$first <- t5_rs$data
+    field_set(t5_rs, APP_FIELDS, "missing_codes", "-99", by = "analyst")
+    session$flushReact()
+    t5_read$proposed <- identical(t5_rs$data, t5_read$first)
+    field_confirm(t5_rs, APP_FIELDS, "missing_codes")
+    session$flushReact()
+    t5_read$confirmed <- t5_rs$data
+    t5_read$codes <- missing_codes(t5_rs$codebook)
+    # a second value proposed over the confirmed one: the file is not read until it is confirmed
+    field_set(t5_rs, APP_FIELDS, "missing_codes", c("-99", ".."), by = "analyst")
+    session$flushReact()
+    t5_read$over <- identical(t5_rs$data, t5_read$confirmed) && identical(missing_codes(t5_rs$codebook), "-99")
+    field_set(t5_rs, APP_FIELDS, "missing_codes", "-99", by = "analyst")
+    field_confirm(t5_rs, APP_FIELDS, "missing_codes")
+    session$flushReact()
+    t5_read$back <- identical(t5_rs$data, t5_read$confirmed)
+    t5_read$row0 <- t5_rs$codebook$row_is
+    cb = t5_rs$codebook; cb$row_is = "one order"; t5_rs$codebook <- cb
+    session$flushReact()
+    t5_read$row_unapplied <- t5_rs$codebook$row_is
+    field_set(t5_rs, APP_FIELDS, "row_unit", "one order", by = "analyst")
+    session$flushReact()
+    t5_read$row_proposed <- t5_rs$codebook$row_is
+    field_confirm(t5_rs, APP_FIELDS, "row_unit")
+    session$flushReact()
+    t5_read$row_confirmed <- t5_rs$codebook$row_is
+  })
+  check("T5-4: the reader: the upload sets and confirms the file field as the analyst's; a proposed missing code changes nothing read; confirmed, the file is read again with it, the same data as reread_data() with it; a value proposed over a confirmed one changes nothing read until confirmed; the dictionary's row sentence is the applied row unit only (one written to it directly, or only proposed, is not used)",
+        identical(t5_read$file$status, "confirmed") && identical(t5_read$file$by, "analyst") && identical(t5_read$file$value, "orders.csv") &&
+          isTRUE(all.equal(t5_read$first, reread_data(t5_orders, "orders.csv", character(0))$read$data)) && isTRUE(t5_read$proposed) &&
+          isTRUE(all.equal(t5_read$confirmed, reread_data(t5_orders, "orders.csv", "-99")$read$data)) && identical(t5_read$codes, "-99") && isTRUE(t5_read$over) && isTRUE(t5_read$back) &&
+          identical(t5_read$row0, "") && identical(t5_read$row_unapplied, "") && identical(t5_read$row_proposed, "") && identical(t5_read$row_confirmed, "one order"))
+
+  # The own turn and the buttons the analyst presses.
+  t5_turn <- new.env()
+  t5_ts <- t5_state()
+  t5_ts$codebook <- utils::modifyList(t5_o$codebook, list(row_is = "one order"))
+  shiny::testServer(mod_explore_server, args = list(state = t5_ts, ask = function(...) stop("no call is expected here")), {
+    session$flushReact()
+    t5_turn$registered <- is.function(shiny::isolate(t5_ts$chart_turn))
+    t5_turn$own <- chart_own("animate it", t5_ts, "you")
+    t5_turn$said <- made$log[[length(made$log)]]$content
+  })
+  t5_nr <- t5_state()
+  shiny::testServer(mod_explore_server, args = list(state = t5_nr, ask = function(...) stop("no call is expected here")), {
+    session$flushReact()
+    t5_turn$not_ready <- chart_own("Show revenue by region", t5_nr, "you")
+  })
+  check("T5-5: chaRt's own turn is registered by the canvas's server (state$chart_turn) and reached through chart_own(), the hook app.R gives the shared chat; once the dictionary is ready a message is chaRt's (here R answers 'animate it' with no call); before, a message that is no setup button is not (NULL: the interviewer answers it)",
+        isTRUE(t5_turn$registered) && !is.null(t5_turn$own) && identical(t5_turn$said, ANIMATE_NONE) && is.null(t5_turn$not_ready) &&
+          is.null(chart_own("x", shiny::reactiveValues(chart_turn = NULL), "you")) &&
+          grepl("mod_chat_server(\"chat\", state, APP_FIELDS, tool_facts, own = chart_own)", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE))
+
+  # The interviewer's facts: no row of the file, R's offers, and no weight or design applied.
+  t5_facts_st <- t5_state()
+  shiny::isolate(chart_offer(t5_facts_st, "missing", "-99"))
+  t5_facts <- shiny::isolate(tool_facts(t5_facts_st))
+  t5_cell <- as.character(t5_o$read$data$comment[!is.na(t5_o$read$data$comment)][1])
+  check("T5-6: the interviewer is given the DATA block of the chart call (column names, labels, types, roles, the share missing), what R offered and that no weight or design is applied: no row of the file",
+        grepl("<DATA>", t5_facts, fixed = TRUE) && grepl("R flagged these cells as values that may mean missing: '-99'", t5_facts, fixed = TRUE) &&
+          grepl("chaRt applies no weight and no survey design", t5_facts, fixed = TRUE) && (is.na(t5_cell) || !grepl(t5_cell, t5_facts, fixed = TRUE)) &&
+          identical(shiny::isolate(tool_facts(shiny::reactiveValues(codebook = NULL, data = NULL))), "No data file has been read yet. The analyst chooses one on the Charts tab."))
+
+  # The reflex files: the shared chat reads www/reflexes/ (interviewer.md and chart.md); chaRt's own twelve are in www/chart_calls/.
+  t5_rx <- tryCatch(read_reflexes(), error = function(e) e)
+  t5_chart_md <- readLines(file.path("www", "reflexes", "chart.md"), warn = FALSE, encoding = "UTF-8")
+  t5_said <- t5_chart_md[!grepl("^- \\*\\*Source:", t5_chart_md)]
+  t5_body <- gsub("(?s)<!--.*?-->", "", paste(t5_said, collapse = "\n"), perl = TRUE)
+  check("T5-7: www/reflexes/ holds only interviewer.md and chart.md, which parse in the shared format with no digit outside a Source line, and every Source names the DrSvyR DESIGN or chaRt's DESIGN; chaRt's twelve reflex files are in www/chart_calls/",
+        setequal(list.files(file.path("www", "reflexes")), c("interviewer.md", "chart.md")) && !inherits(t5_rx, "error") &&
+          !grepl("[0-9]", t5_body) && all(grepl("^- \\*\\*Source:\\*\\* (DrSvyR DESIGN|chaRt DESIGN)", grep("^- \\*\\*Source:", t5_chart_md, value = TRUE))) &&
+          length(list.files(file.path("www", "chart_calls"))) == 12L && identical(REFLEXES_DIR, file.path("www", "chart_calls")))
+}
 
 # ---- the split: the two runs together hold every check ---------------------------------------------------------------------
 #

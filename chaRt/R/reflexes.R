@@ -1,19 +1,19 @@
 # reflexes.R for chaRt
-# Reads the reflex files in www/reflexes/ and assembles every prompt, then makes the calls:
+# Reads the reflex files in www/chart_calls/ and assembles every prompt, then makes the calls:
 #   label_columns() (the Codebook tab), chat_turn() (every message the analyst sends) and
 #   summarize_charts() (headlines and summaries). R does the
 #   assembly and no model does, so the same file, codebook and question give the same prompt,
 #   character for character. The parser is QuestionR's (R/reflexes.R), cut to the format in
-#   www/reflexes/README.md: Title, Version, Persona, Reflexes (When, Say, Never, Label, Source),
+#   www/chart_calls/README.md: Title, Version, Persona, Reflexes (When, Say, Never, Label, Source),
 #   Prohibitions, Output format. It is as strict: a line that is not part of the format stops the
 #   app, naming the file and the reflex, since a dropped line is a rule a model is never told.
 #   Source and Label lines and HTML comments are never sent. A model's reply is JSON that R reads
 #   and checks; it is never evaluated. Function definitions and constants only.
 
 
-# ---- what is in www/reflexes/ ------------------------------------------------------
+# ---- what is in www/chart_calls/ (www/reflexes/ is the shared chat's since T5) ---------------------------------------------------
 
-REFLEXES_DIR <- file.path("www", "reflexes")
+REFLEXES_DIR <- file.path("www", "chart_calls")
 
 # The files of each call, in the order a prompt uses them. The first supplies the persona. Every
 #   message the analyst sends is one `chat` call, so its system prompt is the same on every turn and
@@ -253,7 +253,7 @@ call_record <- function(call, system_txt, user_txt, res = NULL, repair = FALSE) 
                  ok = !is.null(res))
 }
 
-# One call through `ask` (llm_json, or a stand-in in a test), recorded. Returns list(res, record,
+# One call through `ask` (chart_llm_json, or a stand-in in a test), recorded. Returns list(res, record,
 #   error); a failed call gives res NULL and its message.
 make_call <- function(call, system_txt, user_txt, ask, m, max_tokens, validate = NULL, repair = FALSE, images = NULL) {
   res = tryCatch(if (length(images)) ask(user_txt, m, system_prompt = system_txt, max_tokens = max_tokens, validate = validate, images = images)
@@ -377,8 +377,8 @@ validate_labels <- function(obj) {
 #   file; it becomes ai_guess and keeps `sure`. A name that is not a column, or a column the reply
 #   leaves out, does nothing. row_is is never set: row_is_guess is returned for the page to offer.
 #   Returns codebook, row_is_guess, error (one sentence, or NULL; on any failure nothing changes),
-#   detail (the failure as llm_json gave it) and calls (the records).
-label_columns <- function(cb, ask = llm_json, m = APP_MODEL) {
+#   detail (the failure as chart_llm_json gave it) and calls (the records).
+label_columns <- function(cb, ask = chart_llm_json, m = APP_MODEL) {
   names_all = purrr::map_chr(cb$columns, "name")
   batches = unname(split(seq_along(names_all), ceiling(seq_along(names_all) / CODEBOOK_MAX_DETAIL)))
   system_txt = assemble_system("label")
@@ -433,7 +433,7 @@ validate_pick <- function(obj) {
 }
 
 # Only that the reply is an object. Which kind it is, is judged by chat_kinds(): a reply that
-#   validate refuses would be asked for again by llm_json(), and a reply of two kinds is not retried.
+#   validate refuses would be asked for again by chart_llm_json(), and a reply of two kinds is not retried.
 validate_chat <- function(obj) {
   if (!is.list(obj)) stop("The reply is not a JSON object.", call. = FALSE)
   invisible(TRUE)
@@ -662,7 +662,7 @@ next_of <- function(obj) {
 #   by an accepted spec; NULL with none selected), new_notes (lint notes the chart did not have),
 #   next, problems, last (this exchange, for the next turn), repaired, detail, columns (those given
 #   detail), replies (the raw replies) and calls (the records).
-chat_turn <- function(message, canvas, selected, cb, data, last = NULL, ask = llm_json, palette = chart_palette_default(), m = APP_MODEL) {
+chat_turn <- function(message, canvas, selected, cb, data, last = NULL, ask = chart_llm_json, palette = chart_palette_default(), m = APP_MODEL) {
   q = clean_question(message)
   chart = selected_chart(canvas, selected)
   in_play = purrr::map_chr(purrr::keep(cb$columns, function(e) !identical(e$role, "ignore")), "name")
@@ -944,11 +944,11 @@ summarize_batch <- function(batch, system_txt, ask, m) {
 #   charts, by id in the order given (id, headline, summary, checked, problems, hash of the spec they
 #   were written for, text: a sentence when none was written, detail, repaired, and with a text the
 #   facts with names and the spec, for checking the analyst's edits), and calls.
-summarize_charts <- function(charts, cb, data, ask = llm_json, palette = chart_palette_default(), m = APP_MODEL)
+summarize_charts <- function(charts, cb, data, ask = chart_llm_json, palette = chart_palette_default(), m = APP_MODEL)
   summarize_inputs(purrr::map(unname(charts), function(ch) summary_input(ch, cb, data, palette)), ask, m)
 
 # The same, from summary_input()s, which may come from different files.
-summarize_inputs <- function(inputs, ask = llm_json, m = APP_MODEL) {
+summarize_inputs <- function(inputs, ask = chart_llm_json, m = APP_MODEL) {
   system_txt = assemble_system("summarize")
   usable = purrr::keep(inputs, function(x) is.null(x$error))
   batches = unname(split(usable, ceiling(seq_along(usable) / SUMMARY_BATCH)))
@@ -1417,13 +1417,13 @@ design_png_width <- function(file) {
 
 # Designs one chart: call; guard, run and checks; on a refusal one repair call with the sentence; then up to `rounds` reviews by looking, each a call with the
 #   picture, whose reply is ok or new code that goes through the guard, the run and the checks again. A review that gives code that is refused leaves the
-#   earlier design standing and ends the reviewing. `ask` makes the calls (llm_json, or a stand-in in a test: it is the whole transport), `images` is the
+#   earlier design standing and ends the reviewing. `ask` makes the calls (chart_llm_json, or a stand-in in a test: it is the whole transport), `images` is the
 #   setting (design_images_setting()), `stage` is told in words what is happening (the card's working line), `wish` is an analyst's request for a look.
 #   Returns list(ok, reason, design, refusals, calls, seconds): `reason` is one line when not ok (the card says it and keeps its rule-drawn picture); `design`
 #   is list(skill = id, title, version and office, code, motion, say, wish, review, rounds, changed, refusals, file, size, table, seconds, calls); `file` is the
 #   PNG of the design at the size sent to the model (at most DESIGN_IMAGE_PX wide), left for the caller to use and remove; `calls` is the records of the calls.
 #   No text of the skill is in the result: only its id, title and version.
-design_chart <- function(chart, skill, data, cb, palette = chart_palette_default(), ask = llm_json, m = APP_MODEL, wish = NULL, images = design_images_setting(),
+design_chart <- function(chart, skill, data, cb, palette = chart_palette_default(), ask = chart_llm_json, m = APP_MODEL, wish = NULL, images = design_images_setting(),
                          rounds = DESIGN_REVIEW_ROUNDS, stage = function(s) invisible(NULL), dir = REFLEXES_DIR) {
   started = Sys.time()
   acc = new.env()

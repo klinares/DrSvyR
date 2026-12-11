@@ -3,8 +3,11 @@
 #   Publish: rsconnect::deployApp("chaRt", appName = "chaRt")
 
 # A plain Shiny app directory: this file (settings, layout, server), R/ (function definitions
-#   only, sourced below) and www/ (served by Shiny: logo/). README.md says how to set it up.
-#   DESIGN.md is the whole design; this is Phase 0, the skeleton.
+#   only, sourced below) and www/ (served by Shiny). README.md says how to set it up; DESIGN.md is
+#   the design. Since T5 chaRt is on the DrSvyR engine (template/manager/DESIGN.md, section 15):
+#   the shared shell, key box, fields, chat and contract are R/shell.R, R/fields.R, R/chat.R,
+#   R/llm.R, R/report.R, www/drsvyr.css, www/reflexes/interviewer.md and tests/contract.R, the
+#   same bytes as in template/.
 
 
 # ---- 1. settings an administrator may change -------------------------------
@@ -160,10 +163,16 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 # runApp() evaluates this file in an environment of its own, so the settings R/ reads are put
 #   in the global environment, where R/ lives.
 list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, APP_PROFILE = APP_PROFILE, APP_PROFILES = APP_PROFILES,
-              APP_MODEL = APP_MODEL, APP_MAX_UPLOAD_MB = APP_MAX_UPLOAD_MB, APP_DESIGN_IMAGES = APP_DESIGN_IMAGES, APP_SKILLS_DIR = APP_SKILLS_DIR),
+              APP_MODEL = APP_MODEL, APP_MAX_UPLOAD_MB = APP_MAX_UPLOAD_MB, APP_DESIGN_IMAGES = APP_DESIGN_IMAGES, APP_SKILLS_DIR = APP_SKILLS_DIR,
+              APP_LLM = chart_chat_llm(APP_MODEL)),
          envir = globalenv())
 
-# Every reflex file in www/reflexes/ parsed now, so one that has lost its shape stops the app here,
+local({
+  p = fields_problems(APP_FIELDS)
+  if (length(p)) stop("APP_FIELDS is not right: ", paste(p, collapse = "; "), call. = FALSE)
+})
+
+# Every reflex file in www/chart_calls/ parsed now, so one that has lost its shape stops the app here,
 #   naming the file and the reflex, not in the middle of a call.
 check_reflex_files()
 
@@ -203,33 +212,49 @@ options(shiny.maxRequestSize = APP_MAX_UPLOAD_MB * 1024^2)
 
 # ---- 5. state ---------------------------------------------------------------
 
-# The state the modules share: key_version, which changes whenever the pasted key
-#   is saved or forgotten, so anything that depends on a key can re-run; the data as read, the
-#   sentences about it (problems), its profile, the data dictionary the analyst edits (codebook) and the
-#   path of the upload (for the code a chart comes with); the record of every model call (calls); every
-#   chart drawn this session, by id (charts), and the ids of those on the canvas, newest first (canvas), where a summary table is a card
-#   too (its id is in canvas and its definition, by id, in tables; the chat sees only the charts), and so is a section, a heading card (its id is in canvas and
-#   its definition, by id, in sections: title, text, collapsed);
-#   the headline and summary written for a chart, by id (stories); the three palettes; and ask_request, a question that
-#   Methodology's "Ask this" button hands to Explore. The Data page also sets `excel` (not listed above: what was found in an Excel workbook and chosen, and
-#   opts, the choices that read the same sheet again); it is NULL for a delimited file.
-new_state <- function() reactiveValues(key_version = 0L, data = NULL, problems = NULL, profile = NULL, codebook = NULL,
-                                       path = NULL, calls = NULL, charts = list(), canvas = character(0), stories = list(),
-                                       tables = list(), sections = list(), palette = chart_palette_default(), ask_request = NULL)
+# The state the modules share. The engine's: the fields (fields_init()), the decision log (log), the chat's record
+#   (chat_log) and key_ok, set by the shared key box. chaRt's: the upload (the file chosen, kept so it can be read
+#   again); the data as read with the applied fields, the sentences about it (problems), its profile, the data
+#   dictionary the analyst edits (codebook) and the path of the upload (for the code a chart comes with); what R has
+#   offered (offers: chart_offers()); the record of every model call of chaRt's own (calls); every chart drawn this
+#   session, by id (charts), and the ids of those on the canvas, newest first (canvas), where a summary table is a card
+#   too (its id is in canvas and its definition, by id, in tables; the chat sees only the charts), and so is a section,
+#   a heading card (its id is in canvas and its definition, by id, in sections: title, text, collapsed); the headline
+#   and summary written for a chart, by id (stories); the three palettes; the log of the tool's controls (controls);
+#   and chart_turn, chaRt's own turn in the shared chat. The Charts tab also sets `excel` (not listed above: what was
+#   found in an Excel workbook and chosen, and opts, the choices that read the same sheet again); it is NULL for a
+#   delimited file.
+new_state <- function() reactiveValues(fields = fields_init(APP_FIELDS), log = list(), chat_log = list(), key_ok = FALSE,
+                                       upload = NULL, data = NULL, problems = NULL, profile = NULL, codebook = NULL,
+                                       path = NULL, offers = list(), calls = NULL, charts = list(), canvas = character(0), stories = list(),
+                                       tables = list(), sections = list(), palette = chart_palette_default(), controls = list(),
+                                       chart_turn = NULL)
 
 
 # ---- 6. layout --------------------------------------------------------------
 
-# The banner, then the navbar page: Start here, Data, Explore, Methodology (R/ui.R).
-ui <- app_ui(APP_CLASSIFICATION, APP_LOGO, APP_OFFICE, APP_SOURCE_URL)
+# The shared shell: Start here, Charts, Methodology, with the shared chat docked on the right (R/shell.R, R/chat.R).
+ui <- app_shell(
+  name = "chaRt",
+  tagline = "Publishable charts from a data file, drawn to written visualization rules.",
+  classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
+  source_url = APP_SOURCE_URL, tool = APP_TOOL,
+  chat = mod_chat_ui("chat"),
+  pages = list(
+    nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, chart_start_key())),
+    nav_panel(APP_TAB, chart_tab_ui()),
+    nav_panel("Methodology", method_page())))
 
 
 # ---- 7. server --------------------------------------------------------------
 
 server <- function(input, output, session) {
   state <- new_state()
+  session$onSessionEnded(function() llm_clear_counters(session$token))
   mod_key_server("key", state)
-  mod_connect_server("connect", state)
+  mod_fields_server("fields", state, APP_FIELDS)
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts, own = chart_own)
+  mod_setup_server("setup", state)
   mod_data_server("data", state)
   mod_codebook_server("codebook", state)
   mod_summary_server("summary", state)

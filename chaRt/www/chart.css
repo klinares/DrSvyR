@@ -1,0 +1,34 @@
+/* chart.css: chaRt's own styles (T5), linked by the shared shell after www/drsvyr.css. Every rule is under
+   .app-tool-chart, the class tool_tab() gives the Charts tab and the tool's part of the Methodology page.
+   The bundled typefaces (www/fonts/) are declared first, as font_face_css() in R/ui.R writes them; the canvas's own
+   rules (EXPLORE_CSS, SUMMARY_CSS, DASH_VIDEO_CSS) stay in R/ui.R, where the export and the smoke checks read them. */
+
+@font-face { font-family: 'Inter'; font-weight: 400; font-style: normal; font-display: swap; src: url('fonts/Inter-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Inter'; font-weight: 700; font-style: normal; font-display: swap; src: url('fonts/Inter-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Inter SemiBold'; font-weight: 400; font-style: normal; font-display: swap; src: url('fonts/Inter-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Inter SemiBold'; font-weight: 700; font-style: normal; font-display: swap; src: url('fonts/Inter-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Source Serif 4'; font-weight: 400; font-style: normal; font-display: swap; src: url('fonts/SourceSerif4-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Source Serif 4'; font-weight: 700; font-style: normal; font-display: swap; src: url('fonts/SourceSerif4-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Source Serif 4 SemiBold'; font-weight: 400; font-style: normal; font-display: swap; src: url('fonts/SourceSerif4-Semibold.ttf') format('truetype'); }
+@font-face { font-family: 'Source Serif 4 SemiBold'; font-weight: 700; font-style: normal; font-display: swap; src: url('fonts/SourceSerif4-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 400; font-style: normal; font-display: swap; src: url('fonts/BarlowCondensed-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-style: normal; font-display: swap; src: url('fonts/BarlowCondensed-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow Condensed SemiBold'; font-weight: 400; font-style: normal; font-display: swap; src: url('fonts/BarlowCondensed-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow Condensed SemiBold'; font-weight: 700; font-style: normal; font-display: swap; src: url('fonts/BarlowCondensed-Bold.ttf') format('truetype'); }
+
+/* The Charts tab: the setup cards above the canvas. */
+.app-tool-chart .chart-setup { padding: .75rem 1rem 0; }
+.app-tool-chart .chart-canvas-actions { margin-bottom: .5rem; }
+.app-tool-chart .chart-canvas-actions .chart-working { margin-top: 0; }
+
+/* The Methodology page's part (moved from METHOD_CSS). */
+.app-tool-chart .chart-method { max-width: 62rem; }
+.app-tool-chart .chart-method h2 { margin-top: 2rem; }
+.app-tool-chart .chart-method-toc li { margin: .15rem 0; }
+.app-tool-chart .chart-method-table td, .app-tool-chart .chart-method-table th { vertical-align: top; }
+.app-tool-chart .chart-method-thumb { width: 9.5rem; min-width: 9.5rem; }
+.app-tool-chart .chart-method-thumb img { display: block; width: 9rem; height: auto; border: 1px solid rgba(128, 128, 128, .5); }
+.app-tool-chart .chart-method .chart-style-sample { width: 100%; max-width: 12rem; }
+.app-tool-chart .chart-rule-file > summary { cursor: pointer; }
+.app-tool-chart .chart-question { display: flex; gap: .75rem; align-items: baseline; padding: .35rem 0; border-bottom: 1px solid rgba(128, 128, 128, .25); }
+.app-tool-chart .chart-question .btn { flex: none; }

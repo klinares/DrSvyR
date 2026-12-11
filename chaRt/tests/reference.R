@@ -9,7 +9,7 @@
 REFERENCE_FILE <- file.path("tests", "reference.rds")
 REFERENCE_DATA <- file.path("tests", "data", "orders.csv")
 
-# A stand-in for llm_json(): every request goes on `log` (call, system, user, images sent); the answer is the one `answer` gives for the
+# A stand-in for chart_llm_json(): every request goes on `log` (call, system, user, images sent); the answer is the one `answer` gives for the
 #   system prompt, or an error, which the calling code takes as a failed call.
 ref_ask <- function(log, answer) {
   function(user, m, system_prompt = NULL, max_tokens = NULL, validate = NULL, images = NULL) {

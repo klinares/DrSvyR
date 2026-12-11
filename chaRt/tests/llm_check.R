@@ -28,7 +28,7 @@
 #   are asked for).
 # Structured output is ellmer's Chat$chat_structured(..., type, echo, convert), with the type built
 #   from type_object(), type_enum(values), type_string() and type_boolean(); checked in ellmer 0.4.2.
-#   If it fails, nothing works around it: the design falls back to llm_json().
+#   If it fails, nothing works around it: the design falls back to chart_llm_json().
 
 stopifnot("Run from inside chaRt/" = file.exists("app.R") && dir.exists("R"))
 invisible(shiny::shinyAppDir("."))

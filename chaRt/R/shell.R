@@ -1,11 +1,12 @@
-# ui_shell.R: the DrSvyR app shell, the same file in every tool that uses it.
+# shell.R: the DrSvyR shell. A shared file: the same bytes in template/ and in
+#   every tool (tests/contract.R checks it), so change it in template/ and copy.
 #   The classification banner, then one bar: office logo, the tool's name, its
-#   pages as horizontal tabs and a Source code button. One theme, Cobalt Next
-#   Minimal, with no light/dark switch.
-#   The chat, where a tool has one, is docked on the right of every page and
-#   folds away. The last page is always Methodology, built by method_ui().
-#   Styling is www/drsvyr.css. Nothing here names a tool: the name, tagline,
-#   pages and chat are arguments. Function definitions and constants only.
+#   three pages as horizontal tabs and a Source code button. One theme, Cobalt
+#   Next Minimal, with no light/dark switch. The chat is docked on the right of
+#   every page. Start here (start_page()), the cards (app_card()) and
+#   Methodology (method_ui()) are drawn here and nowhere else.
+#   Styling is www/drsvyr.css; a tool's own styles are www/<tool>.css, scoped
+#   under its own tab (tool_tab()). Function definitions and constants only.
 
 # System fonts only, so nothing is fetched from the internet when the theme is
 #   compiled or the page is opened.
@@ -22,8 +23,10 @@ app_theme <- function()
                   heading_font = do.call(bslib::font_collection, as.list(APP_FONTS)))
 
 # The office logo named in app.R, from www/logo/; a dashed box until it exists.
+#   An empty file name ("") shows no logo at all.
 office_logo <- function(file, office = "") {
-  logo = if (file.exists(file.path("www", "logo", file)))
+  logo = if (!nzchar(file %||% "")) NULL
+  else if (file.exists(file.path("www", "logo", file)))
     tags$img(src = file.path("logo", file), alt = "Office logo", class = "app-logo")
   else
     tags$div(class = "app-logo app-logo-empty", "Office logo")
@@ -31,11 +34,15 @@ office_logo <- function(file, office = "") {
            if (nzchar(office)) tags$span(class = "fw-semibold", office))
 }
 
-# The whole page. pages is a list of bslib::nav_panel(); chat is the UI docked
-#   on the right, or NULL for a tool without one. bslib::page_navbar() has no
-#   place above its bar, so the banner is the first thing in the page.
+# The whole page. pages is a list of three bslib::nav_panel(): Start here, the
+#   tool's own tab, Methodology. chat is the UI docked on the right. tool is the
+#   tool's folder name: www/<tool>.css is linked after the shared styling when
+#   it exists. bslib::page_navbar() has no place above its bar, so the banner is
+#   the first thing in the page. banner_kind is NULL for the classification
+#   banner; "ai" draws classification's text as the label of a copy open to
+#   anyone, marked AI (www/drsvyr.css), on every page.
 app_shell <- function(name, tagline, classification, logo, office, source_url,
-                      pages, chat = NULL, id = "stage") {
+                      pages, chat = NULL, id = "stage", tool = NULL, banner_kind = NULL) {
   title = tags$span(class = "d-inline-flex align-items-center gap-3",
                     office_logo(logo, office),
                     tags$span(class = "d-inline-flex flex-column lh-sm",
@@ -47,25 +54,89 @@ app_shell <- function(name, tagline, classification, logo, office, source_url,
                            rel = "noopener", class = "btn btn-outline-secondary btn-sm"))))
   side = if (!is.null(chat))
     bslib::sidebar(chat, position = "right", width = 380, id = "app_chat", class = "app-chat")
+  own_css = if (!is.null(tool) && file.exists(file.path("www", paste0(tool, ".css"))))
+    tags$link(rel = "stylesheet", href = paste0(tool, ".css"))
   tagList(
-    tags$head(tags$link(rel = "stylesheet", href = "drsvyr.css")),
-    tags$div(class = "app-banner", classification),
+    tags$head(tags$link(rel = "stylesheet", href = "drsvyr.css"), own_css),
+    tags$div(class = paste(c("app-banner", banner_kind), collapse = " "),
+             role = if (!is.null(banner_kind)) "note", classification),
     shiny::useBusyIndicators(spinners = FALSE, pulse = TRUE, fade = FALSE),
     rlang::exec(bslib::page_navbar, !!!bar, title = title, id = id, window_title = name,
                 theme = app_theme(), sidebar = side, fillable = FALSE))
 }
 
-# The Methodology page, the last page of every tool: what the tool is, which
-#   source of error in the total survey error framework it addresses, and how
-#   it was tested. Each argument is the content of one card; more is anything
-#   the tool adds below them.
-method_ui <- function(what, addresses, tested, more = NULL)
+# ---- Start here ------------------------------------------------------------------
+# Four cards, the same headings, order and layout in every tool. The tool writes
+#   two of them: what is a paragraph of at most START_WHAT_MAX_WORDS words, steps
+#   is START_STEPS sentences. key is the key box (mod_key_ui()). Nothing else
+#   goes on this page: the method is on Methodology, meaning is for the chat.
+START_WHAT_MAX_WORDS <- 70L
+START_STEPS <- 3L
+START_HEADINGS <- c("What this tool does", "Your API key", "Using the tool", "Who decides what")
+
+# The same words in every tool.
+WHO_DECIDES <- list(
+  c("The chat", "interviews you, fills in the fields and explains what R found."),
+  c("R", "checks every value and computes every number."),
+  c("You", "confirm every decision that can change a result, and you can change any field by hand."))
+
+start_page <- function(what, steps, key)
+  tags$div(class = "app-start",
+    bslib::layout_columns(
+      col_widths = c(7, 5),
+      bslib::card(bslib::card_header(START_HEADINGS[1]), tags$p(what)),
+      key),
+    bslib::layout_columns(
+      col_widths = c(7, 5),
+      bslib::card(bslib::card_header(START_HEADINGS[3]), tags$ol(purrr::map(steps, tags$li))),
+      bslib::card(bslib::card_header(START_HEADINGS[4]),
+                  tags$ul(purrr::map(WHO_DECIDES, function(w) tags$li(tags$strong(w[1]), " ", w[2]))))))
+
+# The words in a tool's Start here texts, for the contract test's limits.
+start_words <- function(x) length(strsplit(trimws(paste(x, collapse = " ")), "\\s+")[[1]])
+
+# ---- the tool's own tab, and its cards ------------------------------------------------
+# The tool's own tab sits inside tool_tab(), whose class scopes www/<tool>.css.
+tool_tab <- function(tool, ...) tags$div(class = paste0("app-tool app-tool-", tool), ...)
+
+# A card has a title, one summary line shown when it is closed, a body, and one
+#   of five states:
+#   waiting    an earlier card must be confirmed first (the body is not shown)
+#   open       being filled
+#   proposed   filled by the chat or the analyst; a gated field awaits Confirm
+#   confirmed  decided, closed to its summary line (the body behind "Show")
+#   stale      an earlier decision changed; what this card showed no longer holds
+CARD_STATES <- c(waiting = "Waiting", open = "Open", proposed = "Awaiting confirm",
+                 confirmed = "Confirmed", stale = "Stale")
+
+app_card <- function(title, summary, body, state = "open") {
+  stopifnot("state must be one of the five card states" = state %in% names(CARD_STATES))
+  head = bslib::card_header(class = "d-flex align-items-center gap-2",
+                            tags$span(title),
+                            tags$span(class = paste("app-state ms-auto", state), CARD_STATES[[state]]))
+  inner = switch(state,
+    waiting = tags$p(class = "text-muted small mb-0", summary),
+    confirmed = tagList(tags$p(class = "small mb-1", summary),
+                        tags$details(class = "app-card-more", tags$summary("Show"), body)),
+    stale = tagList(tags$p(class = "small text-warning mb-2",
+                           "An earlier decision changed, so what this card showed no longer holds."), body),
+    tagList(if (nzchar(summary)) tags$p(class = "small text-muted mb-2", summary), body))
+  bslib::card(class = paste("app-card mb-3", state), head, inner)
+}
+
+# ---- Methodology ---------------------------------------------------------------------
+# The last page of every tool: what the tool is, the sources of error in the
+#   total survey error framework it addresses and does not, how it was tested
+#   and what was not. what, addresses and tested are the content of the cards,
+#   the *_heading arguments their headings; more is anything below them.
+method_ui <- function(what, addresses, tested, more = NULL, what_heading = "What this tool is",
+                      addresses_heading = "The sources of error it addresses", tested_heading = "How it was tested")
   tags$div(class = "app-method",
-    bslib::card(bslib::card_header("What this tool is"), what),
+    bslib::card(bslib::card_header(what_heading), what),
     bslib::layout_columns(
       col_widths = c(6, 6),
-      bslib::card(bslib::card_header("The source of error it addresses"), addresses),
-      bslib::card(bslib::card_header("How it was tested"), tested)),
+      bslib::card(bslib::card_header(addresses_heading), addresses),
+      bslib::card(bslib::card_header(tested_heading), tested)),
     more)
 
 # ---- one line of status --------------------------------------------------------
@@ -105,7 +176,7 @@ hover_tip <- function(hover, data, label, threshold = 14) {
 # The first three colours are the theme's own; the other five were picked, from
 #   colours at least 3:1 against the panel, to keep the set apart under
 #   colour-vision deficiency. Past eight they are interpolated, and neighbours
-#   then sit closer together (the numbers are in the commit that added this).
+#   then sit closer together.
 APP_PLOT_BG    <- "#162934"
 APP_PLOT_INK   <- "#d8dee9"
 APP_PLOT_MUTED <- "#9fb0b8"
