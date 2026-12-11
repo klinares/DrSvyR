@@ -4,6 +4,12 @@
 #   source("tests/contract.R"); contract_run(".")   from inside a tool's folder.
 #   contract_check() returns one row per rule: rule, ok, detail. No model is
 #   called: the chat is driven with a stub.
+#
+# ITS ONE LIMIT. The test cannot prove that a tool's computing code uses only
+#   applied values: a tool could keep its own copy of an input and compute from
+#   it. Rule 6 catches state$fields being read or written outside the shared
+#   files, and drives the shared path; no more. So at every conversion of a tool
+#   the manager reads the tool's computing code for this.
 
 CONTRACT_SHARED <- c("R/shell.R", "R/fields.R", "R/chat.R", "R/llm.R", "R/report.R",
                      "www/drsvyr.css", "www/reflexes/interviewer.md", "tests/contract.R")
@@ -14,7 +20,7 @@ CONTRACT_RULES <- c(
   "4" = "no page_navbar() and no Confirm button outside the shared files",
   "5" = "the tool's own styles are one file, www/<tool>.css, scoped to its own tab",
   "6" = "every field has ask, check and gated, and a gated field is not applied without Confirm",
-  "7" = "a chat set whose value fails its check is not applied",
+  "7" = "a chat set whose value fails its check, or is not the analyst's own words on a verbatim field, is not applied",
   "8" = "Methodology is the last page and is method_ui()")
 
 # ---- reading a tool --------------------------------------------------------------------
@@ -200,28 +206,42 @@ rule_6 <- function(t) {
     unlist(drive))
 }
 
-rule_7 <- function(t) {
-  e = t$env
-  fields = e$APP_FIELDS
-  f = purrr::detect(fields, function(f) f$type %in% c("choice", "column", "columns"))
-  if (is.null(f)) return(NULL)
+# Drives the chat with a stub that always sets value on field f, after the
+#   analyst writes message. Returns what is wrong, or NULL.
+chat_set_refused <- function(e, fields, f, value, message, why) {
   calls = 0L
   stub = function(prompt, system_prompt) {
     calls <<- calls + 1L
-    list(type = "set", text = "Setting it.", field = f$id, value = "__not_an_allowed_value__")
+    list(type = "set", text = "Setting it.", field = f$id, value = value)
   }
   out = NULL
   shiny::testServer(e$mod_chat_server,
                     args = list(state = e$new_state(), fields = fields, facts = function(s) "", ask = stub), {
     e$fill_needs(f, fields, state)
     before = e$field_slot(state, f$id)
-    session$setInputs(msg = "Please set it.", send = 1)
+    session$setInputs(msg = message, send = 1)
     after = e$field_slot(state, f$id)
     out <<- c(if (!identical(before$value, after$value) || !identical(before$status, after$status))
-                paste0("A set of a value that fails '", f$id, "''s check was written."),
+                paste0("A set ", why, " on '", f$id, "' was written."),
               if (calls != 2L) paste0("A refused set should go back to the model once; it was asked ", calls, " times."))
   })
   out
+}
+
+rule_7 <- function(t) {
+  e = t$env
+  fields = e$APP_FIELDS
+  f = purrr::detect(fields, function(f) f$type %in% c("choice", "column", "columns"))
+  v = purrr::detect(fields, function(f) e$field_verbatim(f))
+  c(if (!is.null(f)) chat_set_refused(e, fields, f, "__not_an_allowed_value__", "Please set it.", "of a value that fails its check"),
+    if (!is.null(v)) local({
+      words = "Words the analyst never typed, of several kinds."
+      s = shiny::isolate(e$new_state())
+      shiny::isolate(e$fill_needs(v, fields, s))
+      if (length(shiny::isolate(e$field_check(v, words, s, by = "analyst"))))
+        return(paste0("The verbatim field '", v$id, "' refuses a plain sentence even by hand, so its verbatim check could not be driven."))
+      chat_set_refused(e, fields, v, words, "Please fill it in.", "of words the analyst did not type")
+    }))
 }
 
 rule_8 <- function(t) {

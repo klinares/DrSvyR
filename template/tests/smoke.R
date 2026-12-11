@@ -113,6 +113,8 @@ ok("rule 7 fails when a refused set is written anyway",
          'p = character(0); slots = state$fields; slots[[f$id]] = list(value = v, status = "confirmed", by = "chat", basis = NULL); state$fields <- slots',
          t, fixed = TRUE)
    }), "7"))
+ok("rule 7 fails when the chat may set a verbatim field in words the analyst did not type",
+   fails(broken("R/fields.R", sub1('if (identical(by, "chat") && field_verbatim(f)', 'if (FALSE && field_verbatim(f)')), "7"))
 ok("rule 8 fails when Methodology is not built by method_ui()",
    fails(broken("app.R", sub1('nav_panel("Methodology", method_page())', 'nav_panel("Methodology", tags$p("x"))')), "8"))
 
@@ -266,5 +268,87 @@ ok("the reflexes are read (the interviewer's first, then the tool's), hold DESIG
        all(c("confirm_is_the_analysts", "design_comes_from_the_producer", "hypotheses_come_first") %in% ids) &&
        !grepl("[0-9]", p) && !grepl("DESIGN section|Source", p)
    }))
+
+# ---- T1b: the analyst's own words, "not known", the order of events ------------------------
+
+# Item 3: a text field holds the analyst's own words.
+ok("a text field is verbatim by default, and the chat is told to set exactly what was typed",
+   field_verbatim(field_by_id(APP_FIELDS, "context")) && !field_verbatim(field_by_id(APP_FIELDS, "data")) &&
+     grepl("own words", isolate(fields_block(APP_FIELDS, st_new()))))
+said = "It is a made-up phone survey of adults in one city, selected by random digit dialling."
+d = chat_drive(list(list(type = "set", text = "Recorded.", field = "context",
+                         value = "Made-up phone survey of adults in one city, selected by RDD."),
+                    list(type = "set", text = "Recorded in your words.", field = "context", value = said)),
+               messages = said)
+ok("a chat set that rewords the analyst is sent back with the reason, and their exact words are applied",
+   d$calls == 2L && grepl(VERBATIM_REASON, last_prompt, fixed = TRUE) &&
+     identical(isolate(field_value(d$state, "context")), said) && identical(isolate(field_slot(d$state, "context")$by), "chat"))
+d = chat_drive(list(list(type = "set", text = "Recorded.", field = "context",
+                         value = "it is a made-up   PHONE survey of adults in one city")),
+               messages = said)
+ok("word for word ignores case and runs of white space, and a part of what was typed is accepted",
+   d$calls == 1L && !is.null(isolate(field_value(d$state, "context"))))
+d = chat_drive(list(list(type = "set", text = "x", field = "context", value = "A survey of adults chosen at random."),
+                    list(type = "set", text = "x", field = "context", value = "A survey of adults chosen at random.")),
+               messages = said)
+ok("words the analyst did not type, sent twice, are not written and the field is left for the analyst",
+   identical(d$last$could_not, "context") && identical(isolate(field_slot(d$state, "context")$status), "empty"))
+isolate({
+  s = st_new()
+  ok("a value typed by hand on the card is the analyst's and is not checked for verbatim",
+     !length(field_set(s, APP_FIELDS, "context", "Reworded by hand, not in any chat message.", by = "analyst")))
+})
+
+# Item 4: "not known" is an answer.
+UF = list(
+  list(id = "mode", card = "c", label = "Mode", ask = "How were people interviewed?", type = "choice",
+       choices = function(state) c("Phone", "Web", "Not known"), check = function(value, state) NULL,
+       gated = FALSE, needs = character(0), required = TRUE, unknown = "Not known"),
+  list(id = "deff", card = "c", label = "Design effect", ask = "Is a design effect documented?", type = "number",
+       check = function(value, state) if (value < 1) "A design effect is at least one.",
+       gated = FALSE, needs = character(0), required = TRUE, unknown = "Not known"),
+  list(id = "why", card = "c", label = "Reason", ask = "Why?", type = "text",
+       check = function(value, state) NULL, gated = FALSE, needs = character(0), required = TRUE, unknown = NULL))
+isolate({
+  s = reactiveValues(fields = fields_init(UF), log = list(), chat_log = list())
+  ok("a field's not-known value is stored, for a choice (one of its values) and for a number", 
+     !length(fields_problems(UF)) && !length(field_set(s, UF, "mode", "Not known")) &&
+       !length(field_set(s, UF, "deff", "Not known")) && identical(field_value(s, "deff"), "Not known"))
+  UF0 = list(modifyList(UF[[2]], list(unknown = NULL)))
+  s0 = reactiveValues(fields = fields_init(UF0), log = list(), chat_log = list())
+  ok("a field with unknown = NULL does not take not known as a pass: its type and check still apply",
+     length(field_set(s0, UF0, "deff", "Not known")) == 1L && is.null(field_value(s0, "deff")))
+  b = fields_block(UF, s)
+  ok("fields_block() tells the model which fields accept not known, and which cannot go on without an answer",
+     grepl("Mode.*accepts not known as: Not known", b) && grepl("Reason.*cannot go on without an answer", b))
+  ok("the chat may set a verbatim field to its not-known value though the analyst did not type it",
+     !length(field_check(UF[[2]], "Not known", s, by = "chat")) &&
+       !length(field_check(modifyList(UF[[3]], list(unknown = "Not known")), "Not known", s, by = "chat")))
+})
+ok("the declaration check names an unknown that is not one piece of text, and a verbatim that is not TRUE or FALSE",
+   identical(fields_problems(list(modifyList(UF[[1]], list(unknown = c("a", "b"), verbatim = "yes")))),
+             c("Field 'mode' has a verbatim that is not TRUE or FALSE", "Field 'mode' has an unknown that is not one piece of text or NULL")))
+ok("the template's context field cannot go on without an answer (unknown = NULL)",
+   is.null(field_by_id(APP_FIELDS, "context")$unknown) && "unknown" %in% names(field_by_id(APP_FIELDS, "context")))
+
+# Item 6: the log records whether a result had been shown.
+testServer(mod_tool_server, args = list(state = st_new()), {
+  field_set(state, APP_FIELDS, "data", "example.csv"); field_set(state, APP_FIELDS, "weight", "wt"); field_confirm(state, APP_FIELDS, "weight")
+  ok("before a result is drawn, the log says no value was set after results",
+     !isTRUE(state$results_shown) && all(log_table(state$log)$`After results` == "no"))
+  invisible(output$cards)
+  ok("drawing the result marks results as shown", isTRUE(state$results_shown))
+  field_set(state, APP_FIELDS, "weight", "wt")
+  lt = log_table(state$log)
+  ok("a value set after a result was shown is logged with After results = yes, and earlier ones keep no",
+     identical(utils::tail(lt$`After results`, 1), "yes") && identical(lt$`After results`[1], "no"))
+  f = tempfile(fileext = ".html")
+  report_html(f, "UNCLASSIFIED//TEST", "T", list(), state$log, METHOD_LIMITS)
+  ok("the report's log table has the column After results", grepl("After results", paste(readLines(f, warn = FALSE), collapse = "")))
+})
+
+# Item 7: the contract test states its one limit.
+ok("tests/contract.R states that it cannot prove the computing code uses only applied values",
+   any(grepl("ITS ONE LIMIT", readLines("tests/contract.R", warn = FALSE))))
 
 cat("\nAll checks passed.\n")

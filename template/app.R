@@ -69,7 +69,8 @@ local({
 #   and status (fields.R); log is the decision log; files are the data files
 #   the data field can name, starting with the made-up example.
 new_state <- function() reactiveValues(fields = fields_init(APP_FIELDS), log = list(), chat_log = list(),
-                                       files = list(example.csv = example_data()), key_ok = FALSE)
+                                       files = list(example.csv = example_data()), key_ok = FALSE,
+                                       results_shown = FALSE)
 
 
 # ---- 5. layout ---------------------------------------------------------------

@@ -66,7 +66,8 @@ APP_FIELDS <- list(
          if (nchar(value) > 600) "Keep the context under 600 characters."
          else if (start_words(value) < 3) "Say a little more: at least a few words."
        },
-       gated = FALSE, needs = character(0), required = TRUE),
+       gated = FALSE, needs = character(0), required = TRUE,
+       unknown = NULL),
   list(id = "weight", card = "weight", label = "Weight column",
        ask = "Which column holds the survey weight?",
        type = "column", choices = function(state) names(chosen_data(state)),

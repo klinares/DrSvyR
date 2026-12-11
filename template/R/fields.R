@@ -9,6 +9,12 @@
 
 FIELD_TYPES <- c("choice", "column", "columns", "text", "number", "map")
 FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs", "required")
+# Optional parts. verbatim: the field holds the analyst's own words, so a value
+#   the chat sets must be found word for word in what the analyst typed (TRUE by
+#   default for type text). unknown: the words stored when the analyst does not
+#   know (for a choice, one of its allowed values), or NULL when the work cannot
+#   go on without an answer.
+VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
 #   nothing is. app.R stops on any problem, and so does the contract test.
@@ -23,6 +29,8 @@ fields_problems <- function(fields) {
       if (!is.null(f$gated) && !(is.logical(f$gated) && length(f$gated) == 1L && !is.na(f$gated))) "has a gated that is not TRUE or FALSE",
       if (!is.null(f$type) && !f$type %in% FIELD_TYPES) paste0("has an unknown type '", f$type, "'"),
       if (isTRUE(f$type %in% c("choice", "column", "columns")) && !is.function(f$choices)) "has no choices function",
+      if (!is.null(f$verbatim) && !(is.logical(f$verbatim) && length(f$verbatim) == 1L && !is.na(f$verbatim))) "has a verbatim that is not TRUE or FALSE",
+      if (!is.null(f$unknown) && !(is.character(f$unknown) && length(f$unknown) == 1L && nzchar(f$unknown))) "has an unknown that is not one piece of text or NULL",
       paste0("needs '", setdiff(unlist(f$needs), ids), "', which is not a field", recycle0 = TRUE))
     if (length(p)) paste0("Field '", id, "' ", p)
   }
@@ -54,12 +62,36 @@ field_choices <- function(f, state) if (is.function(f$choices)) as.character(unl
 field_needs_met <- function(f, state)
   all(purrr::map_lgl(unlist(f$needs), function(n) !is.null(field_value(state, n))))
 
+field_verbatim <- function(f) if (is.null(f$verbatim)) identical(f$type, "text") else isTRUE(f$verbatim)
+
+# The field's not-known value, when the value given is it.
+field_is_unknown <- function(f, value) !is.null(f$unknown) && identical(trimws(format_value(value)), f$unknown)
+
+# Lower case, runs of white space as one space: how "word for word" is compared.
+words_squash <- function(x) trimws(gsub("\\s+", " ", tolower(paste(x, collapse = " "))))
+
+# What the analyst has typed in the chat this session.
+analyst_words <- function(state)
+  purrr::map_chr(purrr::keep(state$chat_log %||% list(), function(m) identical(m$who, "you")), function(m) m$text)
+
+# Whether a value is found word for word in something the analyst typed.
+verbatim_found <- function(value, state) {
+  v = words_squash(format_value(value))
+  nzchar(v) && any(purrr::map_lgl(analyst_words(state), function(m) grepl(v, words_squash(m), fixed = TRUE)))
+}
+
 # What R finds wrong with a value for a field: its type and allowed values
-#   first, then the field's own check. character(0) when nothing is.
-field_check <- function(f, value, state) {
+#   first, then the field's own check. character(0) when nothing is. by is who
+#   sets it: a value the chat sets on a verbatim field must be the analyst's own
+#   words; a field's not-known value passes its type and its own check.
+field_check <- function(f, value, state, by = "analyst") {
   if (!field_needs_met(f, state))
     return(paste0("'", f$label, "' waits for: ", paste(unlist(f$needs), collapse = ", "), "."))
   if (is.null(value) || !length(value) || all(is.na(value))) return("No value was given.")
+  unknown = field_is_unknown(f, value) && !f$type %in% c("choice", "column", "columns")
+  if (identical(by, "chat") && field_verbatim(f) && !field_is_unknown(f, value) && !verbatim_found(value, state))
+    return(VERBATIM_REASON)
+  if (unknown) return(character(0))
   ch = field_choices(f, state)
   base = switch(f$type,
     choice = , column = if (length(value) != 1L || !as.character(value) %in% ch)
@@ -80,8 +112,8 @@ field_check <- function(f, value, state) {
 field_set <- function(state, fields, id, value, by = "analyst") {
   f = field_by_id(fields, id)
   if (is.null(f)) return(paste0("There is no field '", id, "'."))
-  if (identical(f$type, "number")) value = suppressWarnings(as.numeric(value))
-  problems = field_check(f, value, state)
+  if (identical(f$type, "number") && !field_is_unknown(f, value)) value = suppressWarnings(as.numeric(value))
+  problems = field_check(f, value, state, by)
   if (length(problems)) {
     field_log(state, f, value, by, paste("refused:", paste(problems, collapse = " ")))
     return(problems)
@@ -143,16 +175,23 @@ format_value <- function(v) {
   paste(as.character(unlist(v)), collapse = ", ")
 }
 
-# Every value set, refused or confirmed: when, which field, what, by whom.
+# The tool calls this when it first draws a result, so that the log can say
+#   which values were set after the analyst had seen one.
+results_shown <- function(state) if (!isTRUE(isolate(state$results_shown))) state$results_shown <- TRUE
+
+# Every value set, refused or confirmed: when, which field, what, by whom, and
+#   whether a result had been shown by then.
 field_log <- function(state, f, value, by, event)
   state$log <- c(state$log, list(list(time = format(Sys.time(), "%Y-%m-%d %H:%M:%S"), field = f$id,
                                       label = f$label, value = format_value(value), by = by,
-                                      gated = isTRUE(f$gated), event = event)))
+                                      gated = isTRUE(f$gated), event = event,
+                                      after_results = isTRUE(isolate(state$results_shown)))))
 
 log_table <- function(log)
   tibble::tibble(Time = purrr::map_chr(log, "time"), Field = purrr::map_chr(log, "label"),
                  Value = purrr::map_chr(log, "value"), By = purrr::map_chr(log, "by"),
-                 Gated = ifelse(purrr::map_lgl(log, "gated"), "yes", "no"), Event = purrr::map_chr(log, "event"))
+                 Gated = ifelse(purrr::map_lgl(log, "gated"), "yes", "no"), Event = purrr::map_chr(log, "event"),
+                 `After results` = ifelse(purrr::map_lgl(log, function(e) isTRUE(e$after_results)), "yes", "no"))
 
 # ---- a field on its card ---------------------------------------------------------------
 

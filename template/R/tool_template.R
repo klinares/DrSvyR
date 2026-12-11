@@ -58,6 +58,7 @@ mod_tool_server <- function(id, state) {
     card_fields = function(card) purrr::keep(APP_FIELDS, function(f) identical(f$card, card))
     output$cards <- renderUI({
       r = weighted_count(state)
+      if (!is.null(r)) results_shown(state)
       tagList(
         app_card(APP_CARDS[["data"]], "Which file, and what the survey is.",
                  tagList(fileInput(session$ns("upload"), "Upload a CSV (optional)", accept = ".csv", width = "100%"),

@@ -86,6 +86,9 @@ fields_block <- function(fields, state) {
                          proposed = paste0("proposed by ", s$by, ", awaiting Confirm: ", format_value(s$value)),
                          confirmed = paste0(if (field_stale(f, state)) "stale, was " else "applied: ", format_value(s$value))),
            if (length(ch)) paste0(" | allowed values: ", paste(ch, collapse = ", ")),
+           if (field_verbatim(f)) " | the analyst's own words: set exactly what they typed",
+           if (!is.null(f$unknown)) paste0(" | accepts not known as: ", f$unknown)
+           else " | cannot go on without an answer",
            if (!field_needs_met(f, state)) paste0(" | waits for: ", paste(unlist(f$needs), collapse = ", ")))
   }
   nx = field_next(fields, state)
@@ -117,7 +120,7 @@ chat_problems <- function(obj, evidence, fields, state) {
     if (is.null(f)) return(list(problem = paste0("There is no field '", obj$field, "'.")))
     if (type == "set") {
       v = if (identical(f$type, "columns")) unlist(obj$value) else if (identical(f$type, "map")) obj$value else unlist(obj$value)[1]
-      p = field_check(f, v, state)
+      p = field_check(f, v, state, by = "chat")
       if (length(p)) return(list(problem = paste0("R refused the value for '", f$id, "': ", paste(p, collapse = " ")), field = f$id))
     }
   }

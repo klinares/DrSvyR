@@ -334,3 +334,62 @@ Decision log:
 {"type": "explain", "text": "With wt as the weight column, R reports that the weights sum to 207.0 across 120 rows. That sum is the weighted count. R gives it only for wt, and FACTS do not give a weighted count for any other column."}
 ```
 
+## T1b
+
+From `template/manager/answers_T1.md` and DESIGN section 11. `template/` only, no live calls.
+
+**Read first: the skill and the root `CLAUDE.md` rows are already written.** Kevin said "Yes,
+write them" in this session, in his own words, after reading the T1 report. They were
+committed as `54092f2`, exactly as drafted above. answers_T1.md item 1 and DESIGN section 11,
+item 6 were written before the manager knew this. I have not changed the skill for T1b (item 7
+asks for the contract test's limit to go into it). The sentence to add, for Kevin to approve:
+
+> The contract test cannot prove that a tool's computing code uses only applied values (a tool
+> could keep its own copy of an input). At every conversion the manager reads the tool's
+> computing code for this.
+
+What was done:
+
+1. **Verbatim text fields.** A field has an optional part `verbatim`, TRUE by default for type
+   `text` (`field_verbatim()`). A `set` from the chat on such a field is refused unless the value
+   is found word for word in what the analyst typed in the chat this session (case and runs of
+   white space aside), with the reason "Use the analyst's own words for this field, exactly as
+   they typed them." A value typed by hand on the card is not checked this way. `field_check()`
+   takes `by`, and the chat passes `by = "chat"`. `fields_block()` tells the model which fields
+   hold the analyst's own words. Contract rule 7 gains the case, and smoke.R shows it can fail
+   (the verbatim check disabled in a temporary copy).
+2. **"Not known".** A field has an optional part `unknown`: the stored words, or NULL. A
+   not-known value passes a field's type and its own check (for a choice it must be among the
+   allowed values, so it goes through the usual check), and a verbatim field accepts it from the
+   chat. `fields_problems()` checks both new parts. `fields_block()` says "accepts not known as:
+   ..." or "cannot go on without an answer". The template's `context` field has `unknown = NULL`;
+   nothing else was added.
+3. **`interviewer.md` version 0.2**, "draft" dropped: the sentence added to
+   `set_only_what_was_said`, the five reflexes and the prohibition in the manager's exact
+   words. The comment on editing now says "no digits outside Source lines", since the Fowler
+   and Mangione source carries a year. Sources are not sent; smoke.R checks the system prompt
+   holds no digit.
+4. **Order of events.** `results_shown(state)` (shared, in `fields.R`) sets
+   `state$results_shown`; the template calls it where it first draws the weighted count.
+   `field_log()` records `after_results`, and `log_table()` and so the report gain the column
+   "After results". `new_state()` starts it as FALSE.
+5. **The limit** is stated at the top of `tests/contract.R`, as "ITS ONE LIMIT".
+
+Tests: `Rscript --no-init-file tests/smoke.R` from inside `template/`: All checks passed, 79
+checks (16 breaks of the contract test now, up from 15), with new checks for items 3, 4 and 6.
+No live call was made. The app was not opened in a browser for T1b.
+
+Lines before and after:
+
+| File | T1 | T1b |
+|---|---|---|
+| `R/fields.R` | 218 | 257 |
+| `R/chat.R` | 217 | 220 |
+| `R/fields_template.R` | 79 | 80 |
+| `R/tool_template.R` | 118 | 119 |
+| `app.R` | 99 | 100 |
+| `www/reflexes/interviewer.md` | 72 | 103 |
+| `tests/contract.R` | 260 | 280 |
+| `tests/smoke.R` | 270 | 354 |
+| `README.md` | 70 | 72 |
+

@@ -23,7 +23,9 @@ Rscript --no-init-file tests/live_check.R   # real calls, at most 12; needs ANTH
    `R/tool_<tool>.R`, `www/template.css` to `www/<tool>.css` and `www/reflexes/template.md`
    to `www/reflexes/<tool>.md`. Set `APP_TOOL` to `<tool>`.
 3. Declare the fields in `APP_FIELDS`, write the tool's facts (`tool_facts()`), its cards,
-   its result and its Methodology page.
+   its result and its Methodology page. A text field is `verbatim` (the analyst's own words) unless
+   it says otherwise; give a field `unknown = "Not known"` (or its own words) when the work can
+   go on without an answer. Call `results_shown(state)` where the tool first draws a result.
 4. Do not edit the shared files. Run `tests/smoke.R`, which runs the contract test.
 
 ## Shared and own files
