@@ -565,7 +565,7 @@ CHAT_FORMAT <- paste(
   "  send the analyst to a card, and optionally a row; row may be left out.",
   '- {"type": "draft", "text": "...", "target": "name:<segment number>" or',
   '  "description:<segment number>" or "reading", "value": "..."}: a draft of a segment\'s',
-  "  name or description, or of the open domain's reading, for the analyst to accept or edit.",
+  "  name or description, or of the open domain's reading, for the analyst to accept or edit. In a name or description: Write the name and the description in English; where an answer label is used, quote it whole, in quotation marks, exactly as it appears in the file, or describe it in English, never mixing part of a label into the name.",
   '- {"type": "recode", "text": "...", "map": {"<value exactly as listed>": "<new group>"}}:',
   "  only when FACTS list a variable's values. Every value not marked nonresponse gets a",
   "  group; null instead of a group excludes that value from the comparison.",

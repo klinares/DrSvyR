@@ -404,6 +404,15 @@ stopifnot(WISE_LLM_WORK$max_tokens == 4000, llm_settings("sonnet")$max_tokens ==
           grepl("Rank 1 separates the segments most", chat_system_prompt(), fixed = TRUE))
 cat("P4e. ceiling 4000; ranks said one way; card 4's facts name the estimator printed and tested\n")
 
+# P4g. The middle Methodology card's heading; drafted names in English, labels quoted whole.
+mp10 = as.character(method_page())
+stopifnot(grepl("The sources of error it addresses", mp10, fixed = TRUE),
+          grepl("What this tool is", mp10, fixed = TRUE), grepl("How it was tested", mp10, fixed = TRUE),
+          grepl("Write the name and the description in English", ai_reflexes_prompt(), fixed = TRUE),
+          grepl("Write the name and the description in English", chat_system_prompt(), fixed = TRUE),
+          grepl("Write the name and the description in English", CHAT_FORMAT, fixed = TRUE))
+cat("P4g. Methodology heading passed; drafted names in English with labels quoted whole\n")
+
 # P3-3. The validator, with canned replies.
 ev10 = paste(f10$c1, chat_decisions(s10))
 sub10 = vt$value[!vt$nonresponse]
