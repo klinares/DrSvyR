@@ -51,8 +51,16 @@ check_connection <- function(key, cfg = APP_LLM, list_models = NULL) {
   list(ok = TRUE, message = paste0("Connected. ", cfg$model, " is available."))
 }
 
-mod_key_ui <- function(id) {
+# server_key: the server's key (APP_LLM$key_var) is used by every session, so
+#   the box says so and takes no key.
+mod_key_ui <- function(id, server_key = FALSE) {
   ns <- NS(id)
+  if (isTRUE(server_key))
+    return(bslib::card(
+      bslib::card_header("Your API key"),
+      uiOutput(ns("status")),
+      tags$p(class = "small text-muted mb-0",
+             "This copy uses the server's own key: you do not need one, and none is asked for.")))
   bslib::card(
     class = "border-primary",
     bslib::card_header("Your API key"),
@@ -66,8 +74,8 @@ mod_key_ui <- function(id) {
 }
 
 # Sets state$key_ok, which the chat reads. check is check_connection(); a test
-#   passes its own.
-mod_key_server <- function(id, state, check = check_connection) {
+#   passes its own. With server_key no pasted key is taken, whatever is sent.
+mod_key_server <- function(id, state, check = check_connection, server_key = FALSE) {
   moduleServer(id, function(input, output, session) {
     token <- session$token
     checked <- reactiveVal(NULL)
@@ -78,6 +86,7 @@ mod_key_server <- function(id, state, check = check_connection) {
       state$key_ok <- isTRUE(r$ok)
     }
     observeEvent(input$save, {
+      if (isTRUE(server_key)) return()
       k = trimws(input$key %||% "")
       if (!nzchar(k)) return(showNotification("Nothing pasted.", type = "warning"))
       assign(token, k, envir = .app_keys)
@@ -95,7 +104,8 @@ mod_key_server <- function(id, state, check = check_connection) {
 
     output$status <- renderUI({
       r = checked()
-      if (is.null(r)) status_line("wait", "No key yet. Paste one to use the chat; every field can also be filled by hand.")
+      if (is.null(r)) status_line("wait", if (isTRUE(server_key)) "The server has no key, so the chat and the model calls are not available now."
+                                          else "No key yet. Paste one to use the chat; every field can also be filled by hand.")
       else if (isTRUE(r$ok)) status_line("ok", r$message, " You can proceed.")
       else status_line("bad", r$message)
     })

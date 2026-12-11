@@ -356,6 +356,25 @@ ok("the connection check names the model when it is listed",
    isTRUE(check_connection("k", list_models = fake_models("claude-sonnet-5-5"))$ok))
 ok("the connection check says so when the model is not listed",
    !check_connection("k", list_models = fake_models("other"))$ok)
+ok("with the server's key the key box takes no key, says so, and the session uses the server's key",
+   local({
+     ui = as.character(mod_key_ui("key", server_key = TRUE))
+     old = Sys.getenv(APP_LLM$key_var, unset = NA)
+     on.exit(if (is.na(old)) Sys.unsetenv(APP_LLM$key_var) else do.call(Sys.setenv, rlang::set_names(list(old), APP_LLM$key_var)))
+     do.call(Sys.setenv, rlang::set_names(list("server-key-not-real"), APP_LLM$key_var))
+     used = NULL
+     shiny::testServer(mod_key_server, args = list(state = reactiveValues(key_ok = FALSE), server_key = TRUE,
+                                                   check = function(k) { used <<- k; list(ok = TRUE, message = "Connected.") }), {
+       session$setInputs(key = "visitor-key", save = 1)
+       used <<- c(used, key_in_force(session$token))
+     })
+     !grepl("password|Paste your key", ui) && grepl("server's own key", ui) && identical(unique(used), "server-key-not-real")
+   }))
+ok("a copy open to anyone: the banner is the AI label, and an empty logo name draws no logo",
+   local({
+     h = as.character(app_shell("T", "t", "AI assistant. It can be wrong.", "", "", "https://x", list(nav_panel("A", "a")), banner_kind = "ai"))
+     grepl('class="app-banner ai" role="note">AI assistant. It can be wrong.', h, fixed = TRUE) && !grepl("app-logo", h)
+   }))
 ok("a reply wrapped in prose, with a stray quote and no closing brace, is still read",
    identical(parse_json_block('Here: {"type": "ask", "text": "Is "wt" right?", "field": "weight"')$field, "weight"))
 n = 0L
