@@ -23,8 +23,10 @@ app_theme <- function()
                   heading_font = do.call(bslib::font_collection, as.list(APP_FONTS)))
 
 # The office logo named in app.R, from www/logo/; a dashed box until it exists.
+#   An empty file name ("") shows no logo at all.
 office_logo <- function(file, office = "") {
-  logo = if (file.exists(file.path("www", "logo", file)))
+  logo = if (!nzchar(file %||% "")) NULL
+  else if (file.exists(file.path("www", "logo", file)))
     tags$img(src = file.path("logo", file), alt = "Office logo", class = "app-logo")
   else
     tags$div(class = "app-logo app-logo-empty", "Office logo")
@@ -36,9 +38,11 @@ office_logo <- function(file, office = "") {
 #   tool's own tab, Methodology. chat is the UI docked on the right. tool is the
 #   tool's folder name: www/<tool>.css is linked after the shared styling when
 #   it exists. bslib::page_navbar() has no place above its bar, so the banner is
-#   the first thing in the page.
+#   the first thing in the page. banner_kind is NULL for the classification
+#   banner; "ai" draws classification's text as the label of a copy open to
+#   anyone, marked AI (www/drsvyr.css), on every page.
 app_shell <- function(name, tagline, classification, logo, office, source_url,
-                      pages, chat = NULL, id = "stage", tool = NULL) {
+                      pages, chat = NULL, id = "stage", tool = NULL, banner_kind = NULL) {
   title = tags$span(class = "d-inline-flex align-items-center gap-3",
                     office_logo(logo, office),
                     tags$span(class = "d-inline-flex flex-column lh-sm",
@@ -54,7 +58,8 @@ app_shell <- function(name, tagline, classification, logo, office, source_url,
     tags$link(rel = "stylesheet", href = paste0(tool, ".css"))
   tagList(
     tags$head(tags$link(rel = "stylesheet", href = "drsvyr.css"), own_css),
-    tags$div(class = "app-banner", classification),
+    tags$div(class = paste(c("app-banner", banner_kind), collapse = " "),
+             role = if (!is.null(banner_kind)) "note", classification),
     shiny::useBusyIndicators(spinners = FALSE, pulse = TRUE, fade = FALSE),
     rlang::exec(bslib::page_navbar, !!!bar, title = title, id = id, window_title = name,
                 theme = app_theme(), sidebar = side, fillable = FALSE))

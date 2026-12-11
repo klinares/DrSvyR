@@ -77,6 +77,16 @@ hr { border-color: var(--cobalt-line); opacity: 0.6; }
   background: #b40404; color: #fff; text-align: center; font-weight: 700;
   letter-spacing: 0.09em; padding: 3px 0; font-size: 11px; text-transform: uppercase;
 }
+/* A copy open to anyone: the banner is the AI label (app_shell(banner_kind = "ai")). */
+.app-banner.ai {
+  background: #1d3a4a; color: #e6eef3; border-bottom: 2px solid #fac863; text-align: left;
+  font-weight: 400; letter-spacing: normal; text-transform: none; font-size: 12.5px;
+  line-height: 1.35; padding: 6px 12px;
+}
+.app-banner.ai::before {
+  content: "AI"; background: #fac863; color: #0f1c23; border-radius: 3px; padding: 0 5px;
+  margin-right: 6px; font-weight: 700; font-size: 11px;
+}
 .navbar {
   background: var(--cobalt-bg) !important; border-bottom: 1px solid var(--bs-border-color);
   padding: var(--space-2) var(--space-5);
