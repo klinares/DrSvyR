@@ -35,7 +35,7 @@ shiny::testServer(mod_chat_server, args = list(state = state, fields = APP_FIELD
     n <<- n + 1L
     k0 = length(state$chat_log)
     note("\n=== ANALYST: ", msg)
-    session$setInputs(msg = msg, send = n)
+    session$setInputs(chat_user_input = msg)
     new = state$chat_log[-seq_len(k0)][-1]
     purrr::walk(new, function(m) note("=== CHAT SHOWN: ", m$text, if (!is.null(m$note)) paste0("\n    [note] ", m$note)))
     if (!is.null(state$chat_last$sent_back)) note("    [sent back once] ", state$chat_last$sent_back)

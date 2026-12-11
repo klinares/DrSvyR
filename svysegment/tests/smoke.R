@@ -637,8 +637,8 @@ stopifnot(grepl("respondents", facts_t2), grepl("QUESTIONS THAT CAN BE IN A BATT
           grepl("estratopri", facts_t2), !grepl("NA, NA", facts_t2))
 source("tests/contract.R")
 contract_res = contract_check(".")
-stopifnot(all(contract_res$ok))
-cat("T2a-6. the setup facts hold names and counts; the contract test passes, all eight rules\n")
+stopifnot(nrow(contract_res) == 9L, all(contract_res$ok))
+cat("T2a-6. the setup facts hold names and counts; the contract test passes, all nine rules\n")
 
 # ---- T2 Part B: the four working cards as fields ----------------------------------
 # Each card's decision is a field; R/apply_svysegment.R writes the slots from
@@ -758,8 +758,8 @@ shiny::testServer(mod_chat_server, args = list(state = st_b, fields = APP_FIELDS
   open_session_folder()
   replies_b <<- list(list(type = "set", text = "The variable.", field = "domain", value = "estratopri"),
                      list(type = "set", text = "Your words.", field = "hypothesis", value = hyp_words))
-  session$setInputs(msg = "Compare by estratopri.", send = 1)
-  session$setInputs(msg = paste0(hyp_words, "."), send = 2)
+  session$setInputs(chat_user_input = "Compare by estratopri.")
+  session$setInputs(chat_user_input = paste0(hyp_words, "."))
   seg_apply(state)
   d = state$domain_draft
   sub = d$values$value[!d$values$nonresponse]
@@ -768,15 +768,17 @@ shiny::testServer(mod_chat_server, args = list(state = st_b, fields = APP_FIELDS
   n0 = length(prompts_b)
   replies_b <<- c(replies_b, list(list(type = "set", text = "A grouping.", field = "recode", value = fail),
                                   list(type = "set", text = "Again.", field = "recode", value = fail)))
-  session$setInputs(msg = "Group the regions.", send = 3)
+  session$setInputs(chat_user_input = "Group the regions.")
   stopifnot(identical(field_value(state, "hypothesis"), hyp_words), identical(d$variable, "estratopri"),
             length(why) > 0, length(prompts_b) == n0 + 2L, grepl(why[1], prompts_b[n0 + 2L], fixed = TRUE),
             is.null(field_slot(state, "recode")$value),
             grepl("VARIABLE BEING RECODED", prompts_b[n0 + 1L], fixed = TRUE),
             !grepl("SEGMENT [0-9]|standard error|\\| *se *\\|", prompts_b[n0 + 1L]))
+  said = purrr::keep(state$chat_log, function(m) identical(m$who, "chat"))
+  stopifnot(length(said) >= 4L, all(purrr::map_lgl(said, function(m) identical(m$shown, chat_markdown(m$text, m$note)))))
 })
 cat("T2b-5. shared chat, stubbed: the hypothesis set in the analyst's words; a recode R refuses",
-    "goes back once with R's reasons and is not written; FACTS hold no segment or SE\n")
+    "goes back once with R's reasons and is not written; FACTS hold no segment or SE; every message is sent to shinychat escaped\n")
 
 # The one writer of each slot the computing code reads: no other file assigns it.
 slots_b = c("cfg", "search", "search_key", "dimension", "model", "model_key", "measure", "items_decided",

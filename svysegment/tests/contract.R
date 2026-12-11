@@ -21,7 +21,8 @@ CONTRACT_RULES <- c(
   "5" = "the tool's own styles are one file, www/<tool>.css, scoped to its own tab",
   "6" = "every field has ask, check and gated, and a gated field is not applied without Confirm",
   "7" = "a chat set whose value fails its check, or is not the analyst's own words on a verbatim field, is not applied",
-  "8" = "Methodology is the last page and is method_ui()")
+  "8" = "Methodology is the last page and is method_ui()",
+  "9" = "the chat is mod_chat_ui() from the shared file, with one append behind md_text(), and no tool file draws or appends to a chat")
 
 # ---- reading a tool --------------------------------------------------------------------
 
@@ -229,7 +230,7 @@ chat_set_refused <- function(e, fields, f, value, message, why) {
                     args = list(state = e$new_state(), fields = fields, facts = function(s) "", ask = stub), {
     e$fill_needs(f, fields, state)
     before = e$field_slot(state, f$id)
-    session$setInputs(msg = message, send = 1)
+    session$setInputs(chat_user_input = message)
     after = e$field_slot(state, f$id)
     out <<- c(if (!identical(before$value, after$value) || !identical(before$status, after$status))
                 paste0("A set ", why, " on '", f$id, "' was written."),
@@ -266,6 +267,36 @@ rule_8 <- function(t) {
 }
 
 # One row per rule. A rule that errors fails, with the error as its detail.
+# shinychat's own functions, as a tool might call them, with or without shinychat::.
+CHAT_DRAWS <- c("chat_ui", "chat_mod_ui", "chat_mod_server", "chat_app", "chat_append", "chat_append_message",
+                "chat_clear", "chat_restore", "chat_set_greeting", "markdown_stream", "output_markdown_stream")
+
+rule_9 <- function(t) {
+  ui = purrr::detect(as.list(t$app), function(e) call_name(e) %in% c("<-", "=") && identical(as.character(e[[2]]), "ui"))
+  shell = if (!is.null(ui)) find_calls(ui[[3]], "app_shell")
+  chat = if (length(shell)) call_arg(shell[[1]], "chat", 99)
+  code = as.list(parse(file.path(t$dir, "R/chat.R"), keep.source = FALSE))
+  shared = all_calls(code)
+  appends = purrr::keep(shared, function(cl) call_name(cl) %in% c("chat_append", "chat_append_message"))
+  show = purrr::detect(code, function(e) call_name(e) %in% c("<-", "=") && identical(as.character(e[[2]]), "chat_show"))
+  shown_by = purrr::keep(shared, function(cl) call_name(cl) == "chat_show")
+  c(if (is.null(chat) || !identical(call_name(chat), "mod_chat_ui")) "app_shell()'s chat is not mod_chat_ui().",
+    if (length(appends) != 1L || is.null(show) || !length(find_calls(show[[3]], c("chat_append", "chat_append_message"))))
+      "R/chat.R does not append in exactly one place, chat_show().",
+    if (!length(shown_by) || !all(purrr::map_lgl(shown_by, function(cl) {
+      a = call_arg(cl, "content", 1)
+      is.symbol(a) || call_name(a) %in% c("chat_markdown", "md_text")
+    }))) "R/chat.R sends chat_show() something that is not from chat_markdown() or md_text().",
+    unlist(purrr::map(tool_files(t$dir), function(f) {
+      exprs = as.list(parse(f, keep.source = FALSE))
+      defs = purrr::keep(exprs, function(e)
+        call_name(e) %in% c("<-", "=") && is.symbol(e[[2]]) && as.character(e[[2]]) %in% c("mod_chat_ui", "mod_chat_server", "chat_show", "md_text"))
+      used = unique(purrr::map_chr(purrr::keep(all_calls(exprs), function(cl) call_name(cl) %in% CHAT_DRAWS), call_name))
+      c(if (length(used)) paste0(basename(f), " calls shinychat's ", paste(used, collapse = ", ")),
+        if (length(defs)) paste0(basename(f), " defines its own ", paste(purrr::map_chr(defs, function(e) as.character(e[[2]])), collapse = ", ")))
+    })))
+}
+
 contract_check <- function(dir = ".", template_dir = file.path(dirname(normalizePath(dir, winslash = "/")), "template")) {
   suppressPackageStartupMessages({ library(shiny); library(bslib) })
   t = tryCatch(contract_load(dir), error = function(e) e)
@@ -277,7 +308,7 @@ contract_check <- function(dir = ".", template_dir = file.path(dirname(normalize
   purrr::list_rbind(list(
     run("1", function() rule_1(dir, template_dir)), run("2", function() rule_2(t)), run("3", function() rule_3(t)),
     run("4", function() rule_4(t)), run("5", function() rule_5(t)), run("6", function() rule_6(t)),
-    run("7", function() rule_7(t)), run("8", function() rule_8(t))))
+    run("7", function() rule_7(t)), run("8", function() rule_8(t)), run("9", function() rule_9(t))))
 }
 
 # Prints each rule and stops if any fails.

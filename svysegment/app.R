@@ -50,7 +50,7 @@ library(dplyr)
 #   the app here, by name, rather than three screens later.
 APP_PACKAGES <- c(
   "base64enc", "clue", "digest", "ellmer", "fs", "htmltools", "httr2", "janitor", "jsonlite",
-  "knitr", "matrixStats", "MetBrewer", "readr", "rlang", "S7", "viridis")
+  "knitr", "matrixStats", "MetBrewer", "readr", "rlang", "S7", "shinychat", "viridis")
 
 local({
   missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
