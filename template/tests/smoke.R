@@ -47,7 +47,7 @@ ok("the classification banner is first, and the tool's stylesheet follows the sh
 
 source("tests/contract.R")
 res = contract_run(".")
-ok("the contract test passes on the template: all nine rules", nrow(res) == 9L && all(res$ok))
+ok("the contract test passes on the template: all twelve rules", nrow(res) == 12L && all(res$ok))
 
 # ---- 3. each rule fails when it is broken ---------------------------------------------------
 
@@ -123,10 +123,22 @@ ok("rule 9 fails when a tool draws its own chat",
    fails(broken("app.R", sub1('chat = mod_chat_ui("chat")', 'chat = shinychat::chat_ui("chat")')), "9"))
 ok("rule 9 fails when the shared chat sends a reply without escaping it",
    fails(broken("R/chat.R", sub1('if (!is.null(shown)) chat_show(shown, session)',
-                                 'if (!is.null(shown)) chat_show(paste(text, note), session)')), "9"))
+                                 'if (!is.null(shown)) chat_show(paste(entry$text, entry$note), session)')), "9"))
 ok("rule 9 fails when the shared chat appends in a second place",
-   fails(broken("R/chat.R", sub1('      say("you", msg)',
+   fails(broken("R/chat.R", sub1('      say(if (msg %in% shiny::isolate(state$chat_offered)) "suggestion" else "you", msg)',
                                  '      say("you", msg)\n      shinychat::chat_append("chat", msg)')), "9"))
+ok("rule 10 fails when the tool's own turn is passed over and its message goes to the interviewer",
+   fails(broken("R/chat.R", sub1("if (is.function(own)) {", "if (FALSE) {")), "10"))
+ok("rule 10 fails when a message the tool's own turn took goes to the interviewer as well",
+   fails(broken("R/chat.R", sub1("if (!is.null(mine)) return(", "if (FALSE) return(")), "10"))
+ok("rule 11 fails when chat_tell()'s words are not escaped",
+   fails(broken("R/chat.R", sub1('paste0("- ", md_text(p), collapse = "\\n") else md_text(p)', 'paste0("- ", p, collapse = "\\n") else p')), "11"))
+ok("rule 11 fails when a suggestion is drawn without escaping",
+   fails(broken("R/chat.R", sub1('htmltools::htmlEscape(texts, attribute = TRUE)', 'texts')), "11"))
+ok("rule 12 fails when a pressed suggestion is logged as the analyst's own message",
+   fails(broken("R/chat.R", sub1('"suggestion" else "you"', '"you" else "you"')), "12"))
+ok("rule 12 fails when the verbatim check counts a pressed suggestion as the analyst's words",
+   fails(broken("R/fields.R", sub1('function(m) identical(m$who, "you")', 'function(m) m$who %in% c("you", "suggestion")')), "12"))
 
 # ---- 4. the engine --------------------------------------------------------------------------
 

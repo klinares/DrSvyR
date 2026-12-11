@@ -22,7 +22,10 @@ CONTRACT_RULES <- c(
   "6" = "every field has ask, check and gated, and a gated field is not applied without Confirm",
   "7" = "a chat set whose value fails its check, or is not the analyst's own words on a verbatim field, is not applied",
   "8" = "Methodology is the last page and is method_ui()",
-  "9" = "the chat is mod_chat_ui() from the shared file, with one append behind md_text(), and no tool file draws or appends to a chat")
+  "9" = "the chat is mod_chat_ui() from the shared file, with one append behind md_text(), and no tool file draws or appends to a chat",
+  "10" = "a message the tool's own turn takes is not sent to the interviewer, and one it leaves is, once; with no own turn the interviewer answers",
+  "11" = "what a tool's R says through chat_tell(), and its suggestions, reach the chat escaped, through the one append",
+  "12" = "text sent by pressing a suggestion is not the analyst's own words: the verbatim check does not count it")
 
 # ---- reading a tool --------------------------------------------------------------------
 
@@ -300,6 +303,84 @@ rule_9 <- function(t) {
     })))
 }
 
+# ---- the tool's own turn, R's words, suggestions (T5) -------------------------------------------
+
+# The chat driven with a stub interviewer (always an ask, counted) and, unless
+#   own is FALSE, a stub own turn that takes only messages starting "OWN:" and
+#   answers with one suggestion. body(state, session, calls) runs the test;
+#   calls() is how often the interviewer was asked.
+chat_drive <- function(e, fields, body, own = TRUE, ask = NULL) {
+  n = 0L
+  stub = function(prompt, system_prompt) {
+    n <<- n + 1L
+    if (is.function(ask)) ask(prompt, system_prompt) else list(type = "ask", text = "Which one?", field = fields[[1]]$id)
+  }
+  own_turn = if (isTRUE(own)) function(message, state, who)
+    if (startsWith(message, "OWN:")) list(text = "The tool answered.", suggestions = CONTRACT_SUGGESTION)
+  out = NULL
+  shiny::testServer(e$mod_chat_server, args = list(state = e$new_state(), fields = fields, facts = function(s) "",
+                                                    ask = stub, own = own_turn), {
+    out <<- body(state, session, function() n)
+  })
+  out
+}
+CONTRACT_SUGGESTION <- "Words a model wrote for the analyst to press."
+CONTRACT_HOSTILE <- c("<b>bold</b> <img src=x onerror=alert(1)>", "[a link](javascript:alert(1))", "*not emphasis*")
+
+rule_10 <- function(t) {
+  e = t$env
+  fields = e$APP_FIELDS
+  last = function(state) utils::tail(shiny::isolate(state$chat_log), 1L)[[1]]
+  c(chat_drive(e, fields, function(state, session, calls) {
+      session$setInputs(chat_user_input = "OWN: draw it")
+      a = calls()
+      session$setInputs(chat_user_input = "A question for the interviewer.")
+      c(if (a != 0L) paste0("A message the tool's own turn took was also sent to the interviewer (", a, " calls)."),
+        if (!identical(last(state)$who, "chat") || calls() != 1L)
+          paste0("A message the tool's own turn left was not sent to the interviewer once (", calls() - a, " calls)."))
+    }),
+    chat_drive(e, fields, own = FALSE, function(state, session, calls) {
+      session$setInputs(chat_user_input = "OWN: draw it")
+      if (calls() != 1L) paste0("With no own turn, the interviewer was asked ", calls(), " times for one message.")
+    }))
+}
+
+rule_11 <- function(t) {
+  e = t$env
+  chat_drive(e, e$APP_FIELDS, function(state, session, calls) {
+    session$flushReact()
+    before = length(shiny::isolate(state$chat_log))
+    e$chat_tell(state, list(CONTRACT_HOSTILE[1], CONTRACT_HOSTILE[2:3]), note = CONTRACT_HOSTILE[1],
+                suggestions = paste0(CONTRACT_HOSTILE[1], "\" onclick=\"alert(1)"))
+    session$flushReact()
+    log = shiny::isolate(state$chat_log)
+    shown = paste(purrr::map_chr(log[seq_along(log) > before], function(m) m$shown %||% ""), collapse = "\n")
+    c(if (length(log) != before + 1L) paste0("One chat_tell() gave ", length(log) - before, " messages in the chat; it must give one."),
+      if (grepl("<(b|img|script)\\b|\\]\\(javascript|(^|[^\\\\])\\*not|onclick=\"", shown, perl = TRUE))
+        "What chat_tell() was given reached the chat unescaped.",
+      if (!grepl("class=\"suggestion submit\"", shown, fixed = TRUE)) "chat_tell()'s suggestion was not drawn as a suggestion.")
+  })
+}
+
+rule_12 <- function(t) {
+  e = t$env
+  fields = e$APP_FIELDS
+  v = purrr::detect(fields, function(f) e$field_verbatim(f))
+  set_v = if (!is.null(v)) function(prompt, system_prompt) list(type = "set", text = "Setting it.", field = v$id, value = CONTRACT_SUGGESTION)
+  chat_drive(e, fields, ask = set_v, function(state, session, calls) {
+    if (!is.null(v)) e$fill_needs(v, fields, state)
+    session$setInputs(chat_user_input = "OWN: suggest something")
+    before = if (!is.null(v)) e$field_slot(state, v$id)
+    session$setInputs(chat_user_input = CONTRACT_SUGGESTION)
+    after = if (!is.null(v)) e$field_slot(state, v$id)
+    who = utils::tail(purrr::keep(shiny::isolate(state$chat_log), function(m) identical(m$text, CONTRACT_SUGGESTION)), 1L)
+    c(if (!length(who) || !identical(who[[1]]$who, "suggestion")) "A pressed suggestion was logged as the analyst's own message.",
+      if (CONTRACT_SUGGESTION %in% shiny::isolate(e$analyst_words(state))) "A pressed suggestion counts as the analyst's own words.",
+      if (!is.null(v) && (!identical(before$value, after$value) || !identical(before$status, after$status)))
+        paste0("The chat set the verbatim field '", v$id, "' to the words of a suggestion the analyst pressed."))
+  })
+}
+
 contract_check <- function(dir = ".", template_dir = file.path(dirname(normalizePath(dir, winslash = "/")), "template")) {
   suppressPackageStartupMessages({ library(shiny); library(bslib) })
   t = tryCatch(contract_load(dir), error = function(e) e)
@@ -311,7 +392,8 @@ contract_check <- function(dir = ".", template_dir = file.path(dirname(normalize
   purrr::list_rbind(list(
     run("1", function() rule_1(dir, template_dir)), run("2", function() rule_2(t)), run("3", function() rule_3(t)),
     run("4", function() rule_4(t)), run("5", function() rule_5(t)), run("6", function() rule_6(t)),
-    run("7", function() rule_7(t)), run("8", function() rule_8(t)), run("9", function() rule_9(t))))
+    run("7", function() rule_7(t)), run("8", function() rule_8(t)), run("9", function() rule_9(t)),
+    run("10", function() rule_10(t)), run("11", function() rule_11(t)), run("12", function() rule_12(t))))
 }
 
 # Prints each rule and stops if any fails.
