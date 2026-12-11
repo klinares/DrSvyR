@@ -1,0 +1,23 @@
+/* questionr.css: QuestionR's own styles, for its Questions tab only. Every rule is scoped under
+   .app-tool-questionr (tests/contract.R, rule 5). The shared styling is drsvyr.css. */
+
+/* A note to read, and a warning (advice_box() and warn_box() in R/ui.R). */
+.app-tool-questionr .qr-advice {
+  background: var(--bs-tertiary-bg);
+  border-left: 3px solid var(--bs-primary);
+  color: var(--bs-body-color);
+  padding: 8px 12px;
+  margin: 12px 0;
+}
+.app-tool-questionr .qr-warn {
+  background: var(--bs-warning-bg-subtle, #fdf6ec);
+  border-left: 3px solid var(--bs-warning, #d9a441);
+  color: var(--bs-warning-text-emphasis, var(--bs-body-color));
+  padding: 8px 12px;
+  margin: 12px 0;
+  font-size: 90%;
+}
+
+/* The line above the cards, and the Run button below them. */
+.app-tool-questionr .qr-lead { color: var(--bs-secondary-color); font-size: 0.9rem; }
+.app-tool-questionr .qr-run { margin: 0.5rem 0 1rem; }

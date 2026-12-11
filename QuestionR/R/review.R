@@ -148,7 +148,7 @@ REPLY_RULES <- list(
         paste0("The reply gives ", length(obj$instrument), " points about the whole; the limit is ", MAX_INSTRUMENT_FLAGS),
       unlist(purrr::imap(obj$instrument, function(fl, j) flag_problems(fl, checks, paste0("Point ", j, " "), quoted = FALSE)))))
 
-# A validator for llm_json(): stops with a readable sentence when the reply is not what the
+# A validator for qr_json(): stops with a readable sentence when the reply is not what the
 #   format asks for. Extra arguments go to the rules. A reply that fails is a failed attempt, so
 #   it is retried, and the sentence is what the analyst reads if every attempt fails.
 reply_validator <- function(format, ...) {
@@ -348,7 +348,7 @@ bottom_line <- function(sh) {
 # ==== flows: what happens in each task =============================================================
 
 # A model is reached only through ask(user, m, system_prompt, max_tokens, validate), which returns
-#   the parsed reply or llm_json()'s result, or ask_all(requests), a list of those with an error in
+#   the parsed reply or qr_json()'s result, or ask_all(requests), a list of those with an error in
 #   place of a failed one; tests hand in fakes. A key is never looked up here.
 
 
@@ -375,10 +375,10 @@ call_result <- function(out, seconds, step) {
        raw = if (full) out$raw else out$raw %||% NA_character_)
 }
 
-# The `ask_all` for a given `ask`: the real llm_json() sends requests together (llm_json_all);
+# The `ask_all` for a given `ask`: the real qr_json() sends requests together (qr_json_all);
 #   any other ask answers them one after the other, each caught.
 ask_all_for <- function(ask) {
-  if (identical(ask, llm_json)) return(llm_json_all)
+  if (identical(ask, qr_json)) return(qr_json_all)
   function(requests) purrr::map(requests, function(r) tryCatch(do.call(ask, r), error = function(e) e))
 }
 
@@ -432,7 +432,7 @@ send_parts <- function(ask_all, m, f, parts, message, progress = function(msg) N
 # A review: one items call per part of review_plan() and, with more than one question, one call on
 #   the whole, four at a time. Every call sends the analyst's message, then its own tail. Fields:
 #   status ("ok", "partial", "failed"), error, and batches, one record per call in order.
-run_review <- function(form, m, ask = llm_json, message = NULL, progress = function(msg) NULL,
+run_review <- function(form, m, ask = qr_json, message = NULL, progress = function(msg) NULL,
                        ask_all = ask_all_for(ask)) {
   f = tryCatch(clean_form(form), error = function(e) e)
   if (inherits(f, "error")) return(list(status = "failed", error = conditionMessage(f), batches = list()))
@@ -443,7 +443,7 @@ run_review <- function(form, m, ask = llm_json, message = NULL, progress = funct
 
 # The same review with one call run again, for a call that failed: index is its place in
 #   rv$batches. The other calls are kept as they were.
-rerun_review_part <- function(form, m, rv, index, ask = llm_json, message = NULL) {
+rerun_review_part <- function(form, m, rv, index, ask = qr_json, message = NULL) {
   f = clean_form(form)
   plan = review_plan(f$questionnaire)
   if (length(plan) != length(rv$batches) || index < 1L || index > length(plan))
@@ -477,11 +477,12 @@ write_call <- function(form, step, m, ask, message = NULL, draft = NULL) {
     list(model = m$id, hash = p$hash, user = p$user, checks = p$checks))
 }
 
-# The drafter writes one draft with the analyst's message; the main model, in a fresh chat, edits it
-#   into the final questions against the CHECKLIST. Two calls, whatever the number of items. Returns
-#   the draft and the refine (NULL when there was no draft to edit).
-run_write <- function(form, m, drafter = m$drafter %||% m, ask = llm_json, message = NULL) {
-  d = write_call(form, "draft", drafter, ask, message = message)
+# The model writes one draft with the analyst's message, then, in a fresh chat, edits it into the
+#   final questions against the CHECKLIST. Two calls, whatever the number of items. Returns the draft
+#   and the refine (NULL when there was no draft to edit). One model does both: the setting for a
+#   second drafting model, never used, is gone.
+run_write <- function(form, m, ask = qr_json, message = NULL) {
+  d = write_call(form, "draft", m, ask, message = message)
   if (!identical(d$status, "ok")) return(list(draft = d, refine = NULL))
   list(draft = d, refine = write_call(form, "refine", m, ask, draft = d$reply))
 }

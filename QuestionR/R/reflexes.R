@@ -1,15 +1,16 @@
 # reflexes.R for QuestionR
-# Reads the reflex files in www/reflexes/, keeps the reflexes a form calls for, and assembles every
+# Reads the reviewer's reflex files in www/reviewer/, keeps the reflexes a form calls for, and assembles every
 #   prompt. R does this and no model does, so the same form gives the same prompt, character for
 #   character. The parser is svysegment's, stricter: a line that is not part of the format (see
-#   www/reflexes/README.md) stops the app, naming the file and the reflex, since a dropped line is a
+#   www/reviewer/README.md) stops the app, naming the file and the reflex, since a dropped line is a
 #   rule a model is never told. Source and Label lines and HTML comments are never sent.
-#   Function definitions and constants only.
+#   The chat's reflexes are another matter: www/reflexes/ (interviewer.md, shared, and questionr.md),
+#   read by the shared R/chat.R. Function definitions and constants only.
 
 
-# ---- what is in www/reflexes/ ------------------------------------------------------
+# ---- what is in www/reviewer/ ------------------------------------------------------
 
-REFLEXES_DIR <- file.path("www", "reflexes")
+REFLEXES_DIR <- file.path("www", "reviewer")
 
 # The reflex files, by name, so a missing one is an error and the README is not read as one.
 REFLEX_FILES <- c("core.md", "generate.md", "attitudinal.md", "behavioral.md", "sensitive.md",
@@ -46,7 +47,7 @@ TASKS <- list(
 # The most items one drafting run is asked for.
 MAX_ITEMS_PER_RUN <- 10L
 
-# The calls: draft (Write questions, call 1, the drafter); refine (call 2, the main model edits the
+# The calls: draft (Write questions, call 1, the draft); refine (call 2, the model edits the
 #   draft into the final questions); items and instrument (a review's part, and the whole).
 STEPS <- c("draft", "refine", "items", "instrument")
 
@@ -234,6 +235,30 @@ form_choice <- function(x, allowed, what) {
   intersect(allowed, x)
 }
 
+# The parts of clean_form() a field's check also calls (R/fields_questionr.R), so the two cannot
+#   disagree. Each returns the value as the prompts use it, or stops saying why.
+form_research_question <- function(x) {
+  v = form_text(x)
+  if (!nzchar(v)) stop("The research question is required.", call. = FALSE)
+  v
+}
+
+form_questionnaire <- function(x) {
+  v = form_text(x)
+  if (!nzchar(v)) stop("Evaluate needs the questionnaire pasted in.", call. = FALSE)
+  if (nchar(v) > APP_MAX_PASTE_CHARS)
+    stop("The pasted questionnaire is ", format(nchar(v), big.mark = ","), " characters and the limit is ",
+         format(APP_MAX_PASTE_CHARS, big.mark = ","), ". Paste it in parts, one review each.", call. = FALSE)
+  v
+}
+
+form_n_items <- function(n) {
+  v = if (form_blank(n)) NA_real_ else suppressWarnings(as.numeric(n[[1]]))
+  if (is.na(v) || v < 1 || v > MAX_ITEMS_PER_RUN || v != round(v))
+    stop("Drafting needs a number of items from 1 to ", MAX_ITEMS_PER_RUN, ".", call. = FALSE)
+  as.integer(v)
+}
+
 # The form as the prompts use it, cleaned. Nothing is guessed; a form that cannot make a prompt
 #   stops, saying why.
 clean_form <- function(form) {
@@ -245,19 +270,9 @@ clean_form <- function(form) {
   kind = TASKS[[task]]$kind
   text_fields = c("research_question", "construct", "population", "country", "reference_period", "questionnaire")
   f = purrr::map(purrr::set_names(text_fields), function(x) form_text(form[[x]]))
-  if (!nzchar(f$research_question)) stop("The research question is required.", call. = FALSE)
-  if (kind == "review" && !nzchar(f$questionnaire)) stop("Evaluate needs the questionnaire pasted in.", call. = FALSE)
-  if (kind == "review" && nchar(f$questionnaire) > APP_MAX_PASTE_CHARS)
-    stop("The pasted questionnaire is ", format(nchar(f$questionnaire), big.mark = ","), " characters and the limit is ",
-         format(APP_MAX_PASTE_CHARS, big.mark = ","), ". Paste it in parts, one review each.", call. = FALSE)
-  n_items = NA_integer_
-  if (kind == "draft") {
-    n = form[["n_items"]]
-    v = if (form_blank(n)) NA_real_ else suppressWarnings(as.numeric(n[[1]]))
-    if (is.na(v) || v < 1 || v > MAX_ITEMS_PER_RUN || v != round(v))
-      stop("Drafting needs a number of items from 1 to ", MAX_ITEMS_PER_RUN, ".", call. = FALSE)
-    n_items = as.integer(v)
-  }
+  form_research_question(form[["research_question"]])
+  if (kind == "review") form_questionnaire(form[["questionnaire"]])
+  n_items = if (kind == "draft") form_n_items(form[["n_items"]]) else NA_integer_
   # The kinds of question a review looks for: what the analyst ticked, all three when none is.
   kinds = if (kind == "review") form_choice(form[["kinds"]], KINDS, "kind of question") else task
   if (kind == "review" && !length(kinds)) kinds = KINDS

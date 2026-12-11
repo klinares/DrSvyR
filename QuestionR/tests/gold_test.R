@@ -16,16 +16,14 @@
 #   checked, set both switches below to FALSE and run the script again. It rebuilds the two
 #   summaries from the files, with no calls.
 
-PROFILE      <- "home"   # the profile in app.R to test ("work" at work)
 RUN_REVIEWS  <- TRUE     # FALSE: reuse the flags of the latest run folder
 RUN_MATCHING <- TRUE     # FALSE: reuse matches.csv as it stands (after a person has corrected it)
 AT_ONCE      <- 14L      # calls sent together. 27 sends every review in one go; lower it if the service refuses calls for coming too fast
 
 
-# 1. Load the app's functions with the chosen profile, and read the test questions. The questions
+# 1. Load the app's functions (the model is APP_LLM's, in R/llm.R), and read the test questions. The questions
 #    and their planted faults are from Sturgis, Roberts and Robinson (2026), Appendix B.
 stopifnot("Run this from inside QuestionR/" = file.exists("app.R") && dir.exists("tests"))
-Sys.setenv(QUESTIONR_PROFILE = PROFILE)
 app <- shiny::shinyAppDir(".")
 invisible(app$serverFuncSource())
 m <- APP_MODEL
@@ -49,7 +47,7 @@ key <- Sys.getenv("QUESTIONR_KEY")
 if (!nzchar(key) && (RUN_REVIEWS || RUN_MATCHING))
   key <- if (requireNamespace("askpass", quietly = TRUE)) askpass::askpass("QuestionR key: ") else readline("QuestionR key: ")
 say <- function(msg) cat(format(Sys.time(), "%H:%M:%S"), msg, "\n")
-ask_all <- function(requests) llm_json_all(purrr::map(requests, function(r) c(r, list(key = key))))
+ask_all <- function(requests) qr_json_all(purrr::map(requests, function(r) c(r, list(key = key))))
 
 
 # 2. Review each question alone, AT_ONCE at a time, through send_parts(), which the Evaluate tab uses

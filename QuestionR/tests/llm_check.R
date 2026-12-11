@@ -4,8 +4,9 @@
 # From PowerShell, inside QuestionR/ (from Git Bash the keys look unset):
 #   & "C:/Program Files/R/R-4.6.1/bin/Rscript.exe" --no-init-file tests/llm_check.R review30
 #
-# The key comes from .Renviron (QUESTIONR_KEY, else ANTHROPIC_API_KEY) and is handed to llm_json()
-#   here, the way the key box would; the app itself never reads the environment for it. No key is
+# The key comes from .Renviron (QUESTIONR_KEY, else ANTHROPIC_API_KEY) and is handed to qr_json()
+#   here, the way the key box would. (The app's shared key box falls back to ANTHROPIC_API_KEY on the
+#   server when no key is pasted.) No key is
 #   written to a file.
 #
 #   review30  one review of tests/review_long_questionnaire.txt (30 questions): 4 part calls and
@@ -25,7 +26,7 @@ if (length(mode) != 1L) {
 
 app <- shiny::shinyAppDir(".")
 invisible(app$serverFuncSource())
-stopifnot("llm_check.R is for the home profile" = identical(APP_PROFILE, "home"))
+stopifnot("llm_check.R is for the Anthropic endpoint at home" = identical(APP_MODEL$api, "anthropic"))
 key <- Sys.getenv("QUESTIONR_KEY", Sys.getenv("ANTHROPIC_API_KEY"))
 if (!nzchar(key)) {
   cat("No call was made: neither QUESTIONR_KEY nor ANTHROPIC_API_KEY is set in .Renviron.\n")
@@ -34,8 +35,8 @@ if (!nzchar(key)) {
 m <- if (length(args) > match(mode, args)) utils::modifyList(APP_MODEL, list(id = args[[match(mode, args) + 1L]])) else APP_MODEL
 scrub <- function(txt) gsub(key, "[key]", txt, fixed = TRUE)
 ask_live <- function(user, m, system_prompt = NULL, max_tokens = NULL, validate = NULL)
-  llm_json(user, m, system_prompt = system_prompt, max_tokens = max_tokens, validate = validate, key = key)
-ask_all_live <- function(requests) llm_json_all(purrr::map(requests, function(r) c(r, list(key = key))))
+  qr_json(user, m, system_prompt = system_prompt, max_tokens = max_tokens, validate = validate, key = key)
+ask_all_live <- function(requests) qr_json_all(purrr::map(requests, function(r) c(r, list(key = key))))
 say <- function(msg) cat(format(Sys.time(), "%H:%M:%S"), msg, "\n")
 num <- function(x) if (is.null(x) || !length(x) || is.na(x)) "-" else format(round(as.numeric(x)), big.mark = ",")
 review <- function(form) {

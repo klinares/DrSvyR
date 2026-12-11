@@ -32,21 +32,29 @@ fails_with <- function(expr, class = "llm_error") {
 # Loaded the way Connect loads it. source("app.R") would hide an object that R/ cannot see.
 app <- shiny::shinyAppDir(".")
 ok("app.R loads as a Shiny app directory", inherits(app, "shiny.appobj") && is.function(app$serverFuncSource()))
+# new_state() is app.R's, in the environment runApp() gives it; the tests take it from there.
+new_state <- eval(purrr::detect(as.list(parse("app.R", keep.source = FALSE)), function(e)
+  is.call(e) && identical(as.character(e[[1]]), "<-") && identical(as.character(e[[2]]), "new_state"))[[3]])
 ok("the settings R/ reads are in the global environment",
-   all(c("APP_CLASSIFICATION", "APP_PROFILE", "APP_MODEL", "APP_MAX_PASTE_CHARS") %in% ls(globalenv())))
+   all(c("APP_CLASSIFICATION", "APP_MODEL", "APP_MAX_PASTE_CHARS") %in% ls(globalenv())))
 ok("the Cairo bitmap type is set", identical(getOption("bitmapType"), "cairo"))
-ok("two profiles, one model each on one pasted key and no drafter; home is Sonnet 5.5, work is placeholders",
-   identical(names(APP_PROFILES), c("home", "work")) &&
-     identical(APP_PROFILES$home$id, "claude-sonnet-5-5") && !any(purrr::map_lgl(APP_PROFILES, function(p) "drafter" %in% names(p))) &&
-     identical(names(app_models(APP_PROFILES$home)), "Main model") &&
-     identical(purrr::map(app_models(APP_PROFILES$work), llm_placeholders), list(`Main model` = c("base_url", "id"))) &&
-     identical(names(app_models(APP_PROFILES$home["id"])), "Main model") &&
-     !any(grepl("key_source|key_var|openrouter", deparse(APP_PROFILES), ignore.case = TRUE)))
-ok("no file the app runs reads the environment except for the profile's name",
+ok("one model, APP_LLM's: Claude Sonnet 5.5 at its endpoint in its format; no profiles and no drafter",
+   identical(APP_MODEL, list(api = APP_LLM$format, base_url = APP_LLM$base_url, id = "claude-sonnet-5-5")) &&
+     !exists("APP_PROFILES") && !exists("APP_PROFILE") && !exists("app_models") &&
+     identical(names(formals(run_write)), c("form", "m", "ask", "message")) &&
+     identical(questionr_model(APP_LLM, list(reasoning_effort = "low", max_tokens_name = NULL))$reasoning_effort, "low"))
+ok("no file the app runs reads the environment except the shared key box's fallback to the server's key",
    local({
      code = unlist(purrr::map(c("app.R", list.files("R", full.names = TRUE)), readLines, warn = FALSE))
      calls = grep("Sys.getenv(", code, fixed = TRUE, value = TRUE)
-     length(calls) == 1L && grepl("QUESTIONR_PROFILE", calls)
+     length(calls) == 1L && grepl("^key_in_force <- ", calls)
+   }))
+ok("no two files in R/ define the same name",
+   local({
+     defs = unlist(purrr::map(list.files("R", "[.]R$", full.names = TRUE), function(f)
+       purrr::map_chr(purrr::keep(as.list(parse(f, keep.source = FALSE)), function(e)
+         is.call(e) && as.character(e[[1]]) %in% c("<-", "=") && is.symbol(e[[2]])), function(e) as.character(e[[2]]))))
+     !anyDuplicated(defs)
    }))
 
 page <- local({
@@ -163,6 +171,19 @@ ok("a form that cannot make a prompt stops, saying why: no research question, no
      fails("Unknown survey mode: radio", utils::modifyList(forms$attitudinal, list(modes = "radio"))) &&
      fails("number of items", utils::modifyList(forms$attitudinal, list(n_items = 2.5))))
 
+# The prompts as the code before T3 built them (tests/reference_prompts.rds, saved before any T3
+#   edit): system prompt, message, hash and what was sent, character for character.
+REF <- readRDS(file.path("tests", "reference_prompts.rds"))
+one_ref <- function(p) list(system = p$system, user = p$user, hash = p$hash, sent = paste0(p$user, "\n\n", QR_JSON_QUOTE_RULE))
+ref_now <- function(fm) {
+  if (fm$task == "evaluate") {
+    plan = review_plan(clean_form(fm)$questionnaire)
+    rlang::set_names(purrr::map(plan, function(part) one_ref(build_step_prompt(fm, part$kind, part = part))),
+                     purrr::map_chr(plan, function(part) paste0(part$kind, "_", part$k)))
+  } else list(draft = one_ref(build_step_prompt(fm, "draft")),
+              refine = one_ref(build_step_prompt(fm, "refine", draft = draft_reply(clean_form(fm)$n_items))))
+}
+
 
 # ---- the model layer, with the network stood in for -----------------------------------
 
@@ -195,14 +216,14 @@ m_fake <- list(api = "openai", base_url = "http://mock.invalid/v1", id = "mock/m
 good_json <- '{"stem": "Real question?", "options": ["a", "b"]}'
 run_json <- function(sc, ..., fresh = TRUE) {
   if (fresh) llm_clear_counters(llm_session_id())
-  llm_json(user = "Question?", m = m_fake, system_prompt = "SYS", max_tokens = 100L, key = "k-test",
+  qr_json(user = "Question?", m = m_fake, system_prompt = "SYS", max_tokens = 100L, key = "k-test",
            complete = sc$complete, pause_base = 0.01, pause_min = 0.01, ...)
 }
 sc <- scripted(reply(good_json))
 res <- run_json(sc)
 ok("a good reply comes back parsed with the raw text and one attempt; what is sent is the prompt and the quote rule",
    identical(res$obj$stem, "Real question?") && res$attempts == 1L &&
-     identical(sc$state$seen[[1]]$user, paste0("Question?\n\n", JSON_QUOTE_RULE)) && identical(sc$state$seen[[1]]$system, "SYS"))
+     identical(sc$state$seen[[1]]$user, paste0("Question?\n\n", QR_JSON_QUOTE_RULE)) && identical(sc$state$seen[[1]]$system, "SYS"))
 sc <- scripted(reply("Sorry."), function() llm_fail("HTTP 503"), reply(good_json))
 res <- run_json(sc)
 ok("a reply that is not JSON and a transient error are tried again; the third attempt is returned, with why the first two were refused",
@@ -232,30 +253,34 @@ ok("once the session's retry allowance is used the next call fails at once and m
 llm_clear_counters(llm_session_id())
 sc <- scripted(reply(good_json))
 ok("no key is a client error before any call, and says to paste one",
-   grepl("Paste a key", conditionMessage(fails_with(llm_json("Q?", m_fake, "S", 100L, key = NULL, complete = sc$complete), "llm_client_error")), fixed = TRUE) &&
+   grepl("Paste a key", conditionMessage(fails_with(qr_json("Q?", m_fake, "S", 100L, key = "", complete = sc$complete), "llm_client_error")), fixed = TRUE) &&
      sc$state$calls == 0L)
 
-Sys.setenv(ANTHROPIC_API_KEY = "env-key-should-be-ignored")
-ok("the environment is never read for the key", is.null(llm_key_for()) && !llm_key_ready())
-key_state <- shiny::reactiveValues(key_version = 0L)
-shiny::testServer(mod_key_server, args = list(state = key_state), {
-  session$setInputs(key = "pasted-by-analyst", save = 1)
-  ok("the pasted key is the key, for this session", identical(llm_key_for(), "pasted-by-analyst"))
-})
-shiny::testServer(mod_key_server, args = list(state = key_state), {
-  ok("a key pasted in one session is not visible to another", is.null(llm_key_for()))
-})
+Sys.setenv(ANTHROPIC_API_KEY = "env-key-of-the-server")
+ok("with no key pasted, the key is the server's environment variable (the shared key box's fallback)",
+   identical(key_in_force("no-such-session"), "env-key-of-the-server"))
 Sys.unsetenv("ANTHROPIC_API_KEY")
+key_state <- shiny::reactiveValues(key_ok = FALSE)
+shiny::testServer(mod_key_server, args = list(state = key_state, check = function(key) list(ok = TRUE, message = "Fine.")), {
+  session$setInputs(key = "pasted-by-analyst", save = 1)
+  ok("the pasted key is the key, for this session, and the calls use it", identical(qr_key(), "pasted-by-analyst") &&
+       identical(known_keys(), "pasted-by-analyst") && isTRUE(state$key_ok))
+})
+shiny::testServer(mod_key_server, args = list(state = key_state, check = function(key) list(ok = FALSE, message = "No.")), {
+  ok("a key pasted in one session is not visible to another", is.null(qr_key()))
+})
 
-pa <- llm_chat(APP_PROFILES$home, "SYS", 1500L, "k")$get_provider()
-po <- llm_chat(m_fake, "SYS", 1500L, "k")$get_provider()
-ok("anthropic: the Anthropic provider with the model, ceiling and a five-minute cache; openai: the OpenAI-style provider",
+pa <- qr_chat(APP_MODEL, "SYS", 1500L, "k")$get_provider()
+po <- qr_chat(m_fake, "SYS", 1500L, "k")$get_provider()
+ok("anthropic: the Anthropic provider with the model, ceiling and APP_LLM's five-minute cache; openai: the OpenAI-style provider",
    inherits(pa, "ellmer::ProviderAnthropic") && identical(S7::prop(pa, "model"), "claude-sonnet-5-5") &&
      identical(S7::prop(pa, "params")$max_tokens, 1500L) && identical(S7::prop(pa, "cache"), "5m") &&
      inherits(po, "ellmer::ProviderOpenAICompatible") && identical(S7::prop(po, "base_url"), "http://mock.invalid/v1"))
-ok("the connection check names the placeholders of an unfilled profile and does not call it",
-   grepl("Not set up: base_url, id", llm_ping(APP_PROFILES$work, key = "k")$message, fixed = TRUE))
-
+ok("max_tokens_name 'max_tokens' sends the older name for an openai endpoint, as an api argument",
+   local({
+     po2 = qr_chat(c(m_fake, list(max_tokens_name = "max_tokens")), "SYS", 1500L, "k")$get_provider()
+     identical(S7::prop(po2, "extra_args")$max_tokens, 1500L) && is.null(S7::prop(po2, "params")$max_tokens)
+   }))
 
 # ---- a pasted questionnaire, split and packed ---------------------------------------------
 
@@ -459,7 +484,6 @@ refine_reply <- function(n = 3L) {
   d
 }
 write_answer <- function(user) if (grepl("\nDRAFT\n", user, fixed = TRUE)) refine_reply() else draft_reply(3)
-fake_drafter <- list(api = "anthropic", base_url = "http://mock.invalid/v1", id = "mock/drafter")
 fa <- fake_ask(function(user) draft_reply(3))
 dr <- write_call(forms$attitudinal, "draft", APP_MODEL, fa$ask)
 ok("a draft is one call, with the assembled prompt",
@@ -486,14 +510,14 @@ ok("the refine validator: the number asked for, a stem and options or an open fo
 calls_to <- character(0)
 fa <- fake_ask(write_answer)
 ask_seen <- function(user, m, ...) { calls_to <<- c(calls_to, m$id); fa$ask(user, m, ...) }
-wr <- run_write(forms$attitudinal, c(APP_MODEL[names(APP_MODEL) != "drafter"], list(drafter = fake_drafter)), ask = ask_seen)
+wr <- run_write(forms$attitudinal, APP_MODEL, ask = ask_seen)
 rf_user <- fa$state$calls[[2]]$user
-ok("Write questions is two calls: the drafter drafts, then the main model edits in a fresh chat with the draft as JSON",
-   identical(calls_to, c("mock/drafter", "claude-sonnet-5-5")) && identical(wr$refine$status, "ok") &&
+ok("Write questions is two calls to the one model: it drafts, then edits in a fresh chat with the draft as JSON",
+   identical(calls_to, c("claude-sonnet-5-5", "claude-sonnet-5-5")) && identical(wr$refine$status, "ok") &&
      grepl("\nDRAFT\n{", rf_user, fixed = TRUE) && grepl("\"stem\": \"How much do you trust [council] on 1?\"", rf_user, fixed = TRUE) &&
      grepl("Task: Edit the draft below into the final 3 survey items", rf_user, fixed = TRUE) &&
      grepl("- check_then_finish (", fa$state$calls[[2]]$system, fixed = TRUE) && !grepl("- declare_defaults (", fa$state$calls[[2]]$system, fixed = TRUE) &&
-     identical(run_write(forms$attitudinal, APP_MODEL[names(APP_MODEL) != "drafter"], ask = fake_ask(write_answer)$ask)$draft$model, "claude-sonnet-5-5"))
+     identical(run_write(forms$attitudinal, APP_MODEL, ask = fake_ask(write_answer)$ask)$draft$model, "claude-sonnet-5-5"))
 ok("the refine CHECKLIST is the Check lines of core, generate, the kind's file and the modes, and its reply format is refine.md's",
    local({
      sent = sub(":.*$", "", grep("^[a-z_]+: ", strsplit(strsplit(rf_user, "CHECKLIST\n", fixed = TRUE)[[1]][2], "\n\n", fixed = TRUE)[[1]][1] |>
@@ -512,11 +536,34 @@ wf <- run_write(forms$attitudinal, APP_MODEL, ask = fa_fail$ask)
 ok("when the refine fails outright, the page shows the draft",
    identical(wf$refine$status, "failed") && identical(final_reply(wf), wf$draft$reply))
 
+ok("every reference prompt is reproduced character for character: system prompt, message, hash and what is sent",
+   identical(names(REF), c(names(forms), "_meta")) &&
+     identical(purrr::map(forms, ref_now), REF[names(forms)]))
+# The same forms, entered as fields on a state, give the same form and so the same prompts.
+form_from_fields <- function(fm) {
+  s = shiny::reactiveValues(fields = fields_init(APP_FIELDS), log = list(), chat_log = list(), results_shown = FALSE)
+  shiny::isolate({
+    job = if (fm$task == "evaluate") "evaluate" else "write"
+    vals = c(list(job = job), if (job == "write") list(kind = fm$task), fm[setdiff(names(fm), "task")])
+    probs = unlist(purrr::imap(vals, function(v, id) field_set(s, APP_FIELDS, id, v, by = "analyst")))
+    if (length(probs)) stop(paste(probs, collapse = " "))
+    fields_form(s)
+  })
+}
+ok("the forms entered as fields give the same cleaned form, and so the reference prompts",
+   all(purrr::map_lgl(forms, function(fm) identical(form_from_fields(fm), clean_form(fm)))) &&
+     identical(purrr::map(purrr::map(forms, form_from_fields), ref_now), REF[names(forms)]))
+
 # ---- the screens -------------------------------------------------------------------------
 
-ok("four tabs: Start here, Evaluate questions, Write questions, Methodology",
-   identical(QUESTIONR_TABS, c("Start here", "Evaluate questions", "Write questions", "Methodology")) &&
-     all(purrr::map_lgl(QUESTIONR_TABS, function(t) grepl(paste0("data-value=\"", t, "\""), page$html, fixed = TRUE))))
+ok("three pages: Start here, Questions (both jobs), Methodology",
+   all(purrr::map_lgl(c("Start here", "Questions", "Methodology"), function(t) grepl(paste0("data-value=\"", t, "\""), page$html, fixed = TRUE))) &&
+     !grepl("data-value=\"Evaluate questions\"", page$html, fixed = TRUE) && grepl("app-tool-questionr", page$html, fixed = TRUE))
+
+source(file.path("tests", "contract.R"), local = TRUE)
+contract <- contract_check(".")
+if (!all(contract$ok)) print(contract[!contract$ok, c("rule", "detail")])
+ok("the contract test passes, all nine rules", nrow(contract) == 9L && all(contract$ok))
 
 # The short box: a standard form of each task gives at most 150 words, and the box never holds the
 #   system prompt, the checklist, the reply format or the pasted questions.
@@ -532,8 +579,38 @@ ok("the box holds the persona's first sentence, the task, the brief, the guideli
      !grepl(persona$rest, long_box, fixed = TRUE) &&
      all(purrr::map_lgl(rfiles[["core.md"]]$guidelines$bullets, function(b) grepl(b, long_box, fixed = TRUE))))
 
+ok("the fields: one gated field, message, which the chat cannot set; nor the questionnaire; job alone applies to both jobs",
+   identical(purrr::map_chr(purrr::keep(APP_FIELDS, function(f) isTRUE(f$gated)), "id"), "message") &&
+     local({
+       s = new_state()
+       shiny::isolate({
+         field_set(s, APP_FIELDS, "job", "evaluate")
+         field_set(s, APP_FIELDS, "research_question", "Energy use")
+         q0 = field_set(s, APP_FIELDS, "questionnaire", "Q1. Are you well?\nYes / No", by = "chat")
+         s$chat_log <- list(list(who = "you", text = "Q1. Are you well?\nYes / No"))
+         q = field_set(s, APP_FIELDS, "questionnaire", "Q1. Are you well?\nYes / No", by = "chat")
+         field_set(s, APP_FIELDS, "questionnaire", "Q1. Are you well?\nYes / No")
+         m = field_set(s, APP_FIELDS, "message", "Review these.", by = "chat")
+         w = field_set(s, APP_FIELDS, "construct", "Trust")
+         field_clear(s, APP_FIELDS, "questionnaire", "test")
+         identical(q0, VERBATIM_REASON) && identical(q, QUESTIONNAIRE_CHAT) && identical(m, MESSAGE_CHAT) &&
+           is.null(field_value(s, "questionnaire")) && identical(field_slot(s, "message")$status, "empty") &&
+           grepl("does not apply now", w) && identical(field_next(APP_FIELDS, s)$id, "questionnaire")
+       })
+     }))
+ok("a field's check is clean_form()'s: an empty research question, an over-long questionnaire, eleven items",
+   local({
+     s = new_state()
+     shiny::isolate({
+       field_set(s, APP_FIELDS, "job", "write")
+       grepl("research question is required", field_by_id(APP_FIELDS, "research_question")$check(" ", s)) &&
+         grepl("1 to 10", field_set(s, APP_FIELDS, "n_items", 11)) && !length(field_set(s, APP_FIELDS, "n_items", 10)) &&
+         local({ field_set(s, APP_FIELDS, "job", "evaluate"); grepl("the limit is 60,000", field_set(s, APP_FIELDS, "questionnaire", strrep("x", 60001))) })
+     })
+   }))
+
 key_planted <- "sk-planted-0123456789abcdef"
-app_state <- shiny::reactiveValues(key_version = 0L)
+app_state <- new_state()
 local({
   fa = fake_ask(function(user) {
     out = review_answer(user)
@@ -541,14 +618,25 @@ local({
                                                               quote = "Are you", why = paste("Leaky", key_planted)))
     out
   })
-  shiny::testServer(mod_task_server, args = list(kind = "review", app = app_state, make_ask = function(total) fa$ask), {
-    llm_set_session_key(key_planted)
-    session$setInputs(research_question = "Energy use", population = "Adults", modes = "web", questionnaire = long_q, prepare = 1)
-    box = html_of(output$box)
-    ok("pressing the button shows, on the same page, the number of questions found, the short box and Run",
-       grepl("Found 30 questions.", box, fixed = TRUE) && grepl("Run", box, fixed = TRUE) && grepl("<textarea", box, fixed = TRUE) &&
-         is.null(state$review))
-    session$setInputs(user = paste(assemble_message(state$form), "Be extra careful with Q11."), run = 1)
+  shiny::testServer(mod_questions_server, args = list(state = app_state, make_ask = function(total) fa$ask), {
+    assign(session$token, key_planted, envir = .app_keys)
+    set = function(...) purrr::iwalk(list(...), function(v, id) {
+      p = field_set(state, APP_FIELDS, id, v, by = "analyst")
+      if (length(p)) stop(id, ": ", paste(p, collapse = " "))
+    })
+    set(job = "evaluate", research_question = "Energy use", population = "Adults", modes = "web", questionnaire = long_q)
+    session$flushReact()
+    cards = html_of(output$cards)
+    msg = field_slot(state, "message")
+    ok("once the brief is whole, R assembles what the model is told and proposes it, with why; Run waits for the Confirm",
+       identical(msg$value, assemble_message(fields_form(state))) && identical(msg$status, "proposed") && identical(msg$by, "R") &&
+         identical(msg$why, MESSAGE_WHY) && grepl("R found 30 questions.", cards, fixed = TRUE) &&
+         grepl("Confirm", cards, fixed = TRUE) && grepl("disabled", html_of(output$run_ui), fixed = TRUE) && is.null(state$ev))
+    set(message = paste(msg$value, "Be extra careful with Q11."))
+    field_confirm(state, APP_FIELDS, "message")
+    session$flushReact()
+    ok("the analyst's edit, confirmed, enables Run", !grepl("disabled", html_of(output$run_ui), fixed = TRUE))
+    session$setInputs(run = 1)
     st = state
     h = html_of(output$results)
     b = html_of(output$bottom)
@@ -558,7 +646,8 @@ local({
          !grepl("What to fix first|All questions", h) && length(rows) == 30L &&
          all(purrr::imap_lgl(rows, function(r, i) grepl(paste0("Question ", i, " (Q", i, ")"), r, fixed = TRUE))) &&
          n_in(">Fix</span>", h) == 3L && n_in(">None found</span>", h) == 22L && n_in(">Consider</span>", h) == 5L &&
-         grepl("How this was produced", b, fixed = TRUE) && grepl("Calls: 5", b, fixed = TRUE) && !grepl("[0-9a-f]{64}", paste(h, b)))
+         grepl("How this was produced", b, fixed = TRUE) && grepl("Calls: 5", b, fixed = TRUE) && !grepl("[0-9a-f]{64}", paste(h, b)) &&
+         grepl("The review", html_of(output$ev_card), fixed = TRUE))
     ok("a question with a fix flag is open on its summary and suggested wording; its original and flags are in a closed Details, and a programming text not in the original is shown, tagged",
        local({
          q11 = rows[[11]]
@@ -571,10 +660,10 @@ local({
        }) &&
          startsWith(rows[[1]], "<details class=\"border-bottom py-1\">") && grepl("Leaky", rows[[1]]) &&
          startsWith(rows[[2]], "<div class=\"border-bottom py-1\">") && !grepl("<details", rows[[2]], fixed = TRUE))
-    word_of = function(x) see_text(sub("(?s)^.*?<div id=\"[^\"]*word\"[^>]*>(.*?)</div>\\s*<p class=\"mt-4\".*$", "\\1", x, perl = TRUE))
+    word_of = function(x) see_text(sub("(?s)^.*?<div id=\"[^\"]*word_[a-z]+\"[^>]*>(.*?)</div>\\s*<p class=\"mt-4\".*$", "\\1", x, perl = TRUE))
     word = word_of(b)
     ok("Copy for Word holds the bottom line and, for each question with a fix flag, its header, summary and suggested wording; Include details adds the flags",
-       identical(words_of(word), words_of(doc_text(review_blocks(shape_review(st$review))))) &&
+       identical(words_of(word), words_of(doc_text(review_blocks(shape_review(st$ev$review))))) &&
          grepl("Question 11 (Q11)", word, fixed = TRUE) && grepl("Summary of Q11", word, fixed = TRUE) &&
          grepl("Rewrite of Q11", word, fixed = TRUE) && !grepl("The premise is stated", word, fixed = TRUE) &&
          !grepl("Question 13", word, fixed = TRUE) && grepl("Include details", b, fixed = TRUE) &&
@@ -583,7 +672,7 @@ local({
            w2 = word_of(html_of(output$bottom))
            grepl("fix Pushes toward one answer: \"greedy energy companies\". The premise is stated as fact", w2, fixed = TRUE)
          }))
-    log = paste(readLines(output$get_log, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+    log = paste(readLines(output$get_log_ev, encoding = "UTF-8", warn = FALSE), collapse = "\n")
     ok("a key in the session, echoed in a model's reply, is in neither the page, the Word copy nor the run log",
        !grepl(key_planted, paste(h, b), fixed = TRUE) && !grepl(key_planted, log, fixed = TRUE) &&
          grepl("[key removed]", log, fixed = TRUE))
@@ -592,19 +681,51 @@ local({
          grepl("\"edited\": true", log, fixed = TRUE) && grepl("Be extra careful with Q11.", log, fixed = TRUE) &&
          all(purrr::map_lgl(fa$state$calls, function(x) grepl("Be extra careful with Q11.", x$user, fixed = TRUE))) &&
          !grepl("edited", see_text(paste(h, b)), ignore.case = TRUE))
+    state$chat_log <- list(list(who = "you", text = "Why is Q11 flagged?"))
+    facts = questionr_facts(state)
+    ok("the chat's FACTS: the questions R found, the bottom line, each question's chip and flags, the text of the question asked about; never the key; within the stated size",
+       grepl("R found 30 questions in the questionnaire: Q1, Q2", facts, fixed = TRUE) &&
+         grepl(paste("Bottom line:", bottom_line(shape_review(st$ev$review))[1]), facts, fixed = TRUE) &&
+         grepl("Question 11 (Q11): Fix. Flags: Pushes toward one answer (fix): The premise", facts, fixed = TRUE) &&
+         grepl("Text of Question 11 (Q11), as pasted: Q11. Obviously", facts, fixed = TRUE) &&
+         !grepl("Text of Question 12", facts, fixed = TRUE) && !grepl(key_planted, facts, fixed = TRUE) &&
+         nchar(facts) <= FACTS_MAX_CHARS + 60L && !grepl("STALE|stale", facts))
+    set(population = "Adults in the town")
+    session$flushReact()
+    ok("a change to a field the review was run from marks it stale and does not remove it; R re-assembles what the model is told",
+       run_stale(state, "evaluate") && grepl("app-card mb-3 stale", html_of(output$ev_card), fixed = TRUE) &&
+         grepl("Bottom line", html_of(output$results), fixed = TRUE) && identical(field_slot(state, "message")$status, "proposed") &&
+         grepl("(stale:", questionr_facts(state), fixed = TRUE))
+    set(population = "Adults")
+    session$flushReact()
+    ok("put back, the brief is the one run: R puts back the text that run sent, the analyst's edit included",
+       identical(field_slot(state, "message")$value, st$ev$prompt$sent) && identical(field_slot(state, "message")$why, MESSAGE_WHY_RUN))
+    field_confirm(state, APP_FIELDS, "message")
+    set(job = "write", kind = "attitudinal", construct = "Trust in the town council", n_items = 2)
+    session$flushReact()
+    ok("changing the job alone makes no result stale; the review stays on the page",
+       !run_stale(state, "evaluate") && grepl("Bottom line", html_of(output$results), fixed = TRUE) &&
+         identical(field_slot(state, "message")$value, assemble_message(fields_form(state))))
   })
 })
 
 local({
   fa = fake_ask(write_answer)
-  shiny::testServer(mod_task_server, args = list(kind = "draft", app = app_state, make_ask = function(total) fa$ask), {
+  st0 = new_state()
+  shiny::testServer(mod_questions_server, args = list(state = st0, make_ask = function(total) fa$ask), {
     fm = forms$attitudinal
-    session$setInputs(task = "attitudinal", research_question = fm$research_question, construct = fm$construct,
-                      population = fm$population, country = fm$country, modes = fm$modes, n_items = 3, prepare = 1)
-    session$setInputs(user = assemble_message(state$form), run = 1)
+    purrr::iwalk(list(job = "write", kind = "attitudinal", research_question = fm$research_question, construct = fm$construct,
+                      population = fm$population, country = fm$country, modes = fm$modes, n_items = 3),
+                 function(v, id) field_set(state, APP_FIELDS, id, v, by = "analyst"))
+    session$flushReact()
+    ok("Write: R assembles the message from the fields, and the reference prompt opens with it",
+       identical(field_slot(state, "message")$value, assemble_message(clean_form(fm))) &&
+         startsWith(REF$attitudinal$draft$user, field_slot(state, "message")$value))
+    field_confirm(state, APP_FIELDS, "message")
+    session$setInputs(run = 1)
     st = state
     h = html_of(output$items_ui)
-    r = html_of(output$results)
+    r = html_of(output$results_wr)
     before = gsub("(?s)<details.*?</details>", "", h, perl = TRUE)
     ok("Write questions: the one sentence, the final items as cards with their part and nothing else visible, a closed Details per item (programming, changes, criteria), Before you field these, and a closed How these were written",
        grepl(WRITE_NOTICE, r, fixed = TRUE) && n_in("card mb-2", h) == 3L && n_in("Remove", h) == 3L &&
@@ -619,25 +740,31 @@ local({
          grepl("What the editor changed: Named both sides of trust.", h, fixed = TRUE) && grepl("Not covered: trust in officers", h, fixed = TRUE) &&
          grepl("edited by claude-sonnet-5-5", h, fixed = TRUE) && n_in("Criteria applied:", h) == 3L && n_in("<summary class=\"small\">Details</summary>", h) == 3L &&
          grepl("Programming: ROTATE ROWS", h, fixed = TRUE))
-    word = see_text(sub("(?s)^.*?<div id=\"[^\"]*word\"[^>]*>(.*?)</div>\\s*<p class=\"mt-4\".*$", "\\1", html_of(output$bottom), perl = TRUE))
+    word = see_text(sub("(?s)^.*?<div id=\"[^\"]*word_wr\"[^>]*>(.*?)</div>\\s*<p class=\"mt-4\".*$", "\\1", html_of(output$bottom_wr), perl = TRUE))
     ok("the Word copy is the one sentence, the items as laid out on the page, and Before you field these",
        identical(words_of(word), words_of(see_text(paste(r, before)))) &&
-         identical(words_of(word), words_of(doc_text(draft_blocks(final_items(st$items, st$edits), list("The council's name"))))) &&
+         identical(words_of(word), words_of(doc_text(draft_blocks(final_items(st$wr_items, st$wr_edits), list("The council's name"))))) &&
          grepl("Distrust a lot", word, fixed = TRUE) && grepl("The councillors", word, fixed = TRUE) && !grepl("ROTATE", word, fixed = TRUE))
+    facts = questionr_facts(state)
+    ok("after a write run, FACTS hold the final items and what the editor changed",
+       grepl("THE WRITTEN ITEMS:", facts, fixed = TRUE) && grepl("Distrust a lot", facts, fixed = TRUE) &&
+         grepl("What the editor changed: Named both sides of trust.", facts, fixed = TRUE))
     session$setInputs(ed_1_p2_stem = "Have you ever heard of [council]?", ed_1_p1_o1 = "unused", ed_1_p2_o2 = "Not sure", ed_3_r2 = "")
     session$flushReact()
-    wb = html_of(output$bottom)
+    wb = html_of(output$bottom_wr)
     ok("a filter part is drawn above the stem in Copy for Word too, and a part's stem and options are edited like the item's",
        regexpr("Have you ever heard of [council]?", wb, fixed = TRUE) > 0L &&
          regexpr("Have you ever heard of [council]?", wb, fixed = TRUE) < regexpr("How much do you trust [council] on 1?", wb, fixed = TRUE) &&
          grepl("Not sure", wb, fixed = TRUE) && !grepl("unused", wb, fixed = TRUE) &&
          grepl("If a great deal: Why do you trust it?", wb, fixed = TRUE) &&
-         identical(final_items(st$items, st$edits)[[1]]$parts[[2]]$options, list("Yes", "Not sure")) &&
-         identical(final_items(st$items, st$edits)[[3]]$rows, list("The mayor")) && !grepl("The councillors", wb, fixed = TRUE))
+         identical(final_items(st$wr_items, st$wr_edits)[[1]]$parts[[2]]$options, list("Yes", "Not sure")) &&
+         identical(final_items(st$wr_items, st$wr_edits)[[3]]$rows, list("The mayor")) && !grepl("The councillors", wb, fixed = TRUE))
     session$setInputs(remove = "2")
     session$flushReact()
     ok("Remove takes an item out, and out of the Word copy", n_in("card mb-2", html_of(output$items_ui)) == 2L &&
-         !grepl("on 2?", html_of(output$bottom), fixed = TRUE) && grepl("on 3?", html_of(output$bottom), fixed = TRUE))
+         !grepl("on 2?", html_of(output$bottom_wr), fixed = TRUE) && grepl("on 3?", html_of(output$bottom_wr), fixed = TRUE))
+    log = paste(readLines(output$get_log_wr, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+    ok("the write run log holds the analyst's edits and final items", grepl("\"analyst\"", log, fixed = TRUE) && grepl("Not sure", log, fixed = TRUE))
   })
 })
 ok("no key is anywhere on the page", !grepl(key_planted, page$html, fixed = TRUE))
@@ -697,27 +824,27 @@ local({
 
 # ---- Start here and Methodology ---------------------------------------------------------------
 
-start_html <- html_of(start_ui())
-at <- function(x, h = start_html) regexpr(x, h, fixed = TRUE)[[1]]
-ok("Start here is www/start.md as written (its table and block quotes drawn), then the key box, then the closed settings; no worked-example card",
-   local({
-     md = html_of(md_page(START_FILE))
-     grepl("<table>", md, fixed = TRUE) && n_in("<blockquote>", md) == 2L && grepl("fw_tse.svg", md, fixed = TRUE) &&
-       grepl("how_it_works.svg", md, fixed = TRUE) && at("An example") > 0L && at("An example") < at("Your API key") &&
-       at("Your API key") < at("Settings and connection") && !grepl("<details[^>]*open", start_html) &&
-       !exists("example_ui") && !file.exists(file.path("www", "start_example.json"))
-   }))
-ok("the figures are in www/ and the old ones are gone; the slide example is on the Methodology page",
+start_html <- html_of(start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key")))
+ok("Start here is start_page(): what QuestionR does in at most 70 words, three one-sentence steps, the key box; no figure, no example",
+   start_words(START_WHAT) <= START_WHAT_MAX_WORDS && length(START_STEPS_TEXT) == 3L &&
+     grepl("It is not a pretest.", start_html, fixed = TRUE) && grepl("Your API key", start_html, fixed = TRUE) &&
+     !grepl("<img|<table", start_html) && !file.exists(file.path("www", "start.md")) && !exists("start_ui"))
+meth_html <- html_of(method_page())
+ok("the figures are in www/ and the old ones are gone; the error figure, how it works and the example are on Methodology",
    all(file.exists(file.path("www", c("fw_tse.svg", "start_example.svg", "how_it_works.svg", "fw_construct.svg", "fw_response.svg", "fw_sensitive.svg")))) &&
      !any(file.exists(file.path("www", c("fw_testing.svg", "fw_trapd.svg", "fw_example.svg")))) &&
-     grepl("start_example.svg", html_of(md_page(METHODOLOGY_FILE)), fixed = TRUE))
-meth_html <- html_of(methodology_ui())
+     all(purrr::map_lgl(c("fw_tse.svg", "how_it_works.svg", "start_example.svg"), function(f) grepl(f, meth_html, fixed = TRUE))))
 heads <- regmatches(meth_html, gregexpr("<h2>[^<]+</h2>", meth_html))[[1]]
-ok("the Methodology page has its sections in order, and no TRAPD or testing-methods section",
-   identical(gsub("</?h2>", "", heads), c("Measurement error", "From construct to question", "The response process",
-                                          "Sensitive questions", "How the AI reviewer is kept in check", "How it was tested",
-                                          "What it cannot do", "The AI reflexes", "Sources")) &&
-     !grepl("TRAPD|testing methods", html_of(md_page(METHODOLOGY_FILE)), ignore.case = TRUE))
+ok("Methodology is method_ui(): its three cards, then its sections in order, the limits among them; no TRAPD or testing-methods section",
+   identical(gsub("</?h2>", "", heads), METHOD_MORE) && grepl("app-method", meth_html, fixed = TRUE) &&
+     all(purrr::map_lgl(c("What this tool is", "The sources of error it addresses", "How it was tested"), function(x) grepl(x, meth_html, fixed = TRUE))) &&
+     grepl("Measurement error", meth_html, fixed = TRUE) && grepl("table table-sm", meth_html, fixed = TRUE) &&
+     !grepl("TRAPD|testing methods", paste(readLines(METHODOLOGY_FILE, warn = FALSE), collapse = "\n"), ignore.case = TRUE))
+ok("the limits say it is not a pretest, and what not to paste",
+   local({
+     l = html_of(method_limits())
+     grepl("It is not a pretest", l, fixed = TRUE) && grepl("Do not paste anything you may not share", l, fixed = TRUE)
+   }))
 ok("the Methodology page: no placeholder left, the test summary or its stand-in, every material's markdown file exists and is linked",
    local({
      src = read_sources()

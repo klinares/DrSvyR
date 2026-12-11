@@ -1,7 +1,7 @@
 /* drsvyr.css: the DrSvyR tools' styling, on top of the bslib theme set in
-   R/ui_shell.R. The same file in every tool that uses the shell.
+   R/shell.R. A shared file: the same bytes in every tool (tests/contract.R checks it).
    One theme, Cobalt Next Minimal: no light/dark switch. System fonts only,
-   nothing fetched. Figures are PNGs drawn in the theme (app_plot_theme() in ui_shell.R). */
+   nothing fetched. Figures are PNGs drawn in the theme (app_plot_theme() in shell.R). */
 
 /* ---- 1. tokens ------------------------------------------------------------ */
 
@@ -218,7 +218,7 @@ body.bslib-page-navbar:not(.bslib-page-fill) > .container-fluid > .tab-content {
 /* Diagrams drawn for a white page (the SVG figures some tools carry) keep one. */
 img[src$=".svg"] { background: #fff; border-radius: var(--radius-md); padding: 0.5rem; }
 
-/* A chart that answers the pointer: hover_plot() and hover_tip() in ui_shell.R */
+/* A chart that answers the pointer: hover_plot() and hover_tip() in shell.R */
 .app-plot { position: relative; max-width: 780px; }
 .app-tip {
   position: absolute; z-index: 20; pointer-events: none; max-width: 260px;
@@ -232,19 +232,6 @@ img[src$=".svg"] { background: #fff; border-radius: var(--radius-md); padding: 0
 .bslib-sidebar-layout > .sidebar, .app-chat { background: #0c181e; border-left: 1px solid var(--bs-border-color); }
 .bslib-sidebar-layout > .collapse-toggle { color: var(--cobalt-muted); }
 .ws-chat-title { font-size: 0.95rem; color: var(--cobalt-bright); }
-.ws-msg { font-size: 0.84rem; line-height: 1.5; margin: 0.45rem 0; padding: 0.5rem 0.7rem; }
-.ws-msg.you {
-  background: var(--bs-primary-bg-subtle); color: var(--cobalt-bright);
-  border: 1px solid rgba(90, 155, 207, 0.4);
-  border-radius: var(--radius-md) var(--radius-md) 2px var(--radius-md); margin-left: 1.5rem;
-}
-.ws-msg.chat {
-  background: var(--cobalt-card); border: 1px solid var(--bs-border-color);
-  border-radius: var(--radius-md) var(--radius-md) var(--radius-md) 2px; margin-right: 1.5rem;
-}
-.ws-chat .btn-outline-secondary, .ws-chat .btn-outline-primary {
-  text-align: left; white-space: normal; border-radius: var(--radius-md); font-size: 0.78rem;
-}
 .ws-mark { outline: 2px solid var(--cobalt-yellow); background: var(--bs-warning-bg-subtle); }
 
 /* ---- 8. the analysis page: strip and cards ------------------------------------ */
@@ -283,7 +270,24 @@ details.ws-ev > summary { cursor: pointer; color: var(--cobalt-accent-2); font-w
 .app-status.bad::before { background: var(--cobalt-red); }
 .app-status.wait::before { background: var(--cobalt-yellow); }
 
-/* ---- 10. methodology, notices, print ---------------------------------------------- */
+/* ---- 10. cards, fields and Confirm (app_card(), field_ui()) ------------------------- */
+
+.app-state { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+             padding: 0.1rem 0.5rem; border-radius: var(--radius-pill); border: 1px solid var(--bs-border-color);
+             color: var(--cobalt-muted); }
+.app-state.open { color: var(--cobalt-accent-2); border-color: rgba(90, 155, 207, 0.5); }
+.app-state.proposed { color: var(--cobalt-yellow); border-color: var(--bs-warning-border-subtle); }
+.app-state.confirmed { color: var(--cobalt-green); border-color: rgba(153, 199, 148, 0.55); }
+.app-state.stale { color: var(--cobalt-red); border-color: rgba(237, 111, 125, 0.6); }
+.app-card.waiting { opacity: 0.7; }
+.app-card.proposed { border-top: 2px solid var(--cobalt-yellow); }
+.app-card.stale { border-top: 2px solid var(--cobalt-red); }
+.app-card-more > summary { cursor: pointer; color: var(--cobalt-accent-2); font-size: 0.82rem; }
+.app-field { margin-bottom: var(--space-4); }
+.app-proposal { margin-top: var(--space-3); padding: 0.6rem 0.8rem; border-radius: var(--radius-sm);
+                background: var(--bs-warning-bg-subtle); border: 1px solid var(--bs-warning-border-subtle); }
+
+/* ---- 11. methodology, notices, print ---------------------------------------------- */
 
 .app-method { max-width: 1200px; }
 .app-method .card { margin-bottom: var(--space-4); }

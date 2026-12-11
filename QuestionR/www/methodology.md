@@ -1,18 +1,49 @@
 # How QuestionR works and what stands behind it
 
+<!-- The Methodology page is built from the "## " sections of this file, by their names
+(method_page() in R/tool_questionr.R): "What this tool is", "The sources of error it addresses"
+and "How it was tested" are its three cards; the sections named in METHOD_MORE follow, in that
+order. "Limits" is also what the report gives as the tool's limits. -->
+
+## What this tool is
+
 QuestionR uses an AI model as an **expert reviewer** of survey questions and as an **item writer**. The model is not asked for its opinion. It is given written rules of questionnaire design, called AI reflexes, and applies them to your questions. This note says what error the tool works on, which frameworks the reflexes come from, and what the tool can and cannot tell you.
 
-## Measurement error
+### How it works
+
+![How QuestionR works: the analyst pastes questions or describes a construct; the AI reviewer applies the reflexes; the analyst reads the bottom line and fixes; the analyst copies into Word.](how_it_works.svg)
+
+1. You paste questions, or describe what you want to measure.
+2. The AI model applies the reflexes. For new questions one model writes a draft and a second, stronger model edits it into the final version.
+3. You read the result, change anything that is not right, and copy it into Word.
+
+## The sources of error it addresses
+
+**Measurement error** is the gap between the answer a person gives and the answer that is true for them. It happens when people do not understand a question the way you meant it, cannot remember what you ask about, have to guess, or change their answer before giving it.
+
+![The Total Survey Error framework: the measurement side (construct, measurement, response, edited response) in colour, and the representation side (target population, sampling frame, sample, respondents, postsurvey adjustments) in grey, meeting at the survey statistic.](fw_tse.svg)
+
+*A survey result can be off because of the questions (left) or because of who answered (right). QuestionR works on the left side, and only on the part that comes from the questionnaire itself. It does not address interviewers, how the survey is fielded, or who was sampled and who responded.*
+
+### Measurement error
 
 **In plain words.** Measurement error is the gap between the answer a person gives and the answer that is true for them.
 
 **More precisely.** For respondent *i*, the reported value is the true value plus an error: *y = &mu; + &epsilon;*. When the errors lean one way across respondents (people under-report drinking, over-report voting), the estimate is **biased**. When they scatter in both directions (people guess at a number they cannot recall), the estimate is noisier and its **reliability** falls, and relationships with other variables look weaker than they are. The true value is often unknowable, which is why questions are judged by what a respondent has to do to answer them.
 
-In the Total Survey Error framework (the figure on the Start here tab), measurement error sits on the measurement side, between the question and the answer. **Validity** sits one step earlier, between the concept you care about and the question you ask. Processing error comes one step later, when answers are coded and edited. Questionnaire design works on validity and measurement error.
+In the Total Survey Error framework (the figure above), measurement error sits on the measurement side, between the question and the answer. **Validity** sits one step earlier, between the concept you care about and the question you ask. Processing error comes one step later, when answers are coded and edited. Questionnaire design works on validity and measurement error.
 
 Measurement error has several sources: the respondent, the interviewer, the mode of data collection and the questionnaire. QuestionR sees only the questionnaire, so that is the only source it works on.
 
 *Groves et al. 2009. Survey methodology. Hoboken, N.J.: Wiley (Figure 2.5); Tourangeau, Rips and Rasinski (2000)*
+
+## How it was tested
+
+The reviewer is run on a published test set: 20 survey questions with 48 planted faults, and 7 well-tested questions from the European Social Survey that should draw few flags (Sturgis, Roberts and Robinson 2026).
+
+{{gold_summary}}
+
+Planted faults are clearer than real ones, and one run on one model is a guide, not a guarantee.
 
 ## From construct to question
 
@@ -49,6 +80,34 @@ A question is sensitive when it is intrusive, when answering carries a risk of d
 
 *Tourangeau and Yan (2007); Yan (2021); Peytcheva and Yan (2025)*
 
+## An example
+
+A question about a foreign leader as it might first be written:
+
+> **Don't you agree that [Name], the president of [Country], has not been a strong and trustworthy leader lately?**
+> Yes / No
+
+The same question after review:
+
+> **Have you heard or read anything about [Name], the president of [Country]?**
+> Yes / No
+>
+> *If yes:* **Do you have a favorable or an unfavorable opinion of [Name]?**
+> Very favorable / Somewhat favorable / Somewhat unfavorable / Very unfavorable / Don't know
+
+Each change removes one source of measurement error:
+
+| What changed | Why | What it protects |
+|---|---|---|
+| "has not been" is now worded positively | With a negative in the question, "No" can mean two opposite things | Understanding the question |
+| "strong and trustworthy" is now one overall opinion | A person may see the leader as strong but not trustworthy and has only one answer to give | Understanding the question |
+| "lately" is gone | Each person would choose their own time span | Understanding the question |
+| A first question asks who has heard of the leader | People who do not know a foreign leader would otherwise make up an opinion on the spot | Forming a judgment |
+| "Don't you agree" is now "favorable or unfavorable" | The first wording tells people which answer is expected; the second names both sides | Forming a judgment |
+| Yes / No is now a scale with "Don't know" | People with a mild view, or none, had no true answer to pick | Reporting the answer |
+
+*An illustration written for this page. Like every rewrite from this tool, it has not been tested with respondents.*
+
 ## How the AI reviewer is kept in check
 
 - **The rules are written down.** Every request carries the same reflexes, and the program, not the model, assembles the instructions. The same input gives the same instructions.
@@ -58,21 +117,15 @@ A question is sensitive when it is intrusive, when answering carries a risk of d
 - **New questions are edited, not just generated.** One model writes a draft and a second model checks it against the rules and repairs what fails before you see it.
 - **Everything is recorded.** Each result can be downloaded with the model, the date, the reflex versions and the instructions sent.
 
-## How it was tested
+## Limits
 
-The reviewer is run on a published test set: 20 survey questions with 48 planted faults, and 7 well-tested questions from the European Social Survey that should draw few flags (Sturgis, Roberts and Robinson 2026).
-
-{{gold_summary}}
-
-Planted faults are clearer than real ones, and one run on one model is a guide, not a guarantee.
-
-## What it cannot do
-
+- **It is not a pretest.** It cannot tell you how real respondents will understand a question. Test the important questions with a few people from your survey population before fielding.
 - It is an expert review and a draft. Expert methods are quick and involve no respondents, so they find only part of what testing finds. Test key questions with real respondents before fielding.
 - Two runs on the same questions can differ. An AI model does not give the same review every time, most of all on long lists of items. For a questionnaire that matters, run it twice and read both.
 - It can miss faults and can flag things that do not matter. Open the "consider" flags as well as the "fix" ones, and use your own judgment.
 - It does not judge whether two language versions of a questionnaire are equivalent, and it does not translate.
 - It sees only the text you paste. It does not see interviewers, visual layout, or how the survey is fielded.
+- **Do not paste anything you may not share** with the AI service this office uses.
 
 ## The AI reflexes
 

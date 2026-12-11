@@ -16,17 +16,18 @@ from the questionnaire itself (wording, response options, order). Two jobs:
    page shows only the final questions, in boxes that can be edited; what the editor changed and
    the criteria it applied are behind a closed Details. Two calls a run.
 
-Every call is steered by plain text files, the AI reflexes (`www/reflexes/`). R assembles every
+Every call is steered by plain text files, the AI reflexes (`www/reviewer/`). R assembles every
 prompt from them, so the same form gives the same prompt. **It is not a pretest.**
 
 ## What is in this folder
 
 | Path | What it is |
 |---|---|
-| `app.R` | The settings, the profiles, the packages check, the layout and the server |
-| `R/` | `reflexes.R` reads the reflex files and builds prompts; `llm.R` calls the models and holds the key box; `review.R` checks replies, splits a questionnaire, builds the bottom line and runs a review or a Write run; `ui.R` draws the tabs, the results and the Word copy |
-| `www/reflexes/` | The reflex files. Plain text; `www/reflexes/README.md` has the format |
-| `www/start.md`, `www/methodology.md`, `www/gold_summary.md`, `www/*.svg` | Start here and the Methodology page (its test paragraph is written by `tests/gold_test.R`), and their figures |
+| `app.R` | The settings, the packages check, the state, the layout and the server |
+| `R/` | Shared with every DrSvyR tool (the same bytes as `template/`): `shell.R`, `fields.R`, `chat.R`, `llm.R` (the endpoint and model, `APP_LLM`, and the key box), `report.R`. QuestionR's own: `fields_questionr.R` (the fields and Start here), `tool_questionr.R` (the Questions tab, the chat's facts, Methodology), `llm_questionr.R` (the reviewer's and writer's calls), `reflexes.R` (reads the reviewer's reflex files and builds prompts), `review.R` (checks replies, splits a questionnaire, runs a review or a Write run), `ui.R` (the results and the Word copy) |
+| `www/reviewer/` | The reviewer's and writer's reflex files. Plain text; `www/reviewer/README.md` has the format |
+| `www/reflexes/` | The chat's reflexes: `interviewer.md` (shared) and `questionr.md` |
+| `www/methodology.md`, `www/gold_summary.md`, `www/*.svg` | The Methodology page (its test paragraph is written by `tests/gold_test.R`), and its figures |
 | `www/reflex_materials/` | The materials the reflexes were drawn from: the PDFs (not deployed), a markdown copy of each (deployed, linked from Methodology) and `sources.csv` |
 | `www/logo/` | The office logo, if you add one |
 | `tests/` | The tests, at home. Not needed to run it |
@@ -35,7 +36,7 @@ prompt from them, so the same form gives the same prompt. **It is not a pretest.
 
 ```r
 install.packages(c("shiny", "bslib", "purrr", "stringr", "digest", "ellmer", "httr2",
-                   "jsonlite", "rlang", "S7"))
+                   "jsonlite", "later", "promises", "rlang", "S7", "shinychat", "tibble"))
 shiny::runApp("QuestionR")
 ```
 
@@ -43,44 +44,36 @@ Built and tested with ellmer 0.4.2; the app stops at start-up, naming anything m
 
 ## The model and the key
 
-Everything an administrator may change is in `app.R`, section 1: the classification banner, the
-logo, the size limits, `APP_DEFAULT_PROFILE`, and `APP_PROFILES`. A profile is the main model (the
-reviewer, and the editor of Write questions) and an optional `drafter`, which no profile has: Claude Sonnet 5.5 is the only model. Each has `api` (`"anthropic"`
-or `"openai"` for the OpenAI style), `base_url` (up to and including `/v1`) and `id`. Without a
-drafter the main model drafts.
-`QUESTIONR_PROFILE` (an environment variable) chooses a profile; when it is not set,
-`APP_DEFAULT_PROFILE` does.
+Everything an administrator may change in QuestionR is in `app.R`, section 1: the classification
+banner, the logo, the size limits, and `APP_CALLS` (`reasoning_effort`, and `max_tokens_name` for
+an endpoint that wants the older name for the reply limit). The endpoint and the model are
+`APP_LLM` in the shared `R/llm.R`: `claude-sonnet-5-5` on Anthropic's API, for the reviewer, the
+writer and the chat. The profiles (`APP_PROFILES`, `APP_DEFAULT_PROFILE`), the environment variable
+`QUESTIONR_PROFILE` and the setting for a second drafting model are gone: one model drafts and
+edits.
 
-| Profile | What it is |
-|---|---|
-| `home` | `claude-sonnet-5-5` on Anthropic's API, for every call |
-| `work` | `<placeholders>` for the endpoint and its name for Sonnet 5.5, to fill in at work |
-
-The model uses the one pasted key. At work the limit is the number of calls (300 every 4 hours):
+The model uses one key. At work the limit is the number of calls (300 every 4 hours):
 a review of 30 questions is 5 calls, a Write run 2, and a failed reply is tried up to 3 times.
 
 The key is pasted into the box on Start here. It is held for that session only, in the R process's
-memory: never saved, never read from the environment, and never written into the page, the Word
-copy or the run log.
+memory: never saved, and never written into the page, the Word copy or the run log. When no key is
+pasted, the shared key box uses the server's environment variable `ANTHROPIC_API_KEY` (`APP_LLM$key_var`),
+if it is set.
 
 ## Setting up at work
 
 1. Copy the `QuestionR/` folder. `tests/` can be left behind.
-2. Fill in the `work` profile in `app.R` (`api`, `base_url`, `id` for Sonnet 5.5) and set
-   `APP_DEFAULT_PROFILE <- "work"`. An endpoint that wants the older name for the reply limit
-   takes `max_tokens_name = "max_tokens"`.
-3. Set `APP_LOGO`, `APP_OFFICE` and `APP_CLASSIFICATION`; replace `KEY_INSTRUCTIONS` in `R/llm.R`
-   with your own wording on where to get a key.
-4. Start the app. While a placeholder is left, Settings and connection on Start here says which,
-   and the model is not called.
-5. Paste the key and press **Check the connection**: one very small call to the model, "Ready"
-   or the endpoint's own words.
+2. The endpoint is `APP_LLM` in `R/llm.R`, a shared file: change it in `template/` and copy it to
+   every tool (see `template/README.md`). An endpoint that wants the older name for the reply limit
+   takes `max_tokens_name = "max_tokens"` in `APP_CALLS`, in `app.R`.
+3. Set `APP_LOGO`, `APP_OFFICE` and `APP_CLASSIFICATION`.
+4. Start the app, paste the key and press **Use this key and check it**: the endpoint is asked for
+   its list of models, with no prompt sent.
 6. Rehearse: one short review and one Write questions run, and paste each into Word.
 
 | Start here shows | Probably | What to change |
 |---|---|---|
 | "Waits for a key" | No key pasted | Paste the key |
-| "Not set up: base_url, id ..." | The work profile is not filled in | `app.R`, section 1 |
 | "The call to ... failed" | The address is not reachable | `base_url`; the network |
 | "refused the request ... (HTTP 401)" or "403" | The key is wrong or not allowed this model | The key |
 | "refused the request ... (HTTP 404)" | The model id or the address is wrong | `id`, `base_url` |
@@ -111,13 +104,13 @@ parts four at a time inside the one R process, which is busy until they finish.
   never dropped.
 - Text in square brackets or capitals addressed to the programmer is not reviewed as wording; the
   model returns it under Details.
-- The reply ceilings (in `R/llm.R`) leave room for the model's reasoning: 24,000 tokens for a part,
+- The reply ceilings (in `R/llm_questionr.R`) leave room for the model's reasoning: 24,000 tokens for a part,
   8,000 for the whole, 16,000 for a draft and 24,000 for an edit.
 
 ## To check at work
 
-- The `work` profile: the endpoint's `base_url`, the endpoint's id for Sonnet 5.5, and
-  whether it wants `max_tokens_name = "max_tokens"`.
+- `APP_LLM`: the endpoint's `base_url`, the endpoint's id for Sonnet 5.5, and whether it wants
+  `max_tokens_name = "max_tokens"`.
 - The call budget: 300 calls every 4 hours (a review of 30 questions is 5 calls, a Write run 2,
   plus any repeat attempts).
 - Posit Connect: its time limits against the longest call (a part can take a minute or more), and
@@ -127,7 +120,7 @@ parts four at a time inside the one R process, which is busy until they finish.
 ## Adding a rule
 
 Add a `### id` block to a reflex file with its `When`, `Say` and, if wanted, `Never`, `Check`,
-`Label`, `Applies` and `Source` lines (`www/reflexes/README.md`). A rule with a `Check` line is on
+`Label`, `Applies` and `Source` lines (`www/reviewer/README.md`). A rule with a `Check` line is on
 the checklist a review cites. The reflex files are checksummed in `tests/smoke.R`, so a change
 there is deliberate; the Methodology page lists them as they are.
 
@@ -140,6 +133,6 @@ review30 is named.
 `tests/gold_test.R` is the 20-question test, at home or at work: it reviews the 27 test questions
 (27 calls), asks the main model in a separate chat which flag matches which planted fault (20
 calls), and writes `www/gold_summary.md` (the paragraph on the Methodology page) and a `summary.md`
-in a new folder in `tests/gold_runs/`. Set `PROFILE` at its top. To correct the matching by hand:
+in a new folder in `tests/gold_runs/`. To correct the matching by hand:
 edit `match` in that folder's `matches.csv`, put a name in `checked_by`, set `RUN_REVIEWS` and
 `RUN_MATCHING` to `FALSE` and run it again; it rebuilds both files with no calls.

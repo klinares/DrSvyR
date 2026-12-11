@@ -1,85 +1,19 @@
 # ui.R for QuestionR
-# Everything the analyst sees: the shared helpers, Start here and Methodology, the blocks a result is
-#   made of (drawn once as HTML for the page and for Word, and once as text, so the two can never say
-#   different things), and the two task pages. No flow logic: the pages call the engine in
-#   R/review.R and draw what it returns. Function definitions and constants only.
-
-
-# ==== the tabs, Start here and Methodology =======================================================
-
-QUESTIONR_TABS <- c("Start here", "Evaluate questions", "Write questions", "Methodology")
+# What a result is made of and how it is drawn: the blocks of a review and of written items (drawn
+#   once as HTML for the page and for Word, and once as text, so the two can never say different
+#   things), the cards of the items, Copy for Word and the run log, and the pieces of the Methodology
+#   page that are read from files. The tab, the cards of the fields and Methodology are
+#   R/tool_questionr.R. No flow logic: R/review.R does that. Function definitions and constants only.
 
 
 # ---- shared helpers ----------------------------------------------------------
 
-# A note to read, and a warning. Theme variables, with fallbacks, keep both legible in dark mode.
-advice_box <- function(...)
-  shiny::tags$div(style = paste("background: var(--bs-tertiary-bg); border-left: 3px solid var(--bs-primary);",
-                                "color: var(--bs-body-color); padding: 8px 12px; margin: 12px 0;"), ...)
-
-warn_box <- function(...)
-  shiny::tags$div(style = paste("background: var(--bs-warning-bg-subtle, #fdf6ec); border-left: 3px solid var(--bs-warning, #d9a441);",
-                                "color: var(--bs-warning-text-emphasis, var(--bs-body-color)); padding: 8px 12px; margin: 12px 0;",
-                                "font-size: 90%;"), ...)
-
-# The office logo is office_logo() in R/ui_shell.R.
+# A note to read, and a warning; www/questionr.css styles them.
+advice_box <- function(...) shiny::tags$div(class = "qr-advice", ...)
+warn_box <- function(...) shiny::tags$div(class = "qr-warn", ...)
 
 
-# ---- Start here --------------------------------------------------------------
-
-# The model as the page names it: the id, the API style in words and where it is called.
-#   Never the key.
-model_label <- function(m)
-  tagList(tags$code(m$id), tags$br(),
-          tags$span(class = "text-muted small",
-                    paste0(switch(m$api %||% "", anthropic = "Anthropic API", openai = "OpenAI-style API",
-                                  paste0("API '", m$api, "'")),
-                           " at ", m$base_url, "; key pasted below")))
-
-# A profile that still holds <placeholders> (the work profile before it is filled in) says which
-#   entries to fill in, and nothing else about it fails.
-placeholder_notice <- function(ms = app_models()) {
-  bad = unlist(purrr::imap(ms, function(m, role) if (length(llm_placeholders(m))) paste0(role, " ", paste(llm_placeholders(m), collapse = ", "))))
-  if (!length(bad)) return(NULL)
-  warn_box(
-    tags$strong(paste0("The ", APP_PROFILE, " profile still has placeholders to fill in. ")),
-    "Open app.R, section 1, and replace each <placeholder> (README.md, Setting up at work). Still to fill in: ",
-    paste(bad, collapse = "; "), ".")
-}
-
-# Start here: www/start.md; then the key box; then, closed, the settings in force and the connection check. The panel opens by itself when the
-#   profile still holds placeholders, since that is the first thing to deal with.
-start_ui <- function() {
-  row = function(label, value) tags$tr(tags$th(scope = "row", label), tags$td(value))
-  placeholders = placeholder_notice()
-  tagList(
-    md_page(START_FILE),
-    mod_key_ui("key"),
-    tags$details(
-      class = "mt-3", open = if (!is.null(placeholders)) NA,
-      tags$summary(tags$strong("Settings and connection")),
-      placeholders,
-      tags$table(class = "table table-sm", tags$tbody(
-        row("Profile", APP_PROFILE),
-        purrr::imap(app_models(), function(m, role) row(role, m$id)),
-        row("Classification banner", APP_CLASSIFICATION),
-        row("Pasted questionnaire limit", paste(format(APP_MAX_PASTE_CHARS, big.mark = ","), "characters")))),
-      mod_connect_ui("connect")))
-}
-
-# The Methodology page: www/methodology.md with its three placeholders filled: {{gold_summary}} from
-#   www/gold_summary.md (written by tests/gold_test.R), {{reflexes}} with the reflexes folded away,
-#   {{sources}} with the materials and their links.
-methodology_ui <- function()
-  safe_ui({
-    txt = paste(readLines(METHODOLOGY_FILE, encoding = "UTF-8", warn = FALSE), collapse = "\n")
-    gold = if (file.exists(GOLD_SUMMARY_FILE)) paste(readLines(GOLD_SUMMARY_FILE, encoding = "UTF-8", warn = FALSE), collapse = "\n")
-           else "The test has not been run on this installation yet."
-    a = strsplit(sub("{{gold_summary}}", gold, txt, fixed = TRUE), "{{reflexes}}", fixed = TRUE)[[1]]
-    b = strsplit(a[[2]], "{{sources}}", fixed = TRUE)[[1]]
-    sources = read_sources()
-    tagList(md_html(a[[1]]), reflexes_ui(sources), md_html(b[[1]]), sources_ui(sources), md_html(b[2] %||% ""))
-  })
+# ---- what Methodology reads from files ---------------------------------------------------------
 
 GOLD_SUMMARY_FILE <- file.path("www", "gold_summary.md")
 SOURCES_FILE <- file.path("www", "reflex_materials", "sources.csv")
@@ -127,71 +61,16 @@ sources_ui <- function(sources)
   tags$ul(purrr::map(seq_len(nrow(sources)), function(i)
     tags$li(sources$citation[i], " ", tags$a(href = file.path("reflex_materials", sources$markdown[i]), target = "_blank", "text"))))
 
-# The model, and whether it has a key; and a button that makes one very small call to it. Never
-#   shows a key. With no key it is not called: it says what is missing. ping is the function that
-#   calls the model, so a test can stand in for the network.
-mod_connect_ui <- function(id) {
-  ns <- NS(id)
-  tagList(
-    tags$hr(),
-    tags$h4("Models"),
-    uiOutput(ns("models")),
-    actionButton(ns("check"), "Check the connection"),
-    tags$p(class = "text-muted small mt-2",
-           "Makes one very small call to each model, and shows whether it answered ",
-           "or what the endpoint said. Nothing you have entered is sent."),
-    uiOutput(ns("result")))
-}
-
-mod_connect_server <- function(id, state, ping = llm_ping) {
-  moduleServer(id, function(input, output, session) {
-    results <- reactiveVal(NULL)
-
-    output$models <- renderUI({
-      state$key_version   # a key pasted or forgotten changes whether it is ready
-      purrr::imap(app_models(), function(m, role)
-        tags$p(tags$strong(role), tags$br(), model_label(m), tags$br(),
-               if (length(llm_placeholders(m))) tags$span(class = "text-warning", "Waits for the settings in app.R.")
-               else if (llm_key_ready(m)) tags$span(class = "text-success", "Ready.")
-               else tags$span(class = "text-warning", paste("Waits for a key.", KEY_HINT))))
-    })
-
-    observeEvent(input$check, {
-      withProgress(message = "Checking the connection", value = 0.5,
-                   results(purrr::map(unname(app_models()), function(m)
-                     c(list(model = m$id), if (llm_key_ready(m)) ping(m) else llm_ping(m)))))
-    })
-
-    output$result <- renderUI({
-      out <- results()
-      if (is.null(out)) return(NULL)
-      tags$table(
-        class = "table table-sm",
-        tags$thead(tags$tr(tags$th("Model"), tags$th("Result"), tags$th("Seconds"))),
-        tags$tbody(purrr::map(out, function(r)
-          tags$tr(tags$td(tags$code(r$model)),
-                  tags$td(tags$span(class = if (isTRUE(r$ok)) "text-success" else "text-danger",
-                                    if (isTRUE(r$ok)) "Ready" else r$message)),
-                  tags$td(if (is.na(r$seconds)) "" else sprintf("%.1f", r$seconds))))))
-    })
-  })
-}
-
-
 # ==== what a result is made of =====================================================================
 
 # ---- the pages that are markdown files ---------------------------------------------------
 
 METHODOLOGY_FILE <- file.path("www", "methodology.md")
-START_FILE <- file.path("www", "start.md")
 
-# A markdown file drawn as written (commonmark with GitHub tables). A file that cannot be read is
-#   said in words, not a crash.
+# A markdown text drawn as written (commonmark with GitHub tables, a table given Bootstrap's own
+#   table classes). A file that cannot be read is said in words, not a crash.
 md_html <- function(txt)
-  tagList(tags$style(paste(".qr-note table { border-collapse: collapse; margin: 1rem 0; }",
-                           ".qr-note th, .qr-note td { border: 1px solid var(--bs-border-color); padding: 6px 10px; vertical-align: top; }",
-                           ".qr-note blockquote { border-left: 3px solid var(--bs-border-color); padding-left: 0.75rem; }")),
-          tags$div(class = "qr-note", HTML(shiny::markdown(txt))))
+  tags$div(class = "qr-note", HTML(gsub("<table>", "<table class=\"table table-sm\">", shiny::markdown(txt), fixed = TRUE)))
 
 md_page <- function(path)
   tryCatch(md_html(paste(readLines(path, encoding = "UTF-8", warn = FALSE), collapse = "\n")),
@@ -410,40 +289,18 @@ draft_blocks <- function(chosen, needs = list())
     if (length(needs)) list(blk_h("Before you field these", 2L), blk_list(purrr::map_chr(needs, option_text))))
 
 
-# ---- the run log and keys ------------------------------------------------------------------
-
-# The key this session could have used, for scrub_secrets(). Nothing is ever written with it.
-known_keys <- function() {
-  k = llm_session_key() %||% ""
-  k[nzchar(k)]
-}
-
-# Every occurrence of a key taken out of a text. A key shorter than eight characters is not a key and
-#   would damage ordinary words, so it is left.
-scrub_secrets <- function(text, secrets) {
-  secrets = secrets[nchar(secrets) >= 8L]
-  purrr::reduce(secrets, function(t, s) gsub(s, "[key removed]", t, fixed = TRUE), .init = text)
-}
+# ---- the run log ---------------------------------------------------------------------------------
 
 QUESTIONR_VERSION <- "0.10"
 
 # The run log as JSON: every run as flow_round() made it, with the prompts and their hashes, the raw
-#   and parsed replies, and the analyst's edits. Keys scrubbed.
-run_log_json <- function(rounds, profile = APP_PROFILE, time = Sys.time(), secrets = character(0))
+#   and parsed replies, and the analyst's edits. Keys scrubbed. endpoint is the host the calls went to.
+run_log_json <- function(rounds, endpoint = llm_host(APP_MODEL), time = Sys.time(), secrets = character(0))
   scrub_secrets(as.character(flow_log_json(list(
     app = "QuestionR", version = QUESTIONR_VERSION, written = format(time, "%Y-%m-%dT%H:%M:%S%z"),
-    profile = profile, rounds = unname(rounds)))), secrets)
+    endpoint = endpoint, rounds = unname(rounds)))), secrets)
 
-
-# ==== the task pages ===============================================================================
-
-# ---- the one state object ---------------------------------------------------------
-
-# What a task page holds: the cleaned form, the message as assembled and as sent, what the last run
-#   returned, the drafted items as the analyst has them and what they changed, and every run.
-STATE_DEFAULTS <- list(form = NULL, prompt = NULL, round = 0L, draft = NULL, refine = NULL, review = NULL,
-                       items = list(), edits = list(), rounds = list())
-
+# ==== drawing ======================================================================================
 
 # ---- shared pieces -------------------------------------------------------------------
 
@@ -457,14 +314,14 @@ safe_ui <- function(expr)
 PROGRESS_NOTE <- new.env()
 
 # What a run hands the engine as `ask` and `ask_all`: they say on the page what is going out, then
-#   call llm_json() or llm_json_all(). Must run inside withProgress().
+#   call qr_json() or qr_json_all(). Must run inside withProgress().
 progress_ask <- function(total) {
   n = 0L
   function(user, m, system_prompt = NULL, max_tokens = NULL, validate = NULL) {
     n <<- n + 1L
     setProgress(value = (n - 1L) / total, message = paste0("Call ", n, " of ", total),
                 detail = paste0("Asking ", m$id, ". This can take a minute."))
-    llm_json(user, m, system_prompt = system_prompt, max_tokens = max_tokens, validate = validate)
+    qr_json(user, m, system_prompt = system_prompt, max_tokens = max_tokens, validate = validate)
   }
 }
 
@@ -474,41 +331,14 @@ progress_ask_all <- function(total) {
     PROGRESS_NOTE$msg <- NULL
     setProgress(value = 0, message = if (nzchar(note)) note else paste("Sending", length(requests), "calls together"),
                 detail = "They run side by side; this can take a minute or two.")
-    llm_json_all(requests)
+    qr_json_all(requests)
   }
 }
 
 
 
-# ---- the form's widgets, one per field -------------------------------------------------
-
-FIELD_SPECS <- list(
-  research_question = list(label = "Research question (required)", type = "area", rows = 2),
-  construct = list(label = "Construct", type = "text", help = "In a sentence, and its domains if it has several."),
-  population = list(label = "Target population", type = "text"),
-  country = list(label = "Country (optional)", type = "text"),
-  modes = list(label = "Survey mode", type = "choices", choices = MODE_LABELS),
-  n_items = list(label = "Number of items (1 to 10)", type = "number", value = 3),
-  reference_period = list(label = "Reference period", type = "text", help = "For example: the past 7 days."),
-  kinds = list(label = "Kinds of question in the questionnaire", type = "choices",
-               choices = purrr::set_names(KINDS, KINDS), selected = KINDS),
-  questionnaire = list(label = "Questions with their response options", type = "area", rows = 12,
-                       help = "Leave a blank line between questions, or start each with its label (Q1., 1., 1), A1)."))
-
-# The drafting tasks, as the Write questions page offers them.
+# The drafting tasks, as the kind of item offers them.
 DRAFT_TASKS <- names(purrr::keep(TASKS, function(t) t$kind == "draft"))
-
-field_widget <- function(field, ns) {
-  s = FIELD_SPECS[[field]]
-  tagList(
-    switch(s$type,
-      text = textInput(ns(field), s$label, width = "100%"),
-      area = textAreaInput(ns(field), s$label, rows = s$rows, width = "100%", resize = "vertical"),
-      number = numericInput(ns(field), s$label, value = s$value, min = 1, max = MAX_ITEMS_PER_RUN, step = 1),
-      choices = checkboxGroupInput(ns(field), s$label, inline = TRUE, selected = s$selected,
-                                   choices = purrr::set_names(names(s$choices), unname(s$choices)))),
-    if (!is.null(s$help)) tags$p(class = "text-muted small mt-n2", s$help))
-}
 
 
 # ---- drawing a result -------------------------------------------------------------------------
@@ -549,12 +379,13 @@ produced_panel <- function(files, calls)
                tags$ul(class = "small", purrr::map(produced_lines(files, calls), tags$li)))
 
 # Copy for Word and the run log, at the bottom of a result. What is copied is the blocks drawn black
-#   on white in a box off the screen, because a browser copies the colours it shows. extra goes above
-#   the buttons (the review's "Include details").
-copy_and_log <- function(blocks, ns, secrets = character(0), extra = NULL)
+#   on white in a box off the screen, because a browser copies the colours it shows. key names the
+#   result ("ev" or "wr"): the box is word_<key> and the run log get_log_<key>. extra goes above the
+#   buttons (the review's "Include details").
+copy_and_log <- function(blocks, ns, key, secrets = character(0), extra = NULL)
   tagList(
     extra,
-    tags$div(id = ns("word"), class = "qr-word", style = "position:absolute; left:-10000px; top:0; width:700px;",
+    tags$div(id = ns(paste0("word_", key)), class = "qr-word", style = "position:absolute; left:-10000px; top:0; width:700px;",
              HTML(scrub_secrets(paste(as.character(doc_html(blocks)), collapse = "\n"), secrets))),
     tags$p(class = "mt-4",
            tags$button(type = "button", class = "btn btn-sm btn-primary me-2", "Copy for Word",
@@ -562,9 +393,9 @@ copy_and_log <- function(blocks, ns, secrets = character(0), extra = NULL)
                          "var el=document.getElementById('%s'); var ok=false; try{var r=document.createRange(); ",
                          "r.selectNodeContents(el); var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); ",
                          "ok=document.execCommand('copy'); s.removeAllRanges();}catch(e){} ",
-                         "this.nextElementSibling.textContent= ok ? ' Copied.' : ' Not copied: your browser blocked it.';"), ns("word"))),
+                         "this.nextElementSibling.textContent= ok ? ' Copied.' : ' Not copied: your browser blocked it.';"), ns(paste0("word_", key)))),
            tags$span(class = "small me-3"),
-           downloadButton(ns("get_log"), "Download the run log", class = "btn-sm btn-outline-secondary")))
+           downloadButton(ns(paste0("get_log_", key)), "Download the run log", class = "btn-sm btn-outline-secondary")))
 
 # One final question, numbered i: its domain, then the card of question_blocks() in boxes that can be
 #   edited (the stem's in bold); then, closed, its Details; and the button that takes it out. ed is
@@ -618,166 +449,4 @@ written_panel <- function(w) {
     tags$ul(class = "small",
       tags$li(paste0("Drafted by ", w$draft$model, if (edited) paste0("; edited by ", w$refine$model) else "; not edited", ".")),
       if (length(not_covered)) tags$li(paste("Not covered:", paste(not_covered, collapse = "; ")))))
-}
-
-
-# ---- a task page -------------------------------------------------------------------------------
-
-# kind is "review" (Evaluate questions) or "draft" (Write questions).
-mod_task_ui <- function(id, kind) {
-  ns <- NS(id)
-  review = kind == "review"
-  tagList(
-    tags$h3(if (review) "Evaluate questions" else "Write questions"),
-    if (!review) radioButtons(ns("task"), "Kind of item", inline = TRUE,
-                              choices = purrr::set_names(DRAFT_TASKS, purrr::map_chr(TASKS[DRAFT_TASKS], "label"))),
-    purrr::map(TASKS[[if (review) "evaluate" else "attitudinal"]]$fields, function(f) field_widget(f, ns)),
-    if (!review) conditionalPanel("input.task == 'behavioral'", ns = ns, field_widget("reference_period", ns)),
-    actionButton(ns("prepare"), if (review) "Review these questions" else "Write the items", class = "btn-primary"),
-    uiOutput(ns("message")),
-    uiOutput(ns("box")),
-    uiOutput(ns("results")), uiOutput(ns("items_ui")), uiOutput(ns("bottom")))
-}
-
-# app is the app's shared state (key_version). make_ask and make_ask_all build what the engine calls
-#   the model through; a test hands in fakes.
-mod_task_server <- function(id, kind, app, make_ask = progress_ask, make_ask_all = NULL) {
-  moduleServer(id, function(input, output, session) {
-    state <- do.call(reactiveValues, STATE_DEFAULTS)
-    problem <- reactiveVal(NULL)
-    message <- reactiveVal(NULL)
-    say_progress <- function(msg) PROGRESS_NOTE$msg <- msg
-
-    # The form as typed: the fields of the task chosen and nothing else.
-    observeEvent(input$prepare, {
-      message(NULL)
-      task = if (kind == "review") "evaluate" else input$task %||% DRAFT_TASKS[1]
-      typed = purrr::map(purrr::set_names(TASKS[[task]]$fields), function(k) input[[k]])
-      f = tryCatch({
-        f = clean_form(c(list(task = task), typed))
-        if (kind == "review") review_plan(f$questionnaire)
-        f
-      }, error = function(e) { message(plain_message(e)); NULL })
-      state$form <- f
-      state$prompt <- NULL
-    })
-
-    # The short box: what the model is told, as the analyst may edit it, and the Run button. For a
-    #   review it says how many questions were found, so the analyst can go back if that is wrong.
-    output$box <- renderUI(safe_ui({
-      req(state$form)
-      n = if (kind == "review") length(split_questions(state$form$questionnaire))
-      tagList(
-        if (!is.null(n)) advice_box(paste0("Found ", n, if (n == 1L) " question." else " questions."),
-                                    " If that is wrong, put a blank line between questions and press the button again."),
-        textAreaInput(session$ns("user"), "What the model is told (you can edit it)", value = assemble_message(state$form),
-                      rows = 10, width = "100%", resize = "vertical"),
-        actionButton(session$ns("run"), "Run", class = "btn-primary"))
-    }))
-
-    observeEvent(input$run, {
-      problem(NULL)
-      f = state$form
-      req(f)
-      msg = gsub("\r\n?", "\n", input$user %||% "")
-      if (!nzchar(trimws(msg))) return(problem("The box is empty: there is nothing to send."))
-      state$prompt <- list(assembled = assemble_message(f), sent = msg)
-      m = APP_MODEL
-      out = tryCatch(
-        if (kind == "review") withProgress(message = "Reviewing the questionnaire", value = 0, {
-          calls = length(review_plan(f$questionnaire))
-          ask = make_ask(calls)
-          list(review = run_review(f, m, ask = ask, message = msg, progress = say_progress,
-                                   ask_all = if (is.null(make_ask_all)) ask_all_for(ask) else make_ask_all(calls)))
-        })
-        else withProgress(message = "Drafting the items, then editing them", value = 0,
-                          run_write(f, m, ask = make_ask(2L), message = msg)),
-        error = function(e) { problem(paste0("The run stopped: ", plain_message(e))); NULL })
-      if (is.null(out)) return()
-      state$round <- (state$round %||% 0L) + 1L
-      state$draft <- out$draft
-      state$refine <- out$refine
-      state$review <- out$review
-      state$items <- if (identical(out$draft$status, "ok")) draft_items(final_reply(out)) else list()
-      state$edits <- list()
-      state$rounds <- c(state$rounds, list(flow_round(f, m, draft = out$draft, review = out$review, refine = out$refine,
-                                                      prompt = state$prompt)))
-    })
-
-    observeEvent(input$rerun, {
-      req(state$review, state$form)
-      out = tryCatch(withProgress(message = "Running the part again", value = 0,
-                                  rerun_review_part(state$form, APP_MODEL, state$review, as.integer(input$rerun),
-                                                    ask = make_ask(1L), message = state$prompt$sent)),
-                     error = function(e) { problem(paste0("The part could not be run again: ", plain_message(e))); NULL })
-      if (is.null(out)) return()
-      state$review <- out
-      n = length(state$rounds)
-      if (n) state$rounds[[n]] <- flow_round(state$form, APP_MODEL, review = out, prompt = state$prompt)
-    })
-
-    observe({
-      req(length(state$items) > 0L)
-      state$edits <- edits_from_inputs(state$items, function(id) input[[id]])
-    })
-    observeEvent(input$remove, state$items <- item_remove(state$items, input$remove))
-
-    files = reactive(names(reflexes_in_force(state$form, "items")))
-
-    output$message <- renderUI(if (!is.null(message())) warn_box(message()))
-
-    output$results <- renderUI(safe_ui({
-      if (!is.null(problem())) return(warn_box(problem()))
-      req(state$round >= 1L)
-      if (kind == "review") {
-        rv = state$review
-        if (identical(rv$status, "failed") && !length(rv$batches)) return(warn_box(rv$error))
-        app$key_version
-        return(HTML(scrub_secrets(as.character(review_page(rv, session$ns)), known_keys())))
-      }
-      d = state$draft
-      if (!identical(d$status, "ok")) return(warn_box(tags$strong("The draft did not come back. "), d$error))
-      tagList(tags$p(tags$em(WRITE_NOTICE)),
-              if (!identical(state$refine$status, "ok"))
-                warn_box(tags$strong("These questions were not edited. "), "The editing call did not come back, so ",
-                         "these are the draft as written. ", state$refine$error))
-    }))
-
-    # Drawn on their own, so a removal redraws them and nothing else; what the analyst typed is put
-    #   back from state$edits, which they do not read.
-    output$items_ui <- renderUI(safe_ui({
-      req(state$round >= 1L, kind == "draft", identical(state$draft$status, "ok"))
-      w = list(draft = state$draft, refine = state$refine)
-      needs = final_reply(w)$needs_from_analyst %||% list()
-      checks = if (identical(w$refine$status, "ok")) unique(unname(check_label(w$refine$checks %||% character(0))))
-      tagList(
-        purrr::imap(state$items, function(it, i) item_card(it, i, session$ns, isolate(state$edits)[[it$uid]], checks)),
-        if (length(needs)) tagList(tags$h5("Before you field these"), tags$ul(purrr::map(needs, function(x) tags$li(option_text(x))))),
-        written_panel(w))
-    }))
-
-    blocks <- reactive({
-      if (kind == "review") review_blocks(shape_review(state$review), details = isTRUE(input$details))
-      else draft_blocks(final_items(state$items, state$edits),
-                        final_reply(list(draft = state$draft, refine = state$refine))$needs_from_analyst %||% list())
-    })
-
-    output$bottom <- renderUI(safe_ui({
-      req(state$round >= 1L)
-      app$key_version
-      tagList(copy_and_log(blocks(), session$ns, known_keys(),
-                           if (kind == "review") checkboxInput(session$ns("details"), "Include details", value = isTRUE(isolate(input$details)))),
-              if (kind == "review") produced_panel(files(), run_calls(review = state$review)))
-    }))
-
-    output$get_log <- downloadHandler(
-      filename = function() paste0("questionr-run-log-", format(Sys.time(), "%Y%m%d-%H%M"), ".json"),
-      content = function(file) {
-        rounds = state$rounds
-        n = length(rounds)
-        if (n && !is.null(state$draft))
-          rounds[[n]]$analyst <- list(edits = state$edits, final = final_items(state$items, state$edits))
-        writeLines(run_log_json(rounds, secrets = known_keys()), file, useBytes = TRUE)
-      })
-  })
 }

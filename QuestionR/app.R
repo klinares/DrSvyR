@@ -1,10 +1,23 @@
 # QuestionR -- Shiny app, one of the apps in the DrSvyR repository.
 #   Run:     shiny::runApp("QuestionR")   (or Run App in RStudio, this file open)
 #   Publish: rsconnect::deployApp("QuestionR", appName = "QuestionR")
-
-# A plain Shiny app directory: this file (settings, layout, server), R/ (function definitions
-#   only, sourced below) and www/ (served by Shiny: reflexes/, the figures, logo/). README.md says
-#   how to set it up.
+#
+# On the DrSvyR engine (template/). A plain Shiny app directory, not a package. Three pages:
+#   Start here, Questions (both jobs: Evaluate questions and Write questions), Methodology. The
+#   chat is docked on the right; it interviews the analyst and fills the fields of APP_FIELDS,
+#   but it does not review or write a question, and never sets the questionnaire or what the
+#   model is told.
+#     app.R        this file: settings, packages, state, layout, server
+#     R/           function definitions and constants only, sourced below.
+#                  Shared, the same bytes in every tool (tests/contract.R):
+#                  shell.R, fields.R, chat.R, llm.R, report.R. QuestionR's own:
+#                  fields_questionr.R, tool_questionr.R, llm_questionr.R (the reviewer's
+#                  and writer's calls), reflexes.R (the prompts), review.R (the flow), ui.R
+#                  (what a result is made of and how it is drawn).
+#     www/         drsvyr.css (shared), questionr.css (the Questions tab only),
+#                  reflexes/ (the chat's: interviewer.md shared, questionr.md),
+#                  reviewer/ (the reviewer's and writer's reflexes), methodology.md, logo/
+# The endpoint and model are APP_LLM in R/llm.R: Claude Sonnet 5.5. README.md says how to set it up.
 
 
 # ---- 1. settings an administrator may change -------------------------------
@@ -26,56 +39,39 @@ APP_BATCH_CHARS <- 8000
 # Where the "Source code" button in the header links to. At work, point it at the internal copy.
 APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/tree/main/QuestionR"
 
-# The profile used when the environment variable QUESTIONR_PROFILE is not set: "home" or "work".
-APP_DEFAULT_PROFILE <- "home"
+APP_NAME <- "QuestionR"
+APP_TAGLINE <- "An AI reviewer and item writer for questionnaires, steered by written reflexes."
 
-# The main model per profile (the reviewer, and the editor of Write questions), and an optional
-#   drafter for Write questions (without one, the main model drafts). Both use the one key pasted
-#   into the box on Start here and held for the session; the environment is never read for it.
-#     api              "anthropic" or "openai" (the OpenAI style)
-#     base_url, id     where it is called and what the endpoint names it
-#     reasoning_effort optional, "low", "medium" or "high"; sent only when set
-#     max_tokens_name  optional, openai style only: "max_tokens" for an endpoint that wants
-#                      the older name for the reply limit (ellmer sends max_completion_tokens)
-#   work: placeholders in angle brackets, to be filled in at work (see README.md).
-#   Claude Sonnet 5.5 is the only model: no profile has a drafter, so it drafts as well.
-APP_PROFILES <- list(
-  home = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-5-5"),
-  work = list(api = "openai", base_url = "<work base url>", id = "<Sonnet 5.5 id at work>"))
-
-APP_PROFILE <- local({
-  p = tolower(trimws(Sys.getenv("QUESTIONR_PROFILE")))
-  if (nzchar(p)) p else APP_DEFAULT_PROFILE
-})
-if (!APP_PROFILE %in% names(APP_PROFILES))
-  stop("The profile is '", APP_PROFILE, "' (QUESTIONR_PROFILE, or APP_DEFAULT_PROFILE when that is not set); ",
-       "it must be one of: ", paste(names(APP_PROFILES), collapse = ", "), call. = FALSE)
-APP_MODEL <- APP_PROFILES[[APP_PROFILE]]
+# Two settings only the reviewer's and writer's calls read (R/llm_questionr.R), each sent only when
+#   set. The endpoint, model, format and cache are APP_LLM's, in R/llm.R.
+#     reasoning_effort optional, "low", "medium" or "high"
+#     max_tokens_name  optional, openai format only: "max_tokens" for an endpoint that wants the
+#                      older name for the reply limit (ellmer sends max_completion_tokens)
+APP_CALLS <- list(reasoning_effort = NULL, max_tokens_name = NULL)
 
 
 # ---- 2. packages ------------------------------------------------------------
 
 library(shiny)
 library(bslib)
-library(purrr)
-library(stringr)
 
 # Called as pkg::fn() in R/ and never attached; listed so a missing one stops the app here, by name.
-APP_PACKAGES <- c("digest", "ellmer", "htmltools", "httr2", "jsonlite", "later", "promises", "rlang", "S7")
+APP_PACKAGES <- c("digest", "ellmer", "htmltools", "httr2", "jsonlite", "later", "promises", "purrr", "rlang",
+                  "S7", "shinychat", "stringr", "tibble")
 
 local({
-  missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
+  missing = purrr::discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
   if (length(missing)) stop("Not installed, so the app cannot start: ", paste(missing, collapse = ", "), call. = FALSE)
 })
 
-# The ellmer functions and arguments R/llm.R calls, checked here so a different ellmer stops the
-#   app with a plain message, not in the middle of a call. Built and tested with ellmer 0.4.2.
+# The ellmer functions and arguments R/llm_questionr.R calls, checked here so a different ellmer
+#   stops the app with a plain message, not in the middle of a call. Built and tested with ellmer 0.4.2.
 local({
   calls = list(chat_anthropic = c("system_prompt", "params", "model", "cache", "base_url", "credentials", "echo"),
                chat_openai_compatible = c("base_url", "name", "system_prompt", "credentials", "model", "params",
                                           "api_args", "echo"),
                params = c("temperature", "max_tokens", "reasoning_effort"))
-  gone = unlist(imap(calls, function(args, fn) {
+  gone = unlist(purrr::imap(calls, function(args, fn) {
     if (!fn %in% getNamespaceExports("ellmer")) return(fn)
     absent = setdiff(args, names(formals(getExportedValue("ellmer", fn))))
     if (length(absent)) paste0(fn, "(", paste(absent, collapse = ", "), ")")
@@ -86,68 +82,67 @@ local({
          "install it with install.packages(\"ellmer\") and start the app again.", call. = FALSE)
 })
 
-# The verbs R/ relies on, checked to be the ones meant: a masked verb fails here.
-stopifnot(identical(map, purrr::map), identical(keep, purrr::keep), identical(discard, purrr::discard),
-          identical(walk, purrr::walk))
-
 
 # ---- 3. the code in R/ ------------------------------------------------------
 
 # Every file there defines functions and constants and nothing else, so the order is safe.
-walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
+purrr::walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
   tryCatch(sys.source(f, envir = globalenv()),
            error = function(e) stop("Failed loading ", f, ": ", conditionMessage(e), call. = FALSE)))
 
-# Every reflex file parsed now, so one that has lost its shape stops the app here, named.
-invisible(check_reflex_files())
+# The model of the reviewer's and writer's calls: APP_LLM's endpoint and model, and APP_CALLS.
+APP_MODEL <- questionr_model(APP_LLM, APP_CALLS)
 
 # runApp() evaluates this file in an environment of its own, so the settings R/ reads are put
 #   in the global environment, where R/ lives.
-list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, APP_PROFILE = APP_PROFILE, APP_PROFILES = APP_PROFILES,
-              APP_MODEL = APP_MODEL, APP_MAX_PASTE_CHARS = APP_MAX_PASTE_CHARS,
+list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, APP_MODEL = APP_MODEL, APP_MAX_PASTE_CHARS = APP_MAX_PASTE_CHARS,
               APP_BATCH_QUESTIONS = APP_BATCH_QUESTIONS, APP_BATCH_CHARS = APP_BATCH_CHARS),
          envir = globalenv())
 
+# Every reflex file parsed now, so one that has lost its shape stops the app here, named; and the
+#   fields checked.
+local({
+  check_reflex_files()
+  p = fields_problems(APP_FIELDS)
+  if (length(p)) stop("APP_FIELDS is not right: ", paste(p, collapse = "; "), call. = FALSE)
+})
 
-# ---- 4. process settings ----------------------------------------------------
-
-# Cairo for every PNG: a Linux server with no display has no X11. No plots yet; set so a later
-#   one does not fail on Connect.
+# Cairo for every PNG: a Linux server with no display has no X11.
 options(bitmapType = "cairo")
 
 
-# ---- 5. state ---------------------------------------------------------------
+# ---- 4. state ---------------------------------------------------------------
 
-# The state the modules share: key_version, which changes whenever the pasted key
-#   is saved or forgotten, so anything that depends on a key can re-run. Each task
-#   page keeps its own run in a state of its own (STATE_DEFAULTS in R/ui.R).
-new_state <- function() reactiveValues(key_version = 0L)
+# One state object, passed to every module. fields holds every field's value and status
+#   (R/fields.R); log is the decision log; ev and wr are the last review and the last written
+#   items, rounds every run of each job (R/tool_questionr.R).
+new_state <- function() reactiveValues(fields = fields_init(APP_FIELDS), log = list(), chat_log = list(),
+                                       key_ok = FALSE, results_shown = FALSE, message_key = NULL,
+                                       ev = NULL, wr = NULL, wr_items = list(), wr_edits = list(),
+                                       rounds = list())
 
 
-# ---- 6. layout --------------------------------------------------------------
+# ---- 5. layout ---------------------------------------------------------------
 
-# The shared DrSvyR shell (R/ui_shell.R, www/drsvyr.css): the banner, then one bar with the logo,
-#   the pages as horizontal tabs and Source code. One theme, no light/dark switch.
 ui <- app_shell(
-  name = "QuestionR",
-  tagline = "An AI reviewer and item writer for questionnaires, steered by written reflexes.",
+  name = APP_NAME, tagline = APP_TAGLINE,
   classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
-  source_url = APP_SOURCE_URL,
+  source_url = APP_SOURCE_URL, tool = APP_TOOL,
+  chat = mod_chat_ui("chat"),
   pages = list(
-    nav_panel(QUESTIONR_TABS[1], start_ui()),
-    nav_panel(QUESTIONR_TABS[2], mod_task_ui("evaluate", "review")),
-    nav_panel(QUESTIONR_TABS[3], mod_task_ui("write", "draft")),
-    nav_panel(QUESTIONR_TABS[4], methodology_ui())))
+    nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
+    nav_panel(APP_TAB, mod_questions_ui("questions")),
+    nav_panel("Methodology", method_page())))
 
 
-# ---- 7. server --------------------------------------------------------------
+# ---- 6. server ---------------------------------------------------------------
 
 server <- function(input, output, session) {
   state <- new_state()
   mod_key_server("key", state)
-  mod_connect_server("connect", state)
-  mod_task_server("evaluate", "review", state, make_ask_all = progress_ask_all)
-  mod_task_server("write", "draft", state, make_ask_all = progress_ask_all)
+  mod_fields_server("fields", state, APP_FIELDS)
+  mod_chat_server("chat", state, APP_FIELDS, questionr_facts)
+  mod_questions_server("questions", state, make_ask_all = progress_ask_all)
 }
 
 
