@@ -273,3 +273,21 @@ Open, with the manager's default in brackets:
 
 Each phase: the contract test and the tool's smoke test pass, lines before and after, a report
 in `template/manager/`, then stop. A question that would change an estimate is BLOCKING.
+
+## 11. Changes after T1 (2026-12-10)
+
+Where this section and an earlier one disagree, this section holds.
+
+1. **T1 is accepted.** The shared files, the contract test (eight rules, each shown to fail)
+   and the template as a small tool are on branch `template-engine`.
+2. **A text field holds the analyst's own words.** A field has an optional part `verbatim`,
+   TRUE by default for type `text`. R refuses a chat `set` on such a field unless the value is
+   found word for word in what the analyst typed. A hypothesis is always verbatim.
+3. **"Not known" is an answer.** A field has an optional part `unknown`: the value stored when
+   the analyst does not know, or NULL when the work cannot go on without an answer.
+4. **The log records the order of events.** Each entry says whether a result had been shown
+   when the value was set, and the report prints it.
+5. **A limit of the contract test.** It cannot prove that a tool's computing code uses only
+   applied values. The manager reads each tool's computing code for this at its conversion.
+6. **The skill and the root `CLAUDE.md` rows** are written only on Kevin's own word.
+7. **A refused `set` seen live** is left to T2, on svysegment's recode check.
