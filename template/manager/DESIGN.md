@@ -311,3 +311,19 @@ omission.
    takes the shared ones.
 5. Kevin confirms shinychat is on the package mirror at his work (2026-12-10). The version
    there is not known.
+
+## 13. QuestionR on the engine (T3, 2026-12-11)
+
+The manager's rulings, Kevin's to overrule. The full text is `phaseT3_prompt.md`.
+
+1. QuestionR estimates nothing. What must reproduce is every prompt, character for character
+   (`QuestionR/tests/reference_prompts.rds`), and the reviewer's reflex files keep their bytes
+   (now in `www/reviewer/`).
+2. One gated field, `message`: the text the model is told. R assembles it, the analyst may edit
+   it and confirms it, the chat cannot set it. Run is the analyst's button.
+3. Rulings on the chat: (one) it does not review, rewrite or write a question; (two) it never
+   sets the questionnaire or the message; (three) the research question and the construct are
+   the analyst's words; (four) FACTS are what R shaped, never the key; (five) "None found" is
+   not "no problems", and the tool is not a pretest; (six) it adds, removes and ranks no flag.
+4. A field may have `applies`, a function of the state: a field that does not apply is not
+   asked and cannot be set. Added to the shared `R/fields.R` and `R/chat.R` in T3 Part A.
