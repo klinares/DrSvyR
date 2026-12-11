@@ -360,6 +360,22 @@ isolate({
 ok("the declaration check names an example that is not a function",
    identical(fields_problems(list(modifyList(UF[[3]], list(example = "x")))), "Field 'why' has an example that is not a function"))
 
+# T2b: field_clear(), and a prepare that runs before the example.
+isolate({
+  s = st_new(); field_set(s, APP_FIELDS, "data", "example.csv")
+  n0 = length(s$log)
+  cleared = field_clear(s, APP_FIELDS, "data", "a test")
+  ok("field_clear() empties a field and logs why; an empty field is left alone",
+     isTRUE(cleared) && is.null(field_value(s, "data")) && identical(field_slot(s, "data")$status, "empty") &&
+       identical(utils::tail(s$log, 1)[[1]]$event, "cleared: a test") && length(s$log) == n0 + 1L &&
+       !isTRUE(field_clear(s, APP_FIELDS, "data", "again")) && length(s$log) == n0 + 1L)
+  ran = FALSE
+  g = modifyList(UF[[3]], list(prepare = function(state) ran <<- TRUE))
+  passing_value(g, s)
+  ok("the contract test runs a field's prepare before looking for a passing value; the declaration check names one that is not a function",
+     ran && identical(fields_problems(list(modifyList(UF[[3]], list(prepare = 1)))), "Field 'why' has a prepare that is not a function"))
+})
+
 ok("call_name() reads a call whose function is itself a call, such as purrr::map(...)(...)",
    identical(call_name(quote(purrr::partial(f)(x))), "") && identical(call_name(quote(bslib::page_navbar(x))), "page_navbar"))
 

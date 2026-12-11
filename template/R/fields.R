@@ -15,6 +15,9 @@ FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs"
 #   know (for a choice, one of its allowed values), or NULL when the work cannot
 #   go on without an answer. example: function(state) giving a value that passes
 #   the check, for the contract test to drive a field it cannot guess (a map).
+#   prepare: function(state) that computes, from applied values only, what the
+#   field's check needs (a search, say), for the contract test; the app never
+#   calls it.
 VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
@@ -32,6 +35,7 @@ fields_problems <- function(fields) {
       if (isTRUE(f$type %in% c("choice", "column", "columns")) && !is.function(f$choices)) "has no choices function",
       if (!is.null(f$verbatim) && !(is.logical(f$verbatim) && length(f$verbatim) == 1L && !is.na(f$verbatim))) "has a verbatim that is not TRUE or FALSE",
       if (!is.null(f$example) && !is.function(f$example)) "has an example that is not a function",
+      if (!is.null(f$prepare) && !is.function(f$prepare)) "has a prepare that is not a function",
       if (!is.null(f$unknown) && !(is.character(f$unknown) && length(f$unknown) == 1L && nzchar(f$unknown))) "has an unknown that is not one piece of text or NULL",
       paste0("needs '", setdiff(unlist(f$needs), ids), "', which is not a field", recycle0 = TRUE))
     if (length(p)) paste0("Field '", id, "' ", p)
@@ -142,6 +146,20 @@ field_confirm <- function(state, fields, id) {
   state$fields <- slots
   field_log(state, f, s$value, "analyst", "confirmed")
   character(0)
+}
+
+# Empties a field, logged with the reason: a domain moved into the list, or an
+#   earlier decision that the field's value no longer follows from. Nothing
+#   happens to a field that is already empty.
+field_clear <- function(state, fields, id, why) {
+  f = field_by_id(fields, id)
+  s = field_slot(state, id)
+  if (is.null(f) || identical(s$status, "empty")) return(invisible(FALSE))
+  slots = state$fields
+  slots[[id]] = list(value = NULL, status = "empty", by = NA_character_, basis = NULL)
+  state$fields <- slots
+  field_log(state, f, s$value, "analyst", paste("cleared:", why))
+  invisible(TRUE)
 }
 
 field_basis <- function(f, state)
