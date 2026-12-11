@@ -1,0 +1,260 @@
+# contract.R: the DrSvyR contract test (template/manager/DESIGN.md, section 6).
+#   A shared file: the same bytes in template/ and in every tool. Tests are not
+#   deployed, so template/ is always beside the tool when this runs.
+#   source("tests/contract.R"); contract_run(".")   from inside a tool's folder.
+#   contract_check() returns one row per rule: rule, ok, detail. No model is
+#   called: the chat is driven with a stub.
+
+CONTRACT_SHARED <- c("R/shell.R", "R/fields.R", "R/chat.R", "R/llm.R", "R/report.R",
+                     "www/drsvyr.css", "www/reflexes/interviewer.md", "tests/contract.R")
+CONTRACT_RULES <- c(
+  "1" = "the shared files are the template's, byte for byte",
+  "2" = "the page is app_shell() with three pages: Start here, the tool's own tab, Methodology",
+  "3" = "Start here is start_page(), with the tool's text inside its limits",
+  "4" = "no page_navbar() and no Confirm button outside the shared files",
+  "5" = "the tool's own styles are one file, www/<tool>.css, scoped to its own tab",
+  "6" = "every field has ask, check and gated, and a gated field is not applied without Confirm",
+  "7" = "a chat set whose value fails its check is not applied",
+  "8" = "Methodology is the last page and is method_ui()")
+
+# ---- reading a tool --------------------------------------------------------------------
+
+# The name of a call's function, without a pkg:: prefix.
+call_name <- function(x) {
+  if (!is.call(x)) return("")
+  f = x[[1]]
+  if (is.call(f) && as.character(f[[1]]) %in% c("::", ":::")) return(as.character(f[[3]]))
+  if (is.symbol(f)) as.character(f) else ""
+}
+
+# Every call in an expression, depth first.
+all_calls <- function(x) {
+  if (is.call(x)) c(list(x), unlist(purrr::map(as.list(x)[-1], all_calls), recursive = FALSE))
+  else if (is.expression(x) || is.list(x)) unlist(purrr::map(as.list(x), all_calls), recursive = FALSE)
+  else list()
+}
+
+find_calls <- function(x, name) purrr::keep(all_calls(x), function(cl) call_name(cl) %in% name)
+
+# An argument of a call, by name or else by position among the unnamed ones.
+call_arg <- function(cl, name, pos) {
+  a = as.list(cl)[-1]
+  nm = names(a) %||% rep("", length(a))
+  if (nzchar(name) && name %in% nm) return(a[[which(nm == name)[1]]])
+  un = a[!nzchar(nm)]
+  if (length(un) >= pos) un[[pos]]
+}
+
+# The tool's code in an environment of its own: R/ sourced in, and app.R's
+#   top-level assignments (settings and new_state) evaluated, except ui and
+#   server. The working directory is the tool's while it loads.
+contract_load <- function(dir) {
+  dir = normalizePath(dir, winslash = "/")
+  env = new.env(parent = globalenv())
+  old = setwd(dir)
+  on.exit(setwd(old), add = TRUE)
+  purrr::walk(sort(list.files("R", "[.]R$", full.names = TRUE)), function(f) sys.source(f, envir = env))
+  app = parse("app.R", keep.source = FALSE)
+  purrr::walk(as.list(app), function(e)
+    if (call_name(e) %in% c("<-", "=") && is.symbol(e[[2]]) && !as.character(e[[2]]) %in% c("ui", "server"))
+      eval(e, env))
+  # The drivers below run inside the tool's environment, so they use the tool's
+  #   own copies of field_set() and the rest, not whatever is loaded globally.
+  purrr::walk(c("passing_value", "fill_needs"), function(nm) {
+    fn = get(nm, mode = "function")
+    environment(fn) = env
+    assign(nm, fn, envir = env)
+  })
+  list(env = env, app = app, dir = dir)
+}
+
+# The tool's own code files: app.R and every R/ file that is not shared.
+tool_files <- function(dir)
+  c(file.path(dir, "app.R"),
+    setdiff(list.files(file.path(dir, "R"), "[.]R$", full.names = TRUE), file.path(dir, CONTRACT_SHARED)))
+
+# The pages handed to app_shell() in app.R's ui, or a reason there are none.
+contract_pages <- function(app) {
+  ui = purrr::detect(as.list(app), function(e) call_name(e) %in% c("<-", "=") && identical(as.character(e[[2]]), "ui"))
+  if (is.null(ui)) return("app.R has no ui.")
+  shell = find_calls(ui[[3]], "app_shell")
+  if (!length(shell)) return("ui is not built by app_shell().")
+  pages = call_arg(shell[[1]], "pages", 7)
+  if (!identical(call_name(pages), "list")) return("app_shell()'s pages is not a list(...) of nav_panel()s.")
+  p = as.list(pages)[-1]
+  if (!all(purrr::map_chr(p, call_name) == "nav_panel")) return("A page is not a nav_panel().")
+  p
+}
+
+page_title <- function(p, env) as.character(eval(call_arg(p, "title", 1), env))[1]
+
+# ---- the rules ---------------------------------------------------------------------------
+
+rule_1 <- function(dir, template_dir) {
+  bad = purrr::keep(CONTRACT_SHARED, function(f) {
+    a = file.path(dir, f); b = file.path(template_dir, f)
+    !file.exists(a) || !file.exists(b) || !identical(unname(tools::md5sum(a)), unname(tools::md5sum(b)))
+  })
+  if (length(bad)) paste("Differs from template/ or is missing:", paste(bad, collapse = ", "))
+}
+
+rule_2 <- function(t) {
+  p = contract_pages(t$app)
+  if (is.character(p)) return(p)
+  titles = purrr::map_chr(p, page_title, env = t$env)
+  if (length(p) != 3L) return(paste0("There are ", length(p), " pages (", paste(titles, collapse = ", "), "); there must be three."))
+  if (!identical(titles[1], "Start here") || titles[2] %in% c("Start here", "Methodology") || !identical(titles[3], "Methodology"))
+    return(paste("The pages are", paste(titles, collapse = ", "), "- not Start here, the tool's own tab, Methodology."))
+}
+
+rule_3 <- function(t) {
+  p = contract_pages(t$app)
+  if (is.character(p)) return(p)
+  sp = call_arg(p[[1]], "", 2)
+  if (!identical(call_name(sp), "start_page")) return("Start here is not start_page().")
+  what = eval(call_arg(sp, "what", 1), t$env)
+  steps = eval(call_arg(sp, "steps", 2), t$env)
+  sentences = purrr::map_int(steps, function(s) sum(gregexpr("[.!?](\\s|$)", s)[[1]] > 0))
+  c(if (t$env$start_words(what) > t$env$START_WHAT_MAX_WORDS)
+      paste0("'What this tool does' is ", t$env$start_words(what), " words; the limit is ", t$env$START_WHAT_MAX_WORDS, "."),
+    if (length(steps) != t$env$START_STEPS) paste0("'Using the tool' has ", length(steps), " steps; it must have ", t$env$START_STEPS, "."),
+    if (any(sentences != 1L)) "Each step of 'Using the tool' must be one sentence.")
+}
+
+rule_4 <- function(t) {
+  draws = c("actionButton", "actionLink", "button", "input_task_button")
+  found = purrr::map(tool_files(t$dir), function(f) {
+    calls = all_calls(parse(f, keep.source = FALSE))
+    nav = purrr::keep(calls, function(cl) call_name(cl) == "page_navbar")
+    conf = purrr::keep(calls, function(cl)
+      call_name(cl) == "confirm_button" ||
+        (call_name(cl) %in% draws && any(grepl("confirm", unlist(purrr::keep(as.list(cl)[-1], is.character)), ignore.case = TRUE))))
+    c(if (length(nav)) paste0(basename(f), " calls page_navbar()"),
+      if (length(conf)) paste0(basename(f), " draws a Confirm button"))
+  })
+  unlist(found)
+}
+
+rule_5 <- function(t) {
+  tool = t$env$APP_TOOL %||% basename(t$dir)
+  css = setdiff(list.files(file.path(t$dir, "www"), "[.]css$", recursive = TRUE), "drsvyr.css")
+  own = paste0(tool, ".css")
+  scope = paste0(".app-tool-", tool)
+  shared = "app-banner|navbar|app-chat|sidebar|ws-chat|ws-msg|app-start|app-method|app-name|app-tagline"
+  sel_problems = if (own %in% css) local({
+    txt = gsub("(?s)/\\*.*?\\*/", "", paste(readLines(file.path(t$dir, "www", own), warn = FALSE), collapse = "\n"), perl = TRUE)
+    sels = trimws(unlist(strsplit(regmatches(txt, gregexpr("[^{}]+(?=\\{)", txt, perl = TRUE))[[1]], ",")))
+    sels = sels[nzchar(sels) & !startsWith(sels, "@")]
+    c(paste0("Not scoped under ", scope, ": ", sels[!grepl(paste0("^\\", scope, "($|[ .:>\\[])"), sels)], recycle0 = TRUE),
+      paste0("Restyles a shared part: ", sels[grepl(shared, sels)], recycle0 = TRUE))
+  })
+  inline = purrr::keep(tool_files(t$dir), function(f)
+    length(find_calls(parse(f, keep.source = FALSE), c("style", "includeCSS"))) > 0)
+  c(paste0("A stylesheet other than ", own, ": ", setdiff(css, own), recycle0 = TRUE),
+    sel_problems,
+    paste0(basename(inline), " adds styles in R (tags$style or includeCSS)", recycle0 = TRUE))
+}
+
+# A value that passes a field's check, if one can be found: each allowed value
+#   in turn, or a short text or a number. NULL if none passes.
+passing_value <- function(f, state) {
+  cand = switch(f$type, text = list("A test value of several words."), number = list(1),
+                map = list(), columns = purrr::map(field_choices(f, state), function(x) x),
+                purrr::map(field_choices(f, state), function(x) x))
+  purrr::detect(cand, function(v) !length(field_check(f, v, state)))
+}
+
+# Applies every field a field needs, recursively, with passing values.
+fill_needs <- function(f, fields, state) purrr::walk(unlist(f$needs), function(n) {
+  g = field_by_id(fields, n)
+  fill_needs(g, fields, state)
+  if (is.null(field_value(state, n))) {
+    v = passing_value(g, state)
+    if (!is.null(v)) { field_set(state, fields, n, v, by = "analyst"); field_confirm(state, fields, n) }
+  }
+})
+
+rule_6 <- function(t) {
+  e = t$env
+  fields = e$APP_FIELDS
+  if (is.null(fields)) return("There is no APP_FIELDS.")
+  p = e$fields_problems(fields)
+  if (length(p)) return(p)
+  direct = purrr::keep(setdiff(tool_files(t$dir), file.path(t$dir, "app.R")), function(f)
+    any(grepl("state\\$fields", readLines(f, warn = FALSE))))
+  gated = purrr::keep(fields, function(f) isTRUE(f$gated))
+  drive = NULL
+  shiny::testServer(e$mod_fields_server, args = list(state = e$new_state(), fields = fields), {
+    drive <<- purrr::map(gated, function(g) {
+      e$fill_needs(g, fields, state)
+      v = e$passing_value(g, state)
+      if (is.null(v)) return(paste0("No value passes '", g$id, "''s check, so its gate could not be driven."))
+      e$field_set(state, fields, g$id, v, by = "chat")
+      before = e$field_value(state, g$id)
+      do.call(session$setInputs, rlang::set_names(list(1), paste0("confirm_", g$id)))
+      c(if (!is.null(before)) paste0("'", g$id, "' is gated but was applied before Confirm."),
+        if (is.null(e$field_value(state, g$id))) paste0("Pressing Confirm did not apply '", g$id, "'."))
+    })
+  })
+  c(paste0(basename(direct), " reads or writes state$fields directly; use field_value() and field_set()", recycle0 = TRUE),
+    unlist(drive))
+}
+
+rule_7 <- function(t) {
+  e = t$env
+  fields = e$APP_FIELDS
+  f = purrr::detect(fields, function(f) f$type %in% c("choice", "column", "columns"))
+  if (is.null(f)) return(NULL)
+  calls = 0L
+  stub = function(prompt, system_prompt) {
+    calls <<- calls + 1L
+    list(type = "set", text = "Setting it.", field = f$id, value = "__not_an_allowed_value__")
+  }
+  out = NULL
+  shiny::testServer(e$mod_chat_server,
+                    args = list(state = e$new_state(), fields = fields, facts = function(s) "", ask = stub), {
+    e$fill_needs(f, fields, state)
+    before = e$field_slot(state, f$id)
+    session$setInputs(msg = "Please set it.", send = 1)
+    after = e$field_slot(state, f$id)
+    out <<- c(if (!identical(before$value, after$value) || !identical(before$status, after$status))
+                paste0("A set of a value that fails '", f$id, "''s check was written."),
+              if (calls != 2L) paste0("A refused set should go back to the model once; it was asked ", calls, " times."))
+  })
+  out
+}
+
+rule_8 <- function(t) {
+  p = contract_pages(t$app)
+  if (is.character(p)) return(p)
+  last = p[[length(p)]]
+  if (!identical(page_title(last, t$env), "Methodology")) return("Methodology is not the last page.")
+  content = call_arg(last, "", 2)
+  nm = call_name(content)
+  ok = nm == "method_ui" || (nzchar(nm) && is.function(t$env[[nm]]) && length(find_calls(body(t$env[[nm]]), "method_ui")) > 0)
+  if (!ok) "The Methodology page is not built by method_ui()."
+}
+
+# One row per rule. A rule that errors fails, with the error as its detail.
+contract_check <- function(dir = ".", template_dir = file.path(dirname(normalizePath(dir, winslash = "/")), "template")) {
+  suppressPackageStartupMessages({ library(shiny); library(bslib) })
+  t = tryCatch(contract_load(dir), error = function(e) e)
+  run = function(k, f) {
+    d = if (inherits(t, "error") && k != "1") paste("The tool did not load:", conditionMessage(t))
+        else tryCatch(suppressWarnings(f()), error = function(e) paste("The check stopped:", conditionMessage(e)))
+    tibble::tibble(rule = k, what = CONTRACT_RULES[[k]], ok = !length(d), detail = paste(d, collapse = " | "))
+  }
+  purrr::list_rbind(list(
+    run("1", function() rule_1(dir, template_dir)), run("2", function() rule_2(t)), run("3", function() rule_3(t)),
+    run("4", function() rule_4(t)), run("5", function() rule_5(t)), run("6", function() rule_6(t)),
+    run("7", function() rule_7(t)), run("8", function() rule_8(t))))
+}
+
+# Prints each rule and stops if any fails.
+contract_run <- function(dir = ".", ...) {
+  res = contract_check(dir, ...)
+  purrr::pwalk(res, function(rule, what, ok, detail)
+    cat(if (ok) "ok  " else "FAIL", " contract ", rule, ": ", what, if (!ok) paste0("\n      ", detail), "\n", sep = ""))
+  if (!all(res$ok)) stop("The contract test failed.", call. = FALSE)
+  invisible(res)
+}

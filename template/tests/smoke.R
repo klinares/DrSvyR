@@ -1,0 +1,270 @@
+# smoke.R: the template's tests, with no model call. Run from inside template/:
+#   Rscript --no-init-file tests/smoke.R
+# 1. The app loads as Connect loads it (shiny::shinyAppDir()).
+# 2. The contract test passes on the template.
+# 3. Each rule of the contract test fails when it is broken in a temporary copy,
+#    so no check is counted that cannot fail.
+# 4. The engine: fields, the chat with a stubbed model, Confirm, the report, the
+#    key box, the JSON reading and the number check.
+
+stopifnot("Run from inside template/" = file.exists("app.R") && file.exists("tests/contract.R"))
+suppressPackageStartupMessages({ library(shiny); library(bslib) })
+ok = function(label, cond) {
+  if (!isTRUE(cond)) stop("FAILED: ", label, call. = FALSE)
+  cat("ok  ", label, "\n")
+}
+
+# ---- 1. the app loads --------------------------------------------------------------------
+
+app = shiny::shinyAppDir(".")
+ok("the app loads through shinyAppDir()", inherits(app, "shiny.appobj"))
+ok("no for, while or repeat loop in app.R, R/ or tests/", !any(purrr::map_lgl(
+  c("app.R", list.files("R", "[.]R$", full.names = TRUE), list.files("tests", "[.]R$", full.names = TRUE)),
+  function(f) any(utils::getParseData(parse(f, keep.source = TRUE))$token %in% c("FOR", "WHILE", "REPEAT")))))
+ok("R/ holds only definitions and constants: every top-level expression is an assignment",
+   all(purrr::map_lgl(list.files("R", "[.]R$", full.names = TRUE), function(f)
+     all(purrr::map_lgl(as.list(parse(f, keep.source = FALSE)), function(e) is.call(e) && as.character(e[[1]]) %in% c("<-", "="))))))
+ok("no two files in R/ define the same name", !anyDuplicated(unlist(purrr::map(list.files("R", "[.]R$", full.names = TRUE), function(f)
+  purrr::map_chr(as.list(parse(f, keep.source = FALSE)), function(e) as.character(e[[2]]))))))
+# The page as app.R builds it: its top-level assignments, ui included.
+appenv = new.env()
+purrr::walk(as.list(parse("app.R", keep.source = FALSE)), function(e)
+  if (is.call(e) && deparse(e[[1]])[1] %in% c("<-", "=")) eval(e, appenv))
+html = paste(as.character(appenv$ui), collapse = "")
+ok("the bar has three pages, in order: Start here, the tool's own tab, Methodology",
+   identical(regmatches(html, gregexpr('data-value="[^"]+"', html))[[1]][1:3],
+             c('data-value="Start here"', paste0('data-value="', APP_TAB, '"'), 'data-value="Methodology"')))
+ok("Start here has the four cards in their fixed order",
+   identical(unlist(regmatches(html, gregexpr(paste(START_HEADINGS, collapse = "|"), html))),
+             START_HEADINGS))
+ok("the classification banner is first, and the tool's stylesheet follows the shared one",
+   grepl('class="app-banner"', html) && local({
+     head = htmltools::renderTags(appenv$ui)$head
+     regexpr("drsvyr.css", head) > 0 && regexpr("drsvyr.css", head) < regexpr("template.css", head)
+   }))
+
+# ---- 2. the contract test passes on the template -----------------------------------------
+
+source("tests/contract.R")
+res = contract_run(".")
+ok("the contract test passes on the template: all eight rules", nrow(res) == 8L && all(res$ok))
+
+# ---- 3. each rule fails when it is broken ---------------------------------------------------
+
+TEMPLATE = normalizePath(".", winslash = "/")
+# A copy of the template with one file changed by edit(text) -> text.
+broken = function(file, edit, add = NULL) {
+  root = tempfile("tool")
+  dir.create(root)
+  file.copy(TEMPLATE, root, recursive = TRUE)
+  dir = file.path(root, basename(TEMPLATE))
+  unlink(file.path(dir, "manager"), recursive = TRUE)
+  if (!is.null(file)) {
+    p = file.path(dir, file)
+    txt = paste(readLines(p, warn = FALSE), collapse = "\n")
+    new = edit(txt)
+    if (identical(new, txt)) stop("The edit to ", file, " changed nothing, so the test would prove nothing.", call. = FALSE)
+    writeLines(new, p)
+  }
+  if (!is.null(add)) writeLines(add$text, file.path(dir, add$file))
+  dir
+}
+fails = function(dir, rule) {
+  r = contract_check(dir, template_dir = TEMPLATE)
+  d = r$detail[r$rule == rule]
+  # A check that stopped or a copy that did not load is not the rule failing.
+  isTRUE(!r$ok[r$rule == rule]) && nzchar(d) && !grepl("^(The check stopped|The tool did not load)", d)
+}
+sub1 = function(from, to) function(txt) sub(from, to, txt, fixed = TRUE)
+
+ok("rule 1 fails when a shared file differs from the template's",
+   fails(broken("R/shell.R", function(t) paste0(t, "\n# a local change\n")), "1"))
+ok("rule 2 fails when there is a fourth page",
+   fails(broken("app.R", sub1('nav_panel("Methodology", method_page())',
+                             'nav_panel("Extra", tags$p("x")),\n    nav_panel("Methodology", method_page())')), "2"))
+ok("rule 2 fails when the page is not built by app_shell()",
+   fails(broken("app.R", sub1("ui <- app_shell(", "ui <- tagList(")), "2"))
+ok("rule 3 fails when 'What this tool does' is over its limit",
+   fails(broken("R/fields_template.R", sub1('START_WHAT <- paste(',
+                                            paste0('START_WHAT <- paste("', strrep("word ", 80), '",'))), "3"))
+ok("rule 3 fails when 'Using the tool' has four steps",
+   fails(broken("R/fields_template.R", sub1('"Read the weighted count and download the report.")',
+                                            '"Read the weighted count.", "Download the report.")')), "3"))
+ok("rule 4 fails when the tool calls page_navbar()",
+   fails(broken("R/tool_template.R", function(t) paste0(t, '\nother_page <- function() bslib::page_navbar(title = "x")\n')), "4"))
+ok("rule 4 fails when the tool draws its own Confirm button",
+   fails(broken("R/tool_template.R", function(t) paste0(t, '\nmy_button <- function() actionButton("ok", "Confirm")\n')), "4"))
+ok("rule 5 fails when the tool's stylesheet restyles the bar",
+   fails(broken("www/template.css", function(t) paste0(t, "\n.navbar { background: red; }\n")), "5"))
+ok("rule 5 fails when a rule is not scoped to the tool's tab",
+   fails(broken("www/template.css", function(t) paste0(t, "\n.card { border: 0; }\n")), "5"))
+ok("rule 5 fails when the tool adds a second stylesheet",
+   fails(broken(NULL, NULL, add = list(file = "www/extra.css", text = ".app-tool-template p { margin: 0; }")), "5"))
+ok("rule 6 fails when a field lacks its ask",
+   fails(broken("R/fields_template.R", sub1('ask = "Which column holds the survey weight?",', "")), "6"))
+ok("rule 6 fails when a gated field is applied without Confirm",
+   fails(broken("R/fields.R", sub1('status = if (isTRUE(f$gated)) "proposed" else "confirmed"', 'status = "confirmed"')), "6"))
+ok("rule 6 fails when the tool writes state$fields itself",
+   fails(broken("R/tool_template.R", function(t) paste0(t, "\nforce_weight <- function(state) state$fields$weight$status <- 'confirmed'\n")), "6"))
+ok("rule 7 fails when a refused set is written anyway",
+   fails(broken("R/chat.R", function(t) {
+     t = sub('if (length(p)) return(list(problem = paste0("R refused the value', 'if (FALSE) return(list(problem = paste0("R refused the value', t, fixed = TRUE)
+     sub('p = field_set(state, fields, f$id, v, by = "chat")',
+         'p = character(0); slots = state$fields; slots[[f$id]] = list(value = v, status = "confirmed", by = "chat", basis = NULL); state$fields <- slots',
+         t, fixed = TRUE)
+   }), "7"))
+ok("rule 8 fails when Methodology is not built by method_ui()",
+   fails(broken("app.R", sub1('nav_panel("Methodology", method_page())', 'nav_panel("Methodology", tags$p("x"))')), "8"))
+
+# ---- 4. the engine --------------------------------------------------------------------------
+
+st_new = function() isolate(appenv$new_state())
+
+isolate({
+  s = st_new()
+  ok("the first field to ask about is the data file", identical(field_next(APP_FIELDS, s)$id, "data"))
+  ok("a field whose needs are not applied is refused", length(field_set(s, APP_FIELDS, "weight", "wt")) == 1L)
+  field_set(s, APP_FIELDS, "data", "example.csv")
+  ok("a value not among the allowed ones is refused, naming them",
+     grepl("not one of the allowed values", field_set(s, APP_FIELDS, "weight", "nonesuch")))
+  ok("a text column cannot be the weight", grepl("not numeric", field_set(s, APP_FIELDS, "weight", "region")))
+  ok("a weight with zeros or negatives is refused", grepl("zero or negative", field_set(s, APP_FIELDS, "weight", "wt_raw")))
+  ok("a passing gated value is proposed, not applied, and the card awaits Confirm",
+     !length(field_set(s, APP_FIELDS, "weight", "wt")) && identical(field_slot(s, "weight")$status, "proposed") &&
+       is.null(field_value(s, "weight")) && is.null(weighted_count(s)) &&
+       identical(card_state("weight", APP_FIELDS, s), "proposed"))
+  ok("Confirm applies it, and R computes the weighted count from it",
+     !length(field_confirm(s, APP_FIELDS, "weight")) && identical(field_value(s, "weight"), "wt") &&
+       isTRUE(all.equal(weighted_count(s)$total, sum(example_data()$wt))) &&
+       identical(card_state("weight", APP_FIELDS, s), "confirmed"))
+  s$files <- c(s$files, list(other.csv = example_data(40L)))
+  field_set(s, APP_FIELDS, "data", "other.csv")
+  ok("changing the data file makes the weight stale: not used, and its card says so",
+     is.null(field_value(s, "weight")) && is.null(weighted_count(s)) &&
+       identical(card_state("weight", APP_FIELDS, s), "stale") && identical(field_next(APP_FIELDS, s)$id, "context"))
+  ok("every step is in the decision log, refusals included",
+     nrow(log_table(s$log)) == 8L && sum(grepl("^refused", log_table(s$log)$Event)) == 4L &&
+       any(log_table(s$log)$Event == "confirmed"))
+})
+
+ok("the declaration check names a field without ask, check or gated",
+   identical(fields_problems(list(list(id = "x", card = "c", label = "X", type = "text", needs = character(0), required = TRUE))),
+             c("Field 'x' lacks ask", "Field 'x' lacks check", "Field 'x' lacks gated")))
+
+# The chat, driven with a stub that replays replies in order.
+replay = function(replies) {
+  i = 0L
+  structure(function(prompt, system_prompt) {
+    i <<- i + 1L
+    assign("last_prompt", prompt, envir = globalenv())
+    replies[[min(i, length(replies))]]
+  }, count = function() i)
+}
+chat_drive = function(replies, setup = function(s) NULL, messages = "Hello") {
+  out = NULL
+  ask = replay(replies)
+  testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = ask), {
+    setup(state)
+    session$flushReact()
+    purrr::walk(messages, function(m) session$setInputs(msg = m, send = sample.int(1e6, 1)))
+    out <<- list(state = state, log = state$chat_log, calls = attr(ask, "count")(), last = state$chat_last)
+  })
+  out
+}
+
+d = chat_drive(list(list(type = "ask", text = "Which file?", field = "data")))
+ok("the chat opens with the first field's question, before any message",
+   identical(d$log[[1]]$who, "chat") && identical(d$log[[1]]$text, APP_FIELDS[[1]]$ask))
+ok("an ask is shown as it came", identical(d$log[[3]]$text, "Which file?") && d$calls == 1L)
+ok("the prompt carries the fields, the facts and the next field, and no respondent row",
+   grepl("FIELDS", last_prompt) && grepl("NEXT FIELD: data", last_prompt) && grepl("Files available: example.csv", last_prompt) &&
+     !grepl("North,", last_prompt, fixed = TRUE))
+
+d = chat_drive(list(list(type = "set", text = "The example file.", field = "data", value = "example.csv")))
+ok("a set that passes is applied to a field that is not gated, marked as the chat's",
+   identical(isolate(field_value(d$state, "data")), "example.csv") && identical(isolate(field_slot(d$state, "data")$by), "chat") &&
+     grepl("Applied", d$log[[3]]$note))
+
+d = chat_drive(list(list(type = "set", text = "wt is the weight.", field = "weight", value = "wt")),
+               setup = function(s) field_set(s, APP_FIELDS, "data", "example.csv"))
+ok("a set on the gated field is proposed, not applied, and the chat's note points to Confirm on the card",
+   identical(isolate(field_slot(d$state, "weight")$status), "proposed") && is.null(isolate(field_value(d$state, "weight"))) &&
+     is.null(isolate(weighted_count(d$state))) && grepl("Confirm on its card", d$log[[3]]$note))
+
+d = chat_drive(list(list(type = "set", text = "region.", field = "weight", value = "region"),
+                    list(type = "set", text = "wt then.", field = "weight", value = "wt")),
+               setup = function(s) field_set(s, APP_FIELDS, "data", "example.csv"))
+ok("a set that fails its check goes back to the model once with the reason, and the second, passing, is proposed",
+   d$calls == 2L && grepl("not numeric", last_prompt) && grepl("YOUR LAST REPLY COULD NOT BE USED", last_prompt) &&
+     identical(isolate(field_slot(d$state, "weight")$value), "wt") && grepl("not numeric", d$last$sent_back))
+
+d = chat_drive(list(list(type = "set", text = "region.", field = "weight", value = "region")),
+               setup = function(s) field_set(s, APP_FIELDS, "data", "example.csv"))
+ok("a set that fails twice is shown as 'could not fill' and nothing is written",
+   d$calls == 2L && identical(d$last$could_not, "weight") && grepl("^I could not fill Weight column", d$log[[3]]$text) &&
+     identical(isolate(field_slot(d$state, "weight")$status), "empty"))
+
+d = chat_drive(list(list(type = "explain", text = "The file has 999 rows."), list(type = "explain", text = "Still 999.")))
+ok("a number not in the fields or facts is refused, and a second such reply becomes cannot",
+   d$calls == 2L && identical(d$last$type, "cannot") && grepl("999", d$last$text))
+
+d = chat_drive(list(list(type = "confirm", text = "Confirmed for you.", field = "weight")))
+ok("there is no reply type that confirms: a 'confirm' reply becomes cannot",
+   identical(d$last$type, "cannot") && grepl("not one of the reply types", d$last$text))
+
+d = chat_drive(list(list(type = "set", text = "x", field = "nonesuch", value = "1")))
+ok("a set for a field that does not exist is refused", identical(d$last$type, "cannot"))
+
+# The whole loop through the fields module: proposed by the chat, confirmed by the analyst's button.
+testServer(mod_fields_server, args = list(state = st_new(), fields = APP_FIELDS), {
+  field_set(state, APP_FIELDS, "data", "example.csv", by = "chat")
+  field_set(state, APP_FIELDS, "weight", "wt", by = "chat")
+  ok("before Confirm the weighted count is not computed", is.null(weighted_count(state)))
+  session$setInputs(confirm_weight = 1)
+  ok("the Confirm button on the card applies the gated field", identical(field_value(state, "weight"), "wt") &&
+       !is.null(weighted_count(state)))
+  session$setInputs(in_context = "A made-up phone survey of adults, drawn at random.", use_context = 1)
+  ok("a field filled by hand is applied and logged as the analyst's",
+     identical(field_slot(state, "context")$by, "analyst") && identical(utils::tail(state$log, 1)[[1]]$event, "applied (not gated)"))
+})
+
+# The report.
+isolate({
+  s = st_new()
+  field_set(s, APP_FIELDS, "data", "example.csv"); field_set(s, APP_FIELDS, "weight", "wt"); field_confirm(s, APP_FIELDS, "weight")
+  f = tempfile(fileext = ".html")
+  report_html(f, "UNCLASSIFIED//TEST", "Test report", list(list(title = "The weighted count", body = result_body(weighted_count(s)))),
+              s$log, METHOD_LIMITS)
+  h = paste(readLines(f, warn = FALSE), collapse = "\n")
+  ok("the report carries the classification above and below, the result, the decision log and the limits",
+     lengths(regmatches(h, gregexpr("UNCLASSIFIED//TEST", h))) == 2L &&
+       grepl("Decision log", h) && grepl("confirmed", h) && grepl("Limits", h) && grepl("sum to", h))
+})
+
+# The key box, the JSON reading, one call with a stubbed endpoint.
+fake_models = function(ids) function(base_url, api_key) data.frame(id = ids)
+ok("the connection check names the model when it is listed",
+   isTRUE(check_connection("k", list_models = fake_models("claude-sonnet-5-5"))$ok))
+ok("the connection check says so when the model is not listed",
+   !check_connection("k", list_models = fake_models("other"))$ok)
+ok("a reply wrapped in prose, with a stray quote and no closing brace, is still read",
+   identical(parse_json_block('Here: {"type": "ask", "text": "Is "wt" right?", "field": "weight"')$field, "weight"))
+n = 0L
+flaky = function(system_prompt, user, key) { n <<- n + 1L; if (n == 1L) "no json at all" else '{"type": "ask", "text": "ok", "field": "data"}' }
+ok("llm_json() asks once more after a reply with no JSON", identical(llm_json("p", "s", "k", complete = flaky)$field, "data") && n == 2L)
+n = 0L
+refused = function(system_prompt, user, key) { n <<- n + 1L; rlang::abort("HTTP 401", class = "llm_client_error") }
+ok("a refused request is not sent again", inherits(tryCatch(llm_json("p", "s", "k", complete = refused), error = function(e) e), "error") && n == 1L)
+ok("the number check accepts a figure given, or as a percentage, and nothing else",
+   !length(unknown_numbers("207.0 and 31%", "sum 207.04, share 0.312")) && identical(unknown_numbers("208", "207.04"), "208"))
+ok("the reflexes are read (the interviewer's first, then the tool's), hold DESIGN section 8, items 1, 2 and 4, and send no digit and no source",
+   local({
+     rx = read_reflexes()
+     ids = purrr::map_chr(rx$reflexes, "id")
+     p = chat_system_prompt(rx)
+     identical(ids[1], "one_field_at_a_time") && "weights" %in% ids &&
+       all(c("confirm_is_the_analysts", "design_comes_from_the_producer", "hypotheses_come_first") %in% ids) &&
+       !grepl("[0-9]", p) && !grepl("DESIGN section|Source", p)
+   }))
+
+cat("\nAll checks passed.\n")

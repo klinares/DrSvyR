@@ -1,51 +1,70 @@
 # The DrSvyR app template
 
-A starting point for a new tool, not a tool. Copy the folder, rename it, and replace the
-placeholders in `app.R` and `R/ui_pages.R`.
+The starting point for a new tool, and a small tool itself: a weighted count. The chat asks
+for three fields (a data file, the survey's context, the weight column), R checks each
+value, the weight waits for the analyst's **Confirm**, and R computes the result. Read
+`manager/DESIGN.md` for the design; this file says how to use the folder.
 
 ```r
 shiny::runApp("template")
 ```
 
-## What every tool built from it has
+From inside `template/`:
 
-- **Classification banner** above every screen, from `APP_CLASSIFICATION` in `app.R`. The
-  same marking is written at the top and bottom of every report.
-- **One bar:** office logo (`APP_LOGO`, a file in `www/logo/`), the tool's name, its pages as
-  horizontal tabs and a **Source code** button (`APP_SOURCE_URL`).
-- **One theme,** Cobalt Next Minimal, with no light/dark switch.
-- **A key box on Start here** (`R/llm_key.R`): paste a key, and the tool checks the
-  connection at once and says whether you can proceed. The check lists the endpoint's
-  models; it sends no prompt.
-- **The chat docked on the right** of every page. It folds away and can be resized.
-- **An Analysis page** in the middle (a placeholder for the tool's own). The cards on it,
-  in order, are what the report holds. The report is one `report.html` download.
-- **Figures are PNGs** that answer the pointer (`hover_plot()`, `hover_tip()`), capped in
-  width so a chart never takes the screen.
-- **Few pages.** Only the ones the tool needs, and **Methodology** always last: what the
-  tool is, which source of error in the total survey error framework it addresses, and how
-  it was tested (`method_ui()`). Each card's heading is an argument; the template passes
-  placeholders, so a new tool writes its own.
+```
+Rscript --no-init-file tests/smoke.R        # no model call
+Rscript --no-init-file tests/live_check.R   # real calls, at most 12; needs ANTHROPIC_API_KEY
+```
 
-## The shared files
+## Making a new tool
 
-| File | What it is |
-|---|---|
-| `R/ui_shell.R` | The shell: `app_shell()`, `app_theme()`, `office_logo()`, `method_ui()`, `status_line()`, `hover_plot()`, `hover_tip()`. The same file in every tool. |
-| `R/llm_key.R` | The key box and `check_connection()`. Set `APP_LLM` to the tool's endpoint and model. |
-| `www/drsvyr.css` | The styling, on top of the bslib theme. The same file in every tool. |
-| `R/ui_pages.R` | Placeholders for the tool's own pages. Replace. |
+1. Copy the folder and rename it. Delete `manager/`.
+2. Rename `R/fields_template.R` and `R/tool_template.R` to `R/fields_<tool>.R` and
+   `R/tool_<tool>.R`, `www/template.css` to `www/<tool>.css` and `www/reflexes/template.md`
+   to `www/reflexes/<tool>.md`. Set `APP_TOOL` to `<tool>`.
+3. Declare the fields in `APP_FIELDS`, write the tool's facts (`tool_facts()`), its cards,
+   its result and its Methodology page.
+4. Do not edit the shared files. Run `tests/smoke.R`, which runs the contract test.
 
-Posit Connect uploads one app folder at a time, so the two shared files are copied into
-each tool, not read from here. Change them here first, then copy them to the tools, so the
-tools do not drift apart. `svysegment/` is the first tool to use them.
+## Shared and own files
+
+The shared files are the same bytes in every tool; the contract test (rule 1) compares them
+with `template/`. Change them here first, then copy them to the tools. Connect uploads one
+app folder, so each tool holds its own copy.
+
+| File | Shared | What it is |
+|---|---|---|
+| `R/shell.R` | yes | `app_shell()`, the theme, `start_page()`, `tool_tab()`, `app_card()`, `method_ui()`, `status_line()`, `hover_plot()` |
+| `R/fields.R` | yes | Field declarations, `field_set()`, `field_confirm()`, `field_value()`, stale values, the decision log, `field_ui()`, the only Confirm button |
+| `R/chat.R` | yes | The interviewer: reflexes, the prompt, the reply types (ask, set, explain, point, draft, cannot), R's check of each reply, one send-back |
+| `R/llm.R` | yes | `APP_LLM`, the key box, `check_connection()`, `llm_complete()`, `llm_json()`, JSON repair, the number check |
+| `R/report.R` | yes | `report_html()`: classification above and below, sections, decision log, limits |
+| `www/drsvyr.css` | yes | The styling on top of the bslib theme |
+| `www/reflexes/interviewer.md` | yes | How the chat behaves. A draft for review |
+| `tests/contract.R` | yes | The contract test |
+| `app.R` | own | Settings, `new_state()`, the three pages, the server |
+| `R/fields_<tool>.R` | own | `APP_TOOL`, the Start here text, `APP_FIELDS`, the tool's checks |
+| `R/tool_<tool>.R` | own | The tool's facts, cards, result, report and Methodology |
+| `www/<tool>.css` | own | Styles for the tool's tab only, every selector under `.app-tool-<tool>` |
+| `www/reflexes/<tool>.md` | own | Reflexes for the tool's own subject |
+
+## What the contract test checks
+
+1. The shared files are the template's, byte for byte.
+2. The page is `app_shell()` with three pages: Start here, the tool's own tab, Methodology.
+3. Start here is `start_page()`, with the tool's text within its limits.
+4. No `page_navbar()` and no Confirm button outside the shared files.
+5. The tool's own styles are one file, `www/<tool>.css`, scoped to its tab.
+6. Every field has ask, check and gated; a gated field is not applied without Confirm.
+7. A chat `set` whose value fails its check is not applied.
+8. Methodology is the last page and is `method_ui()`.
+
+`tests/smoke.R` also breaks each rule in a temporary copy and confirms the test fails.
 
 ## Rules (from the repository's `CLAUDE.md`)
 
 - Files in `R/` hold function definitions and constants only; no two define the same name.
 - No `for` or `while`; use purrr.
-- No new packages for the shell: it needs `shiny` and `bslib` only (the key box needs
-  `ellmer`, which every tool with a chat already uses). System fonts, so nothing is fetched
-  from the internet.
-- Figures are PNGs. On screen they are drawn in the theme: add `app_plot_theme()` to a ggplot and
-  render with `bg = APP_PLOT_BG`. For a report, draw the same plot on white.
+- R checks every value and computes every number; the chat proposes, the analyst confirms.
+- Figures are PNGs. On screen: add `app_plot_theme()` and render with `bg = APP_PLOT_BG`.
+  For a report, draw the same plot on white.
