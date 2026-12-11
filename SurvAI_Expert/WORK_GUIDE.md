@@ -186,9 +186,9 @@ TRUE), list.files("data/catalog", full.names = TRUE), "data/store/survai.duckdb"
 "SurvAI_Expert")`. Listing the files keeps `build/`, `tests/`, `inbox/`, `data/build/` and the guides
 out (there is no `.rscignore`). *Pass:* the deployed app starts and answers one question.
 
-**11. Clean-up.** Delete `build/home/` if it was uploaded. Delete the `test` entry of `MODEL_PROFILES`
+**11. Clean-up.** Delete `build/home/` if it was uploaded. Delete the `test` and `public` entries of `MODEL_PROFILES` (`public` is the hosted copy on the open web, README "Deploy"; also `build/public_bundle.R` and `build/Dockerfile.public`)
 in `app.R`. Delete `tests/eval_report_test.md`. Then confirm nothing home-specific is left:
-`grep -rIn -i -E "D:/|openrouter" --exclude-dir=data . | grep -v WORK_GUIDE.md` prints nothing (this
+`grep -rIn -i -E "D:/|openrouter" --exclude-dir=data . | grep -v -E "WORK_GUIDE.md|README.md"` prints nothing (this
 guide names them only to tell you to remove them; `data/` is left out because it holds the binary store
 and course text). Rerun `tests/smoke.R`. *Pass:* the grep
 is empty and smoke ends "All checks passed."

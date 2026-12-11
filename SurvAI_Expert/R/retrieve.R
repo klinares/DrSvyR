@@ -272,6 +272,25 @@ search_library <- function(con, queries, k = SEARCH_K, question = queries[1], ta
        usd = sum(vx$usd, rr$usd, na.rm = TRUE), functions = dbGetQuery(con, "SELECT DISTINCT fn FROM code_functions WHERE fn IS NOT NULL")$fn)
 }
 
+# The ids of the store's private documents (markdown file name starting with prefix). The public store
+#   must have none: the app refuses to start under the public profile otherwise.
+store_private_docs <- function(con, prefix = "private_")
+  dbGetQuery(con, sprintf("SELECT id FROM docs WHERE starts_with(regexp_replace(markdown, '^.*/', ''), %s) ORDER BY id",
+                          dbQuoteString(con, prefix)))$id
+
+# The public store ships gzipped (63 MB, under GitHub's 100 MB file limit; the plain file is 135 MB), as
+#   <store>.gz. unpack_store() writes the plain file to `to` once per R process and returns its path.
+#   readBin() on a gzfile stops at the end of the data, so n only has to be large enough.
+unpack_store <- function(gz, to = file.path(tempdir(), sub("[.]gz$", "", basename(gz))), max_mb = 1024) {
+  if (file.exists(to)) return(to)
+  con = gzfile(gz, "rb")
+  bytes = tryCatch(readBin(con, "raw", n = max_mb * 2^20), finally = close(con))
+  tmp = paste0(to, ".part")
+  writeBin(bytes, tmp)
+  if (!file.rename(tmp, to)) stop("Could not unpack ", gz, " to ", to, call. = FALSE)
+  to
+}
+
 # Documents, passages, formulas and usable code blocks per source.
 library_counts <- function(con) dbGetQuery(con, paste(
   "SELECT d.source, count(DISTINCT d.id) AS Documents,",

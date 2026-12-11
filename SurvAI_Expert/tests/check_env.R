@@ -16,6 +16,9 @@ line(if (length(missing)) "FAIL" else "ok", if (length(missing)) paste("packages
 check(sprintf("ellmer %s has chat_openai_compatible() (0.4.2 or later)", tryCatch(as.character(packageVersion("ellmer")), error = function(e) "?")),
       packageVersion("ellmer") >= "0.4.2" && "chat_openai_compatible" %in% getNamespaceExports("ellmer"))
 check("KaTeX renders through V8", grepl("<math", katex::katex_html("\\bar{y} = \\frac{1}{n}\\sum y_i", preview = FALSE, output = "mathml")))
+line(if (requireNamespace("shinychat", quietly = TRUE)) "ok" else "--",
+     if (requireNamespace("shinychat", quietly = TRUE)) sprintf("shinychat %s (the public profile's chat)", packageVersion("shinychat"))
+     else "shinychat not installed: needed only under the public profile (SURVAI_PROFILE=public)")
 if (requireNamespace("pdftools", quietly = TRUE)) {
   check(sprintf("pdftools with poppler %s", pdftools::poppler_config()$version), nzchar(pdftools::poppler_config()$version))
 } else line("--", "pdftools not installed: the inbox and the Report reader skip PDFs (everything else works)")

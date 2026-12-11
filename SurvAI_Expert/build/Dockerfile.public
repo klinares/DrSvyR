@@ -1,0 +1,20 @@
+# SurvAI Expert, public profile, for a Hugging Face Docker Space (copied as Dockerfile by
+#   build/public_bundle.R). The key is the Space secret OPENROUTER_API_KEY, given to the container as
+#   an environment variable at run time; it is never in this file or the image.
+FROM rocker/r-ver:4.6.1
+
+# Runtime libraries for xml2, httr2 (curl, TLS) and V8 (katex).
+RUN apt-get update && apt-get install -y --no-install-recommends libxml2 libcurl4 libssl3 && rm -rf /var/lib/apt/lists/*
+ENV DOWNLOAD_STATIC_LIBV8=1
+RUN install2.r --error --skipinstalled shiny bslib dplyr purrr stringr tibble tidyr DBI duckdb commonmark \
+      ellmer htmltools httr2 jsonlite katex V8 rlang xml2 shinychat
+
+# Hugging Face runs the container as user 1000.
+RUN useradd -m -u 1000 user
+WORKDIR /home/user/app
+COPY --chown=user . .
+USER user
+
+ENV SURVAI_PROFILE=public
+EXPOSE 7860
+CMD ["R", "--no-init-file", "-e", "shiny::runApp('.', host = '0.0.0.0', port = 7860, launch.browser = FALSE)"]

@@ -28,6 +28,36 @@ warn_box <- function(...)
 
 # The banner and the office logo are in R/ui_shell.R.
 
+# ---- the public profile -------------------------------------------------------------------------------------
+# The label above every page, the line under every answer, and the styles: no banner or logo, and a
+#   page that fits a 440px panel (the chat panel on klinares.github.io, in an iframe).
+PUBLIC_LABEL <- paste("AI assistant. It answers in Kevin Linares's voice, but Kevin is not typing:",
+                      "an AI model writes each answer from his survey methodology coursework. It can be wrong;",
+                      "check anything that matters.")
+PUBLIC_ANSWER_LINE <- "Written by an AI model in Kevin's voice, from his coursework. It can be wrong."
+public_label <- function() tags$div(class = "survai-ai-label", role = "note", tags$strong("AI "), PUBLIC_LABEL)
+
+PUBLIC_CSS <- paste(
+  ".app-banner, .app-logo, .app-logo-empty { display: none !important; }",
+  ".survai-ai-label { background: #1d3a4a; color: #e6eef3; border-bottom: 2px solid #fac863; font-size: 12.5px;",
+  "  line-height: 1.35; padding: 6px 12px; }",
+  ".survai-ai-label strong { background: #fac863; color: #0f1c23; border-radius: 3px; padding: 0 5px; margin-right: 4px; font-size: 11px; }",
+  ".survai-chat { height: calc(100vh - 150px); min-height: 380px; max-width: 900px; display: flex; flex-direction: column; }",
+  ".survai-chat > shiny-chat-container { flex: 1 1 auto; min-height: 0; }",
+  ".survai-chat-tools { padding: 4px 2px 0; }",
+  "@media (max-width: 575.98px) {",
+  "  .navbar { padding: 4px 10px !important; }",
+  "  body.bslib-page-navbar > .container-fluid > .tab-content, .bslib-page-navbar .tab-content { padding: 10px 10px !important; }",
+  "  .modal-dialog { margin: 6px; }",
+  "  .survai-formula, .card-body pre, .survai-code { font-size: 85%; }",
+  "  .shiny-input-container:not(.shiny-input-container-inline) { width: 100% !important; max-width: 100%; }",
+  "}")
+
+# What a question says when there is no key: the visitor's to paste, or (public) the server's missing.
+no_key_note <- function()
+  if (isTRUE(SERVER_KEY)) "The assistant is not available right now: the server has no key. Please try again later." else
+    "Paste your API key on Start here first."
+
 # ---- Start here ---------------------------------------------------------------------------------------------
 
 # The page text is www/start_here.md, edited without touching code; read for each session. A line
@@ -55,20 +85,23 @@ start_ui <- function(id) {
   tagList(
     uiOutput(ns("text")),
     tags$hr(),
-    mod_key_ui(ns("key")),
+    if (isTRUE(SERVER_KEY)) advice_box(tags$p(tags$strong("About this assistant")), tags$p(PUBLIC_LABEL),
+                                       tags$p("You do not need a key. Questions are limited per visit and per day to keep the cost modest."))
+    else mod_key_ui(ns("key")),
     tags$p(textOutput(ns("calls"), inline = TRUE)))
 }
 
 start_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
-    mod_key_server("key", state)
+    if (!isTRUE(SERVER_KEY)) mod_key_server("key", state)
     output$text = renderUI(md_page(with_figures(read_md(START_MD))))
     output$calls = renderText({
       state$calls
       paste0("Each question uses ", calls_per_question(), " model calls (",
              if (isTRUE(RERANK)) "a plan, a ranking of what was found and an answer" else "a plan and an answer", "). ",
              sprintf("This session has used %d calls in the last %s hours.", calls_in_window(session$token), CALLS_WINDOW_HOURS),
-             if (!is.na(CALLS_PER_WINDOW)) sprintf(" The limit of %d is per person, so your other sessions count too.", CALLS_PER_WINDOW))
+             if (!is.na(CALLS_PER_WINDOW)) sprintf(" The limit of %d is %s.", CALLS_PER_WINDOW,
+                                                    if (isTRUE(SERVER_KEY)) "per visit" else "per person, so your other sessions count too"))
     })
   })
 }
@@ -96,11 +129,18 @@ md_table_of <- function(d) {
 ")
 }
 
+# Under the public profile the library has no textbook (it is on the private side): the page's text
+#   says so. Each name is replaced by its value.
+PUBLIC_METHOD_EDITS <- c("a textbook on\nsample design and weighting, and open books" = "and open books")
+
 methodology_ui <- function(id) uiOutput(NS(id, "text"))
 
 methodology_server <- function(id, con) {
   moduleServer(id, function(input, output, session) {
-    output$text = renderUI(md_page(str_replace(read_md(METHODOLOGY_MD), fixed("{{LIBRARY_TABLE}}"), md_table_of(library_table(con)))))
+    text = str_replace(read_md(METHODOLOGY_MD), fixed("{{LIBRARY_TABLE}}"), md_table_of(library_table(con)))
+    if (isTRUE(PUBLIC)) text = reduce2(names(PUBLIC_METHOD_EDITS), unname(PUBLIC_METHOD_EDITS),
+                                       function(t, a, b) str_replace_all(t, fixed(a), b), .init = text)
+    output$text = renderUI(md_page(text))
   })
 }
 
@@ -143,15 +183,25 @@ source_modal <- function(c, number = NULL)
 
 session_token <- function(session = shiny::getDefaultReactiveDomain()) if (is.null(session)) "console" else session$token
 
+# Under the public profile (SERVER_KEY) every session uses the server's key, from the environment
+#   variable the profile names; it stays on the server and is never put in the page.
 session_key <- function(token = session_token()) {
-  k = .sessions$keys[[token]]
+  k = if (isTRUE(SERVER_KEY)) profile_key(MODEL_PROFILE) else .sessions$keys[[token]]
   if (is.null(k) || !nzchar(k)) NULL else k
 }
 set_session_key <- function(key, token = session_token()) .sessions$keys[[token]] <- key
 forget_session <- function(token) { .sessions$keys[[token]] <- NULL; .sessions$calls[[token]] <- NULL }
 
-# Calls are recorded with their time; the count shown is for the whole session.
-add_calls <- function(n, token = session_token()) .sessions$calls[[token]] <- c(.sessions$calls[[token]], rep(Sys.time(), n))
+# Calls are recorded with their time; the count shown is for the whole session. With a daily cap
+#   (CALLS_PER_DAY) they are also written to a file of the day (UTC) in the folder that holds R's
+#   temporary folders, so every R process of the app on one machine counts against the same cap; a
+#   restart of the machine starts the count again.
+add_calls <- function(n, token = session_token(), per_day = CALLS_PER_DAY) {
+  if (!is.na(per_day)) cat(n, "\n", sep = "", file = daily_file(), append = TRUE)
+  .sessions$calls[[token]] <- c(.sessions$calls[[token]], rep(Sys.time(), n))
+}
+daily_file <- function(day = format(Sys.time(), "%Y-%m-%d", tz = "UTC")) file.path(dirname(tempdir()), paste0("survai_calls_", day, ".txt"))
+calls_today <- function(file = daily_file()) if (!file.exists(file)) 0L else sum(suppressWarnings(as.integer(readLines(file, warn = FALSE))), na.rm = TRUE)
 calls_made <- function(token = session_token()) length(.sessions$calls[[token]])
 calls_in_window <- function(token = session_token())
   sum(.sessions$calls[[token]] > Sys.time() - CALLS_WINDOW_HOURS * 3600)
@@ -160,8 +210,13 @@ calls_in_window <- function(token = session_token())
 calls_per_question <- function() 2L + isTRUE(RERANK)
 
 # NULL when n more calls are allowed, else the message to show.
-call_limit_note <- function(n, token = session_token(), limit = CALLS_PER_WINDOW) {
+call_limit_note <- function(n, token = session_token(), limit = CALLS_PER_WINDOW, per_day = CALLS_PER_DAY) {
+  if (!is.na(per_day) && calls_today() + n > per_day)
+    return("The assistant has answered as many questions as it can today. Please come back tomorrow.")
   if (is.na(limit) || calls_in_window(token) + n <= limit) return(NULL)
+  if (isTRUE(SERVER_KEY))
+    return(sprintf("You have asked as many questions as one visit allows (%d model calls in %s hours). Please come back later.",
+                   limit, CALLS_WINDOW_HOURS))
   sprintf("This session has used %d calls in the last %s hours, and the limit is %d per person. Wait a while and try again.",
           calls_in_window(token), CALLS_WINDOW_HOURS, limit)
 }
@@ -286,12 +341,14 @@ source_lines <- function(cited, open_input)
       })))
 
 # ask() for a session: checks the key and the call limit, counts the calls and shows the stages.
-#   The result, list(error =) when it failed, or NULL when it was not run (a note says why).
-ask_in_session <- function(session, state, question, asker, ...) {
+#   The result, list(error =) when it failed, or NULL when it was not run (a note says why, through
+#   notify(note, type): a notification, or in the chat a reply).
+ask_in_session <- function(session, state, question, asker, ...,
+                           notify = function(note, type) showNotification(note, type = type, duration = if (type == "error") NULL else 5)) {
   key = session_key(session$token)
-  if (is.null(key)) { showNotification("Paste your API key on Start here first.", type = "warning"); return(NULL) }
+  if (is.null(key)) { notify(no_key_note(), "warning"); return(NULL) }
   note = call_limit_note(calls_per_question(), session$token)
-  if (!is.null(note)) { showNotification(note, type = "error", duration = NULL); return(NULL) }
+  if (!is.null(note)) { notify(note, "error"); return(NULL) }
   add_calls(calls_per_question(), session$token)
   state$calls = state$calls + 1L
   withProgress(message = STAGE_NOTE[["plan"]], value = 0, tryCatch(
@@ -307,7 +364,8 @@ answer_view <- function(r, open_input, mode_line = TRUE) {
   tagList(HTML(r$html), if (length(notes)) tags$div(class = "survai-flags", map(notes, tags$div)),
           if (mode_line) tags$div(class = "small text-muted", style = "margin-top: 0.75em;", MODE_LINE[[r$mode %||% "lookup"]]),
           tags$p(class = "small text-muted", sprintf("Planned in %.0f s, searched in %.1f s, answered in %.0f s.", r$sec[["plan"]], r$sec[["search"]], r$sec[["answer"]])),
-          if (SHOW_SOURCES && nrow(r$cited)) source_lines(r$cited, open_input))
+          if (SHOW_SOURCES && nrow(r$cited)) source_lines(r$cited, open_input),
+          if (isTRUE(PUBLIC)) tags$p(class = "small text-muted survai-answer-line", PUBLIC_ANSWER_LINE))
 }
 
 # A cited source (S1, ...) of an answer opens in a window.
@@ -337,6 +395,53 @@ ask_server <- function(id, state, con, asker = ask) {
     output$topic = renderText(if (is.null(context())) "" else "Follow-up: the last questions and answers are kept.")
     output$answer = renderUI(answer_view(result(), ns("open")))
     observeEvent(input$open, open_source(result(), input$open))
+  })
+}
+
+
+# ==== Ask as a chat (the public profile) ====
+# The same ask() as the Ask tab, in a shinychat conversation: each message is a question (the plan
+#   decides between a quick answer and advice), the last three exchanges are kept for follow-ups, and
+#   each reply is the checked, rendered answer with its formulas, sent as HTML so it is not read as
+#   markdown again. Every message gets a reply, a refusal included, so the input never stays locked.
+
+CHAT_GREETING <- paste0(
+  "**Hi, I'm Kevin's AI assistant.** Ask me about survey methodology: sampling, weighting, variance estimation, ",
+  "nonresponse, questionnaire design, or survey analysis in R. I answer in Kevin's voice from his graduate ",
+  "coursework, but I am an AI model, not Kevin, and I can be wrong.")
+
+ask_chat_ui <- function(id) {
+  ns = NS(id)
+  tags$div(class = "survai-chat",
+    shinychat::chat_ui(ns("chat"), greeting = CHAT_GREETING, placeholder = "Ask a survey methodology question...",
+                       width = "100%", height = "100%", fill = TRUE, footer = PUBLIC_ANSWER_LINE),
+    tags$div(class = "survai-chat-tools small text-muted",
+             actionLink(ns("new_topic"), "New topic"), textOutput(ns("topic"), inline = TRUE)))
+}
+
+# A reply: the answer as the Ask tab shows it, without the timing line. The AI line is the chat's
+#   footer, always in view under the input, and the AI label stands above the page.
+chat_answer <- function(r) {
+  if (!is.null(r$error)) return(tagList(tags$p(tags$strong("I could not answer that. ")), tags$p(r$error)))
+  notes = flag_notes(r$checks)
+  tagList(HTML(r$html), if (length(notes)) tags$div(class = "survai-flags", map(notes, tags$div)))
+}
+
+ask_chat_server <- function(id, state, con, asker = ask) {
+  moduleServer(id, function(input, output, session) {
+    context = reactiveVal(NULL)
+    reply = function(x) shinychat::chat_append("chat", x)
+    observeEvent(input$chat_user_input, {
+      q = str_squish(input$chat_user_input %||% "")
+      if (!nzchar(q)) return(reply("Type a question first."))
+      r = ask_in_session(session, state, q, asker, con = con, context = context(), open_input = session$ns("open"),
+                         notify = function(note, type) reply(note))
+      if (is.null(r)) return()
+      if (is.null(r$error)) context(add_turn(context(), r$question, r$answer))
+      reply(chat_answer(r))
+    })
+    observeEvent(input$new_topic, { context(NULL); shinychat::chat_clear("chat") })
+    output$topic = renderText(if (is.null(context())) "" else " Follow-ups build on the last answers.")
   })
 }
 
@@ -414,7 +519,7 @@ formulas_server <- function(id, state, con, asker = ask) {
               examples_box(library_lookup(con, r$name, c(code = FORMULA_EXAMPLES))$code),
               tags$div(style = "margin-top: 0.8em;",
                        bslib::input_task_button(ns("how_btn"), "Show me how in R", label_busy = "Working..."),
-                       tags$span(class = "small text-muted", sprintf(" Uses %d model calls and needs your key (Start here).", calls_per_question()))))
+                       tags$span(class = "small text-muted", sprintf(" Uses %d model calls%s.", calls_per_question(), if (isTRUE(SERVER_KEY)) "" else " and needs your key (Start here)"))))
     })
     # "Show me how in R": ask() with this formula given first, and My data from the Ask tab
     observeEvent(input$how_btn, {
@@ -460,7 +565,7 @@ report_server <- function(id, state, reader = read_report) {
       r = rep()
       key = session_key(session$token)
       if (!is.null(r$note)) return(showNotification(r$note, type = "warning"))
-      if (is.null(key)) return(showNotification("Paste your API key on Start here first.", type = "warning"))
+      if (is.null(key)) return(showNotification(no_key_note(), type = "warning"))
       n = report_calls(report_parts(r$pages))
       note = call_limit_note(n, session$token)
       if (!is.null(note)) return(showNotification(note, type = "error", duration = NULL))

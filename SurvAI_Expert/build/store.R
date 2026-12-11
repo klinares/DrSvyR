@@ -12,8 +12,13 @@ source("R/embed.R")
 
 CAT_DIR <- "data/catalog"
 PRIVATE_PREFIX <- "private_"   # the private side: file names starting with this 
-STORE <- "data/store/survai.duckdb"
-RECEIPT_CSV <- file.path(CAT_DIR, "receipt.csv")
+# `Rscript --no-init-file build/store.R public` builds the public store instead: no private_ document,
+#   catalog file or alias, written to data/store/survai_public.duckdb for the public profile (app.R).
+#   Its vectors come from the same cache, so it costs no embedding call when the full store was built
+#   first with the same embed model. Its receipt goes to data/build/ (not in git).
+PUBLIC_ONLY <- "public" %in% commandArgs(trailingOnly = TRUE)
+STORE <- if (PUBLIC_ONLY) "data/store/survai_public.duckdb" else "data/store/survai.duckdb"
+RECEIPT_CSV <- if (PUBLIC_ONLY) "data/build/receipt_public.csv" else file.path(CAT_DIR, "receipt.csv")
 MARKER_RX <- "^<!-- page \\d+ -->$"
 FENCE_RX <- "^\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)?`{3,}"
 CODE_WEIGHTS <- c(task = 2, functions = 2, packages = 1, code = 1)
@@ -25,7 +30,7 @@ EMBED_CACHE <- "data/build/embed_cache"
 # ---- reading: UTF-8, every \r stripped, so a CRLF checkout builds the same store ----------------------------
 
 read_cat <- function(name) {
-  f = c(file.path(CAT_DIR, name), file.path(CAT_DIR, paste0(PRIVATE_PREFIX, name)))
+  f = c(file.path(CAT_DIR, name), if (!PUBLIC_ONLY) file.path(CAT_DIR, paste0(PRIVATE_PREFIX, name)))
   map(f[file.exists(f)], function(x) read_csv(x, col_types = cols(.default = col_character()), na = character(),
                                               locale = locale(encoding = "UTF-8"), progress = FALSE)) |>
     list_rbind() |> mutate(across(everything(), function(v) str_remove_all(v, "\r")))
@@ -161,6 +166,10 @@ build <- function(con) {
     walk(sort(unique(man$source[!present])), function(s) message("  ", s, ": ", sum(man$source[!present] == s)))
   }
   man = man[present, ]
+  if (PUBLIC_ONLY) {
+    man = man[!str_starts(basename(man$markdown), fixed(PRIVATE_PREFIX)), ]
+    message("Public store: private documents left out; ", nrow(man), " documents.")
+  }
   private = man$id[str_starts(basename(man$markdown), fixed(PRIVATE_PREFIX))]
   lines =map(set_names(man$markdown, man$id), read_md)
   docs = man |> mutate(title = map_chr(lines, header_field, "title"), course_title = map_chr(lines, header_field, "course_title"),

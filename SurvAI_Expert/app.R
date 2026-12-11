@@ -35,6 +35,11 @@ APP_OFFICE <- ""
 #   call is refused, the error says which setting to change back.
 # Claude Sonnet 5.5 is the only chat model: worker and adviser in both profiles (the embed role is not a chat model).
 # test: Sonnet 5.5 on OpenRouter, used at home only, through exactly the code work uses. Delete it at work.
+# public: the hosted copy anyone may open (embedded on klinares.github.io). Gemma 4 on OpenRouter, the
+#   server's own key (a host secret), the public store only, Kevin's voice; section "public" below.
+#   Both Gemma 4 models list response_format and structured_outputs on OpenRouter (checked
+#   2026-12-10). The 31B model is used; the cheaper 26B one (google/gemma-4-26b-a4b-it, price c(input = 0.033,
+#   output = 0.121)) answered more repetitively. The embed model must stay the one the store was built with.
 MODEL_PROFILES <- list(
   work = list(
     base_url = "<work base url, ending before /chat/completions>", key_env = "<work key variable>",
@@ -45,6 +50,11 @@ MODEL_PROFILES <- list(
     base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
     worker = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
     adviser = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
+    embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
+  public = list(
+    base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
+    worker = list(id = "google/gemma-4-31b-it", effort = NULL, json = "response_format", price = c(input = 0.2, output = 0.4)),
+    adviser = list(id = "google/gemma-4-31b-it", effort = NULL, json = "response_format", price = c(input = 0.2, output = 0.4)),
     embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)))
 
 # How the library is searched: "hybrid" (by words and by meaning, which needs vectors in the store
@@ -81,9 +91,29 @@ SHOW_SOURCES <- FALSE
 CALLS_PER_WINDOW <- NA_integer_   # at work: 300
 CALLS_WINDOW_HOURS <- 4
 
+# Model calls all sessions of this server may make in one day (UTC); NA for no limit.
+CALLS_PER_DAY <- NA_integer_
+
 STORE_PATH <- "data/store/survai.duckdb"
 VOCAB_CSV <- "data/catalog/vocabulary.csv"
 REFLEX_DIR <- "www/reflexes"
+
+# ---- public: what changes under the public profile ----------------------------
+# The server's key is used (OPENROUTER_API_KEY, a secret of the host): no key box, and the key never
+#   reaches the page. The store is the public one, built by `build/store.R public` without any
+#   private_ document (the app refuses to start on a store that holds one). Answers are in Kevin's
+#   voice (www/reflexes/voice.md) under a visible AI label. No classification banner, no office logo,
+#   no Report reader (uploads from anyone). Calls are capped per session and per day.
+PUBLIC <- identical(MODEL_PROFILE, "public")
+SERVER_KEY <- PUBLIC
+VOICE_REFLEX <- if (PUBLIC) "voice.md" else NULL
+if (PUBLIC) {
+  APP_CLASSIFICATION <- ""
+  APP_LOGO <- ""
+  STORE_PATH <- "data/store/survai_public.duckdb"
+  CALLS_PER_WINDOW <- 30L        # 10 questions per visitor session in CALLS_WINDOW_HOURS
+  CALLS_PER_DAY <- 600L          # about 200 questions a day for everyone together
+}
 
 if (!MODEL_PROFILE %in% names(MODEL_PROFILES))
   stop("The profile is '", MODEL_PROFILE, "' (SURVAI_PROFILE); it must be one of: ",
@@ -102,7 +132,8 @@ library(DBI)
 library(duckdb)
 
 # Called as pkg::fn() in R/ and never attached; a missing one stops here, by name.
-APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "rlang", "tidyr", "xml2")   # pdftools is optional (the Report reader reads PDFs with it)
+APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "rlang", "tidyr", "xml2",   # pdftools is optional (the Report reader reads PDFs with it)
+                  if (PUBLIC) "shinychat")   # the public profile's Ask is a shinychat conversation
 local({
   missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
   if (length(missing)) stop("Not installed, so the app cannot start: ", paste(missing, collapse = ", "), call. = FALSE)
@@ -136,27 +167,47 @@ list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PR
               APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
               VOCAB_CSV = VOCAB_CSV, REFLEX_DIR = REFLEX_DIR, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
-              RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK), envir = globalenv())
+              RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK, CALLS_PER_DAY = CALLS_PER_DAY, PUBLIC = PUBLIC,
+              SERVER_KEY = SERVER_KEY, VOICE_REFLEX = VOICE_REFLEX), envir = globalenv())
 
 
 # ---- 4. process settings ----------------------------------------------------
 
 options(bitmapType = "cairo", ellmer_timeout_s = LLM_TIMEOUT_S)
-if (!file.exists(STORE_PATH)) stop("The store ", STORE_PATH, " is missing: run build/store.R first.", call. = FALSE)
+# A host that gets the store gzipped (the GitHub deploy repo for Connect Cloud) unpacks it at startup.
+if (!file.exists(STORE_PATH) && file.exists(paste0(STORE_PATH, ".gz"))) {
+  STORE_PATH <- unpack_store(paste0(STORE_PATH, ".gz"))
+  assign("STORE_PATH", STORE_PATH, envir = globalenv())
+}
+if (!file.exists(STORE_PATH)) stop("The store ", STORE_PATH, " is missing: run build/store.R", if (PUBLIC) " public", " first.", call. = FALSE)
+if (PUBLIC) local({
+  con = store_connect(STORE_PATH)
+  on.exit(dbDisconnect(con))
+  n = length(store_private_docs(con))
+  if (n) stop("The public store ", STORE_PATH, " holds ", n, " private document(s): rebuild it with build/store.R public.", call. = FALSE)
+})
 
 
 # ---- 5. layout --------------------------------------------------------------
 
 # The shared DrSvyR shell (R/ui_shell.R, www/drsvyr.css): the banner, then one bar with the logo,
 #   the pages as horizontal tabs and Source code. One theme, no light/dark switch.
+# Under the public profile Ask comes first, Start here is "About", the Report reader is left out, and the
+#   AI label stands above every page (R/ui.R, public_label()).
 ui <- tagList(
-  tags$head(tags$style(HTML(APP_CSS)), tags$script(HTML(APP_JS))),
+  tags$head(tags$style(HTML(APP_CSS)), if (PUBLIC) tags$style(HTML(PUBLIC_CSS)), tags$script(HTML(APP_JS))),
+  if (PUBLIC) public_label(),
   app_shell(
     name = "SurvAI Expert",
     tagline = "Survey methodology answers from the course materials, with sources.",
     classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
     source_url = APP_SOURCE_URL, id = "tab",
-    pages = list(
+    pages = if (PUBLIC) list(
+      nav_panel(APP_TABS[2], ask_chat_ui("ask")),
+      nav_panel("About", start_ui("start")),
+      nav_panel(APP_TABS[3], formulas_ui("formulas")),
+      nav_panel(APP_TABS[5], methodology_ui("methodology")))
+    else list(
       nav_panel(APP_TABS[1], start_ui("start")),
       nav_panel(APP_TABS[2], ask_ui("ask")),
       nav_panel(APP_TABS[3], formulas_ui("formulas")),
@@ -172,9 +223,9 @@ server <- function(input, output, session) {
   session$onSessionEnded(function() dbDisconnect(con))
   state <- reactiveValues(key_version = 0L, calls = 0L)
   start_server("start", state)
-  ask_server("ask", state, con)
+  if (PUBLIC) ask_chat_server("ask", state, con) else ask_server("ask", state, con)
   formulas_server("formulas", state, con)
-  report_server("report", state)
+  if (!PUBLIC) report_server("report", state)
   methodology_server("methodology", con)
 }
 

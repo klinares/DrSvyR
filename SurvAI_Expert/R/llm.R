@@ -272,8 +272,11 @@ advice_text <- function(plan) {
          if (length(plan$error_sources)) paste0("\nSources of error at stake: ", paste(plan$error_sources, collapse = ", ")) else "")
 }
 
-# What the answering model is told: advise.md for advice, answer.md for a lookup.
-answer_reflex <- function(plan) read_reflex(if (identical(plan$mode, "advice")) "advise.md" else "answer.md")
+# What the answering model is told: advise.md for advice, answer.md for a lookup; then, under the public
+#   profile, the voice it speaks in (VOICE_REFLEX, app.R), which comes last so that it wins.
+answer_reflex <- function(plan, voice = VOICE_REFLEX)
+  paste0(read_reflex(if (identical(plan$mode, "advice")) "advise.md" else "answer.md"),
+         if (!is.null(voice)) paste0("\n\n", read_reflex(voice)) else "")
 
 # A message of several parts: the parts to answer, each under its own heading.
 parts_text <- function(plan) {

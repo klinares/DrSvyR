@@ -337,5 +337,73 @@ ok("a plan of several parts searches all its parts' strings at once, without dup
     all(c("Neyman allocation strata", "design effect for a cluster sample") %in% plan_queries(p2)) &&
     sum(g2$sources$kind == "passage") <= 12L && nrow(g2$formulas) <= 6L && grepl("2 separate questions", parts_text(p2))
 }))
+
+# ---- the public profile (no calls; its settings switched on here one by one) -----------------------------------
+
+pub <- MODEL_PROFILES$public
+ok("public: Gemma 4 on OpenRouter with the server's OPENROUTER_API_KEY, and the embed model the store was built with",
+   pub$base_url == "https://openrouter.ai/api/v1" && pub$key_env == "OPENROUTER_API_KEY" &&
+     all(map_chr(pub[c("worker", "adviser")], "id") == "google/gemma-4-31b-it") &&
+     (is.null(meta) || (pub$embed$id == meta$model && pub$embed$dimensions == meta$dimensions)))
+if (file.exists("data/store/survai_public.duckdb")) local({
+  pc = store_connect("data/store/survai_public.duckdb")
+  on.exit(dbDisconnect(pc))
+  ok("public: the public store holds no private document, passage, formula or code block",
+     !length(store_private_docs(pc)) &&
+       dbGetQuery(pc, "SELECT count(*) AS n FROM passages WHERE doc_id NOT IN (SELECT id FROM docs)")$n == 0 &&
+       dbGetQuery(pc, "SELECT count(*) AS n FROM formulas WHERE doc_id NOT IN (SELECT id FROM docs)")$n == 0 &&
+       dbGetQuery(pc, "SELECT count(*) AS n FROM code WHERE doc_id NOT IN (SELECT id FROM docs)")$n == 0 &&
+       !any(grepl("practools|added", library_counts(pc)$source)))
+}) else cat("--   public: no public store here (build/store.R public), its check is skipped\n")
+local({
+  old = Sys.getenv("OPENROUTER_API_KEY", unset = NA)
+  on.exit(if (is.na(old)) Sys.unsetenv("OPENROUTER_API_KEY") else Sys.setenv(OPENROUTER_API_KEY = old))
+  Sys.setenv(OPENROUTER_API_KEY = "server-key-not-real")
+  with_stub("SERVER_KEY", TRUE, with_stub("MODEL_PROFILE", "public", {
+    ui = as.character(start_ui("start"))
+    ok("public: every session uses the server's key, and the page has no key box and never holds the key",
+       identical(session_key("any-session"), "server-key-not-real") && !grepl("password|Paste your key", ui) &&
+         !grepl("server-key-not-real", ui) && grepl("AI assistant", ui))
+    Sys.setenv(OPENROUTER_API_KEY = "")
+    ok("public: with no server key a question is refused with a plain note", is.null(session_key("x")) && grepl("not available", no_key_note()))
+    Sys.setenv(OPENROUTER_API_KEY = "server-key-not-real")
+    calls = with_stub("PUBLIC", TRUE, with_stub("RERANK", TRUE, shiny::testServer(ask_chat_server, args = list(state = reactiveValues(key_version = 0L, calls = 0L),
+                                                                                  con = con, asker = stub_ask), {
+      session$setInputs(chat_user_input = plan$question)
+      ok("public chat: a message runs ask() with the server's key, counts three calls and is kept for a follow-up",
+         identical(.stub$question, plan$question) && calls_made(session$token) == 3L && identical(context()$turns[[1]]$question, plan$question))
+      ok("public chat: the reply is the rendered answer with its formula; the AI line is the chat's footer",
+         local({ h = as.character(chat_answer(ask_result(plan$question, plan, g, canned, c(plan = 0, search = 0))))
+                 grepl("<math", h) && grepl("AI model in Kevin's voice", as.character(ask_chat_ui("ask")), fixed = TRUE) }))
+      session$setInputs(new_topic = 1)
+      ok("public chat: New topic clears the follow-up", is.null(context()))
+    })))
+  }))
+})
+local({
+  f = tempfile(fileext = ".txt")
+  with_stub("daily_file", function(day = NULL) f, with_stub("CALLS_PER_DAY", 5L, with_stub("CALLS_PER_WINDOW", NA_integer_, {
+    add_calls(3L, "day-test")
+    ok("public: the daily cap counts every session's calls in one file and stops a question that would pass it",
+       calls_today() == 3L && is.null(call_limit_note(2L, "other")) && grepl("today", call_limit_note(3L, "other")))
+  })))
+  with_stub("SERVER_KEY", TRUE, with_stub("CALLS_PER_WINDOW", 3L, {
+    ok("public: the per-visit limit still applies, in words for a visitor", grepl("one visit allows", call_limit_note(4L, "day-test")))
+  }))
+})
+ok("public: a gzipped store is unpacked once, byte for byte", local({
+  src = tempfile(); writeBin(as.raw(sample(0:255, 5e5, replace = TRUE)), src)
+  gz = paste0(tempfile(), ".duckdb.gz"); g = gzfile(gz, "wb"); writeBin(readBin(src, "raw", 5e5), g); close(g)
+  to = tempfile(fileext = ".duckdb")
+  identical(unpack_store(gz, to), to) && identical(unname(tools::md5sum(to)), unname(tools::md5sum(src))) &&
+    identical(unpack_store(gz, to), to)
+}))
+ok("public: answers add Kevin's voice and its AI rules last; other profiles have no voice",
+   grepl("first person as Kevin", answer_reflex(plan, "voice.md"), fixed = TRUE) && grepl("not Kevin himself", answer_reflex(plan_a, "voice.md")) &&
+     !grepl("Kevin", answer_reflex(plan)))
+with_stub("PUBLIC", TRUE, shiny::testServer(methodology_server, args = list(con = con), {
+  ok("public: the Methodology page names no textbook", !grepl("textbook on", html_of(output$text)) && grepl("open books", html_of(output$text)))
+}))
+
 dbDisconnect(con)
 cat("All checks passed.\n")

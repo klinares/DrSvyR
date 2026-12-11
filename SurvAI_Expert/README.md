@@ -23,8 +23,127 @@ Rscript --no-init-file build/inbox.R               # add the files in inbox/
 Rscript --no-init-file build/skills.R              # rewrite the skills bank in .claude/skills/
 ```
 
-`SURVAI_PROFILE` picks the model profile in `app.R` (`work` by default). Retrieval results:
+`SURVAI_PROFILE` picks the model profile in `app.R` (`work` by default; `public` for the hosted copy,
+see Deploy). Retrieval results:
 `tests/retrieval_compare.md`.
+
+## Deploy (public profile)
+
+The public copy is embedded in the chat panel on klinares.github.io (`SURVAI_URL` in that site's
+`assets/site.js`). Under `SURVAI_PROFILE=public` (`app.R`, section "public"):
+
+- **Models:** Gemma 4 on OpenRouter (`google/gemma-4-31b-it` for worker and adviser,
+  `json = "response_format"`; `google/gemma-4-26b-a4b-it` is the cheaper alternative). Embeddings stay
+  `openai/text-embedding-3-large` at 1536 dimensions, the model the store was built with.
+- **Key:** the server's `OPENROUTER_API_KEY`, set as a secret of the host. Visitors never paste a key,
+  and the page, the logs and the error messages never show it.
+- **Private sources:** the app opens `data/store/survai_public.duckdb`, a separate store built without
+  any `private_` document. It refuses to start if that store holds one.
+- **Voice:** Ask is a shinychat conversation. Answers are written in Kevin's first person
+  (`www/reflexes/voice.md`). An "AI assistant… it can be wrong" label sits above every page, and the
+  same line is the chat footer. There is no classification banner, office logo or Report reader.
+- **Cost guards:** 30 model calls (10 questions) per visit in 4 hours, and 600 calls (about 200
+  questions) a day for everyone together. The daily count is kept in `/tmp`, so it is shared by the
+  app's R processes on one machine and starts again after a restart. Also set a credit limit on the
+  OpenRouter key itself: that is the hard stop.
+- **iframe:** the app sends no `X-Frame-Options` or CSP frame header. The layout was checked at 440px
+  wide.
+
+The host is **Posit Connect Cloud** (connect.posit.cloud), free plan, publishing from a public GitHub
+deploy repository. Docs checked 2026-12-10:
+[Shiny for R](https://docs.posit.co/connect-cloud/how-to/r/shiny-r.html),
+[publishing and bundle limits](https://docs.posit.co/connect-cloud/user/publish/index.html),
+[plans](https://docs.posit.co/connect-cloud/user/account/plans.html),
+[content settings](https://docs.posit.co/connect-cloud/user/manage/content_settings.html),
+[sharing](https://docs.posit.co/connect-cloud/user/share/index.html),
+[R](https://docs.posit.co/connect-cloud/user/platform/r.html),
+[system](https://docs.posit.co/connect-cloud/user/platform/system.html).
+
+- **Why a deploy repository:** the free plan publishes from public GitHub repositories, with a
+  `manifest.json` from `rsconnect::writeManifest()`. DrSvyR is not the right source: it holds the
+  `private_` side locally and much more than the app needs.
+- **Why the store is gzipped:** GitHub refuses files over 100 MB, and the store is 135 MB. Connect
+  Cloud's docs never mention Git LFS, so LFS is not relied on. Gzipped, the store is 64 MB. At startup
+  `app.R` unpacks `data/store/survai_public.duckdb.gz` into R's temporary folder, which takes about
+  2 s; this was tested byte for byte.
+- **R and system:** Connect Cloud runs R 4.0.0 to 4.6.0 on Ubuntu 22.04, so `build/public_bundle.R`
+  writes R 4.6.0 into the manifest. Its image has poppler (for pdftools) and libnode (for V8).
+- **Free plan:** content is public, and that cannot be changed. Uploads are capped at 1 GiB, a cap
+  that does not apply to GitHub publishing. The runtime disk is 24 GiB. The docs give no
+  memory figure for the free plan; the app needs well under 1 GB.
+- **Secrets:** variables are set under Advanced settings when publishing, or under content settings →
+  Secrets later. They are encrypted and read with `Sys.getenv()`. `SURVAI_PROFILE=public` is set the
+  same way: without it the app looks for the full store and stops with a plain message.
+- **iframe:** the docs say nothing about framing. Four live Connect Cloud apps
+  (`*.share.connect.posit.cloud`) were checked on 2026-12-10: none sends `X-Frame-Options` or a CSP
+  frame header, and the share URL serves the Shiny app itself, not a wrapper. It routes to its worker by
+  a `_w_…` path, so it does not depend on a cookie that a cross-site iframe might block.
+- **URL:** `https://<content-id>.share.connect.posit.cloud`, or, with a custom name set in content
+  settings, `https://<account>-<name>.share.connect.posit.cloud` (for example
+  `https://klinares-survai.share.connect.posit.cloud` if the account is klinares and the name is survai).
+
+### Steps (you do these: the account, the repository, the push and the publish)
+
+**1. Build the public store and test** (no embedding calls: every vector comes from
+`data/build/embed_cache/`):
+
+```
+SURVAI_PROFILE=public Rscript --no-init-file build/store.R public    # data/store/survai_public.duckdb
+Rscript --no-init-file tests/smoke.R                                 # ends "All checks passed."
+```
+
+**2. Create the deploy repository.** On GitHub, create a new **public**, empty repository, for example
+`klinares/survai-public`, with no README. Clone it next to DrSvyR:
+`git clone https://github.com/klinares/survai-public D:/repos/survai-public`.
+
+**3. Stage the app into it**, from `SurvAI_Expert/`:
+
+```
+Rscript --no-init-file build/public_bundle.R D:/repos/survai-public
+```
+
+It copies only what the app reads at run time: `app.R`, `R/`, `www/`,
+`data/catalog/vocabulary.csv` and the store gzipped. It also writes `manifest.json`, a `.gitignore`
+that keeps `.Renviron` and the plain store out, `Dockerfile` and `README.md` (both unused by Connect
+Cloud). No markdown, no other catalog file, no full store and no `private_` file goes in.
+
+**4. Commit and push the deploy repository.** First check `git status` there: no `.Renviron`, no
+`private_` file.
+
+**5. Publish on Connect Cloud.**
+1. Sign in at https://connect.posit.cloud with GitHub.
+2. Click **Publish** at the top of Home, then **Shiny**. The first time, Connect Cloud asks you to
+   install its GitHub App; give it access to `survai-public`.
+3. Repository `klinares/survai-public`, branch `main`, primary file `app.R`.
+4. Open **Advanced settings** and click **Add variable** twice:
+   - `OPENROUTER_API_KEY`: your OpenRouter key.
+   - `SURVAI_PROFILE`: `public`.
+5. Click **Publish**. The first build installs about 70 packages and takes several minutes.
+6. Then, in the content's settings, optionally set a custom name (for example `survai`) for a readable
+   URL, and leave auto-publish on push on.
+
+**6. Check it.** Open the share URL: the AI label is on top and Ask is a chat. Ask one question (3
+calls, about $0.004).
+
+**7. Wire it into the website.** Put the share URL in `SURVAI_URL` in
+`D:\repos\klinares.github.io\assets\site.js`. Open the chat panel there and ask once from inside the
+iframe.
+
+**8. Updates:** after a change to the app or the store, repeat steps 3 and 4. Connect Cloud
+republishes on push.
+
+**Set a credit limit on the OpenRouter key itself** (openrouter.ai → Keys). The in-app caps reset when
+the app restarts; the key limit does not.
+
+### Other hosts
+
+The same staged folder works elsewhere; the app unpacks the gzipped store anywhere. For a Hugging
+Face Docker Space, add the secret `OPENROUTER_API_KEY` in the Space settings and upload the folder;
+`Dockerfile` (rocker/r-ver, port 7860) sets `SURVAI_PROFILE=public`. Embed it with the direct
+`https://<user>-<space>.hf.space` URL. For shinyapps.io, which takes no secrets at deploy time, stage
+into a folder that is **not** a git repository, put `SURVAI_PROFILE=public` and the key in an
+`.Renviron` there, and run `rsconnect::deployApp()` on that folder with `.Renviron` listed in `appFiles`.
+
 
 ## Upgrades
 
