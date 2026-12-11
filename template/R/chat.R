@@ -6,7 +6,8 @@
 #   runs the field's check, and a gated field waits for the analyst's Confirm
 #   on its card, which no reply can press. The model is given the fields and
 #   their state, the open card's facts as R wrote them, and the last few
-#   exchanges; never a respondent row or a standard error.
+#   exchanges; never a respondent row or a standard error. shinychat draws it;
+#   each message is sent whole, after R has checked it, through md_text().
 #   Function definitions and constants only.
 
 # ---- the reflexes ------------------------------------------------------------------
@@ -153,6 +154,33 @@ chat_reply <- function(prompt, evidence, fields, state, ask, system_prompt = cha
   list(type = "cannot", text = paste("No usable reply:", substr(r$problem, 1, 300)))
 }
 
+# ---- showing a message -------------------------------------------------------------------
+# shinychat draws a message as markdown with raw HTML on and no sanitiser. So
+#   every text it is sent (a reply, a label, a value from the analyst's file,
+#   R's own note) passes through md_text() first, and the one call that appends
+#   is in chat_show(). md_text() is chaRt's (chaRt/R/ui.R), unchanged:
+#   every ASCII punctuation mark gets a backslash, the one CommonMark escape
+#   that stops every emphasis, link, image, code, list, heading and table; "&",
+#   "<" and ">" become entities, so no tag can start. shinychat's browser code
+#   still turns http://, https://, www. and e-mail addresses into links after
+#   undoing the escapes, so the one mark that completes an address (the ":"
+#   after http or https, the "." after www, the "@") is written inside a <span>.
+#   The reader sees the text as it was.
+md_text <- function(x) {
+  escaped = htmltools::htmlEscape(gsub("([!\"#$%'()*+,./:;=?\\[\\\\\\]^_`{|}~-])", "\\\\\\1", as.character(x), perl = TRUE))
+  gsub("@", "<span>@</span>", gsub("(?i)(https?|www)(\\\\[:.])", "\\1<span>\\2</span>", escaped, perl = TRUE), fixed = TRUE)
+}
+
+# A chat message as shinychat is sent it: the text, then R's note under it in
+#   italics. Both escaped; the asterisks are the only markdown added.
+chat_markdown <- function(text, note = NULL)
+  paste(c(md_text(paste(text, collapse = " ")), if (!is.null(note)) paste0("*", md_text(note), "*")), collapse = "\n\n")
+
+# The one append. The analyst's own messages are drawn by shinychat as they
+#   are typed, so only the chat's are sent.
+chat_show <- function(content, session = getDefaultReactiveDomain())
+  shinychat::chat_append_message("chat", list(role = "assistant", content = content), chunk = FALSE, session = session)
+
 # ---- the module ------------------------------------------------------------------------
 
 mod_chat_ui <- function(id) {
@@ -162,29 +190,34 @@ mod_chat_ui <- function(id) {
       tags$p(class = "small text-muted mt-1",
              "It asks for what the work needs and fills the fields. R checks every value. ",
              "It cannot press Confirm: decisions that can change a result are yours, on the card."),
-      uiOutput(ns("log")),
-      textAreaInput(ns("msg"), NULL, rows = 2, width = "100%", placeholder = "Answer, or ask a question"),
-      actionButton(ns("send"), "Send", class = "btn-sm btn-primary"))
+      shinychat::chat_ui(ns("chat"), width = "100%", height = "auto", fill = TRUE,
+                         placeholder = "Answer, or ask a question"))
 }
 
 # facts(state) is the open card's facts, as the tool's R writes them. ask is the
 #   call; the default sends it to the model with the session's key, and a test
 #   passes a stub. state$chat_calls counts the messages that reached it.
+#   state$chat_log is the record: who, text, note, kind, and for the chat's
+#   messages `shown`, the markdown sent to shinychat. The verbatim check reads
+#   the analyst's messages from it.
 mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L) {
   moduleServer(id, function(input, output, session) {
     needs_key = is.null(ask)
     ask = ask %||% function(prompt, system_prompt) llm_json(prompt, system_prompt, key_in_force(session$token))
-    say = function(who, text, note = NULL, kind = NULL)
-      state$chat_log <- c(state$chat_log, list(list(who = who, text = text, note = note, kind = kind)))
+    say = function(who, text, note = NULL, kind = NULL) {
+      shown = if (identical(who, "chat")) chat_markdown(text, note)
+      state$chat_log <- c(state$chat_log, list(list(who = who, text = text, note = note, kind = kind, shown = shown)))
+      if (!is.null(shown)) chat_show(shown, session)
+      invisible()
+    }
     # The chat opens the conversation itself, with the first field's question.
     observeEvent(TRUE, once = TRUE, {
       nx = field_next(fields, state)
       if (!is.null(nx)) say("chat", nx$ask)
     })
-    observeEvent(input$send, {
-      msg = trimws(input$msg %||% "")
-      req(nzchar(msg))
-      updateTextAreaInput(session, "msg", value = "")
+    observeEvent(input$chat_user_input, {
+      msg = trimws(input$chat_user_input %||% "")
+      if (!nzchar(msg)) return(say("chat", "Type an answer or a question."))
       say("you", msg)
       if (needs_key && !isTRUE(state$key_ok)) {
         nx = field_next(fields, state)
@@ -214,8 +247,5 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       if (identical(rep$type, "draft")) return(say("chat", rep$text, paste0("Draft (", rep$target, "): ", rep$value), "draft"))
       say("chat", rep$text, NULL, rep$type)
     })
-    output$log <- renderUI(purrr::map(state$chat_log, function(m)
-      div(class = paste("ws-msg", m$who), m$text,
-          if (!is.null(m$note)) div(class = "small text-muted mt-1", m$note))))
   })
 }

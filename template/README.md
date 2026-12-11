@@ -38,7 +38,7 @@ app folder, so each tool holds its own copy.
 |---|---|---|
 | `R/shell.R` | yes | `app_shell()`, the theme, `start_page()`, `tool_tab()`, `app_card()`, `method_ui()`, `status_line()`, `hover_plot()` |
 | `R/fields.R` | yes | Field declarations, `field_set()`, `field_confirm()`, `field_value()`, stale values, the decision log, `field_ui()`, the only Confirm button |
-| `R/chat.R` | yes | The interviewer: reflexes, the prompt, the reply types (ask, set, explain, point, draft, cannot), R's check of each reply, one send-back |
+| `R/chat.R` | yes | The interviewer: reflexes, the prompt, the reply types (ask, set, explain, point, draft, cannot), R's check of each reply, one send-back; drawn by shinychat, every message escaped by `md_text()` |
 | `R/llm.R` | yes | `APP_LLM`, the key box, `check_connection()`, `llm_complete()`, `llm_json()`, JSON repair, the number check |
 | `R/report.R` | yes | `report_html()`: classification above and below, sections, decision log, limits |
 | `www/drsvyr.css` | yes | The styling on top of the bslib theme |
@@ -60,6 +60,7 @@ app folder, so each tool holds its own copy.
 6. Every field has ask, check and gated; a gated field is not applied without Confirm.
 7. A chat `set` whose value fails its check is not applied.
 8. Methodology is the last page and is `method_ui()`.
+9. The chat is `mod_chat_ui()` from the shared file (shinychat), with one append behind `md_text()`; no tool file draws a chat or appends to one.
 
 `tests/smoke.R` also breaks each rule in a temporary copy and confirms the test fails.
 

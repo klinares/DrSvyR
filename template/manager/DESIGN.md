@@ -291,3 +291,23 @@ Where this section and an earlier one disagree, this section holds.
    applied values. The manager reads each tool's computing code for this at its conversion.
 6. **The skill and the root `CLAUDE.md` rows** are written only on Kevin's own word.
 7. **A refused `set` seen live** is left to T2, on svysegment's recode check.
+
+## 12. The chat is shinychat (2026-12-10, Kevin's instruction)
+
+Kevin: "the template carries in shinychat so that all tools thereafter have it as well as
+central to the tools." The manager's earlier sections did not name it; that was the manager's
+omission.
+
+1. The shared chat in `R/chat.R` is drawn by shinychat (`chat_ui()`, messages appended whole).
+   Every tool gets it by holding the shared file. shinychat is a required package of every
+   tool, and "no new packages" does not apply to it.
+2. Nothing else in section 4.5 changes: one model call per message, six reply types, R checks
+   the whole reply before anything is shown, a `set` goes through `field_set()`, and no reply
+   can press Confirm. No streaming of unchecked text.
+3. shinychat draws a message as markdown with raw HTML on. Every text that reaches it (a
+   reply, a label, a value from the analyst's file) passes through one shared escaping
+   function first, and the contract test checks there is one append call, behind it.
+4. chaRt already uses shinychat with its own escaping and tests; at its conversion (T5) it
+   takes the shared ones.
+5. Kevin confirms shinychat is on the package mirror at his work (2026-12-10). The version
+   there is not known.

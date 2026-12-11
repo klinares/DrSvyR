@@ -61,7 +61,7 @@ testServer(mod_chat_server, args = list(state = isolate(appenv$new_state()), fie
   purrr::iwalk(MESSAGES, function(m, i) {
     if (calls >= LIVE_MAX_CALLS) return(NULL)
     n0 = length(state$chat_log)
-    session$setInputs(msg = m, send = i)
+    session$setInputs(chat_user_input = m)
     r = state$chat_last
     shown = state$chat_log[(n0 + 1L):length(state$chat_log)]
     note("Analyst: ", m, "\n  Reply type: ", r$type, if (!is.null(r$field)) paste0(", field ", r$field) else "",
@@ -76,7 +76,7 @@ testServer(mod_chat_server, args = list(state = isolate(appenv$new_state()), fie
     note("Analyst presses Confirm on the weight card (field_confirm(), what the button calls): ",
          if (length(p)) paste(p, collapse = " ") else "applied", "; weighted count ", format(weighted_count(state)$total))
     if (calls < LIVE_MAX_CALLS) {
-      session$setInputs(msg = "What is the weighted count?", send = 99)
+      session$setInputs(chat_user_input = "What is the weighted count?")
       r = state$chat_last
       note("Analyst: What is the weighted count?\n  Reply type: ", r$type, "\n  Shown: ", r$text)
     }

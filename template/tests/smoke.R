@@ -47,7 +47,7 @@ ok("the classification banner is first, and the tool's stylesheet follows the sh
 
 source("tests/contract.R")
 res = contract_run(".")
-ok("the contract test passes on the template: all eight rules", nrow(res) == 8L && all(res$ok))
+ok("the contract test passes on the template: all nine rules", nrow(res) == 9L && all(res$ok))
 
 # ---- 3. each rule fails when it is broken ---------------------------------------------------
 
@@ -117,6 +117,16 @@ ok("rule 7 fails when the chat may set a verbatim field in words the analyst did
    fails(broken("R/fields.R", sub1('if (identical(by, "chat") && field_verbatim(f)', 'if (FALSE && field_verbatim(f)')), "7"))
 ok("rule 8 fails when Methodology is not built by method_ui()",
    fails(broken("app.R", sub1('nav_panel("Methodology", method_page())', 'nav_panel("Methodology", tags$p("x"))')), "8"))
+ok("rule 9 fails when a tool file appends to the chat itself",
+   fails(broken("R/tool_template.R", function(t) paste0(t, '\nmy_note <- function(x) shinychat::chat_append_message("chat", list(role = "assistant", content = x), chunk = FALSE)\n')), "9"))
+ok("rule 9 fails when a tool draws its own chat",
+   fails(broken("app.R", sub1('chat = mod_chat_ui("chat")', 'chat = shinychat::chat_ui("chat")')), "9"))
+ok("rule 9 fails when the shared chat sends a reply without escaping it",
+   fails(broken("R/chat.R", sub1('if (!is.null(shown)) chat_show(shown, session)',
+                                 'if (!is.null(shown)) chat_show(paste(text, note), session)')), "9"))
+ok("rule 9 fails when the shared chat appends in a second place",
+   fails(broken("R/chat.R", sub1('      say("you", msg)',
+                                 '      say("you", msg)\n      shinychat::chat_append("chat", msg)')), "9"))
 
 # ---- 4. the engine --------------------------------------------------------------------------
 
@@ -168,7 +178,7 @@ chat_drive = function(replies, setup = function(s) NULL, messages = "Hello") {
   testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = ask), {
     setup(state)
     session$flushReact()
-    purrr::walk(messages, function(m) session$setInputs(msg = m, send = sample.int(1e6, 1)))
+    purrr::walk(messages, function(m) session$setInputs(chat_user_input = m))
     out <<- list(state = state, log = state$chat_log, calls = attr(ask, "count")(), last = state$chat_last)
   })
   out
@@ -179,6 +189,31 @@ ok("the chat opens with the first field's question, before any message",
    identical(d$log[[1]]$who, "chat") && identical(d$log[[1]]$text, APP_FIELDS[[1]]$ask))
 ok("the reply format says a map is a JSON object, not a string", grepl("For a map the value is a JSON object", CHAT_FORMAT, fixed = TRUE))
 ok("an ask is shown as it came", identical(d$log[[3]]$text, "Which file?") && d$calls == 1L)
+ok("every message of the chat's is sent to shinychat through md_text(): the opening question and the reply",
+   identical(d$log[[1]]$shown, md_text(APP_FIELDS[[1]]$ask)) && identical(d$log[[3]]$shown, md_text("Which file?")) &&
+     is.null(d$log[[2]]$shown))
+
+# md_text(), as chaRt's smoke test checks it, and the cases a reply or a label can bring.
+ok("md_text() keeps a '<' or '&' from starting a tag", identical(md_text("a <b> & c"), "a &lt;b&gt; &amp; c"))
+ok("md_text() keeps markdown from starting: a link, an image, emphasis, code, a heading",
+   identical(md_text("[x](javascript:alert)"), "\\[x\\]\\(javascript\\:alert\\)") &&
+     identical(md_text("# *b* `c` ![i](u)"), "\\# \\*b\\* \\`c\\` \\!\\[i\\]\\(u\\)"))
+ok("md_text() keeps an address from becoming a link",
+   identical(md_text("http://x.org"), "http<span>\\:</span>\\/\\/x\\.org") && identical(md_text("www.x.org"), "www<span>\\.</span>x\\.org") &&
+     identical(md_text("a@b"), "a<span>@</span>b"))
+evil_label = "Weight <img src=x onerror=alert(1)> [see](javascript:alert(1)) **now**"
+evil_fields = purrr::map(APP_FIELDS, function(f) if (identical(f$id, "data")) utils::modifyList(f, list(label = evil_label)) else f)
+evil = NULL
+testServer(mod_chat_server, args = list(state = st_new(), fields = evil_fields, facts = tool_facts,
+                                        ask = replay(list(list(type = "set", text = "<script>alert(1)</script> See [here](http://x.org).",
+                                                               field = "data", value = "example.csv")))), {
+  session$flushReact()
+  session$setInputs(chat_user_input = "Use the example file.")
+  evil <<- utils::tail(state$chat_log, 1)[[1]]$shown
+})
+ok("a reply holding HTML and markdown links, and a note holding a label with them, are shown as text",
+   identical(evil, paste0(md_text("<script>alert(1)</script> See [here](http://x.org)."), "\n\n*", md_text(paste0("Applied to ", evil_label, ".")), "*")) &&
+     !grepl("<(script|img)", evil) && !grepl("](", evil, fixed = TRUE) && !grepl("http:", evil, fixed = TRUE) && grepl("&lt;img", evil, fixed = TRUE))
 ok("the prompt carries the fields, the facts and the next field, and no respondent row",
    grepl("FIELDS", last_prompt) && grepl("NEXT FIELD: data", last_prompt) && grepl("Files available: example.csv", last_prompt) &&
      !grepl("North,", last_prompt, fixed = TRUE))

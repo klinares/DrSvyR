@@ -38,7 +38,7 @@ library(bslib)
 
 # Called as pkg::fn() in R/ and never attached. A missing one stops the app
 #   here, by name.
-APP_PACKAGES <- c("ellmer", "ggplot2", "htmltools", "httr2", "jsonlite", "purrr", "rlang", "S7", "tibble")
+APP_PACKAGES <- c("ellmer", "ggplot2", "htmltools", "httr2", "jsonlite", "purrr", "rlang", "S7", "shinychat", "tibble")
 
 local({
   missing = purrr::discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
