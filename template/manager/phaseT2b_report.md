@@ -5,7 +5,9 @@
 - `0c0d95d` (template: the reply format says a map is a JSON object);
 - `63680bc` (svysegment Part B).
 
-`R/engine.R` is untouched. No estimate changed: both references reproduce. The live run made 11 calls (at most 15 were allowed), in two runs. Part C has not been started.
+- the shinychat chat (`answers_shinychat.md`), as the next commits: the template, then svysegment (see "The chat is shinychat", the last section before BLOCKING).
+
+`R/engine.R` is untouched. No estimate changed: both references reproduce. Live calls: 14 of the 15 allowed. 11 were made before shinychat, in two runs; 3 were made on shinychat in the browser, 1 on the template and 2 on svysegment. **The shinychat change came after the first live run, so calls 1 to 11 were made on the old chat's drawing.** The reply logic they tested is unchanged. Part C has not been started.
 
 ## Not done, or done differently
 
@@ -249,6 +251,82 @@ Every reply's numbers passed the number check. "strata (Peso estandarizado)" is 
 
   No server errors and no console errors. The variable box preselects the first variable, as today's did.
 - `tests/llm_check.R` parses but was not run (item 14).
+
+## The chat is shinychat (`answers_shinychat.md`, DESIGN section 12)
+
+Done in `template/` first, then copied to svysegment. **shinychat 0.4.0 is installed here.** Every function and argument below was checked against the installed package (`args()` and the function bodies).
+
+**What changed in `R/chat.R`.** The file went from 221 lines to 251.
+- `mod_chat_ui()` keeps its title and the line under it, then draws `shinychat::chat_ui(ns("chat"), width = "100%", height = "auto", fill = TRUE, placeholder = ...)`. The text box, the Send button and the `renderUI` log are gone.
+- The server reads the analyst's message from `input$chat_user_input`, the input `chat_ui()` creates. shinychat draws the analyst's message itself, as it was typed.
+- Every message of the chat's goes through `say()`. That covers the opening question, the no-key message, every reply, R's note on a `set` and a draft.
+  - `say()` records the message in `state$chat_log` as before (`who`, `text`, `note`, `kind`), plus `shown`, the markdown sent.
+  - It then calls `chat_show()`, the file's one call of `shinychat::chat_append_message(..., chunk = FALSE)`. Each message is sent whole, after R has checked it; nothing is streamed.
+- The analyst's messages are still recorded in `state$chat_log`, so the verbatim check reads what was typed, as before.
+- **Escaping.** `md_text()` is chaRt's function, copied unchanged, with its comment. chaRt was not edited.
+  - `chat_markdown(text, note)` gives the escaped text, then R's note, escaped, in italics. The asterisks are the only markdown R adds.
+  - The note carries a field's label, so a label from a file is escaped too.
+- `chat_reply()`, `chat_problems()`, the six types, `CHAT_FORMAT`, the prompt and the `field_set()` path are not changed.
+
+**Contract rule 9** (`tests/contract.R`), "the chat is `mod_chat_ui()` from the shared file, with one append behind `md_text()`, and no tool file draws or appends to a chat". It checks four things:
+- `app_shell()`'s `chat` is `mod_chat_ui()`.
+- `R/chat.R` has exactly one `chat_append`/`chat_append_message` call, and it is inside `chat_show()`.
+- Every `chat_show()` call's content is a `chat_markdown()` or `md_text()` call, or a variable. In the file, that variable is `shown`, made by `chat_markdown()` one line above. The rule does not trace a variable to where it was made; this is its limit.
+- No tool file calls one of shinychat's functions, with or without `shinychat::`, and no tool file defines its own `mod_chat_ui`, `mod_chat_server`, `chat_show` or `md_text`.
+
+The template's smoke test shows it can fail, four ways:
+- a tool file calls `chat_append_message`;
+- `app.R` draws `shinychat::chat_ui()` itself;
+- `chat.R` sends a reply without escaping it;
+- `chat.R` appends in a second place.
+
+The contract test drives the chat through `chat_user_input`.
+
+**Template smoke test: 96 checks, all pass (86 before).** The new checks:
+- `md_text()`, with chaRt's case (`"a <b> & c"`), a link, an image, emphasis, code, a heading, and `http://`, `www.` and `@` addresses;
+- the opening question and an `ask` reply sent to shinychat through `md_text()`;
+- **the escaping case the answers ask for.** A stub reply's text holds `<script>`, a markdown link and an `http://` address. The field's label holds `<img onerror>`, a `javascript:` link and `**bold**`. What is sent is exactly the escaped text and the escaped note, with no `<script`, `<img`, `](` or `http:`;
+- rule 9 failing in the four ways above.
+
+**svysegment.**
+- The shared files are copied; `cmp` shows they are the template's bytes.
+- The smoke test drives the chat through `chat_user_input`, expects nine contract rules, and T2b-5 now also checks that every message of the chat's went to shinychat as `chat_markdown(text, note)`.
+- `tests/live_chat.R` drives the same input.
+- **svysegment smoke test on the shinychat code: exit 0.** "1. documented … identical to the reference", "P2-2. reference reproduced", T2a-6 with all nine rules, and T2b-1 to T2b-6 pass. Full search: 132.4 s.
+- shinychat is added to `APP_PACKAGES` in both `app.R` files, and to svysegment's README install line. That line also lacked S7, which `app.R` already required; I added it.
+- The template README's shared-file row for `chat.R` and its list of contract rules mention shinychat.
+- The skill's wording is not changed: Kevin has not asked for that.
+
+**Browser checks.** In both apps:
+- the opening question shows in shinychat;
+- a message sends;
+- the reply comes back as one message, with R's note in italics under it;
+- the text box is free again after the reply;
+- there are no links in the chat;
+- there are no console errors and no server errors.
+
+Live calls 12 to 14 were made through the browser. The page shows the reply's `text` and R's note; the raw JSON is not kept by the browser path, so what follows is what the analyst saw, word for word.
+- **Template, call 12.** The data file was set by hand. Analyst: "The weight column is wt. Please propose it."
+  - Shown: "I propose wt because you named it, and it is a number with 0 missing and 0 zero or negative values, which a weight needs. It is not applied until you press Confirm on the weight card, where R's checks are shown beside it. Please rule out wt_raw first: it has 34 zero or negative values. Also check that the documentation names wt as the final weight."
+  - Note: "*Proposed for Weight column. It is not applied until you press Confirm on its card, beside R's checks.*"
+  - The weight card read "Awaiting confirm".
+- **svysegment, call 13.** Analyst: "Use the demonstration survey."
+  - Shown: "The demonstration survey is the one file listed as available, so I am setting the survey file to it. Once it is applied, the next field is the survey and year: in your own words, which survey is this and which year was it run?"
+  - Note: "*Applied to Survey file.*"
+  - The card read "Applied (set by the chat): ECU_2023_LAPOP_AmericasBarometer_v1.0_w.sav". 1,604 respondents.
+- **svysegment, call 14.** Analyst: "The documentation says the strata are estratopri, the PSUs are upm, the weight is wt and the respondent id is idnum, with no quota. Please propose that design."
+  - Shown: "I am proposing the design you described, which you say is documented: strata estratopri, sampling units upm, weight wt, respondent id idnum, no quota. It is not applied until you press Confirm on the design card, where R's own checks are shown beside it. Before you do, rule out the other candidates in the file: estratosec (Tamaño de la municipalidad) or strata (Peso estandarizado) as the strata, and cluster (Lugar de muestreo) as the sampling unit. After this, we can return to the survey and year."
+  - Note: "*Proposed for Sample design. It is not applied until you press Confirm on its card, beside R's checks.*"
+  - The design card read "Proposed by the chat: kind = documented; quota = no; id = idnum; strata = estratopri; psu = upm; wei…" (cut there by the page reader).
+
+Escaped punctuation, apostrophes and the accented labels are shown as written.
+
+**What the old chat did that this one does differently.**
+1. **R's note is in the reply's bubble.** It is an italic paragraph under the reply; before, it was a separate grey line. shinychat has no second text style without HTML, and R adds no HTML.
+2. **An R error inside the message handler leaves the text box locked.** shinychat disables the box until the next assistant message arrives. Every path of the handler now ends in a message: an empty message gets "Type an answer or a question." instead of the old silent `req()`. An error R does not catch would still leave the box locked until the page is reloaded. The old chat simply showed nothing.
+3. **The log is not redrawn from `state$chat_log`.** shinychat only appends. A message written into `state$chat_log` by other code would not appear; no code in either app does this. svysegment's smoke test sets `chat_log` directly in one check, which only feeds the verbatim check.
+4. **Markdown the model writes is shown as typed.** For example, `**` shows as asterisks, and a list the model writes is shown as text. The old chat drew plain text, so the reader sees the same.
+5. **The shared `www/drsvyr.css` keeps the `.ws-msg` rules,** which nothing draws now. I left them, so the stylesheet did not change in this step; removing them is a small change to `template/` for later. shinychat's own styles draw the messages, under the shell's dark theme.
 
 ## BLOCKING
 
