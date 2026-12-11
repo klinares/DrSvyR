@@ -105,8 +105,9 @@ help_reports <- function() {
 
 # ---- the Methodology tab ------------------------------------------------------
 # The three cards every DrSvyR tool ends with (method_ui() in ui_shell.R):
-#   what the tool is, the source of error it addresses, and how it was tested.
+#   what the tool is, the sources of error it addresses, and how it was tested.
 method_page <- function() method_ui(
+  addresses_heading = "The sources of error it addresses",
   what = tagList(
     tags$p("svysegment finds a small number of types of respondent in a battery of ",
            "related survey questions, places each respondent in the type their answers ",

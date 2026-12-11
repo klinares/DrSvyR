@@ -57,15 +57,16 @@ app_shell <- function(name, tagline, classification, logo, office, source_url,
 
 # The Methodology page, the last page of every tool: what the tool is, which
 #   source of error in the total survey error framework it addresses, and how
-#   it was tested. Each argument is the content of one card; more is anything
-#   the tool adds below them.
-method_ui <- function(what, addresses, tested, more = NULL)
+#   it was tested. what, addresses and tested are the content of the cards, the
+#   *_heading arguments their headings; more is anything the tool adds below them.
+method_ui <- function(what, addresses, tested, more = NULL, what_heading = "What this tool is",
+                      addresses_heading = "The source of error it addresses", tested_heading = "How it was tested")
   tags$div(class = "app-method",
-    bslib::card(bslib::card_header("What this tool is"), what),
+    bslib::card(bslib::card_header(what_heading), what),
     bslib::layout_columns(
       col_widths = c(6, 6),
-      bslib::card(bslib::card_header("The source of error it addresses"), addresses),
-      bslib::card(bslib::card_header("How it was tested"), tested)),
+      bslib::card(bslib::card_header(addresses_heading), addresses),
+      bslib::card(bslib::card_header(tested_heading), tested)),
     more)
 
 # ---- one line of status --------------------------------------------------------

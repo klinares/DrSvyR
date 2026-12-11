@@ -24,7 +24,8 @@ shiny::runApp("template")
   width so a chart never takes the screen.
 - **Few pages.** Only the ones the tool needs, and **Methodology** always last: what the
   tool is, which source of error in the total survey error framework it addresses, and how
-  it was tested (`method_ui()`).
+  it was tested (`method_ui()`). Each card's heading is an argument; the template passes
+  placeholders, so a new tool writes its own.
 
 ## The shared files
 

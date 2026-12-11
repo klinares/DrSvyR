@@ -127,6 +127,9 @@ report_html <- function(file, classification, title, cards) {
 # ---- Methodology: always the last page ----------------------------------------
 
 method_page <- function() method_ui(
+  what_heading = "Heading: what the tool is",
+  addresses_heading = "Heading: the source or sources of error it addresses",
+  tested_heading = "Heading: how it was tested",
   what = tags$p("What the tool is, in one short paragraph, and where its method is written up."),
   addresses = tags$p("Which source of error in the total survey error framework the tool addresses ",
                      "(on the measurement side or the representation side), and which it does not."),
