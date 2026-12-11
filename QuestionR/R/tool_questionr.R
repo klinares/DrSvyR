@@ -30,9 +30,9 @@ assemble_message_field <- function(state) {
 
 # ---- the runs, kept in the state --------------------------------------------------------
 
-# state$ev: the last review (form, prompt, review); state$wr: the last written items (form, prompt,
-#   draft, refine), with state$wr_items and state$wr_edits, the items as the analyst has them.
-#   state$rounds holds every run of each job, for the run log.
+# state$ev: the last review (form, prompt, review, time); state$wr: the last written items (form,
+#   prompt, draft, refine, time), with state$wr_items and state$wr_edits, the items as the analyst has
+#   them. A new run of a job replaces its result; the report holds whichever results are on the page.
 run_of <- function(state, job) if (identical(job, "evaluate")) state$ev else state$wr
 
 # A result is stale when a field it was run from has changed, or, while its job is the one chosen,
@@ -199,7 +199,11 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
                tagAppendAttributes(actionButton(ns("run"), "Run", class = "btn-primary"), disabled = if (!ready) NA),
                tags$span(class = "small text-muted ms-2",
                          if (ready) "Sends what the model is told, as confirmed." else "Waits for what the model is told to be confirmed.")),
-        if (!is.null(problem())) warn_box(problem()))
+        if (!is.null(problem())) warn_box(problem()),
+        if (!is.null(state$ev) || !is.null(state$wr))
+          tags$p(downloadButton(ns("report"), "Download the report", class = "btn-sm btn-outline-secondary"),
+                 tags$span(class = "small text-muted ms-2",
+                           "One file: every result on this page, the brief and text it was run from, its calls, and the decision log.")))
     })
 
     observeEvent(input$run, {
@@ -223,12 +227,8 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
                           run_write(f, m, ask = make_ask(2L), message = msg)),
         error = function(e) { problem(paste0("The run stopped: ", plain_message(e))); NULL })
       if (is.null(out)) return()
-      rounds = state$rounds %||% list()
-      round = flow_round(f, m, draft = out$draft, review = out$review, refine = out$refine, prompt = prompt)
-      rounds[[job]] = c(rounds[[job]], list(round))
-      state$rounds <- rounds
-      if (identical(job, "evaluate")) state$ev <- list(form = f, prompt = prompt, review = out$review) else {
-        state$wr <- list(form = f, prompt = prompt, draft = out$draft, refine = out$refine)
+      if (identical(job, "evaluate")) state$ev <- list(form = f, prompt = prompt, review = out$review, time = Sys.time()) else {
+        state$wr <- list(form = f, prompt = prompt, draft = out$draft, refine = out$refine, time = Sys.time())
         state$wr_items <- if (identical(out$draft$status, "ok")) draft_items(final_reply(out)) else list()
         state$wr_edits <- list()
       }
@@ -244,10 +244,6 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
       if (is.null(out)) return()
       ev$review = out
       state$ev <- ev
-      rounds = state$rounds
-      n = length(rounds$evaluate)
-      if (n) rounds$evaluate[[n]] = flow_round(ev$form, APP_MODEL, review = out, prompt = ev$prompt)
-      state$rounds <- rounds
     })
 
     observe({
@@ -328,19 +324,95 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
       copy_and_log(wr_blocks(), ns, "wr", known_keys())
     }))
 
-    # ---- the run log, one per job ----
-    log_of = function(job) downloadHandler(
-      filename = function() paste0("questionr-run-log-", job, "-", format(Sys.time(), "%Y%m%d-%H%M"), ".json"),
-      content = function(file) {
-        rounds = state$rounds[[job]] %||% list()
-        n = length(rounds)
-        if (n && identical(job, "write") && !is.null(state$wr$draft))
-          rounds[[n]]$analyst <- list(edits = state$wr_edits, final = final_items(state$wr_items, state$wr_edits))
-        writeLines(run_log_json(rounds, secrets = known_keys()), file, useBytes = TRUE)
-      })
-    output$get_log_ev <- log_of("evaluate")
-    output$get_log_wr <- log_of("write")
+    # ---- the report, the one download ----
+    output$report <- downloadHandler(
+      filename = function() paste0("questionr-report-", format(Sys.time(), "%Y%m%d-%H%M"), ".html"),
+      # The download runs outside the session's reactive domain, so the key is looked up by its token.
+      content = function(file) questionr_report(file, state, secrets = known_keys(session$token)))
   })
+}
+
+
+# ---- the report -------------------------------------------------------------------------------------
+
+# A table on paper, from a list of named lists of one row each.
+paper_table <- function(rows) {
+  if (!length(rows)) return(tags$p("None."))
+  cell = "border-bottom:1px solid #ddd; padding:3px 6px; vertical-align:top;"
+  tags$table(style = "border-collapse:collapse; font-size:13px; width:100%;",
+             tags$thead(tags$tr(purrr::map(names(rows[[1]]), function(h)
+               tags$th(style = "text-align:left; border-bottom:1px solid #999; padding:3px 6px;", h)))),
+             tags$tbody(purrr::map(rows, function(r) tags$tr(purrr::map(r, function(v) tags$td(style = cell, v))))))
+}
+
+num_text <- function(x) if (is.null(x) || !length(x) || is.na(x)) "" else format(round(as.numeric(x)), big.mark = ",")
+
+# Every call of a run: what it was, the model, the prompt's hash, how it ended, attempts, tokens and
+#   seconds, and why an earlier attempt was refused.
+calls_table <- function(calls, m = APP_MODEL)
+  paper_table(purrr::map(calls, function(x) list(
+    Call = x$label, Model = x$model %||% m$id, `Prompt hash` = x$hash %||% "", Status = x$status %||% "",
+    Attempts = num_text(x$attempts), `Tokens in` = num_text(x$tokens$input), `Tokens out` = num_text(x$tokens$output),
+    Seconds = num_text(x$seconds),
+    Notes = paste(c(if (!is.null(x$error) && !is.na(x$error)) x$error, unlist(x$refused)), collapse = " | "))))
+
+# The review on paper: the bottom line, then every question in pasted order with its chip; a question
+#   with flags shows them, with the question as pasted (the quoted words marked), and one to fix its
+#   summary and suggested wording; then the points on the questionnaire as a whole. Fuller than the
+#   Word copy, which holds only the questions to fix.
+report_review_blocks <- function(sh)
+  c(list(blk_h("Bottom line", 2L)), purrr::map(bottom_line(sh), blk_p),
+    unlist(purrr::map(sh$questions, function(q)
+      c(list(blk_h(paste0(question_header(q), ": ", question_chip(q)), 3L)),
+        if (question_chip(q) == "Fix") fix_blocks(q) else if (nzchar(q$summary %||% "")) list(blk_p(q$summary)),
+        if (length(q$flags)) c(list(blk_p(q$text, marks = purrr::map_chr(q$flags, "quote"))), flag_blocks(q)))),
+      recursive = FALSE),
+    if (length(sh$instrument))
+      c(list(blk_h("The questionnaire as a whole", 3L)),
+        list(blk_list(purrr::map_chr(sh$instrument, function(fl)
+          paste0(fl$label, " (", fl$level, "; ", paste(unlist(fl$questions), collapse = ", "), "): ", fl$why))))))
+
+# The sections of one result: what it was run from, what the model was told, the result, the calls.
+run_sections <- function(state, job) {
+  run = run_of(state, job)
+  name = JOBS[[job]]
+  stale = run_stale(state, job)
+  edited = !identical(run$prompt$assembled, run$prompt$sent)
+  calls = if (identical(job, "evaluate")) run_calls(review = run$review) else run_calls(run$draft, refine = run$refine)
+  files = names(reflexes_in_force(run$form, if (identical(job, "evaluate")) "items" else "draft"))
+  result = if (identical(job, "evaluate")) {
+    if (identical(run$review$status, "failed") && !length(run$review$batches)) tags$p(run$review$error)
+    else doc_html(report_review_blocks(shape_review(run$review)))
+  } else if (!identical(run$draft$status, "ok")) tags$p("The draft did not come back: ", run$draft$error)
+  else tagList(tags$p(tags$em(WRITE_NOTICE)),
+               if (!identical(run$refine$status, "ok")) tags$p(tags$strong("These questions were not edited: "), run$refine$error),
+               doc_html(draft_blocks(final_items(state$wr_items, state$wr_edits), final_reply(run)$needs_from_analyst %||% list())))
+  list(
+    list(title = paste0(name, ": what it was run from"),
+         body = tagList(
+           if (stale) tags$p(tags$strong("Stale: "), "a field this result was run from has changed since. It is the result of the brief below."),
+           tags$ul(purrr::map(c(paste("Run:", format(run$time %||% Sys.time(), "%Y-%m-%d %H:%M")), run_from(run)), tags$li)))),
+    list(title = paste0(name, ": what the model was told"),
+         body = tagList(tags$p(if (edited) "As sent, edited by the analyst from the text R assembled."
+                               else "As sent: the text R assembled, confirmed by the analyst."),
+                        tags$pre(style = "white-space: pre-wrap; font-size: 13px; background:#f6f6f6; padding:8px;", run$prompt$sent))),
+    list(title = paste0(name, ": the result"), body = result),
+    list(title = paste0(name, ": the calls"),
+         body = tagList(tags$ul(purrr::map(produced_lines(files, calls, time = run$time %||% Sys.time()), tags$li)),
+                        calls_table(calls))))
+}
+
+# The report: every result on the page, each with the brief and the text it was run from, whether it
+#   is stale, its calls; then the decision log and the limits. Any key is taken out of the file.
+questionr_report <- function(file, state, secrets = character(0)) {
+  jobs = purrr::keep(names(JOBS), function(j) !is.null(run_of(state, j)))
+  sections = if (!length(jobs)) list(list(title = "No result", body = tags$p("Nothing has been run yet.")))
+             else unlist(purrr::map(jobs, function(j) run_sections(state, j)), recursive = FALSE)
+  report_html(file, APP_CLASSIFICATION, paste("QuestionR report,", format(Sys.time(), "%Y-%m-%d %H:%M")),
+              sections, state$log, method_limits())
+  txt = readLines(file, encoding = "UTF-8", warn = FALSE)
+  writeLines(scrub_secrets(txt, secrets), file, useBytes = TRUE)
+  invisible(file)
 }
 
 

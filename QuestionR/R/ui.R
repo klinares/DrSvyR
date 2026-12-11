@@ -289,16 +289,10 @@ draft_blocks <- function(chosen, needs = list())
     if (length(needs)) list(blk_h("Before you field these", 2L), blk_list(purrr::map_chr(needs, option_text))))
 
 
-# ---- the run log ---------------------------------------------------------------------------------
+# ---- the report ---------------------------------------------------------------------------------
 
-QUESTIONR_VERSION <- "0.10"
+QUESTIONR_VERSION <- "0.11"
 
-# The run log as JSON: every run as flow_round() made it, with the prompts and their hashes, the raw
-#   and parsed replies, and the analyst's edits. Keys scrubbed. endpoint is the host the calls went to.
-run_log_json <- function(rounds, endpoint = llm_host(APP_MODEL), time = Sys.time(), secrets = character(0))
-  scrub_secrets(as.character(flow_log_json(list(
-    app = "QuestionR", version = QUESTIONR_VERSION, written = format(time, "%Y-%m-%dT%H:%M:%S%z"),
-    endpoint = endpoint, rounds = unname(rounds)))), secrets)
 
 # ==== drawing ======================================================================================
 
@@ -378,10 +372,10 @@ produced_panel <- function(files, calls)
   tags$details(class = "mt-3", tags$summary("How this was produced"),
                tags$ul(class = "small", purrr::map(produced_lines(files, calls), tags$li)))
 
-# Copy for Word and the run log, at the bottom of a result. What is copied is the blocks drawn black
-#   on white in a box off the screen, because a browser copies the colours it shows. key names the
-#   result ("ev" or "wr"): the box is word_<key> and the run log get_log_<key>. extra goes above the
-#   buttons (the review's "Include details").
+# Copy for Word, at the bottom of a result. What is copied is the blocks drawn black on white in a box
+#   off the screen, because a browser copies the colours it shows. key names the result ("ev" or
+#   "wr"): the box is word_<key>. extra goes above the button (the review's "Include details"). The
+#   one download, the report, is below the results (R/tool_questionr.R).
 copy_and_log <- function(blocks, ns, key, secrets = character(0), extra = NULL)
   tagList(
     extra,
@@ -394,8 +388,7 @@ copy_and_log <- function(blocks, ns, key, secrets = character(0), extra = NULL)
                          "r.selectNodeContents(el); var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); ",
                          "ok=document.execCommand('copy'); s.removeAllRanges();}catch(e){} ",
                          "this.nextElementSibling.textContent= ok ? ' Copied.' : ' Not copied: your browser blocked it.';"), ns(paste0("word_", key)))),
-           tags$span(class = "small me-3"),
-           downloadButton(ns(paste0("get_log_", key)), "Download the run log", class = "btn-sm btn-outline-secondary")))
+           tags$span(class = "small me-3")))
 
 # One final question, numbered i: its domain, then the card of question_blocks() in boxes that can be
 #   edited (the stem's in bold); then, closed, its Details; and the button that takes it out. ed is

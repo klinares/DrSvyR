@@ -115,11 +115,10 @@ options(bitmapType = "cairo")
 
 # One state object, passed to every module. fields holds every field's value and status
 #   (R/fields.R); log is the decision log; ev and wr are the last review and the last written
-#   items, rounds every run of each job (R/tool_questionr.R).
+#   items (R/tool_questionr.R).
 new_state <- function() reactiveValues(fields = fields_init(APP_FIELDS), log = list(), chat_log = list(),
                                        key_ok = FALSE, results_shown = FALSE, message_key = NULL,
-                                       ev = NULL, wr = NULL, wr_items = list(), wr_edits = list(),
-                                       rounds = list())
+                                       ev = NULL, wr = NULL, wr_items = list(), wr_edits = list())
 
 
 # ---- 5. layout ---------------------------------------------------------------

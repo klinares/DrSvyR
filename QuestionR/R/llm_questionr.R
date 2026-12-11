@@ -239,8 +239,8 @@ qr_json_all <- function(requests) {
 # ---- keys out of what is shown and kept -----------------------------------------------------
 
 # The key this session could have used, for scrub_secrets(). Nothing is ever written with it.
-known_keys <- function() {
-  k = key_in_force(llm_session_id()) %||% ""
+known_keys <- function(token = llm_session_id()) {
+  k = key_in_force(token) %||% ""
   k[nzchar(k)]
 }
 

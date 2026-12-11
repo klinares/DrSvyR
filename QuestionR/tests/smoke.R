@@ -672,13 +672,21 @@ local({
            w2 = word_of(html_of(output$bottom))
            grepl("fix Pushes toward one answer: \"greedy energy companies\". The premise is stated as fact", w2, fixed = TRUE)
          }))
-    log = paste(readLines(output$get_log_ev, encoding = "UTF-8", warn = FALSE), collapse = "\n")
-    ok("a key in the session, echoed in a model's reply, is in neither the page, the Word copy nor the run log",
-       !grepl(key_planted, paste(h, b), fixed = TRUE) && !grepl(key_planted, log, fixed = TRUE) &&
-         grepl("[key removed]", log, fixed = TRUE))
-    ok("the run log has every call with its prompt hash and tokens, and the message as assembled and as sent; an edit is there and not on the page",
-       grepl("\"message_sent\"", log, fixed = TRUE) && n_in("\"hash\"", log) == 5L && grepl("\"tokens_in\"", log, fixed = TRUE) &&
-         grepl("\"edited\": true", log, fixed = TRUE) && grepl("Be extra careful with Q11.", log, fixed = TRUE) &&
+    report = paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+    ok("a key in the session, echoed in a model's reply, is in neither the page, the Word copy nor the report",
+       !grepl(key_planted, paste(h, b), fixed = TRUE) && !grepl(key_planted, report, fixed = TRUE) &&
+         grepl("[key removed]", report, fixed = TRUE))
+    ok("the report, the one download: the classification, the brief, the message as sent (edited, and said so), the review with its flags, every call with its prompt hash and tokens, the decision log, the limits; an edit is not on the page",
+       grepl(APP_CLASSIFICATION, report, fixed = TRUE) && grepl("Evaluate questions: what it was run from", report, fixed = TRUE) &&
+         grepl("Research question: Energy use", report, fixed = TRUE) && grepl("Be extra careful with Q11.", report, fixed = TRUE) &&
+         grepl("edited by the analyst", report, fixed = TRUE) && grepl("Rewrite of Q11", report, fixed = TRUE) &&
+         grepl("The premise is stated as fact", report, fixed = TRUE) &&
+         grepl("Question 13 (Q13): Consider", report, fixed = TRUE) && grepl("Question 2 (Q2): None found", report, fixed = TRUE) &&
+         grepl("The questionnaire as a whole", report, fixed = TRUE) &&
+         all(purrr::map_lgl(st$ev$review$batches, function(x) grepl(x$hash, report, fixed = TRUE))) &&
+         length(st$ev$review$batches) == 5L && grepl("Tokens in", report, fixed = TRUE) &&
+         grepl("Decision log", report, fixed = TRUE) && grepl("It is not a pretest", report, fixed = TRUE) &&
+         !grepl("Stale:", report, fixed = TRUE) && !grepl("get_log", b, fixed = TRUE) &&
          all(purrr::map_lgl(fa$state$calls, function(x) grepl("Be extra careful with Q11.", x$user, fixed = TRUE))) &&
          !grepl("edited", see_text(paste(h, b)), ignore.case = TRUE))
     state$chat_log <- list(list(who = "you", text = "Why is Q11 flagged?"))
@@ -696,6 +704,13 @@ local({
        run_stale(state, "evaluate") && grepl("app-card mb-3 stale", html_of(output$ev_card), fixed = TRUE) &&
          grepl("Bottom line", html_of(output$results), fixed = TRUE) && identical(field_slot(state, "message")$status, "proposed") &&
          grepl("(stale:", questionr_facts(state), fixed = TRUE))
+    sent_before = length(fa$state$calls)
+    session$setInputs(run = 2)
+    ok("between a brief field changing and the new Confirm, the message has no value and Run sends nothing; the report says the review is stale",
+       is.null(field_value(state, "message")) && length(fa$state$calls) == sent_before &&
+         grepl("Confirm what the model is told first.", html_of(output$run_ui), fixed = TRUE) &&
+         identical(state$ev$review, st$ev$review) &&
+         grepl("Stale:", paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n"), fixed = TRUE))
     set(population = "Adults")
     session$flushReact()
     ok("put back, the brief is the one run: R puts back the text that run sent, the analyst's edit included",
@@ -763,8 +778,12 @@ local({
     session$flushReact()
     ok("Remove takes an item out, and out of the Word copy", n_in("card mb-2", html_of(output$items_ui)) == 2L &&
          !grepl("on 2?", html_of(output$bottom_wr), fixed = TRUE) && grepl("on 3?", html_of(output$bottom_wr), fixed = TRUE))
-    log = paste(readLines(output$get_log_wr, encoding = "UTF-8", warn = FALSE), collapse = "\n")
-    ok("the write run log holds the analyst's edits and final items", grepl("\"analyst\"", log, fixed = TRUE) && grepl("Not sure", log, fixed = TRUE))
+    report = paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+    ok("the report holds the written items as edited, the message, both calls with their hashes, and no review",
+       grepl("Write questions: the result", report, fixed = TRUE) && grepl("Not sure", report, fixed = TRUE) &&
+         !grepl("The councillors", report, fixed = TRUE) && grepl(WRITE_NOTICE, report, fixed = TRUE) &&
+         grepl(st$wr$draft$hash, report, fixed = TRUE) && grepl(st$wr$refine$hash, report, fixed = TRUE) &&
+         grepl("As sent: the text R assembled", report, fixed = TRUE) && !grepl("Evaluate questions:", report, fixed = TRUE))
   })
 })
 ok("no key is anywhere on the page", !grepl(key_planted, page$html, fixed = TRUE))
