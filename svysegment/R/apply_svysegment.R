@@ -275,7 +275,9 @@ apply_keep <- function(state, v) {
   put_search(state)
   apply_once(state, "keep", NULL)
   clear_fields(state, c("keep_items", SEG_AFTER$search), "the items changed on card 2")
-  p = c(field_set(state, APP_FIELDS, "battery", nb, by = "analyst"), field_confirm(state, APP_FIELDS, "battery"))
+  why = "the items kept changed on card 2"
+  p = c(field_set(state, APP_FIELDS, "battery", nb, by = "R", why = why),
+        field_confirm(state, APP_FIELDS, "battery", by = "R", why = why))
   if (length(p)) shiny::showNotification(paste(p, collapse = " "), type = "error", duration = NULL)
 }
 

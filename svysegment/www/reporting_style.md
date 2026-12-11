@@ -1,15 +1,10 @@
 # Reporting style
 
-How the report's writing should sound: sent, as written, to every request that
-writes for the report (not to the chat). The report's structure is fixed by
-the app; this governs the words inside it.
-
 <!--
-Use placeholders in square brackets, [like this], never real numbers: a number
-in an example could be copied into a reading and would pass the number check.
-To draw examples from published reports without storing the reports, use
-prompts/extract_reflexes.md at the top of the repository. Comments like this
-one are not sent to the model.
+How the report's writing should sound: sent, as written, to every request that
+writes for the report (not to the chat), by R/ai_reflexes.R. The text below is
+the Reporting style section of the earlier www/ai_reflexes.md, unchanged, so
+the writing prompt is what it was at Phase 4g.
 -->
 
 How the writing should sound. The report's structure is fixed by the app; this
@@ -23,6 +18,12 @@ governs the words inside it.
 - No hedging words where the interval already carries the uncertainty: not "perhaps", "might suggest", "appears to".
 
 ### Examples
+
+<!--
+Add examples here. To draw them from published reports without storing the
+reports, use prompts/extract_reflexes.md at the top of the repository: it
+returns bullets and write/avoid pairs in this format, with placeholders.
+-->
 
 **Describing a segment**
 

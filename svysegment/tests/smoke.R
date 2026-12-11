@@ -561,6 +561,10 @@ shiny::testServer(mod_setup_server, args = list(state = shiny::isolate(new_state
                                                           list(kind = "documented", id = "idnum", psu = "upm", weight = "wt"))),
             grepl("Not a column in the file: nonesuch", field_set(state, APP_FIELDS, "design",
                                                                  utils::modifyList(doc_value, list(psu = "nonesuch")))))
+  # The chat may not set a design until the analyst has said how respondents were chosen.
+  stopifnot(identical(field_set(state, APP_FIELDS, "design", doc_value, by = "chat"), QUOTA_REASON),
+            identical(field_slot(state, "design")$status, "empty"))
+  state$chat_log <- c(state$chat_log, list(list(who = "you", text = "It was a Probability sample: no quota.")))
   stopifnot(!length(field_set(state, APP_FIELDS, "design", doc_value, by = "chat")))
   session$flushReact()
   stopifnot(is.null(state$design_dat), identical(field_slot(state, "design")$status, "proposed"))
@@ -569,7 +573,14 @@ shiny::testServer(mod_setup_server, args = list(state = shiny::isolate(new_state
   stopifnot(identical(state$design_dat, dd), identical(state$design_map, doc_map),
             identical(state$design_kind, "documented"), identical(state$design_quota, FALSE),
             identical(state$design_checks, design_checks(dd, "documented")))
-  cat("T2a-2. a design is refused by R with its reason, held until Confirm, then the same frame and checks\n")
+  # The same design again changes nothing: nothing withdrawn, nothing logged.
+  n_log = length(state$log)
+  p_again = field_set(state, APP_FIELDS, "design", doc_value, by = "chat")
+  session$flushReact()
+  stopifnot(identical(attr(p_again, "note"), ALREADY_APPLIED), length(state$log) == n_log,
+            identical(state$design_dat, dd), identical(field_slot(state, "design")$status, "confirmed"))
+  cat("T2a-2. a design is refused by R with its reason; the chat's needs the analyst's word on quota;",
+      "held until Confirm, then the same frame and checks; the same design again changes nothing\n")
 
   # The battery, then the configuration, as Review wrote it.
   stopifnot(!length(field_set(state, APP_FIELDS, "battery", bat_value)))
@@ -690,9 +701,10 @@ shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate(new_s
             is.null(state$search), is.null(state$model), is.null(field_value(state, "k")),
             NROW(state$item_drops) == 1L, iteration_count() == 1L,
             identical(state$ws_cleared$c1, "the items changed on card 2"),
-            identical(field_slot(state, "battery")$status, "confirmed"))
-  cat("T2b-2. a refit through keep_items gives the old Refit's item frame, logs the round and",
-      "empties the search\n")
+            identical(field_slot(state, "battery")$status, "confirmed"), identical(field_slot(state, "battery")$by, "R"),
+            identical(utils::tail(state$log, 1)[[1]]$event, "confirmed; set by R: the items kept changed on card 2"))
+  cat("T2b-2. a refit through keep_items gives the old Refit's item frame, logs the round,",
+      "empties the search, and the battery is logged as set by R\n")
 
   session$setInputs(fit = 2); seg_apply(state)
   session$setInputs(k = 3); session$setInputs(use = 2)

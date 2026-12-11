@@ -340,7 +340,7 @@ mod_workspace_server <- function(id, state) {
       if (ok) c(rep, list(t = t, domain = state$open_domain))
     })
     editing <- reactiveVal(FALSE)
-    draft_box <- function(dr) div(class = "ws-msg chat mb-2",
+    draft_box <- function(dr) div(class = "seg-draft mb-2",
       tags$strong(switch(dr$t$what, name = paste("Name of segment", dr$t$k),
                          description = paste("Description of segment", dr$t$k),
                          paste("Reading of", dr$domain)), " (drafted by the chat)"),

@@ -121,6 +121,17 @@ check_design <- function(value, state) {
   if (nrow(stops)) paste0("STOP: ", stops$check, ": ", dplyr::coalesce(stops$note, ""))
 }
 
+# The quota part of a design the chat sets (reflex every_part_is_stated): the
+#   chat may set a design only once the analyst has said something about how
+#   respondents were chosen, so that "no quota" is never the chat's default. A
+#   crude check: any of these words, in any case, anywhere in what the analyst
+#   typed this session, passes, whatever was said. By hand it does not apply.
+QUOTA_WORDS <- c("quota", "opt-in", "volunteer", "probability")
+QUOTA_REASON <- "The analyst has not said whether respondents were chosen by quota. Ask them."
+
+check_design_chat <- function(value, state)
+  if (!any(grepl(paste(QUOTA_WORDS, collapse = "|"), analyst_words(state), ignore.case = TRUE))) QUOTA_REASON
+
 # A value that passes, for the contract test: on the demonstration survey its
 #   documented design, elsewhere the first nominated column for each role.
 example_design <- function(state) {
@@ -321,7 +332,8 @@ APP_FIELDS <- list(
        type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NO_QUESTION),
   list(id = "design", card = "design", label = "Sample design",
        ask = "How was the sample drawn, and is that documented by whoever produced the data?",
-       type = "map", check = check_design, gated = TRUE, needs = "data", required = TRUE, example = example_design),
+       type = "map", check = check_design, chat_check = check_design_chat, gated = TRUE, needs = "data", required = TRUE,
+       example = example_design),
   list(id = "battery", card = "battery", label = "Battery",
        ask = "Which questions make up the battery, and which answer codes mean don't know or refused?",
        type = "map", check = check_battery, gated = TRUE, needs = "data", required = TRUE, example = example_battery),

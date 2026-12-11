@@ -17,7 +17,9 @@ FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs"
 #   the check, for the contract test to drive a field it cannot guess (a map).
 #   prepare: function(state) that computes, from applied values only, what the
 #   field's check needs (a search, say), for the contract test; the app never
-#   calls it.
+#   calls it. chat_check: function(value, state), run after the check and only
+#   on a value the chat sets: what the chat may not fill that the analyst may
+#   (a part of the value the analyst has not stated, say).
 VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
@@ -36,6 +38,7 @@ fields_problems <- function(fields) {
       if (!is.null(f$verbatim) && !(is.logical(f$verbatim) && length(f$verbatim) == 1L && !is.na(f$verbatim))) "has a verbatim that is not TRUE or FALSE",
       if (!is.null(f$example) && !is.function(f$example)) "has an example that is not a function",
       if (!is.null(f$prepare) && !is.function(f$prepare)) "has a prepare that is not a function",
+      if (!is.null(f$chat_check) && !is.function(f$chat_check)) "has a chat_check that is not a function",
       if (!is.null(f$unknown) && !(is.character(f$unknown) && length(f$unknown) == 1L && nzchar(f$unknown))) "has an unknown that is not one piece of text or NULL",
       paste0("needs '", setdiff(unlist(f$needs), ids), "', which is not a field", recycle0 = TRUE))
     if (length(p)) paste0("Field '", id, "' ", p)
@@ -108,17 +111,29 @@ field_check <- function(f, value, state, by = "analyst") {
     text = if (!nzchar(trimws(paste(value, collapse = " ")))) "The text is empty.",
     map = if (!is.list(value) || is.null(names(value))) "The value is not a map of named entries.")
   if (length(base)) return(base)
-  as.character(unlist(f$check(value, state)))
+  own = as.character(unlist(f$check(value, state)))
+  if (length(own) || !identical(by, "chat") || !is.function(f$chat_check)) return(own)
+  as.character(unlist(f$chat_check(value, state)))
 }
 
-# Writes a value to a field, or does not. by is "chat" or "analyst". Returns
-#   the problems R found: none means the value was written. A gated field is
+# Writes a value to a field, or does not. by is "chat", "analyst" or "R"; R
+#   sets a field only as the consequence of another decision, and says why
+#   (why, kept with the value and logged as "set by R: why"). Returns the
+#   problems R found: none means the value was written. A gated field is
 #   written as "proposed" and is not applied until field_confirm(); any other
-#   is applied at once.
-field_set <- function(state, fields, id, value, by = "analyst") {
+#   is applied at once. A value identical to the one applied (confirmed and not
+#   stale) changes nothing: nothing is written, withdrawn or logged, and the
+#   result carries the note ALREADY_APPLIED (attribute "note").
+ALREADY_APPLIED <- "That is already applied."
+
+field_set <- function(state, fields, id, value, by = "analyst", why = NULL) {
   f = field_by_id(fields, id)
   if (is.null(f)) return(paste0("There is no field '", id, "'."))
   if (identical(f$type, "number") && !field_is_unknown(f, value)) value = suppressWarnings(as.numeric(value))
+  s = field_slot(state, id)
+  if (identical(s$status, "confirmed") && !field_stale(f, state) &&
+      (identical(value, s$value) || identical(format_value(value), format_value(s$value))))
+    return(structure(character(0), note = ALREADY_APPLIED))
   problems = field_check(f, value, state, by)
   if (length(problems)) {
     field_log(state, f, value, by, paste("refused:", paste(problems, collapse = " ")))
@@ -126,15 +141,17 @@ field_set <- function(state, fields, id, value, by = "analyst") {
   }
   slots = state$fields
   slots[[id]] = list(value = value, status = if (isTRUE(f$gated)) "proposed" else "confirmed", by = by,
-                     basis = field_basis(f, state))
+                     basis = field_basis(f, state), why = why)
   state$fields <- slots
-  field_log(state, f, value, by, if (isTRUE(f$gated)) "proposed, awaiting confirm" else "applied (not gated)")
+  field_log(state, f, value, by, paste0(if (isTRUE(f$gated)) "proposed, awaiting confirm" else "applied (not gated)",
+                                        if (!is.null(why)) paste0("; set by R: ", why)))
   character(0)
 }
 
-# The analyst's Confirm on a proposed gated field. The check runs again, since
-#   what it depends on may have changed since the value was proposed.
-field_confirm <- function(state, fields, id) {
+# The analyst's Confirm on a proposed gated field, or R's, with why, when R set
+#   it. The check runs again, since what it depends on may have changed since
+#   the value was proposed.
+field_confirm <- function(state, fields, id, by = "analyst", why = NULL) {
   f = field_by_id(fields, id)
   s = field_slot(state, id)
   if (is.null(f) || !identical(s$status, "proposed")) return("There is nothing to confirm.")
@@ -143,10 +160,16 @@ field_confirm <- function(state, fields, id) {
   slots = state$fields
   slots[[id]]$status = "confirmed"
   slots[[id]]$basis = field_basis(f, state)
+  if (identical(by, "R")) slots[[id]]$by = "R"
+  if (!is.null(why)) slots[[id]]$why = why
   state$fields <- slots
-  field_log(state, f, s$value, "analyst", "confirmed")
+  field_log(state, f, s$value, by, if (is.null(why)) "confirmed" else paste("confirmed; set by R:", why))
   character(0)
 }
+
+# Who set a field, in the card's words.
+field_setter <- function(s)
+  if (identical(s$by, "chat")) "the chat" else if (identical(s$by, "R")) paste0("R: ", s$why %||% "") else "you"
 
 # Empties a field, logged with the reason: a domain moved into the list, or an
 #   earlier decision that the field's value no longer follows from. Nothing
@@ -238,10 +261,9 @@ field_ui <- function(ns, f, state, evidence = NULL, control = NULL) {
     textAreaInput(ns(paste0("in_", f$id)), f$label, value = format_value(val), rows = 2, width = "100%"))
   who = switch(s$status,
     empty = "Not filled yet.",
-    proposed = paste0("Proposed by ", if (identical(s$by, "chat")) "the chat" else "you", ": ",
-                      format_value(val), ". It is not applied until you confirm it."),
-    confirmed = paste0(if (isTRUE(f$gated)) "Confirmed" else "Applied", " (set by ",
-                       if (identical(s$by, "chat")) "the chat" else "you", "): ", format_value(val), "."))
+    proposed = paste0("Proposed by ", field_setter(s), ": ", format_value(val), ". It is not applied until you confirm it."),
+    confirmed = paste0(if (isTRUE(f$gated)) "Confirmed" else "Applied", " (set by ", field_setter(s), "): ",
+                       format_value(val), "."))
   tags$div(class = paste("app-field", s$status),
     if (is.null(control)) input else control,
     tags$div(class = "d-flex align-items-center gap-2 flex-wrap",
@@ -271,6 +293,7 @@ mod_fields_server <- function(id, state, fields) {
           })
         p = field_set(state, fields, f$id, v, by = "analyst")
         if (length(p)) showNotification(paste(p, collapse = " "), type = "warning")
+        else if (!is.null(attr(p, "note"))) showNotification(attr(p, "note"))
       })
       if (isTRUE(f$gated))
         observeEvent(input[[paste0("confirm_", f$id)]], {

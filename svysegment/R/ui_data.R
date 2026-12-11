@@ -158,6 +158,9 @@ mod_setup_server <- function(id, state) {
       n_psu <- dplyr::n_distinct(d$dd$psu)
       w <- design_words(p$kind, p$quota, n_psu, dplyr::n_distinct(d$dd$strata))
       tagList(
+        # The part that decides what the intervals are called, on its own line.
+        tags$p(class = "seg-quota", tags$strong(paste0("Quota or opt-in selection: ", if (p$quota) "yes" else "no", ".")),
+               if (p$quota) " Intervals will be called model-based." else " Intervals will be called design-based."),
         ws_table(tbl),
         if (n_stop > 0) tags$p(class = "text-danger", tags$strong(n_stop), " check(s) halt the design. ",
                                "Fix the specification before continuing.")

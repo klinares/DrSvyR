@@ -107,15 +107,8 @@ body{margin:0;background:var(--bg);color:var(--ink);
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px 96px;}
 header{border-bottom:2px solid var(--ink);padding:28px 0 14px;margin-bottom:0;}
 header h1{font-size:25px;margin:0 0 4px;letter-spacing:-.01em;}
-header .meta{color:var(--mute);font-size:13px;}
-nav{position:sticky;top:0;background:var(--bg);z-index:5;
-    border-bottom:1px solid var(--rule);padding:8px 0;margin-bottom:26px;
-    display:flex;flex-wrap:wrap;gap:2px;}
-nav button{border:0;background:none;font:inherit;font-size:13.5px;
-           color:var(--mute);padding:6px 11px;border-radius:4px;cursor:pointer;}
-nav button:hover{background:var(--wash);color:var(--ink);}
-nav button[aria-selected=true]{background:var(--ink);color:#fff;}
-section[hidden]{display:none}
+header .meta,p.meta{color:var(--mute);font-size:13px;}
+.limits p{white-space:normal;}
 h2{font-size:19px;margin:1.9em 0 .5em;padding-bottom:5px;
    border-bottom:1px solid var(--rule);}
 h3{font-size:16px;margin:1.5em 0 .35em;}
@@ -145,10 +138,9 @@ select,.dl{font:inherit;font-size:13px;padding:5px 10px;border-radius:4px;
 .note{font-size:12.5px;color:var(--mute);margin:.3em 0 1.2em;}
 pre{background:var(--wash);border:1px solid var(--rule);border-radius:4px;
     padding:12px;overflow:auto;font-size:12.5px;line-height:1.45;}
-@media print{nav{display:none}section[hidden]{display:block !important}}
 "
 
-# Tab switching, table rendering from the payload, the estimator toggle and
+# Table rendering from the payload, the estimator toggle and
 #   CSV download. Vanilla, because DT and plotly self-contained are megabytes
 #   and three dependencies for a table and a button.
 
@@ -189,16 +181,6 @@ function renderTable(el, rows){
     rows.map(r => '<tr>' + cols.map(c => '<td>' + fmt(r[c]) + '</td>').join('') +
       '</tr>').join('') + '</tbody></table>';
 }
-
-document.querySelectorAll('nav button').forEach(b => {
-  b.onclick = () => {
-    document.querySelectorAll('nav button')
-      .forEach(x => x.setAttribute('aria-selected', x === b));
-    document.querySelectorAll('main > section')
-      .forEach(s => s.hidden = (s.id !== b.dataset.tab));
-    window.scrollTo(0,0);
-  };
-});
 
 document.querySelectorAll('[data-dl]').forEach(b => {
   b.onclick = () => {
@@ -243,22 +225,19 @@ Object.keys(DATA).forEach(k => {
 
 # ---- 3. the document --------------------------------------------------------
 
-# One tab per artefact. The order is the order an analyst reads in: what was
-#   found, then what it rests on, then who decided what.
-REPORT_TABS <- c(
+# One section per artefact, titled as the tabs' headings were. The order is
+#   the order an analyst reads in: what was found, then what it rests on, then
+#   who decided what. report_html() adds the decision log and the limits.
+REPORT_SECTIONS <- c(
   summary      = "Summary",
   segments     = "Segments",
   responses    = "Response probabilities",
-  domains      = "Domains",
+  domains      = "Domain estimates",
   shares       = "Population shares",
   diagnostics  = "Diagnostics",
-  decisions    = "Decisions",
+  decisions    = "Decisions, with the evidence on screen",
   spec         = "Specification",
   tested       = "What was tested")
-
-tab_section <- function(id, ..., hidden = TRUE)
-  paste0("<section id=\"", id, "\"", if (hidden) " hidden" else "", ">",
-         paste0(..., collapse = ""), "</section>")
 
 dl_button <- function(key, label = "Download CSV")
   paste0("<button class=dl data-dl=\"", key, "\">", label, "</button>")
@@ -296,8 +275,9 @@ build_report_html <- function(state, summary_text = NULL,
   # seg_report_html() already returns the narrative as tags; converted one at a
   #   time so this file takes no shiny dependency of its own.
   # seg_report_html() renders one tag per block, so the first two are the h1 and
-  #   the metadata line that report_blocks() always opens with. The header
-  #   above prints both, and the report was showing its own title twice.
+  #   the metadata line that report_blocks() always opens with. report_html()
+  #   prints the title and the Summary section the metadata line, so the
+  #   report would show both twice.
   #   Dropped by position rather than by rebuilding the block list, because
   #   report_blocks() draws the figures and running it twice would draw them
   #   twice. report_blocks() itself is untouched: the on-screen review has no
@@ -308,19 +288,19 @@ build_report_html <- function(state, summary_text = NULL,
 
   has = function(k) !is.null(tabs[[k]])
 
-  nav = paste0(
-    "<nav>",
-    paste0(purrr::imap_chr(REPORT_TABS, function(lab, id)
-      paste0("<button data-tab=\"", id, "\" aria-selected=",
-             if (id == "summary") "true" else "false", ">", lab,
-             "</button>")), collapse = ""),
-    "</nav>")
+  # Today's tabs, one section each, in the same order and with the same
+  #   content, drawn by the shared report_html(): it adds the decision log
+  #   ("After results" included) and the Methodology limits. The tables are
+  #   filled in the browser from the payload, so the payload and REPORT_JS go
+  #   at the end of the last section, after every table they fill.
+  sect = function(id, ...) list(title = REPORT_SECTIONS[[id]], body = htmltools::HTML(paste0(..., collapse = "")))
+  sections = list(
+    sect("summary", "<style>", REPORT_CSS, REPORT_TAB_CSS, "</style>",
+         "<p class=meta>", html_escape(fs::path_file(state$data_file)), " &middot; ", format(Sys.Date(), "%d %B %Y"),
+         " &middot; ", format(nrow(state$raw), big.mark = ","), " respondents &middot; svysegment v", WISE_VERSION, "</p>",
+         narrative),
 
-  body = paste0(
-    tab_section("summary", narrative, hidden = FALSE),
-
-    tab_section("segments",
-      "<h2>Segments</h2>",
+    sect("segments",
       "<p class=note>Segment prevalence is the estimated share of the ",
       "population in each segment: a parameter of the fitted model, estimated ",
       "under the survey design, with a 95 per cent interval from refitting in ",
@@ -335,8 +315,7 @@ build_report_html <- function(state, summary_text = NULL,
         "<div class=bar>", dl_button("segment_profiles"), "</div>",
         "<div id=\"tbl-segment_profiles\"></div>") else ""),
 
-    tab_section("responses",
-      "<h2>Response probabilities</h2>",
+    sect("responses",
       "<p class=note>The probability of each answer, given membership of each ",
       "segment. These are the parameters the segments are made of.</p>",
       if (has("response_probabilities")) paste0(
@@ -344,8 +323,7 @@ build_report_html <- function(state, summary_text = NULL,
         "<div id=\"tbl-response_probabilities\"></div>")
       else "<p class=note>Replicate intervals were not estimated for this run.</p>"),
 
-    tab_section("domains",
-      "<h2>Domain estimates</h2>",
+    sect("domains",
       "<p class=note>The share of each group falling in each segment, read ",
       "three ways. Unweighted ignores the survey design. ", dw$estimator_label, " accounts ",
       "for it. Corrected additionally removes the flattening that placing ",
@@ -366,16 +344,14 @@ build_report_html <- function(state, summary_text = NULL,
       if (has("domain_estimates")) "<div id=\"dom-table\"></div>"
       else "<p class=note>No groups were compared in this analysis.</p>"),
 
-    tab_section("shares",
-      "<h2>Population shares</h2>",
+    sect("shares",
       "<p class=note>The composition of the population, estimated on the whole ",
       "design. n is everyone at that level; n scored is the number the segment ",
       "estimates actually rest on.</p>",
       "<div class=bar>", dl_button("population_shares"), "</div>",
       "<div id=\"tbl-population_shares\"></div>"),
 
-    tab_section("diagnostics",
-      "<h2>Diagnostics</h2>",
+    sect("diagnostics",
       "<div class=box>These rank; they do not test. Under a design-weighted ",
       "pseudo-likelihood none of them has a reference distribution, so there ",
       "is no threshold at which any of them becomes a result.</div>",
@@ -412,8 +388,7 @@ build_report_html <- function(state, summary_text = NULL,
 
     # The decision log is six markdown files written as decisions are made,
     #   not a table, so it is shown as what it is rather than forced into rows.
-    tab_section("decisions",
-      "<h2>Decisions</h2>",
+    sect("decisions",
       "<p class=note>Every choice the analyst made, with the evidence that was ",
       "on screen when they made it. This is the record of how the analysis was ",
       "reached, and it is the part a reviewer should read alongside the ",
@@ -425,8 +400,7 @@ build_report_html <- function(state, summary_text = NULL,
           html_escape(txt), "</pre>")
       }), collapse = "")),
 
-    tab_section("spec",
-      "<h2>Specification</h2>",
+    sect("spec",
       "<p class=note>The analysis specification. Re-runnable without this app; ",
       "adjust the paths at the top for wherever you unpack the bundle.</p>",
       # Read back off disk so the specification can be shown, not only
@@ -438,46 +412,21 @@ build_report_html <- function(state, summary_text = NULL,
         else "Not available.", collapse = "\n")),
       "</pre>"),
 
-    tab_section("tested",
-      "<h2>What was tested</h2>",
+    sect("tested",
       "<p class=note>What was verified, what rests on published method, what ",
       "was a judgement call, and what has not been tested at all. The last of ",
       "those is the column to read first.</p>",
       "<div class=bar>", dl_button("what_was_tested"),
       dl_button("all_estimates", "Download every table as one CSV"), "</div>",
-      "<div id=\"tbl-what_was_tested\"></div>"))
+      "<div id=\"tbl-what_was_tested\"></div>",
+      "<script type=\"application/json\" id=\"svysegment-data\">", json, "</script>",
+      "<script>", REPORT_JS, "</script>"))
 
   path = wise_path("output", "report.html")
-
-  writeLines(c(
-    "<!doctype html>",
-    "<html lang=\"en\"><head>",
-    "<meta charset=\"utf-8\">",
-    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
-    paste0("<title>svysegment report -- ", fs::path_file(state$data_file),
-           "</title>"),
-    "<style>", REPORT_CSS, REPORT_TAB_CSS, "</style>",
-    "</head><body>",
-    # Outside the width-limited wrap so it spans the page. Set by the
-    #   administrator in app.R; it is written into the file, because the
-    #   report is opened later, elsewhere, by people who never saw this app.
-    paste0("<div style=\"background:#b40404;color:#fff;text-align:center;",
-           "font-weight:700;letter-spacing:0.06em;padding:5px 0;",
-           "font-size:13px;\">", html_escape(classification), "</div>"),
-    "<div class=wrap>",
-    "<header><h1>Segments in the population, and how they differ</h1>",
-    paste0("<div class=meta>", fs::path_file(state$data_file), " &middot; ",
-           format(Sys.Date(), "%d %B %Y"), " &middot; ",
-           format(nrow(state$raw), big.mark = ","), " respondents &middot; ",
-           "svysegment v", WISE_VERSION, "</div></header>"),
-    nav,
-    "<main>", body, "</main>",
-    "</div>",
-    paste0("<script type=\"application/json\" id=\"svysegment-data\">",
-           json, "</script>"),
-    paste0("<script>", REPORT_JS, "</script>"),
-    "</body></html>"), path, useBytes = TRUE)
-
+  # The limits are Methodology's paragraphs, whose source line breaks the
+  #   report's p{white-space:pre-line} would show; .limits reflows them.
+  report_html(path, classification, "Segments in the population, and how they differ", sections,
+              state$log, htmltools::tags$div(class = "limits", METHOD_LIMITS))
   path
 }
 

@@ -52,6 +52,24 @@ help_reports <- function() {
 }
 
 # ---- the Methodology tab ------------------------------------------------------
+# The limits: what the tool does not address and what has not been tested.
+#   Shown on Methodology and, as METHOD_LIMITS, at the end of the report.
+SEG_NOT_ADDRESSED <- tags$p(class = "small text-muted",
+       "It does not address coverage, nonresponse beyond the weights supplied, question wording, or data ",
+       "processing. The weights are taken as fixed. The intervals take the number of segments and the fitted ",
+       "model as given; for comparisons between groups this makes them narrower than they should be. Each ",
+       "question is assumed to mean the same thing in every group compared. Tests are not adjusted for the ",
+       "number of variables examined. A quota or opt-in sample gets model-based intervals, which hold only if ",
+       "the weights account for who was selected; the report says so.")
+
+SEG_NOT_TESTED <- tags$p(class = "small text-muted",
+       "Not tested: a real phone survey file (the interviewer design was tested with ",
+       "sampling units standing in for interviewers), and the deployed server. No test compares the ",
+       "intervals with a known answer, so the tests show the results are unchanged, not that the ",
+       "intervals cover the truth as often as stated. The test is tests/smoke.R in the source code.")
+
+METHOD_LIMITS <- tagList(SEG_NOT_ADDRESSED, SEG_NOT_TESTED)
+
 # The three cards every DrSvyR tool ends with (method_ui() in shell.R):
 #   what the tool is, the sources of error it addresses, and how it was tested.
 method_page <- function() method_ui(
@@ -84,13 +102,7 @@ method_page <- function() method_ui(
               "that could be observed directly. Placing a respondent in one segment can be wrong, so the tool reports ",
               "how certain the placements are and shows estimates corrected for wrong placements beside the ",
               "uncorrected ones. Differences between groups are tested on the uncorrected ones.")),
-    tags$p(class = "small text-muted",
-           "It does not address coverage, nonresponse beyond the weights supplied, question wording, or data ",
-           "processing. The weights are taken as fixed. The intervals take the number of segments and the fitted ",
-           "model as given; for comparisons between groups this makes them narrower than they should be. Each ",
-           "question is assumed to mean the same thing in every group compared. Tests are not adjusted for the ",
-           "number of variables examined. A quota or opt-in sample gets model-based intervals, which hold only if ",
-           "the weights account for who was selected; the report says so.")),
+    SEG_NOT_ADDRESSED),
   tested = tagList(
     tags$ul(
       tags$li(tags$strong("Estimates against saved references."), " A test run on the ",
@@ -104,8 +116,4 @@ method_page <- function() method_ui(
       tags$li(tags$strong("The chat."), " The facts it is given on every card, the checks ",
               "on its replies, and a full run of the Workspace with the model replaced ",
               "by a stub. It has also been run against a real model, with every reply read.")),
-    tags$p(class = "small text-muted",
-           "Not tested: a real phone survey file (the interviewer design was tested with ",
-           "sampling units standing in for interviewers), and the deployed server. No test compares the ",
-           "intervals with a known answer, so the tests show the results are unchanged, not that the ",
-           "intervals cover the truth as often as stated. The test is tests/smoke.R in the source code.")))
+    SEG_NOT_TESTED))
