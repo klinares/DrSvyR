@@ -181,6 +181,9 @@ chat_markdown <- function(text, note = NULL)
 chat_show <- function(content, session = getDefaultReactiveDomain())
   shinychat::chat_append_message("chat", list(role = "assistant", content = content), chunk = FALSE, session = session)
 
+# The message when R fails inside the chat's handler; the error's first line follows.
+CHAT_R_ERROR <- "Something went wrong in R, so nothing was changed: "
+
 # ---- the module ------------------------------------------------------------------------
 
 mod_chat_ui <- function(id) {
@@ -219,6 +222,12 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       msg = trimws(input$chat_user_input %||% "")
       if (!nzchar(msg)) return(say("chat", "Type an answer or a question."))
       say("you", msg)
+      # Whatever goes wrong in R ends in a message, so shinychat's box, which
+      #   stays locked until the chat answers, is never left locked.
+      tryCatch(answer(msg), error = function(e)
+        say("chat", paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% "")))
+    })
+    answer = function(msg) {
       if (needs_key && !isTRUE(state$key_ok)) {
         nx = field_next(fields, state)
         return(say("chat", paste("The chat needs a key: paste one on Start here. Every field can also be filled by hand on its card.",
@@ -239,6 +248,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         v = if (identical(f$type, "columns")) unlist(rep$value) else if (identical(f$type, "map")) rep$value else unlist(rep$value)[1]
         p = field_set(state, fields, f$id, v, by = "chat")
         note = if (length(p)) paste("R refused it:", paste(p, collapse = " "))
+               else if (!is.null(attr(p, "note"))) paste(attr(p, "note"), "Nothing was changed.")
                else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It is not applied until you press Confirm on its card, beside R's checks.")
                else paste0("Applied to ", f$label, ".")
         return(say("chat", rep$text, note, "set"))
@@ -246,6 +256,6 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       if (identical(rep$type, "point")) state$open_card <- as.character(rep$card)[1]
       if (identical(rep$type, "draft")) return(say("chat", rep$text, paste0("Draft (", rep$target, "): ", rep$value), "draft"))
       say("chat", rep$text, NULL, rep$type)
-    })
+    }
   })
 }

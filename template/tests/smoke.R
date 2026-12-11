@@ -253,6 +253,48 @@ ok("there is no reply type that confirms: a 'confirm' reply becomes cannot",
 d = chat_drive(list(list(type = "set", text = "x", field = "nonesuch", value = "1")))
 ok("a set for a field that does not exist is refused", identical(d$last$type, "cannot"))
 
+# A value identical to the applied one changes nothing (T2b ruling 3).
+isolate({
+  s = st_new()
+  field_set(s, APP_FIELDS, "data", "example.csv"); field_set(s, APP_FIELDS, "weight", "wt"); field_confirm(s, APP_FIELDS, "weight")
+  n = length(s$log)
+  p = field_set(s, APP_FIELDS, "weight", "wt", by = "chat")
+  ok("setting the value already applied writes, withdraws and logs nothing, and says so",
+     !length(p) && identical(attr(p, "note"), ALREADY_APPLIED) && identical(field_value(s, "weight"), "wt") &&
+       identical(field_slot(s, "weight")$by, "analyst") && length(s$log) == n)
+})
+d = chat_drive(list(list(type = "set", text = "wt again.", field = "weight", value = "wt")),
+               setup = function(s) { field_set(s, APP_FIELDS, "data", "example.csv"); field_set(s, APP_FIELDS, "weight", "wt")
+                                     field_confirm(s, APP_FIELDS, "weight") })
+ok("the chat's note on a value already applied says nothing was changed",
+   identical(d$log[[3]]$note, paste(ALREADY_APPLIED, "Nothing was changed.")) && !is.null(isolate(weighted_count(d$state))))
+
+# R as a setter, with its reason (T2b ruling 4).
+isolate({
+  s = st_new()
+  field_set(s, APP_FIELDS, "data", "example.csv")
+  field_set(s, APP_FIELDS, "weight", "wt", by = "R", why = "a test reason")
+  field_confirm(s, APP_FIELDS, "weight", by = "R", why = "a test reason")
+  last = utils::tail(s$log, 1)[[1]]
+  ok("a value R sets and confirms is logged as set by R, with why, and the card says so",
+     identical(field_slot(s, "weight")$by, "R") && identical(last$by, "R") &&
+       identical(last$event, "confirmed; set by R: a test reason") &&
+       grepl("set by R: a test reason", utils::tail(s$log, 2)[[1]]$event, fixed = TRUE) &&
+       grepl("(set by R: a test reason)", as.character(field_ui(NS("x"), field_by_id(APP_FIELDS, "weight"), s)), fixed = TRUE))
+})
+
+# An R error in the chat's handler ends in one message (T2b ruling 5).
+err_log = NULL
+testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, ask = replay(list()),
+                                        facts = function(s) stop("R <failed> here\nsecond line")), {
+  session$flushReact()
+  session$setInputs(chat_user_input = "Hello")
+  err_log <<- state$chat_log
+})
+ok("an R error in the chat's handler ends in one message, escaped, with the error's first line",
+   length(err_log) == 3L && identical(err_log[[3]]$text, paste0(CHAT_R_ERROR, "R <failed> here")) &&
+     identical(err_log[[3]]$shown, md_text(paste0(CHAT_R_ERROR, "R <failed> here"))))
+
 # The whole loop through the fields module: proposed by the chat, confirmed by the analyst's button.
 testServer(mod_fields_server, args = list(state = st_new(), fields = APP_FIELDS), {
   field_set(state, APP_FIELDS, "data", "example.csv", by = "chat")
@@ -374,7 +416,8 @@ testServer(mod_tool_server, args = list(state = st_new()), {
      !isTRUE(state$results_shown) && all(log_table(state$log)$`After results` == "no"))
   invisible(output$cards)
   ok("drawing the result marks results as shown", isTRUE(state$results_shown))
-  field_set(state, APP_FIELDS, "weight", "wt")
+  # (Setting "wt" again would change nothing and log nothing, so a value R refuses is set: it is logged.)
+  field_set(state, APP_FIELDS, "weight", "region")
   lt = log_table(state$log)
   ok("a value set after a result was shown is logged with After results = yes, and earlier ones keep no",
      identical(utils::tail(lt$`After results`, 1), "yes") && identical(lt$`After results`[1], "no"))
