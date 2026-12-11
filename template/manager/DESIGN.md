@@ -344,3 +344,22 @@ pipeline and never answers one. The manager's, Kevin's to overrule (full text in
    uploaded report's text.
 4. The chat uses the profile's endpoint and key, and its calls count against the call limits.
 5. The AI label stays visible on every page of the public copy.
+
+## 15. chaRt on the engine (T5, 2026-12-11)
+
+Kevin's ruling today: one chat, charts as now. The shared docked chat is chaRt's only chat; it
+interviews for the file setup, and once the dictionary is ready each message goes to chaRt's
+own chart call. The manager's, Kevin's to overrule (full text in `phaseT5_prompt.md`):
+
+1. The engine gains a tool's own turn (still one model call per message), a shared way for a
+   tool's R to say something in the chat, and shared suggestions. Rule 9 stays: no tool file
+   draws or appends to a chat.
+2. Text sent by pressing a suggestion a model wrote is not the analyst's own words.
+3. What must reproduce is every number R computes and every request of the four calls
+   (`chaRt/tests/reference.rds`, invented data only).
+4. What changes a number is gated: the file as read, the values entered as missing, the
+   columns read as numbers. The row unit is a proposal until confirmed.
+5. Rulings on the interviewer: (one) it never states a figure about the data; (two) it
+   proposes no missing code, numeric column or row unit that R has not offered or the analyst
+   has not typed; (three) it never says a weight or a design is applied, since chaRt applies
+   none; (four) it does not interpret a chart or name a cause.
