@@ -35,3 +35,7 @@ or a standard error, R decides which groups differ.
    without waiting only if Phase 4c passed every test and its report has nothing marked
    **BLOCKING**. Then stop.
 6. Phase 4e: `answers_phase4d.md`. No live model calls. Then stop.
+7. Phase 4f: `methodology_review.md`, section 4 and its rules (the Methodology page's text).
+   Text only, no model calls. Write `phase4f_report.md`. Then stop.
+8. Phase 4g: `answers_phase4f.md` (card headings as placeholders, the language of drafted
+   names, HANDOVER brought up to date). No model calls. Write `phase4g_report.md`. Then stop.
