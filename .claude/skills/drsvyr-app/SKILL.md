@@ -25,5 +25,9 @@ first; this skill does not repeat it.
 7. **Finish with the tool's smoke test passing**, which runs the contract test:
    `Rscript --no-init-file tests/smoke.R` from inside the tool's folder.
 
+The contract test cannot prove that a tool's computing code uses only applied values (a tool
+could keep its own copy of an input). At every conversion the manager reads the tool's
+computing code for this.
+
 The repository's rules in the root `CLAUDE.md` still hold (no loops, `R/` holds only
 definitions, no new parallelism, do not change estimates unasked).

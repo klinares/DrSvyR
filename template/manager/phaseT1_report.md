@@ -342,7 +342,7 @@ From `template/manager/answers_T1.md` and DESIGN section 11. `template/` only, n
 write them" in this session, in his own words, after reading the T1 report. They were
 committed as `54092f2`, exactly as drafted above. answers_T1.md item 1 and DESIGN section 11,
 item 6 were written before the manager knew this. I have not changed the skill for T1b (item 7
-asks for the contract test's limit to go into it). The sentence to add, for Kevin to approve:
+asks for the contract test's limit to go into it) until Kevin approved that too ("Yes, add it"); it is now in the skill, after step 7. The sentence:
 
 > The contract test cannot prove that a tool's computing code uses only applied values (a tool
 > could keep its own copy of an input). At every conversion the manager reads the tool's
