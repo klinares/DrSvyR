@@ -1,6 +1,6 @@
 # chaRt: status
 
-On the DrSvyR engine (phases T5 and T6, branch `template-engine`, 2026-12-11), after version 1.0 (tag
+On the DrSvyR engine (phases T5 to T7, branch `template-engine`, 2026-12-12), after version 1.0 (tag
 `chart-v1.0`, 2026-11-27). Not pushed. Built and tested at home on R 4.6.1 under Windows 11. No smoke
 test makes a model call.
 
@@ -33,9 +33,18 @@ upload during a pending proposal on the missing values, the numeric columns or t
 confirmed value (T6-1, T6-2); another file still puts the old missing values out of date until
 "Apply them to this file". The reader's own wait for a pending proposal (T5's gap) is removed.
 
+**The interviewer states only the analyst's values** (phase T7, Kevin's ruling "Yours, not R's
+facts"): a number in an interviewer reply must be a field's value in use, a value waiting for
+Confirm, or a number the analyst typed in the chat (`chart_chat_evidence()`, passed to the shared
+chat as `mod_chat_server(evidence =)`). A figure only in FACTS ("order_id has 3000 distinct
+values") is sent back once, then the reply is "No usable reply" (T7-1 to T7-4). R's offered codes
+are in FACTS only, so the interviewer names one only once the analyst has typed or proposed it.
+chaRt's own turn keeps its own checks.
+
 ## Test counts
 
-- Phase T6 (this branch): `[fast] 691 of 691 checks passed.` `[heavy] 35 of 35 checks passed.`
+- Phase T7 (this branch): `[fast] 695 of 695 checks passed.` `[heavy] 35 of 35 checks passed.`
+- Phase T6: `[fast] 691 of 691 checks passed.` `[heavy] 35 of 35 checks passed.`
 - Phase T5 Part C: `[fast] 689 of 689 checks passed.` `[heavy] 35 of 35 checks passed.`
 - Part B (commit 129832d): `[fast] 685 of 685` `[heavy] 35 of 35`. Version 1.0: 678 and 35; its
   mutation scripts are in the history at commit 6e0122e (`git show 6e0122e:chaRt/STATUS.md`).

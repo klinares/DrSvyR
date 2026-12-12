@@ -396,3 +396,19 @@ takes that value out of use until Confirm, as before T6, and there is nothing to
   from the old count or items with nothing beside them saying a new one waits.
 - QuestionR `message`: R re-proposes it when the brief changes, and Run must not send a text
   assembled from the old brief.
+
+## 17. A tool may narrow the chat's number check (T7, 2026-12-12)
+
+Kevin's ruling for chaRt, "Yours, not R's facts": a number in the interviewer's reply must be a
+value the analyst gave, not a figure from R's facts.
+
+- `mod_chat_server()` takes an optional `evidence` argument. With NULL, the default, the check is
+  as it was before T7: a reply's numbers must be found in the system prompt, FIELDS, FACTS, the
+  last messages and the analyst's message.
+- With a function, `evidence(state)` returns the values a reply's numbers may be, in place of all
+  of those. The prompt is the same either way. The retry and "No usable reply" are the same paths;
+  only the fault sent back reads `CHAT_UNKNOWN_OWN` instead of `CHAT_UNKNOWN_NUMBERS`.
+- The template's smoke test shows the default unchanged, and that its check fails on a copy of
+  `chat.R` whose default leaves FACTS out.
+- chaRt passes `chart_chat_evidence()`: each field's value in use, a value waiting for Confirm,
+  and what the analyst typed in the chat. The other tools pass nothing.

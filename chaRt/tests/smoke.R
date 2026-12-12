@@ -11792,6 +11792,55 @@ if (run_fast) {
           identical(unlist(t6_rep$tab[t6_rep$tab$Field == "What one row is", c("Value", "Status", "Set by")], use.names = FALSE),
                     c("one order", "confirmed; a proposal waits for Confirm: one customer", "the analyst")))
 
+  # T7 (Kevin's ruling, "Yours, not R's facts"): a number in the interviewer's reply must be a field value in use, one waiting for
+  #   Confirm or one the analyst typed; app.R passes chart_chat_evidence to the shared chat. The chat is driven as app.R wires it,
+  #   with a stub model that replays its replies; chart_turn is NULL, so every message is the interviewer's.
+  t7_drive <- function(replies, messages = "Hello", setup = function(s) NULL, evidence = chart_chat_evidence) {
+    out = new.env(); out$prompts = character(0)
+    i = 0L
+    ask = function(prompt, system_prompt) {
+      i <<- i + 1L
+      out$prompts = c(out$prompts, prompt)
+      replies[[min(i, length(replies))]]
+    }
+    shiny::testServer(mod_chat_server, args = list(state = t5_state(), fields = APP_FIELDS, facts = tool_facts, ask = ask,
+                                                   own = chart_own, evidence = evidence), {
+      shiny::isolate({
+        state$upload = list(path = t5_orders, name = "orders.csv", md5 = unname(tools::md5sum(t5_orders)))
+        field_set(state, APP_FIELDS, "file", chart_upload_value(state$upload)); field_confirm(state, APP_FIELDS, "file")
+        setup(state)
+      })
+      session$flushReact()
+      purrr::walk(messages, function(m) session$setInputs(chat_user_input = m))
+      out$calls = i; out$last = state$chat_last; out$state = state
+    })
+    out
+  }
+  t7_count <- list(list(type = "explain", text = "order_id has 3000 distinct values."))
+  t7_facts <- t7_drive(t7_count)
+  t7_old <- t7_drive(t7_count, evidence = NULL)
+  t7_typed <- t7_drive(list(list(type = "set", text = "I'll propose -99 as the value that means missing.", field = "missing_codes", value = "-99")),
+                       messages = "-99 means missing")
+  t7_conf <- t7_drive(list(list(type = "explain", text = "-99 is read as missing in this file.")), setup = function(s) {
+    field_set(s, APP_FIELDS, "missing_codes", "-99", by = "analyst"); field_confirm(s, APP_FIELDS, "missing_codes")
+  })
+  t7_wait <- t7_drive(list(list(type = "explain", text = "-98 waits for your Confirm on the Data file card.")),
+                      setup = function(s) field_set(s, APP_FIELDS, "missing_codes", "-98", by = "analyst"))
+  check("T7-1: a figure only in FACTS ('order_id has 3000 distinct values', with nothing numeric typed) is sent back once naming the fault, then becomes 'No usable reply'; with the default evidence the same reply passed, and the request is the same either way",
+        grepl("3000", t7_facts$prompts[1], fixed = TRUE) && t7_facts$calls == 2L && identical(t7_facts$last$type, "cannot") &&
+          grepl("^No usable reply", t7_facts$last$text) && grepl(CHAT_UNKNOWN_OWN, t7_facts$last$text, fixed = TRUE) &&
+          grepl(paste0("YOUR LAST REPLY COULD NOT BE USED\n", CHAT_UNKNOWN_OWN, "3000."), t7_facts$prompts[2], fixed = TRUE) &&
+          t7_old$calls == 1L && identical(t7_old$last$type, "explain") && identical(t7_old$prompts[1], t7_facts$prompts[1]))
+  check("T7-2: 'I'll propose -99' after the analyst typed '-99 means missing' passes, and the value is proposed, not applied",
+        t7_typed$calls == 1L && identical(t7_typed$last$type, "set") &&
+          identical(shiny::isolate(field_slot(t7_typed$state, "missing_codes")$status), "proposed"))
+  check("T7-3: a reply stating a confirmed value that means missing passes, with nothing numeric typed",
+        t7_conf$calls == 1L && identical(t7_conf$last$type, "explain") &&
+          identical(shiny::isolate(field_value(t7_conf$state, "missing_codes")), "-99"))
+  check("T7-4: a reply naming a value waiting for Confirm passes",
+        t7_wait$calls == 1L && identical(t7_wait$last$type, "explain") &&
+          identical(shiny::isolate(field_slot(t7_wait$state, "missing_codes")$status), "proposed"))
+
   # T5 Part C: the report. The function on a state with a chart on the canvas, calls and a pressed button; then the canvas's download,
   #   with a key pasted for the session that a logged text carries, scrubbed from the file.
   t5_rep <- new.env()
@@ -11848,7 +11897,7 @@ if (run_fast) {
   check("T5-5: chaRt's own turn is registered by the canvas's server (state$chart_turn) and reached through chart_own(), the hook app.R gives the shared chat; once the dictionary is ready a message is chaRt's (here R answers 'animate it' with no call); before, a message that is no setup button is not (NULL: the interviewer answers it)",
         isTRUE(t5_turn$registered) && !is.null(t5_turn$own) && identical(t5_turn$said, ANIMATE_NONE) && is.null(t5_turn$not_ready) &&
           is.null(chart_own("x", shiny::reactiveValues(chart_turn = NULL), "you")) &&
-          grepl("mod_chat_server(\"chat\", state, APP_FIELDS, tool_facts, own = chart_own)", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE))
+          grepl("mod_chat_server(\"chat\", state, APP_FIELDS, tool_facts, own = chart_own, evidence = chart_chat_evidence)", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE))
 
   # The interviewer's facts: no row of the file, R's offers, and no weight or design applied.
   t5_facts_st <- t5_state()

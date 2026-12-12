@@ -138,6 +138,16 @@ chart_own <- function(message, state, who) {
   if (is.function(f)) f(message, who)
 }
 
+# What a number in the interviewer's reply may be (mod_chat_server(evidence =), T7; Kevin's ruling "Yours, not R's facts"): a
+#   field's value in use, a value proposed and waiting for Confirm, and what the analyst typed in the chat (analyst_words(), as the
+#   verbatim check reads it). Not FACTS, the prompt or the file: "order_id has 3000 distinct values" is refused. chaRt's own turn
+#   keeps its own checks.
+chart_chat_evidence <- function(state)
+  c(as.character(unlist(purrr::map(APP_FIELDS, function(f) {
+    s = field_slot(state, f$id)
+    list(field_value(state, f$id), if (identical(s$status, "proposed")) s$value)
+  }))), analyst_words(state))
+
 # ---- the tool controls' log ----------------------------------------------------------------
 
 # A button or dialog of the tool used: when, what, and a detail. The report prints it beside the decision log.

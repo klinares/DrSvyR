@@ -114,7 +114,8 @@ chat_prompt <- function(fields_txt, facts, last, message) {
 # What is wrong with a reply: an unknown type, a missing part, a field that does
 #   not exist, a set whose value fails R's check (field = its id, so the caller
 #   can say which field could not be filled), or a number not in the evidence.
-chat_problems <- function(obj, evidence, fields, state) {
+#   unknown begins the fault a number not in the evidence is sent back with.
+chat_problems <- function(obj, evidence, fields, state, unknown = CHAT_UNKNOWN_NUMBERS) {
   type = as.character(obj$type %||% "")[1]
   need = CHAT_TYPES[[type]]
   if (is.null(need) || !nzchar(type))
@@ -131,18 +132,24 @@ chat_problems <- function(obj, evidence, fields, state) {
     }
   }
   bad = unknown_numbers(paste(c(obj$text, if (type == "draft") obj$value), collapse = " "), evidence)
-  if (length(bad)) return(list(problem = paste0("These numbers are not in FIELDS or FACTS: ", paste(bad, collapse = ", "), ".")))
+  if (length(bad)) return(list(problem = paste0(unknown, paste(bad, collapse = ", "), ".")))
   list()
 }
+
+# The fault a number not in the evidence is sent back with: by default the
+#   evidence is the prompt, FIELDS, FACTS and the messages; a tool that passes
+#   mod_chat_server(evidence =) has its own, and CHAT_UNKNOWN_OWN says so.
+CHAT_UNKNOWN_NUMBERS <- "These numbers are not in FIELDS or FACTS: "
+CHAT_UNKNOWN_OWN <- "These numbers are not values the analyst typed, confirmed or has waiting for Confirm: "
 
 # One message: a call, and one retry naming what was wrong. A set refused twice
 #   becomes "could not fill this", for the analyst to fill by hand; any other
 #   second failure becomes cannot. ask(prompt, system_prompt) makes the call.
-chat_reply <- function(prompt, evidence, fields, state, ask, system_prompt = chat_system_prompt()) {
+chat_reply <- function(prompt, evidence, fields, state, ask, system_prompt = chat_system_prompt(), unknown = CHAT_UNKNOWN_NUMBERS) {
   one = function(p) {
     obj = tryCatch(ask(p, system_prompt), error = function(e) e)
     if (inherits(obj, "error")) return(list(problem = conditionMessage(obj), retry = FALSE))
-    c(list(obj = obj, retry = TRUE), chat_problems(obj, evidence, fields, state))
+    c(list(obj = obj, retry = TRUE), chat_problems(obj, evidence, fields, state, unknown))
   }
   r = one(prompt)
   if (is.null(r$problem)) return(r$obj)
@@ -256,7 +263,12 @@ mod_chat_ui <- function(id) {
 #   A message sent by pressing a suggestion (any text the chat has offered as
 #   one) is logged with who "suggestion", not "you": it is not the analyst's own
 #   words, and the verbatim check reads only "you".
-mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL) {
+# evidence, optional, is what a number in the interviewer's reply may be:
+#   NULL, the system prompt, FIELDS, FACTS, the last messages and this message,
+#   as before; a function, evidence(state) returns the values a reply's numbers
+#   must be found in, in place of all of those. The retry and "No usable reply"
+#   are the same either way.
+mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL, evidence = NULL) {
   moduleServer(id, function(input, output, session) {
     needs_key = is.null(ask)
     ask = ask %||% function(prompt, system_prompt) llm_json(prompt, system_prompt, key_in_force(session$token))
@@ -318,8 +330,11 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       system = chat_system_prompt()
       prompt = chat_prompt(ftxt, ftext, last, msg)
       state$chat_calls <- (state$chat_calls %||% 0L) + 1L
+      ev = if (is.function(evidence)) paste(as.character(unlist(evidence(state))), collapse = " ")
+           else paste(system, ftxt, ftext, last, msg)
+      unknown = if (is.function(evidence)) CHAT_UNKNOWN_OWN else CHAT_UNKNOWN_NUMBERS
       rep = withProgress(message = "The chat is answering", value = 0.5,
-                         chat_reply(prompt, paste(system, ftxt, ftext, last, msg), fields, state, ask, system))
+                         chat_reply(prompt, ev, fields, state, ask, system, unknown))
       state$chat_last <- rep
       if (identical(rep$type, "set")) {
         f = field_by_id(fields, rep$field)

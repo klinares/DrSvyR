@@ -206,10 +206,10 @@ replay = function(replies) {
     replies[[min(i, length(replies))]]
   }, count = function() i)
 }
-chat_drive = function(replies, setup = function(s) NULL, messages = "Hello") {
+chat_drive = function(replies, setup = function(s) NULL, messages = "Hello", evidence = NULL, server = mod_chat_server) {
   out = NULL
   ask = replay(replies)
-  testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = ask), {
+  testServer(server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = ask, evidence = evidence), {
     setup(state)
     session$flushReact()
     purrr::walk(messages, function(m) session$setInputs(chat_user_input = m))
@@ -279,6 +279,38 @@ ok("a set that fails twice is shown as 'could not fill' and nothing is written",
 d = chat_drive(list(list(type = "explain", text = "The file has 999 rows."), list(type = "explain", text = "Still 999.")))
 ok("a number not in the fields or facts is refused, and a second such reply becomes cannot",
    d$calls == 2L && identical(d$last$type, "cannot") && grepl("999", d$last$text))
+
+# mod_chat_server(evidence =), T7. With evidence NULL a reply's numbers are checked
+#   against the prompt, FIELDS, FACTS and the messages, as before: a count from
+#   FACTS and a number the analyst typed pass, 999 does not. The same check is run
+#   on a copy of chat.R whose default leaves FACTS out, and it must fail there.
+T7_ROWS = nrow(isolate(st_new()$files$example.csv))
+t7_default_ok = function(server) {
+  with_data = function(s) field_set(s, APP_FIELDS, "data", "example.csv")
+  a = chat_drive(list(list(type = "explain", text = paste("The file has", T7_ROWS, "rows."))), setup = with_data, server = server)
+  b = chat_drive(list(list(type = "explain", text = "4321 is not a column.")), messages = "Is 4321 a column?", server = server)
+  c = chat_drive(list(list(type = "explain", text = "The file has 999 rows."), list(type = "explain", text = "Still 999.")), server = server)
+  a$calls == 1L && identical(a$last$type, "explain") && b$calls == 1L && identical(b$last$type, "explain") &&
+    c$calls == 2L && identical(c$last$type, "cannot") && grepl("not in FIELDS or FACTS: 999", c$last$text, fixed = TRUE)
+}
+ok("with evidence NULL, a count from FACTS and a number the analyst typed pass, and 999 is refused, as before T7",
+   t7_default_ok(mod_chat_server))
+t7_broken = local({
+  e = new.env(parent = globalenv())
+  txt = paste(readLines("R/chat.R", warn = FALSE), collapse = "\n")
+  new = sub("else paste(system, ftxt, ftext, last, msg)", "else paste(system, ftxt, last, msg)", txt, fixed = TRUE)
+  if (identical(new, txt)) stop("The edit to chat.R changed nothing, so the test would prove nothing.", call. = FALSE)
+  eval(parse(text = new), envir = e)
+  e$mod_chat_server
+})
+ok("that check fails on a copy of chat.R whose default evidence leaves FACTS out", !t7_default_ok(t7_broken))
+d = chat_drive(list(list(type = "explain", text = paste("The file has", T7_ROWS, "rows."))),
+               setup = function(s) field_set(s, APP_FIELDS, "data", "example.csv"), evidence = function(s) character(0))
+ok("with an evidence function, a count only in FACTS is sent back once naming the fault, then becomes 'No usable reply'",
+   d$calls == 2L && identical(d$last$type, "cannot") && grepl("^No usable reply", d$last$text) &&
+     grepl(CHAT_UNKNOWN_OWN, last_prompt, fixed = TRUE) && grepl(CHAT_UNKNOWN_OWN, d$last$text, fixed = TRUE))
+d = chat_drive(list(list(type = "explain", text = "Use 4321.")), evidence = function(s) list("x", 4321))
+ok("with an evidence function, a number it returns passes", d$calls == 1L && identical(d$last$type, "explain"))
 
 d = chat_drive(list(list(type = "confirm", text = "Confirmed for you.", field = "weight")))
 ok("there is no reply type that confirms: a 'confirm' reply becomes cannot",

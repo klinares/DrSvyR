@@ -256,7 +256,7 @@ server <- function(input, output, session) {
   session$onSessionEnded(function() llm_clear_counters(session$token))
   mod_key_server("key", state)
   mod_fields_server("fields", state, APP_FIELDS)
-  mod_chat_server("chat", state, APP_FIELDS, tool_facts, own = chart_own)
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts, own = chart_own, evidence = chart_chat_evidence)
   mod_setup_server("setup", state)
   mod_data_server("data", state)
   mod_codebook_server("codebook", state)
