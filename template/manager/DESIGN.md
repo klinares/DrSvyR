@@ -363,3 +363,24 @@ own chart call. The manager's, Kevin's to overrule (full text in `phaseT5_prompt
    proposes no missing code, numeric column or row unit that R has not offered or the analyst
    has not typed; (three) it never says a weight or a design is applied, since chaRt applies
    none; (four) it does not interpret a chart or name a cause.
+
+## 16. A confirmed value stays applied while a proposal waits (T6, 2026-12-11)
+
+Kevin's ruling on question 1 of `answers_T5b.md`: "Yes, keep it applied." On a gated field, a
+value written over a confirmed one is a proposal and nothing more: until the analyst presses
+Confirm, `field_value()` returns the confirmed value. Confirm replaces it; a refused Confirm leaves
+it; `field_clear()` empties both. A proposal on a field with no confirmed value applies nothing, as
+before, and a stale confirmed value is still not used.
+
+- The slot keeps the confirmed value beside the proposal (`applied`). `field_basis()` and
+  `field_stale()` read the applied value of each need, so a proposal waiting on a need makes no
+  field stale; its Confirm does.
+- Setting the confirmed value again while another waits withdraws the proposal, logged as
+  withdrawn (the one new kind of log entry). No other way to withdraw.
+- The card says the value in use and the value waiting; the chat's FIELDS block and
+  `field_next()` count the field as applied.
+- Contract rule 13: a proposal over a confirmed value leaves it applied until Confirm, and a
+  refused Confirm leaves it too.
+
+A tool that relied on a proposal un-applying a value must be read for what it now shows and
+computes between a proposal and its Confirm (`phaseT6_report.md`).

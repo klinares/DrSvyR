@@ -47,7 +47,7 @@ ok("the classification banner is first, and the tool's stylesheet follows the sh
 
 source("tests/contract.R")
 res = contract_run(".")
-ok("the contract test passes on the template: all twelve rules", nrow(res) == 12L && all(res$ok))
+ok("the contract test passes on the template: all thirteen rules", nrow(res) == 13L && all(res$ok))
 
 # ---- 3. each rule fails when it is broken ---------------------------------------------------
 
@@ -145,6 +145,11 @@ ok("rule 12 fails when a text chat_send() sends is not recorded as offered",
    fails(broken("R/chat.R", sub1('      offer(pending)', '      invisible(pending)')), "12"))
 ok("rule 12 fails when the verbatim check counts a pressed suggestion as the analyst's words",
    fails(broken("R/fields.R", sub1('function(m) identical(m$who, "you")', 'function(m) m$who %in% c("you", "suggestion")')), "12"))
+ok("rule 13 fails when a proposal over a confirmed value takes it out of use",
+   fails(broken("R/fields.R", sub1(' else if (identical(s$status, "proposed")) s$applied', '')), "13"))
+ok("rule 13 fails when a refused Confirm drops the confirmed value",
+   fails(broken("R/fields.R", sub1('  if (length(problems)) return(problems)\n  slots = state$fields\n  slots[[id]]$status = "confirmed"',
+                                   '  if (length(problems)) { slots = state$fields; slots[[id]]$applied = NULL; state$fields <- slots; return(problems) }\n  slots = state$fields\n  slots[[id]]$status = "confirmed"')), "13"))
 
 # ---- 4. the engine --------------------------------------------------------------------------
 
@@ -523,6 +528,56 @@ isolate({
 
 ok("call_name() reads a call whose function is itself a call, such as purrr::map(...)(...)",
    identical(call_name(quote(purrr::partial(f)(x))), "") && identical(call_name(quote(bslib::page_navbar(x))), "page_navbar"))
+
+# T6: a confirmed value stays applied while a proposal over it waits.
+T6F = list(
+  list(id = "a", card = "c", label = "A", ask = "A?", type = "choice", choices = function(state) c("a1", "a2"),
+       check = function(value, state) NULL, gated = TRUE, needs = character(0), required = TRUE),
+  list(id = "b", card = "c", label = "B", ask = "B?", type = "choice", choices = function(state) c("b1", "b2"),
+       check = function(value, state) if (isTRUE(state$refuse_b)) "Refused for the test.", gated = TRUE, needs = "a", required = TRUE))
+isolate({
+  s = reactiveValues(fields = fields_init(T6F), log = list(), chat_log = list(), refuse_b = FALSE)
+  field_set(s, T6F, "a", "a1"); field_confirm(s, T6F, "a")
+  field_set(s, T6F, "b", "b1"); field_confirm(s, T6F, "b")
+  field_set(s, T6F, "b", "b2")
+  ok("T6: a proposal over a confirmed value leaves it applied; the field counts as applied and is not next",
+     identical(field_value(s, "b"), "b1") && identical(field_slot(s, "b")$status, "proposed") &&
+       is.null(field_next(T6F, s)) && identical(card_state("c", T6F, s), "proposed"))
+  h = as.character(field_ui(NS("f"), T6F[[2]], s))
+  ok("T6: the card says the value in use and the value waiting for Confirm",
+     grepl("In use (set by you): b1. Waiting for your Confirm, proposed by you: b2.", h, fixed = TRUE) && grepl("f-confirm_b", h))
+  ok("T6: the chat's fields block names the applied value and says a proposal waits",
+     grepl("b: B .*applied: b1; a proposal by analyst waits for Confirm: b2", fields_block(T6F, s)))
+  s$refuse_b <- TRUE
+  ok("T6 item 2: a refused Confirm leaves the confirmed value applied", length(field_confirm(s, T6F, "b")) == 1L &&
+       identical(field_value(s, "b"), "b1") && identical(field_slot(s, "b")$status, "proposed"))
+  s$refuse_b <- FALSE
+  ok("T6 item 2: Confirm makes the proposal the applied value and drops the old one",
+     !length(field_confirm(s, T6F, "b")) && identical(field_value(s, "b"), "b2") && is.null(field_slot(s, "b")$applied))
+  field_set(s, T6F, "a", "a2")
+  ok("T6 item 4: a proposal waiting on a need does not make the field that needs it stale",
+     identical(field_value(s, "a"), "a1") && identical(field_value(s, "b"), "b2") && !field_stale(T6F[[2]], s) &&
+       identical(field_basis(T6F[[2]], s), list(a = "a1")))
+  field_confirm(s, T6F, "a")
+  ok("T6 item 4: the need's Confirm does: the dependent goes stale and is not used",
+     identical(field_value(s, "a"), "a2") && field_stale(T6F[[2]], s) && is.null(field_value(s, "b")) &&
+       identical(field_next(T6F, s)$id, "b"))
+  field_set(s, T6F, "b", "b1")
+  ok("T6: a stale confirmed value is not used beside a new proposal", is.null(field_value(s, "b")))
+  field_set(s, T6F, "a", "a1")
+  n0 = length(s$log)
+  p = field_set(s, T6F, "a", "a2")
+  ok("T6 item 5: setting the applied value again withdraws the proposal; the applied value stays; it is logged as withdrawn",
+     !length(p) && identical(attr(p, "note"), PROPOSAL_WITHDRAWN) && identical(field_slot(s, "a")$status, "confirmed") &&
+       identical(field_value(s, "a"), "a2") && is.null(field_slot(s, "a")$applied) && length(s$log) == n0 + 1L &&
+       startsWith(utils::tail(s$log, 1)[[1]]$event, "withdrawn") && identical(utils::tail(s$log, 1)[[1]]$value, "a1"))
+  ok("T6 item 5: with nothing waiting, the same value again is still only already applied",
+     identical(attr(field_set(s, T6F, "a", "a2"), "note"), ALREADY_APPLIED) && length(s$log) == n0 + 1L)
+  field_set(s, T6F, "a", "a1")
+  ok("T6 item 3: field_clear() empties both the proposal and the value in use",
+     isTRUE(field_clear(s, T6F, "a", "a test")) && is.null(field_value(s, "a")) && is.null(field_slot(s, "a")$applied) &&
+       identical(field_slot(s, "a")$status, "empty"))
+})
 
 # Item 7: the contract test states its one limit.
 ok("tests/contract.R states that it cannot prove the computing code uses only applied values",
