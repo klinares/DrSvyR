@@ -11749,6 +11749,44 @@ if (run_fast) {
         isTRUE(t5_dict$applied) && isTRUE(t5_dict$stale) && grepl("Apply them to this file", t5_dict$card, fixed = TRUE) &&
           grepl("are not applied to this one: -99.", t5_dict$card, fixed = TRUE) && isTRUE(t5_dict$reapplied) && isTRUE(t5_dict$same_kept))
 
+  # T5 Part C: the report. The function on a state with a chart on the canvas, calls and a pressed button; then the canvas's download,
+  #   with a key pasted for the session that a logged text carries, scrubbed from the file.
+  t5_rep <- new.env()
+  t5_rs <- t5_state()
+  t5_rs$codebook <- utils::modifyList(t5_o$codebook, list(row_is = "one order"))
+  shiny::isolate({
+    t5_rs$upload = list(path = t5_orders, name = "orders.csv", md5 = unname(tools::md5sum(t5_orders)))
+    field_set(t5_rs, APP_FIELDS, "file", chart_upload_value(t5_rs$upload)); field_confirm(t5_rs, APP_FIELDS, "file")
+    field_set(t5_rs, APP_FIELDS, "row_unit", "one order", by = "analyst")
+    t5_rs$charts = list(c1 = list(id = "c1", spec = list(title = "Revenue by region"))); t5_rs$canvas = c("c1", "t1")
+    t5_rs$calls = tibble::tibble(call = c("suggest", "headline"), hash = "h", chars = 10, tokens_in = c(1000, 500), tokens_cached = c(0, 2000),
+                                 tokens_out = c(300, 100), seconds = 1, repair = c(FALSE, TRUE), ok = TRUE)
+    t5_rs$chat_calls = 2L
+    chart_control_log(t5_rs, "Write headlines")
+  })
+  t5_rep$file <- tempfile(fileext = ".html")
+  chart_report(t5_rep$file, shiny::isolate(shiny::reactiveValuesToList(t5_rs)), function(id) list(text = "West leads", by = "model"))
+  t5_rep$html <- paste(readLines(t5_rep$file, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+  t5_rep$text <- gsub("[ \n]+", " ", gsub("<[^>]+>", " ", t5_rep$html))
+  shiny::testServer(mod_explore_server, args = list(state = t5_rs, ask = function(...) stop("no call is expected here")), {
+    assign(session$token, "sk-ant-T5PARTC-not-a-key", envir = .app_keys)
+    chart_control_log(t5_rs, "Suggest charts", "sk-ant-T5PARTC-not-a-key")
+    t5_rep$download <- paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+    rm(list = session$token, envir = .app_keys)
+  })
+  check("T5-10: the report holds the file's name and shape, the fields and who set them, the charts on the canvas by title with who wrote each headline, the calls by kind with the setup chat's counted and the cost at the profile's prices, the decision log with the buttons pressed, and the limits from www/methodology.md; no cell of the file and no office skill's text",
+        all(purrr::map_lgl(c("orders.csv: 3,000 rows and 22 columns", "What one row is one order proposed, not applied the analyst", "Data file orders.csv (",
+                             "Revenue by region West leads the model, checked", "Model calls this session: 4, 2 of them the setup chat's",
+                             "Write headlines analyst no pressed", "What chaRt will not do, and why", "What to check yourself", "headline 1 500 2000 100 1"),
+                           grepl, x = t5_rep$text, fixed = TRUE)) &&
+          grepl(sprintf("cost about $%.4f", (1500 * 2 + 2000 * 0.10 + 400 * 10) / 1e6), t5_rep$text, fixed = TRUE) &&
+          !any(purrr::map_lgl(c("Spokane", "Sherbrooke", "Cable G7", "Software B2"), grepl, x = t5_rep$html, fixed = TRUE)) &&
+          !grepl("<h2>Charts on the canvas</h2>.*t1", t5_rep$html))
+  check("T5-11: the canvas's Download the report gives the report, logs the press, and scrubs the session's pasted key from it",
+        grepl("Download the report", paste(as.character(mod_explore_ui("explore")), collapse = ""), fixed = TRUE) &&
+          grepl("chaRt report,", t5_rep$download, fixed = TRUE) && grepl("Download the report", t5_rep$download, fixed = TRUE) &&
+          !grepl("T5PARTC", t5_rep$download, fixed = TRUE) && grepl("[key]", t5_rep$download, fixed = TRUE))
+
   # The own turn and the buttons the analyst presses.
   t5_turn <- new.env()
   t5_ts <- t5_state()

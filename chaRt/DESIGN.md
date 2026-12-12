@@ -253,14 +253,17 @@ Kept few on purpose.
 | Path | Holds |
 |---|---|
 | `app.R` | Settings, profiles, package check, layout, server |
-| `R/llm.R` | From QuestionR: the session key, the call, JSON repair, retry, ping, the key box |
+| `R/shell.R` `R/fields.R` `R/chat.R` `R/llm.R` `R/report.R` | The DrSvyR engine (T5, §21), shared with `template/` and changed there first |
+| `R/fields_chart.R` | The four gated fields (§21) |
+| `R/model_chart.R` | chaRt's own calls: the session key, the call, JSON repair, retry, ping (was `R/llm.R` before T5) |
+| `R/report_chart.R` | The report's sections (§21) |
 | `R/reflexes.R` | From QuestionR: the parser and the prompt assembly |
 | `R/data.R` | Read the file, profile it, build and read `codebook.yaml` |
 | `R/spec.R` | The spec: validate, lint, plot, table, code |
 | `R/theme.R` | The typeface, the styles, `chart_theme()` and the palettes. Replaced at work |
-| `R/ui.R` | The tabs, the gallery, the chat, the report page |
-| `report.qmd` | The report template |
-| `www/reflexes/` | The reflex files |
+| `R/ui.R` | The pages, the cards, the canvas, the dashboard and codebook writers |
+| `www/chart_calls/` | The reflex files of chaRt's own calls (§9; `www/reflexes/` before T5) |
+| `www/reflexes/` | The chat's: `interviewer.md` (shared) and `chart.md` |
 | `tests/smoke.R` | No model calls. Loads the app, draws every family on the gold datasets, runs the lint |
 | `tests/llm_check.R` | Live calls, at home |
 | `build/convert_skill.R` | §11 |
@@ -466,3 +469,34 @@ The lead's review of Part A added three things, each found by a hostile code tha
 **What may leave the machine** is said on Start here, above the Methodology text and in the README, and limited by `APP_DESIGN_IMAGES` (`"all"` by default, `"aggregated"`, `"none"`). **Skills** are `www/skills/*.md` and the files of `APP_SKILLS_DIR`: title, version and Intent are read, a file of more than 120 lines is refused with a sentence; an office skill's text goes to the model and is held in no record, log, report or export.
 
 **What carries a design:** the export writes the picture at 300 dpi (with the marking's bands), the SVG, the plotted table as a CSV beside `charts.R` (the marking its first line) and the design's code in `charts.R` with the libraries, the table read back, and the facts, words, tokens and palette it is given, so that it runs alone; the page shows the design without its own title and caption. **When a design can have tooltips** is decided mechanically (`design_interactive_ok()`): it is one ggplot, and every layer of marks is a column, bar, point or tile that ggiraph has a twin for and is drawn from its data as it is (not a line, a count, a bin or a fitted curve); `design_widget()` then makes each such layer again with its twin, a tooltip written from the layer's own data and an id, builds it and compares rows and positions with the design's own build. Anything else is shown as the picture, with the standard interactive view offered and labelled as such.
+
+## 21. T5: chaRt on the DrSvyR engine (2026-12-11)
+
+The contract is `template/manager/DESIGN.md`, sections 4 to 6 and 15; the rulings are in
+`template/manager/answers_T5a.md` and `answers_T5b.md`. What it adds here:
+
+- **The shared files** (`R/shell.R`, `R/fields.R`, `R/chat.R`, `R/llm.R`, `R/report.R`,
+  `www/drsvyr.css`, `www/reflexes/interviewer.md`, `tests/contract.R`) are copies of `template/`'s,
+  checked byte for byte by the contract test (T5-1). chaRt's former `R/llm.R` is `R/model_chart.R`
+  with a `chart_` prefix where a name met the engine's; its twelve reflex files are in
+  `www/chart_calls/`.
+- **`R/fields_chart.R`**: four gated fields. `file` is set and confirmed by the upload only; its value
+  is the name and the first eight characters of the file's MD5, so another file of the same name is
+  another value. `missing_codes` needs `file`: codes confirmed for one file are out of date for the
+  next, are not applied to it, and the file card offers "Apply them to this file" (one press sets and
+  confirms them again as the analyst's). `as_numbers` applies only to a sheet. `row_unit` gates the
+  charts. The chat may propose a code only when R flagged it or the analyst typed it, and a row only
+  when R offered it or the analyst typed it. The reader reads the file with applied values only, and
+  waits while a value is proposed. A saved `data_dictionary.yaml` whose codes the field refuses is
+  not applied, and the card and the chat say why.
+- **One chat**: the shared interviewer until what one row is is confirmed, then chaRt's own turn
+  (`chart_own()`, registered as `state$chart_turn`). Its subject is `www/reflexes/chart.md`.
+- **`R/report_chart.R`**: the report, `chart_report()`, on the shared `report_html()`: the file and
+  its shape, the fields and who set them, the charts on the canvas by title with who wrote each
+  headline (`made$shown`), the calls by kind with tokens and, when the profile has `prices`, the
+  cost of chaRt's own calls (the setup chat's are counted; their tokens are not recorded), the
+  decision log with the buttons pressed (`state$controls`), and the limits (the two sections of
+  `www/methodology.md` that say them). No row and no skill text goes in it; the session's key is
+  scrubbed. "Download the report" is on the canvas's bar and is itself logged.
+- **`tests/reference.R`**: every number R computed before the conversion (`tests/reference.rds`),
+  rebuilt and compared at each run (T5-2).

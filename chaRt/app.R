@@ -58,11 +58,14 @@ APP_DEFAULT_PROFILE <- "home"
 #     api              "anthropic" or "openai" (the OpenAI style)
 #     base_url, id     where it is called and what the endpoint names it
 #     reasoning_effort optional, "low", "medium" or "high"; sent only when set
+#     prices           optional, US dollars per million tokens: input, cached (read from the prompt cache) and output; the
+#                      report gives a cost only when they are set. home: Anthropic's list prices for the model in November 2026.
 #     max_tokens_name  optional, openai style only: "max_tokens" for an endpoint that wants
 #                      the older name for the reply limit (ellmer sends max_completion_tokens)
 #   work: placeholders in angle brackets, to be filled in at work (see README.md).
 APP_PROFILES <- list(
-  home = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-5-5"),
+  home = list(api = "anthropic", base_url = "https://api.anthropic.com/v1", id = "claude-sonnet-5-5",
+              prices = list(input = 2, cached = 0.10, output = 10)),
   work = list(api = "openai", base_url = "<work base url>", id = "<Sonnet 5.5 id at work>"))
 
 APP_PROFILE <- local({

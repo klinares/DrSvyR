@@ -1338,6 +1338,7 @@ mod_explore_ui <- function(id) {
                                    `data-working` = WORKING_WORDS[["suggest"]]),
                       actionButton(ns("write_headlines"), "Write headlines", class = "btn-sm btn-outline-primary chart-call",
                                    `data-working` = WORKING_WORDS[["headlines"]]),
+                      downloadButton(ns("report"), "Download the report", class = "btn-sm btn-outline-secondary"),
                       working_line()),
              uiOutput(ns("gate")), uiOutput(ns("boxes")), uiOutput(ns("bar")), uiOutput(ns("cards")), uiOutput(ns("foot"))),
     tags$style(HTML(EXPLORE_CSS)),
@@ -2241,6 +2242,16 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
         tags$p(id = ns("dash_build_busy"), class = "text-muted small", style = "display:none; margin-top:0.25rem;",
                paste0(WORKING_WORDS[["dashboard"]], ". With interactive or animated charts this can take a few minutes; the page stays as it is until it is done.")))
     })
+    # The report (T5 Part C, R/report_chart.R): the record of the session, not the product (the dashboard zip is); the headline each
+    #   chart shows and who wrote it come from the cards (made$shown), and the session's key is scrubbed from the file.
+    output$report = downloadHandler(
+      filename = function() paste0("chaRt_report_", format(Sys.time(), "%Y%m%d_%H%M"), ".html"),
+      content = function(file) {
+        chart_control_log(state, "Download the report")
+        chart_report(file, isolate(reactiveValuesToList(state)), function(id) if (!is.null(made$shown[[id]])) isolate(made$shown[[id]]()),
+                     key = llm_session_key())
+      })
+
     output$dash_download = downloadHandler(
       filename = function() isolate(dash_result())$name %||% "dashboard.zip",
       content = function(file) file.copy(isolate(dash_result())$zip, file, overwrite = TRUE))

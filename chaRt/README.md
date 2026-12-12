@@ -11,15 +11,24 @@ survey microdata.
 
 ## The five-minute path
 
-1. **Start here.** Paste an API key into the key box and press "Use this key". "Check the
-   connection" makes one very small call to confirm that it works.
-2. **Data.** Choose the file. chaRt reads it, guesses a type and a role for each column and shows
-   them in the data dictionary. Correct what is wrong, say what one row is (for example "one
-   order"), and list any values that mean missing (for example `-99`), then press "Read again". The
-   "Summary statistics" section under the dictionary needs no key and no model.
-3. **Ask.** On Explore, press "Label the columns" in the chat (one model call that writes a label
-   for every column, marked "AI guess"). Then type a question ("How has revenue changed by
-   region?") or press "Suggest charts". A chart is drawn for each answer and added to the canvas.
+There are three pages, Start here, Charts and Methodology, and one chat docked on the right of
+every page (the DrSvyR engine, `template/manager/DESIGN.md`).
+
+1. **Start here.** Paste an API key into the key box and press "Use this key and check it". The
+   check asks the endpoint for its list of models; no prompt is sent.
+2. **Charts: the file.** Choose the file on the Data file card. chaRt reads it and shows what it
+   read. Three values decide how the file is read and what a chart describes, and each is proposed
+   first and applied only when you press Confirm on its card: the values that mean missing (R
+   names those that look like codes, such as `-99`; the chat may propose one only when R flagged it
+   or you typed it), the text columns of an Excel sheet to read as numbers, and what one row is
+   ("one order"; "not known" is an answer). Values confirmed for one file are shown as out of date
+   when another file is read, and are applied to it only when you press "Apply them to this file".
+   The chat asks for each in turn; you can also fill them in on the cards. The "Summary statistics"
+   section under the dictionary needs no key and no model.
+3. **Ask.** Once what one row is is confirmed, the same chat is chaRt's: press "Label the columns"
+   (one model call that writes a label for every column, marked "AI guess"), type a question ("How
+   has revenue changed by region?"), or press "Suggest charts" on the canvas's bar. A chart is drawn
+   for each answer and added to the canvas.
 4. **Choose.** Click a chart to select it and change it in words ("sort by value", "make it a
    line"). "Style" sets one of seven styles (Clean, Minimal, Magazine, Data desk, Newspaper, Dark, Briefing: an off-white ground, a hairline grid across the chart, condensed upper-case titles, one deep blue and slate greys) and
    the palettes for every chart. In every style a highlight is the style's accent against its slate grey, and R never colours the largest bar by itself. Beyond bars, lines, scatters, histograms, boxes and heatmaps there are a
@@ -44,6 +53,14 @@ survey microdata.
    and of every frame of an animated chart, and a first line `# <marking>` in `charts.R`, the dictionary and
    each CSV (a program that reads a CSV must skip that one line: `readr::read_csv(file, skip = 1)`).
    The marking is yours to state: the app does not judge or change it, and it is never sent to the model.
+
+6. **The report.** "Download the report" on the canvas's bar writes one HTML file, the record of the
+   session: the file's name and shape, each of the three values and who set it, the charts on the
+   canvas by title with who wrote each headline (R, the model after its checks, or you), the model
+   calls by kind with their tokens and, at the profile's prices, their cost, the decision log (every
+   value proposed, refused or confirmed, and every button pressed) and the limits. It holds no row
+   of the file and no office skill's text, and the session's key is scrubbed from it. The dashboard
+   zip is the product; the report is the record.
 
 The Methodology page says how a chart is chosen and drawn and where each rule comes from.
 
@@ -224,14 +241,19 @@ the tests do not need. Check 7b-11 reads one invented-data reply from `tests/rep
 | `R/data.R` | Reading a file, the data dictionary, summary statistics |
 | `R/spec.R` | The chart spec, its checks, the ggplot, the interactive version (ggiraph), the R code of a chart, the frames of an animated chart |
 | `R/theme.R` | The typefaces, the seven styles, the palettes, the one chart device |
-| `R/llm.R` | The session key, the model call, JSON repair, the connection check |
+| `R/shell.R`, `R/fields.R`, `R/chat.R`, `R/llm.R`, `R/report.R` | The DrSvyR engine, shared: the same bytes as in `template/`, changed there first (the pages, the fields and their cards, the chat, the key box, the report). Not edited here |
+| `R/fields_chart.R` | chaRt's four fields (the file, values that mean missing, text columns read as numbers, what one row is), the tool's name and tab, the control log |
+| `R/model_chart.R` | chaRt's own model calls: the session key, the call, JSON repair, retry, the connection check |
 | `R/reflexes.R` | The prompts and the model calls (labels, chat, headlines, design) with their number and word checks, the design skills |
-| `R/ui.R` | Every page, the canvas, the dashboard and codebook writers |
-| `www/reflexes/` | The rules the model is given, one markdown file per topic, written outside this repository |
+| `R/report_chart.R` | The report: the sections chaRt gives the shared `report_html()` |
+| `R/ui.R` | Every page, the cards, the canvas, the dashboard and codebook writers |
+| `www/chart_calls/` | The rules chaRt's own calls give the model, one markdown file per topic, written outside this repository |
+| `www/reflexes/` | The chat's rules: `interviewer.md` (shared) and `chart.md` (chaRt's subject) |
+| `www/drsvyr.css`, `www/chart.css` | The engine's styles (shared) and chaRt's own, under `.app-tool-chart` |
 | `www/fonts/` | Inter, Source Serif 4 and Barlow Condensed (SemiBold and Bold: the Briefing style's titles), under the SIL Open Font License |
 | `www/methodology.md` | The text of the Methodology page |
 | `probe/app.R` | The probe |
-| `tests/` | `smoke.R` and the files it needs: the gold specs and their gallery, the live check, the motion and theme helpers, the sample file `tests/data/orders.csv`. Not deployed |
+| `tests/` | `smoke.R` and the files it needs (`contract.R`, the engine's test, shared; `reference.R` and `reference.rds`, every number R computed before chaRt moved onto the engine): the gold specs and their gallery, the live check, the motion and theme helpers, the sample file `tests/data/orders.csv`. Not deployed |
 | `DESIGN.md`, `STATUS.md` | The design, and where the build stands |
 
 ## Backlog
