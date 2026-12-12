@@ -11609,9 +11609,9 @@ if (run_fast) {
   t5_ct <- new.env()
   sys.source(file.path("tests", "contract.R"), envir = t5_ct)
   t5_contract <- tryCatch(t5_ct$contract_check("."), error = function(e) NULL)
-  check(paste0("T5-1: the DrSvyR contract test passes on chaRt, all twelve rules",
+  check(paste0("T5-1: the DrSvyR contract test passes on chaRt, all thirteen rules",
                if (!is.null(t5_contract) && !all(t5_contract$ok)) paste0(" (failing: ", paste(t5_contract$rule[!t5_contract$ok], collapse = ", "), ")")),
-        !is.null(t5_contract) && nrow(t5_contract) == 12L && all(t5_contract$ok))
+        !is.null(t5_contract) && nrow(t5_contract) == 13L && all(t5_contract$ok))
 
   t5_ref <- new.env()
   sys.source(file.path("tests", "reference.R"), envir = t5_ref)
@@ -11748,6 +11748,49 @@ if (run_fast) {
   check("T5-9: values that mean missing confirmed for one file are out of date once another is read (missing_codes needs file; the file field holds the name and the start of the MD5, so a file of the same name counts): not applied, the file read without them, the card stale with 'Apply them to this file', and one press applies them again as the analyst's; the same file read again keeps them (T5 answers, ruling 3)",
         isTRUE(t5_dict$applied) && isTRUE(t5_dict$stale) && grepl("Apply them to this file", t5_dict$card, fixed = TRUE) &&
           grepl("are not applied to this one: -99.", t5_dict$card, fixed = TRUE) && isTRUE(t5_dict$reapplied) && isTRUE(t5_dict$same_kept))
+
+  # T6 (Kevin's ruling on T5 answers, question 1): while a proposal waits over a confirmed value, the confirmed value is the one
+  #   applied, so Read again, another sheet and another upload read with it; another file still makes it out of date (ruling 3).
+  t6_read <- new.env()
+  t6_book <- d11_write(list(A = data.frame(x = c("1", "-99", "..", "4"), y = c("a", "b", "c", "d")),
+                            B = data.frame(x = c("-99", "..", "7", "8"), y = c("e", "f", "g", "h"))), "t6_two.xlsx")
+  t6_s <- t5_state()
+  t6_s$data <- NULL; t6_s$codebook <- NULL; t6_s$problems <- NULL; t6_s$profile <- NULL; t6_s$path <- NULL
+  shiny::testServer(mod_data_server, args = list(state = t6_s), {
+    session$setInputs(file = data.frame(name = "t6_two.xlsx", size = file.size(t6_book), type = "application/octet-stream", datapath = t6_book))
+    field_set(t6_s, APP_FIELDS, "missing_codes", "-99", by = "analyst"); field_confirm(t6_s, APP_FIELDS, "missing_codes"); session$flushReact()
+    field_set(t6_s, APP_FIELDS, "missing_codes", c("-99", ".."), by = "analyst"); session$flushReact()
+    t6_read$waiting <- identical(field_value(t6_s, "missing_codes"), "-99") && identical(field_slot(t6_s, "missing_codes")$status, "proposed") &&
+      identical(missing_codes(t6_s$codebook), "-99")
+    session$setInputs(reread = 1)
+    t6_read$reread <- identical(missing_codes(t6_s$codebook), "-99") &&
+      isTRUE(all.equal(t6_s$data, reread_data(t6_book, "t6_two.xlsx", "-99", excel = t6_s$excel$opts)$read$data))
+    session$setInputs(sheet = "B")
+    t6_read$sheet <- identical(t6_s$excel$opts$sheet, "B") && identical(missing_codes(t6_s$codebook), "-99") &&
+      isTRUE(all.equal(t6_s$data, reread_data(t6_book, "t6_two.xlsx", "-99", excel = list(sheet = "B"))$read$data))
+    field_confirm(t6_s, APP_FIELDS, "missing_codes"); session$flushReact()
+    t6_read$confirmed <- identical(missing_codes(t6_s$codebook), c("-99", ".."))
+    field_set(t6_s, APP_FIELDS, "missing_codes", "-99", by = "analyst"); session$flushReact()
+    session$setInputs(file = data.frame(name = "orders.csv", size = file.size(t5_orders), type = "text/csv", datapath = t5_orders))
+    t6_read$upload <- is.null(field_value(t6_s, "missing_codes")) && identical(missing_codes(t6_s$codebook), character(0)) &&
+      isTRUE(all.equal(t6_s$data, reread_data(t5_orders, "orders.csv", character(0))$read$data))
+  })
+  check("T6-1: while a proposal on the values that mean missing waits over confirmed ones, the confirmed ones are applied: Read again and another sheet read with them, and Confirm reads with the proposal; another upload during a proposal reads without either, the old values out of date (T5 ruling 3 stands)",
+        isTRUE(t6_read$waiting) && isTRUE(t6_read$reread) && isTRUE(t6_read$sheet) && isTRUE(t6_read$confirmed) && isTRUE(t6_read$upload))
+  t6_rep <- local({
+    st = t5_state()
+    shiny::isolate({
+      st$upload = list(path = t5_orders, name = "orders.csv", md5 = unname(tools::md5sum(t5_orders)))
+      field_set(st, APP_FIELDS, "file", chart_upload_value(st$upload)); field_confirm(st, APP_FIELDS, "file")
+      field_set(st, APP_FIELDS, "row_unit", "one order", by = "analyst"); field_confirm(st, APP_FIELDS, "row_unit")
+      field_set(st, APP_FIELDS, "row_unit", "one customer", by = "analyst")
+      list(row = field_value(st, "row_unit"), tab = chart_report_fields(st))
+    })
+  })
+  check("T6-2: a row unit proposed over a confirmed one leaves the confirmed one applied, and the report's field table counts it as confirmed and names the proposal",
+        identical(t6_rep$row, "one order") &&
+          identical(unlist(t6_rep$tab[t6_rep$tab$Field == "What one row is", c("Value", "Status", "Set by")], use.names = FALSE),
+                    c("one order", "confirmed; a proposal waits for Confirm: one customer", "the analyst")))
 
   # T5 Part C: the report. The function on a state with a chart on the canvas, calls and a pressed button; then the canvas's download,
   #   with a key pasted for the session that a logged text carries, scrubbed from the file.

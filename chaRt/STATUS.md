@@ -1,6 +1,6 @@
 # chaRt: status
 
-On the DrSvyR engine (phase T5, branch `template-engine`, 2026-12-11), after version 1.0 (tag
+On the DrSvyR engine (phases T5 and T6, branch `template-engine`, 2026-12-11), after version 1.0 (tag
 `chart-v1.0`, 2026-11-27). Not pushed. Built and tested at home on R 4.6.1 under Windows 11. No smoke
 test makes a model call.
 
@@ -27,14 +27,16 @@ before the move onto the engine is rebuilt identically at each run (`tests/refer
 - **The report** ("Download the report" on the canvas's bar): the record of the session, on the
   shared `report_html()`. No row, no skill text; the key scrubbed. The export zip is the product.
 
-**A gap, waiting for Kevin** (T5 answers, ruling 1): when the chat proposes a value over one already
-confirmed, the shared `field_value()` no longer returns the confirmed one, so chaRt's reader waits
-(it does not read the file again) until the proposal is confirmed or cleared. Nothing in the shared
-`fields.R` was changed for it, and no other workaround was added.
+**A proposal over a confirmed value** (phase T6, Kevin's ruling "Yes, keep it applied"): the
+confirmed value stays applied until Confirm replaces it. Read again, another sheet and another
+upload during a pending proposal on the missing values, the numeric columns or the row unit use the
+confirmed value (T6-1, T6-2); another file still puts the old missing values out of date until
+"Apply them to this file". The reader's own wait for a pending proposal (T5's gap) is removed.
 
 ## Test counts
 
-- Phase T5 Part C (this branch): `[fast] 689 of 689 checks passed.` `[heavy] 35 of 35 checks passed.`
+- Phase T6 (this branch): `[fast] 691 of 691 checks passed.` `[heavy] 35 of 35 checks passed.`
+- Phase T5 Part C: `[fast] 689 of 689 checks passed.` `[heavy] 35 of 35 checks passed.`
 - Part B (commit 129832d): `[fast] 685 of 685` `[heavy] 35 of 35`. Version 1.0: 678 and 35; its
   mutation scripts are in the history at commit 6e0122e (`git show 6e0122e:chaRt/STATUS.md`).
 

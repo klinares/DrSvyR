@@ -366,10 +366,8 @@ mod_data_server <- function(id, state) {
       cb = isolate(state$codebook)
       now = list(codes = applied_missing(state), numbers = applied_numbers(state))
       if (is.null(u) || is.null(cb)) return()
-      # A new value proposed over a confirmed one un-applies it (field_value() is NULL until Confirm); the file is not read
-      #   in between, so the data stays as read with the last confirmed values until the proposal is confirmed.
-      if (any(purrr::map_lgl(c("missing_codes", "as_numbers"), function(id) identical(field_slot(state, id)$status, "proposed")))) return()
-      was = list(codes = missing_codes(cb), numbers = isolate(state$excel)$opts$numbers)
+      # A new value proposed over a confirmed one leaves the confirmed one applied (T6), so nothing here changes until Confirm.
+      was =list(codes = missing_codes(cb), numbers = isolate(state$excel)$opts$numbers)
       if (setequal(now$codes, was$codes) && (is.null(isolate(state$excel)) || setequal(now$numbers, was$numbers %||% character(0)))) return()
       if (!is_text1(isolate(state$path)) || !file.exists(isolate(state$path)))
         return(chat_tell(state, "The file is no longer there to read again. Choose it again on the Charts tab."))
