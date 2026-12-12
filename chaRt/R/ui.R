@@ -367,7 +367,7 @@ mod_data_server <- function(id, state) {
       now = list(codes = applied_missing(state), numbers = applied_numbers(state))
       if (is.null(u) || is.null(cb)) return()
       # A new value proposed over a confirmed one leaves the confirmed one applied (T6), so nothing here changes until Confirm.
-      was =list(codes = missing_codes(cb), numbers = isolate(state$excel)$opts$numbers)
+      was = list(codes = missing_codes(cb), numbers = isolate(state$excel)$opts$numbers)
       if (setequal(now$codes, was$codes) && (is.null(isolate(state$excel)) || setequal(now$numbers, was$numbers %||% character(0)))) return()
       if (!is_text1(isolate(state$path)) || !file.exists(isolate(state$path)))
         return(chat_tell(state, "The file is no longer there to read again. Choose it again on the Charts tab."))

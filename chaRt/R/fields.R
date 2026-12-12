@@ -25,7 +25,10 @@ FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs"
 #   function(state), TRUE when the field is asked for now (one that belongs to
 #   one choice of another field, say). A field that does not apply is not asked,
 #   cannot be set and does not count on its card; a field should not need one
-#   that may not apply.
+#   that may not apply. holds: on a gated field, whether a proposal over a
+#   confirmed value keeps that value in use until Confirm (TRUE by default, the
+#   T6 rule); FALSE for a field whose proposal takes the confirmed value out of
+#   use at once, as before T6 (phase T6 Part B, Kevin's ruling).
 VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
@@ -42,6 +45,7 @@ fields_problems <- function(fields) {
       if (!is.null(f$type) && !f$type %in% FIELD_TYPES) paste0("has an unknown type '", f$type, "'"),
       if (isTRUE(f$type %in% c("choice", "column", "columns")) && !is.function(f$choices)) "has no choices function",
       if (!is.null(f$verbatim) && !(is.logical(f$verbatim) && length(f$verbatim) == 1L && !is.na(f$verbatim))) "has a verbatim that is not TRUE or FALSE",
+      if (!is.null(f$holds) && !(is.logical(f$holds) && length(f$holds) == 1L && !is.na(f$holds))) "has a holds that is not TRUE or FALSE",
       if (!is.null(f$example) && !is.function(f$example)) "has an example that is not a function",
       if (!is.null(f$prepare) && !is.function(f$prepare)) "has a prepare that is not a function",
       if (!is.null(f$chat_check) && !is.function(f$chat_check)) "has a chat_check that is not a function",
@@ -93,6 +97,9 @@ field_needs_met <- function(f, state)
 field_applies <- function(f, state) !is.function(f$applies) || isTRUE(f$applies(state))
 
 field_verbatim <- function(f) if (is.null(f$verbatim)) identical(f$type, "text") else isTRUE(f$verbatim)
+
+# Whether a proposal over the field's confirmed value keeps that value in use.
+field_holds <- function(f) !isFALSE(f$holds)
 
 # The field's not-known value, when the value given is it.
 field_is_unknown <- function(f, value) !is.null(f$unknown) && identical(trimws(format_value(value)), f$unknown)
@@ -146,7 +153,7 @@ field_check <- function(f, value, state, by = "analyst") {
 #   is applied at once. A value identical to the one applied (confirmed and not
 #   stale) changes nothing: nothing is written, withdrawn or logged, and the
 #   result carries the note ALREADY_APPLIED (attribute "note"). While a
-#   proposal waits over a confirmed value that is not stale, a value identical
+#   proposal waits over a confirmed value that is not stale (a field that holds), a value identical
 #   to the confirmed one withdraws the proposal: the confirmed value stays, the
 #   withdrawal is logged, and the result carries the note PROPOSAL_WITHDRAWN.
 ALREADY_APPLIED <- "That is already applied."
@@ -173,7 +180,7 @@ field_set <- function(state, fields, id, value, by = "analyst", why = NULL) {
     field_log(state, f, value, by, paste("refused:", paste(problems, collapse = " ")))
     return(problems)
   }
-  held = if (isTRUE(f$gated)) {
+  held = if (isTRUE(f$gated) && field_holds(f)) {
     if (identical(s$status, "confirmed")) list(value = s$value, by = s$by, basis = s$basis, why = s$why) else a
   }
   slots = state$fields

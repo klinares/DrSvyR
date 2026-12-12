@@ -147,6 +147,17 @@ ok("rule 12 fails when the verbatim check counts a pressed suggestion as the ana
    fails(broken("R/fields.R", sub1('function(m) identical(m$who, "you")', 'function(m) m$who %in% c("you", "suggestion")')), "12"))
 ok("rule 13 fails when a proposal over a confirmed value takes it out of use",
    fails(broken("R/fields.R", sub1(' else if (identical(s$status, "proposed")) s$applied', '')), "13"))
+# T6 Part B: the weight with holds = FALSE, in a copy only (no field of the real template has it).
+unheld = sub1('gated = TRUE, needs = "data", required = TRUE))', 'gated = TRUE, needs = "data", required = TRUE, holds = FALSE))')
+unheld_dir = function(dir) {
+  p = file.path(dir, "R", "fields_template.R")
+  writeLines(unheld(paste(readLines(p, warn = FALSE), collapse = "\n")), p)
+  dir
+}
+ok("rule 13 passes on a copy whose gated weight has holds = FALSE",
+   local({ r = contract_check(broken("R/fields_template.R", unheld), template_dir = TEMPLATE); isTRUE(r$ok[r$rule == "13"]) }))
+ok("rule 13 fails when a field with holds = FALSE keeps its confirmed value beside a proposal",
+   fails(unheld_dir(broken("R/fields.R", sub1(' && field_holds(f)', ''))), "13"))
 ok("rule 13 fails when a refused Confirm drops the confirmed value",
    fails(broken("R/fields.R", sub1('  if (length(problems)) return(problems)\n  slots = state$fields\n  slots[[id]]$status = "confirmed"',
                                    '  if (length(problems)) { slots = state$fields; slots[[id]]$applied = NULL; state$fields <- slots; return(problems) }\n  slots = state$fields\n  slots[[id]]$status = "confirmed"')), "13"))
@@ -577,6 +588,27 @@ isolate({
   ok("T6 item 3: field_clear() empties both the proposal and the value in use",
      isTRUE(field_clear(s, T6F, "a", "a test")) && is.null(field_value(s, "a")) && is.null(field_slot(s, "a")$applied) &&
        identical(field_slot(s, "a")$status, "empty"))
+})
+
+# T6 Part B: holds = FALSE, on a field built here.
+isolate({
+  T6H = list(modifyList(T6F[[1]], list(holds = FALSE)))
+  s = reactiveValues(fields = fields_init(T6H), log = list(), chat_log = list())
+  field_set(s, T6H, "a", "a1"); field_confirm(s, T6H, "a")
+  field_set(s, T6H, "a", "a2")
+  ok("T6 Part B: with holds = FALSE, a proposal over a confirmed value takes it out of use until Confirm, as before T6",
+     is.null(field_value(s, "a")) && is.null(field_slot(s, "a")$applied) && identical(field_next(T6H, s)$id, "a") &&
+       grepl("Proposed by you: a2. It is not applied until you confirm it.", as.character(field_ui(NS("f"), T6H[[1]], s)), fixed = TRUE))
+  n0 = length(s$log)
+  p = field_set(s, T6H, "a", "a1")
+  ok("T6 Part B: with holds = FALSE, setting the old value again proposes it: nothing to withdraw to",
+     !length(p) && is.null(attr(p, "note")) && identical(field_slot(s, "a")$status, "proposed") && is.null(field_value(s, "a")) &&
+       identical(utils::tail(s$log, 1)[[1]]$event, "proposed, awaiting confirm") && length(s$log) == n0 + 1L)
+  ok("T6 Part B: Confirm applies it",
+     !length(field_confirm(s, T6H, "a")) && identical(field_value(s, "a"), "a1"))
+  ok("the declaration check names a holds that is not TRUE or FALSE",
+     identical(fields_problems(list(modifyList(T6F[[1]], list(holds = "no")))), "Field 'a' has a holds that is not TRUE or FALSE") &&
+       !length(fields_problems(T6H)))
 })
 
 # Item 7: the contract test states its one limit.

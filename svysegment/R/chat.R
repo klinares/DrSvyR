@@ -85,7 +85,10 @@ fields_block <- function(fields, state) {
            if (isTRUE(f$gated)) " | gated (needs Confirm)" else " | not gated",
            if (isTRUE(f$required)) " | required" else " | optional",
            " | ", switch(s$status, empty = "empty",
-                         proposed = paste0("proposed by ", s$by, ", awaiting Confirm: ", format_value(s$value)),
+                         proposed = if (is.null(field_value(state, f$id)))
+                           paste0("proposed by ", s$by, ", awaiting Confirm: ", format_value(s$value))
+                         else paste0("applied: ", format_value(field_value(state, f$id)), "; a proposal by ", s$by,
+                                     " waits for Confirm: ", format_value(s$value)),
                          confirmed = paste0(if (field_stale(f, state)) "stale, was " else "applied: ", format_value(s$value))),
            if (length(ch)) paste0(" | allowed values: ", paste(ch, collapse = ", ")),
            if (field_verbatim(f)) " | the analyst's own words: set exactly what they typed",

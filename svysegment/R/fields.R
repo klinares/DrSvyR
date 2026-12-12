@@ -4,7 +4,9 @@
 #   Everything that writes a field goes through field_set(): R runs the
 #   field's check, a value that fails is not written, a gated field waits for
 #   field_confirm(), and every step is logged. A tool reads a field only through
-#   field_value(), which returns nothing until the value is applied. The Confirm
+#   field_value(), which returns nothing until the value is applied. A proposal
+#   over a confirmed value leaves the confirmed value applied until Confirm
+#   replaces it (Kevin's ruling, phase T6). The Confirm
 #   button is drawn here and nowhere else. Function definitions and constants only.
 
 FIELD_TYPES <- c("choice", "column", "columns", "text", "number", "map")
@@ -23,7 +25,10 @@ FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs"
 #   function(state), TRUE when the field is asked for now (one that belongs to
 #   one choice of another field, say). A field that does not apply is not asked,
 #   cannot be set and does not count on its card; a field should not need one
-#   that may not apply.
+#   that may not apply. holds: on a gated field, whether a proposal over a
+#   confirmed value keeps that value in use until Confirm (TRUE by default, the
+#   T6 rule); FALSE for a field whose proposal takes the confirmed value out of
+#   use at once, as before T6 (phase T6 Part B, Kevin's ruling).
 VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
@@ -40,6 +45,7 @@ fields_problems <- function(fields) {
       if (!is.null(f$type) && !f$type %in% FIELD_TYPES) paste0("has an unknown type '", f$type, "'"),
       if (isTRUE(f$type %in% c("choice", "column", "columns")) && !is.function(f$choices)) "has no choices function",
       if (!is.null(f$verbatim) && !(is.logical(f$verbatim) && length(f$verbatim) == 1L && !is.na(f$verbatim))) "has a verbatim that is not TRUE or FALSE",
+      if (!is.null(f$holds) && !(is.logical(f$holds) && length(f$holds) == 1L && !is.na(f$holds))) "has a holds that is not TRUE or FALSE",
       if (!is.null(f$example) && !is.function(f$example)) "has an example that is not a function",
       if (!is.null(f$prepare) && !is.function(f$prepare)) "has a prepare that is not a function",
       if (!is.null(f$chat_check) && !is.function(f$chat_check)) "has a chat_check that is not a function",
@@ -56,19 +62,30 @@ field_by_id <- function(fields, id) purrr::detect(fields, function(f) identical(
 
 # The slots in state$fields, one per field: its value, its status ("empty",
 #   "proposed" or "confirmed"), who set it ("chat" or "analyst"), and the values
-#   of its needs when it was set (basis), which is how a card goes stale.
+#   of its needs when it was set (basis), which is how a card goes stale. A
+#   proposal on a gated field that had a confirmed value keeps that value beside
+#   it (applied: its value, by, basis and why) until Confirm or a clear.
 fields_init <- function(fields)
   rlang::set_names(purrr::map(fields, function(f) list(value = NULL, status = "empty", by = NA_character_, basis = NULL)),
                    purrr::map_chr(fields, "id"))
 
 field_slot <- function(state, id) state$fields[[id]] %||% list(value = NULL, status = "empty")
 
-# The value a tool may use: only an applied one (status "confirmed") whose
-#   needs still hold the values it was set from. A stale value is not used.
-field_value <- function(state, id) {
+# The applied value of a field, with who set it and its basis: the slot itself
+#   when it is confirmed, the confirmed value kept beside a proposal, or NULL.
+field_applied <- function(state, id) {
   s = field_slot(state, id)
-  now = rlang::set_names(purrr::map(names(s$basis), function(n) field_slot(state, n)$value), names(s$basis))
-  if (identical(s$status, "confirmed") && identical(s$basis %||% now, now)) s$value
+  if (identical(s$status, "confirmed")) s else if (identical(s$status, "proposed")) s$applied
+}
+
+# The value a tool may use: only an applied one whose needs still hold the
+#   applied values it was set from. A stale value is not used. While a proposal
+#   waits over a confirmed value, the confirmed value is the one used.
+field_value <- function(state, id) {
+  a = field_applied(state, id)
+  if (is.null(a)) return(NULL)
+  now = rlang::set_names(purrr::map(names(a$basis), function(n) field_applied(state, n)$value), names(a$basis))
+  if (identical(a$basis %||% now, now)) a$value
 }
 
 field_choices <- function(f, state) if (is.function(f$choices)) as.character(unlist(f$choices(state))) else character(0)
@@ -80,6 +97,9 @@ field_needs_met <- function(f, state)
 field_applies <- function(f, state) !is.function(f$applies) || isTRUE(f$applies(state))
 
 field_verbatim <- function(f) if (is.null(f$verbatim)) identical(f$type, "text") else isTRUE(f$verbatim)
+
+# Whether a proposal over the field's confirmed value keeps that value in use.
+field_holds <- function(f) !isFALSE(f$holds)
 
 # The field's not-known value, when the value given is it.
 field_is_unknown <- function(f, value) !is.null(f$unknown) && identical(trimws(format_value(value)), f$unknown)
@@ -132,25 +152,40 @@ field_check <- function(f, value, state, by = "analyst") {
 #   written as "proposed" and is not applied until field_confirm(); any other
 #   is applied at once. A value identical to the one applied (confirmed and not
 #   stale) changes nothing: nothing is written, withdrawn or logged, and the
-#   result carries the note ALREADY_APPLIED (attribute "note").
+#   result carries the note ALREADY_APPLIED (attribute "note"). While a
+#   proposal waits over a confirmed value that is not stale (a field that holds), a value identical
+#   to the confirmed one withdraws the proposal: the confirmed value stays, the
+#   withdrawal is logged, and the result carries the note PROPOSAL_WITHDRAWN.
 ALREADY_APPLIED <- "That is already applied."
+PROPOSAL_WITHDRAWN <- "The proposal is withdrawn; the confirmed value stays in use."
 
 field_set <- function(state, fields, id, value, by = "analyst", why = NULL) {
   f = field_by_id(fields, id)
   if (is.null(f)) return(paste0("There is no field '", id, "'."))
   if (identical(f$type, "number") && !field_is_unknown(f, value)) value = suppressWarnings(as.numeric(value))
   s = field_slot(state, id)
-  if (identical(s$status, "confirmed") && !field_stale(f, state) &&
-      (identical(value, s$value) || identical(format_value(value), format_value(s$value))))
+  same = function(x) identical(value, x) || identical(format_value(value), format_value(x))
+  if (identical(s$status, "confirmed") && !field_stale(f, state) && same(s$value))
     return(structure(character(0), note = ALREADY_APPLIED))
+  a = s$applied
+  if (identical(s$status, "proposed") && !is.null(a) && identical(a$basis, field_basis(f, state)) && same(a$value)) {
+    slots = state$fields
+    slots[[id]] = list(value = a$value, status = "confirmed", by = a$by, basis = a$basis, why = a$why)
+    state$fields <- slots
+    field_log(state, f, s$value, by, paste0("withdrawn; the confirmed value stays: ", format_value(a$value)))
+    return(structure(character(0), note = PROPOSAL_WITHDRAWN))
+  }
   problems = field_check(f, value, state, by)
   if (length(problems)) {
     field_log(state, f, value, by, paste("refused:", paste(problems, collapse = " ")))
     return(problems)
   }
+  held = if (isTRUE(f$gated) && field_holds(f)) {
+    if (identical(s$status, "confirmed")) list(value = s$value, by = s$by, basis = s$basis, why = s$why) else a
+  }
   slots = state$fields
   slots[[id]] = list(value = value, status = if (isTRUE(f$gated)) "proposed" else "confirmed", by = by,
-                     basis = field_basis(f, state), why = why)
+                     basis = field_basis(f, state), why = why, applied = held)
   state$fields <- slots
   field_log(state, f, value, by, paste0(if (isTRUE(f$gated)) "proposed, awaiting confirm" else "applied (not gated)",
                                         if (!is.null(why)) paste0("; set by R: ", why)))
@@ -159,7 +194,8 @@ field_set <- function(state, fields, id, value, by = "analyst", why = NULL) {
 
 # The analyst's Confirm on a proposed gated field, or R's, with why, when R set
 #   it. The check runs again, since what it depends on may have changed since
-#   the value was proposed.
+#   the value was proposed. Confirm makes the proposal the applied value and
+#   drops the one it replaces; a refused Confirm leaves that one applied.
 field_confirm <- function(state, fields, id, by = "analyst", why = NULL) {
   f = field_by_id(fields, id)
   s = field_slot(state, id)
@@ -169,6 +205,7 @@ field_confirm <- function(state, fields, id, by = "analyst", why = NULL) {
   slots = state$fields
   slots[[id]]$status = "confirmed"
   slots[[id]]$basis = field_basis(f, state)
+  slots[[id]]$applied = NULL
   if (identical(by, "R")) slots[[id]]$by = "R"
   if (!is.null(why)) slots[[id]]$why = why
   state$fields <- slots
@@ -181,8 +218,9 @@ field_setter <- function(s)
   if (identical(s$by, "chat")) "the chat" else if (identical(s$by, "R")) paste0("R: ", s$why %||% "") else "you"
 
 # Empties a field, logged with the reason: a domain moved into the list, or an
-#   earlier decision that the field's value no longer follows from. Nothing
-#   happens to a field that is already empty.
+#   earlier decision that the field's value no longer follows from. A proposal
+#   and the confirmed value kept beside it both go. Nothing happens to a field
+#   that is already empty.
 field_clear <- function(state, fields, id, why) {
   f = field_by_id(fields, id)
   s = field_slot(state, id)
@@ -194,18 +232,21 @@ field_clear <- function(state, fields, id, why) {
   invisible(TRUE)
 }
 
+# The applied values of a field's needs: a proposal waiting on a need does not
+#   change it; the proposal's Confirm does.
 field_basis <- function(f, state)
-  rlang::set_names(purrr::map(unlist(f$needs), function(n) field_slot(state, n)$value), unlist(f$needs))
+  rlang::set_names(purrr::map(unlist(f$needs), function(n) field_applied(state, n)$value), unlist(f$needs))
 
-# Set from earlier values that have since changed.
+# Set from earlier applied values that have since changed.
 field_stale <- function(f, state)
   !identical(field_slot(state, f$id)$status, "empty") && !identical(field_slot(state, f$id)$basis, field_basis(f, state))
 
 # The next field to ask about: the first required one not yet applied whose
-#   needs are applied. NULL when the interview has nothing left to ask.
+#   needs are applied. A field with a confirmed value in use and a proposal
+#   waiting counts as applied. NULL when the interview has nothing left to ask.
 field_next <- function(fields, state)
   purrr::detect(fields, function(f) isTRUE(f$required) && field_applies(f, state) && field_needs_met(f, state) &&
-                  (!identical(field_slot(state, f$id)$status, "confirmed") || field_stale(f, state)))
+                  is.null(field_value(state, f$id)))
 
 # A card's state from its fields: waiting, stale, proposed, confirmed or open.
 card_state <- function(card, fields, state) {
@@ -269,9 +310,13 @@ field_ui <- function(ns, f, state, evidence = NULL, control = NULL) {
                           multiple = TRUE, width = "100%"),
     number = numericInput(ns(paste0("in_", f$id)), f$label, value = val %||% NA, width = "100%"),
     textAreaInput(ns(paste0("in_", f$id)), f$label, value = format_value(val), rows = 2, width = "100%"))
+  used = if (identical(s$status, "proposed")) field_value(state, f$id)
   who = switch(s$status,
     empty = "Not filled yet.",
-    proposed = paste0("Proposed by ", field_setter(s), ": ", format_value(val), ". It is not applied until you confirm it."),
+    proposed = if (is.null(used))
+      paste0("Proposed by ", field_setter(s), ": ", format_value(val), ". It is not applied until you confirm it.")
+    else paste0("In use (set by ", field_setter(s$applied), "): ", format_value(used), ". Waiting for your Confirm, proposed by ",
+                field_setter(s), ": ", format_value(val), ". The value in use stays until you confirm the new one."),
     confirmed = paste0(if (isTRUE(f$gated)) "Confirmed" else "Applied", " (set by ", field_setter(s), "): ",
                        format_value(val), "."))
   tags$div(class = paste("app-field", s$status),

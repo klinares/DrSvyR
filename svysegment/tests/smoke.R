@@ -648,8 +648,8 @@ stopifnot(grepl("respondents", facts_t2), grepl("QUESTIONS THAT CAN BE IN A BATT
           grepl("estratopri", facts_t2), !grepl("NA, NA", facts_t2))
 source("tests/contract.R")
 contract_res = contract_check(".")
-stopifnot(nrow(contract_res) == 12L, all(contract_res$ok))
-cat("T2a-6. the setup facts hold names and counts; the contract test passes, all twelve rules\n")
+stopifnot(nrow(contract_res) == 13L, all(contract_res$ok))
+cat("T2a-6. the setup facts hold names and counts; the contract test passes, all thirteen rules\n")
 
 # ---- T2 Part B: the four working cards as fields ----------------------------------
 # Each card's decision is a field; R/apply_svysegment.R writes the slots from

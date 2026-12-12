@@ -117,7 +117,7 @@ APP_FIELDS <- list(
   list(id = "message", card = "message", label = "What the model is told",
        ask = "R assembles what the model is told once the brief is whole; read it on its card, edit it if you wish, and confirm it.",
        type = "text", check = check_message, chat_check = function(value, state) MESSAGE_CHAT, verbatim = FALSE,
-       gated = TRUE, needs = c("job", "research_question"), required = TRUE, prepare = prepare_message))
+       gated = TRUE, holds = FALSE, needs = c("job", "research_question"), required = TRUE, prepare = prepare_message))
 
 # ---- the form the prompts are built from -------------------------------------------------------
 

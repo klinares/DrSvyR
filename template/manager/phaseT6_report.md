@@ -245,3 +245,90 @@ Shared files: `fields.R` 315 → 353, `chat.R` 336 → 339, `tests/contract.R` 4
 3. Withdrawal is by setting the applied value again. On a card whose own control re-proposes on
    every press (chaRt's codes, svysegment's design), pressing with the old value is now a
    withdrawal, not a re-proposal. That is intended by item 5, and listed here so it is seen.
+
+## Part B: the `holds` flag (Kevin's ruling "Yes, as before")
+
+Claude Code, 2026-12-11. Not pushed. No live model call was made. BLOCKING: none.
+
+### The flag
+
+A field definition may set `holds`, an optional TRUE or FALSE. The default, TRUE, is Part A's rule.
+
+- **Where it is checked.** `fields_problems()` checks it the same way it checks `verbatim`, and the
+  comment on the optional parts in `fields.R` describes it.
+- **How it works.** `field_holds(f)` (new) returns `!isFALSE(f$holds)`. The one branch is in
+  `field_set()`: the confirmed value is kept beside a proposal only when the field is gated and
+  holds.
+- **What `holds = FALSE` does.** On such a field a proposal is written with no `applied`, exactly as
+  before T6. `field_value()`, the card and the FIELDS block then behave as before with no further
+  branch. Setting the old value again proposes it, because there is nothing to withdraw to.
+- **Contract rule 13** now also checks the other case. On a gated field with `holds = FALSE`, a
+  proposal over a confirmed value must make `field_value()` NULL until Confirm, and Confirm must
+  apply it.
+- **The template's smoke test** shows both sides, using a copy whose weight field has
+  `holds = FALSE`; no field of the real template has it:
+  - rule 13 passes on that copy;
+  - rule 13 fails when that copy's `fields.R` ignores the flag.
+- **Four more checks**, on a field built in the test:
+  - a proposal takes the confirmed value out of use, and the card says "not applied";
+  - setting the old value again proposes it, with nothing withdrawn;
+  - Confirm applies the proposal;
+  - the declaration check names a `holds` that is not TRUE or FALSE.
+- DESIGN §16 states the flag and the five fields that use it.
+
+### The fields that carry it
+
+| Tool | Field | Why |
+|---|---|---|
+| svysegment | `design` | A new one clears what was computed from the old one, as the card's note and the chat's reflex say. P4c-2 passes as written |
+| svysegment | `battery` | The same |
+| svysegment | `k` | My call, below |
+| svysegment | `keep_items` | My call, below |
+| QuestionR | `message` | R re-proposes it when the brief changes, so Run must not send the old text. "Between a brief field changing and the new Confirm…" passes as written |
+
+**svysegment's count and the items kept, under `holds = TRUE`:**
+
+- **Count (`k`).** While a new count waits:
+  - the old count's model, profiles, names, scores and domains stay in use;
+  - the analyst can name segments, score respondents and add a domain, each an estimate computed
+    from the old count.
+
+  Card 1 says "Using N segments", and the field's card says which count is in use and which waits.
+  The names, scoring and domain cards say nothing about a waiting count. So I set `holds = FALSE`.
+- **Items kept (`keep_items`).** It can wait over a confirmed value only after "keep every item" was
+  confirmed. A proposal to drop items would then leave the accepted model in use, and scoring and
+  domains could go on. Only card 2's evidence says a refit will clear them. I was not sure the
+  screen says enough, so I set `holds = FALSE`.
+
+Both are the behaviour before T6. `recode` is left holding: it is cleared after its Confirm, so it
+never waits over a confirmed value.
+
+**SurvAI_Expert and chaRt:** only the copy. In chaRt, `was =list(` is now `was = list(`. The
+QuestionR attempt in the scratchpad is deleted.
+
+### What else changed
+
+- **No prompt, reflex file, note, request or estimate changed**, and `svysegment/R/engine.R` was not
+  touched. `SEG_WITHDRAW_NOTE`, `svysegment_chat.md` and `apply_design()` are as they were.
+- **One edit to existing checks in each converted tool.** The count of contract rules went from
+  twelve to thirteen. In svysegment that is the T2a-6 `stopifnot` and its line; in QuestionR it is
+  "the contract test passes, all thirteen rules".
+
+### Checks (after the copy; chaRt's fast run, then its heavy run)
+
+| Run | Result |
+|---|---|
+| template | 136 ok, "All checks passed." (130 in Part A) |
+| svysegment | exit 0; 35 numbered checks. They include "1. documented: … identical to the reference", P2-2 "reference reproduced", P4c-2 and T2a-6. The full search took 134.8 s |
+| QuestionR | exit 0, 94 ok. They include "every reference prompt is reproduced character for character" and "between a brief field changing and the new Confirm…" |
+| SurvAI_Expert | 103 ok, "All checks passed." (13 rules on both profiles; the requests are the reference's) |
+| chaRt fast | `[fast] 691 of 691 checks passed.` |
+| chaRt heavy | `[heavy] 35 of 35 checks passed.` |
+
+### Line counts (`app.R` plus `R/*.R`)
+
+| | Shared | Own |
+|---|---|---|
+| Every tool, after Part B | 1,236 (1,229 after Part A) | template 304, svysegment 7,901, QuestionR 2,423, SurvAI_Expert 2,015, chaRt 14,958 (none changed: `holds` sits on existing lines) |
+
+The shared files after Part B: `fields.R` 360 lines, `tests/contract.R` 472.

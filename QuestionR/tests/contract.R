@@ -25,7 +25,8 @@ CONTRACT_RULES <- c(
   "9" = "the chat is mod_chat_ui() from the shared file, with one append behind md_text(), and no tool file draws or appends to a chat",
   "10" = "a message the tool's own turn takes is not sent to the interviewer, and one it leaves is, once; with no own turn the interviewer answers",
   "11" = "what a tool's R says through chat_tell(), and its suggestions, reach the chat escaped, through the one append",
-  "12" = "text sent by pressing a suggestion, or by chat_send(), is not the analyst's own words, trimmed or not: the verbatim check does not count it")
+  "12" = "text sent by pressing a suggestion, or by chat_send(), is not the analyst's own words, trimmed or not: the verbatim check does not count it",
+  "13" = "on a gated field, a proposal over a confirmed value leaves the confirmed value applied until Confirm, and a refused Confirm leaves it too; on one with holds = FALSE, the proposal takes it out of use until Confirm")
 
 # ---- reading a tool --------------------------------------------------------------------
 
@@ -73,7 +74,7 @@ contract_load <- function(dir) {
       eval(e, env))
   # The drivers below run inside the tool's environment, so they use the tool's
   #   own copies of field_set() and the rest, not whatever is loaded globally.
-  purrr::walk(c("passing_value", "fill_needs"), function(nm) {
+  purrr::walk(c("passing_value", "fill_needs", "other_passing_value"), function(nm) {
     fn = get(nm, mode = "function")
     environment(fn) = env
     assign(nm, fn, envir = env)
@@ -389,6 +390,62 @@ rule_12 <- function(t) {
   })
 }
 
+# A second value that passes a field's check and differs from v, or NULL.
+other_passing_value <- function(f, v, state) {
+  cand = c(purrr::map(field_choices(f, state), function(x) x),
+           switch(f$type, number = list(as.numeric(v) + 1, as.numeric(v) * 2),
+                  text = list(paste(format_value(v), "And a second sentence.")), list()))
+  purrr::detect(cand, function(x) !identical(format_value(x), format_value(v)) && !length(field_check(f, x, state)))
+}
+
+# For each gated field with two passing values: confirm one, propose the other,
+#   press a Confirm that is refused (the field's check made to refuse for that
+#   one press), then a Confirm that is not. A field with holds = FALSE must have
+#   no value in use while the proposal waits.
+rule_13 <- function(t) {
+  e = t$env
+  refuse = FALSE
+  fields = purrr::map(e$APP_FIELDS, function(f) {
+    own = f$check
+    if (isTRUE(f$gated)) f$check = function(value, state) if (refuse) "Refused for the contract test." else own(value, state)
+    f
+  })
+  gated = purrr::keep(fields, function(f) isTRUE(f$gated))
+  drive = NULL
+  shiny::testServer(e$mod_fields_server, args = list(state = e$new_state(), fields = fields), {
+    press = function(id) do.call(session$setInputs, rlang::set_names(list(stats::runif(1)), paste0("confirm_", id)))
+    drive <<- purrr::map(gated, function(g) {
+      e$fill_needs(g, fields, state)
+      v = e$passing_value(g, state)
+      if (is.null(v)) return(NULL)
+      e$field_set(state, fields, g$id, v, by = "analyst")
+      press(g$id)
+      w = e$other_passing_value(g, v, state)
+      if (is.null(e$field_value(state, g$id)) || is.null(w)) return(NULL)
+      e$field_set(state, fields, g$id, w, by = "analyst")
+      waiting = e$field_value(state, g$id)
+      if (!e$field_holds(g)) {
+        press(g$id)
+        return(c(if (!is.null(waiting)) paste0("'", g$id, "' has holds = FALSE, but a proposal over its confirmed value left it applied."),
+                 if (!identical(e$format_value(e$field_value(state, g$id)), e$format_value(w))) paste0("'", g$id, "': Confirm did not apply the proposal."),
+                 "driven"))
+      }
+      refuse <<- TRUE
+      press(g$id)
+      refuse <<- FALSE
+      refused = e$field_value(state, g$id)
+      press(g$id)
+      c(if (!identical(e$format_value(waiting), e$format_value(v))) paste0("'", g$id, "': a proposal over a confirmed value did not leave it applied."),
+        if (!identical(e$format_value(refused), e$format_value(v))) paste0("'", g$id, "': a refused Confirm did not leave the confirmed value applied."),
+        if (!identical(e$format_value(e$field_value(state, g$id)), e$format_value(w))) paste0("'", g$id, "': Confirm did not apply the proposal."),
+        "driven")
+    })
+  })
+  out = unlist(drive)
+  if (!"driven" %in% out && length(gated)) return("No gated field has two values that pass its check, so rule 13 could not be driven.")
+  setdiff(out, "driven")
+}
+
 contract_check <- function(dir = ".", template_dir = file.path(dirname(normalizePath(dir, winslash = "/")), "template")) {
   suppressPackageStartupMessages({ library(shiny); library(bslib) })
   t = tryCatch(contract_load(dir), error = function(e) e)
@@ -401,7 +458,8 @@ contract_check <- function(dir = ".", template_dir = file.path(dirname(normalize
     run("1", function() rule_1(dir, template_dir)), run("2", function() rule_2(t)), run("3", function() rule_3(t)),
     run("4", function() rule_4(t)), run("5", function() rule_5(t)), run("6", function() rule_6(t)),
     run("7", function() rule_7(t)), run("8", function() rule_8(t)), run("9", function() rule_9(t)),
-    run("10", function() rule_10(t)), run("11", function() rule_11(t)), run("12", function() rule_12(t))))
+    run("10", function() rule_10(t)), run("11", function() rule_11(t)), run("12", function() rule_12(t)),
+    run("13", function() rule_13(t))))
 }
 
 # Prints each rule and stops if any fails.

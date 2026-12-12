@@ -384,3 +384,15 @@ before, and a stale confirmed value is still not used.
 
 A tool that relied on a proposal un-applying a value must be read for what it now shows and
 computes between a proposal and its Confirm (`phaseT6_report.md`).
+
+**The `holds` flag (T6 Part B, Kevin's ruling "Yes, as before").** A field definition may set
+`holds = FALSE` (default TRUE, the rule above). On such a field a proposal over a confirmed value
+takes that value out of use until Confirm, as before T6, and there is nothing to withdraw to. Rule
+13 checks both. Five fields set it:
+
+- svysegment `design` and `battery`: everything computed from them (the intervals, the search, the
+  domains) is cleared when a new one is proposed, as the card and the chat tell the analyst.
+- svysegment `k` and `keep_items`: kept in use, names, scores and domain estimates could be computed
+  from the old count or items with nothing beside them saying a new one waits.
+- QuestionR `message`: R re-proposes it when the brief changes, and Run must not send a text
+  assembled from the old brief.

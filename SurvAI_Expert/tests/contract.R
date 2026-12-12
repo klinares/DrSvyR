@@ -26,7 +26,7 @@ CONTRACT_RULES <- c(
   "10" = "a message the tool's own turn takes is not sent to the interviewer, and one it leaves is, once; with no own turn the interviewer answers",
   "11" = "what a tool's R says through chat_tell(), and its suggestions, reach the chat escaped, through the one append",
   "12" = "text sent by pressing a suggestion, or by chat_send(), is not the analyst's own words, trimmed or not: the verbatim check does not count it",
-  "13" = "on a gated field, a proposal over a confirmed value leaves the confirmed value applied until Confirm, and a refused Confirm leaves it too")
+  "13" = "on a gated field, a proposal over a confirmed value leaves the confirmed value applied until Confirm, and a refused Confirm leaves it too; on one with holds = FALSE, the proposal takes it out of use until Confirm")
 
 # ---- reading a tool --------------------------------------------------------------------
 
@@ -400,7 +400,8 @@ other_passing_value <- function(f, v, state) {
 
 # For each gated field with two passing values: confirm one, propose the other,
 #   press a Confirm that is refused (the field's check made to refuse for that
-#   one press), then a Confirm that is not.
+#   one press), then a Confirm that is not. A field with holds = FALSE must have
+#   no value in use while the proposal waits.
 rule_13 <- function(t) {
   e = t$env
   refuse = FALSE
@@ -423,6 +424,12 @@ rule_13 <- function(t) {
       if (is.null(e$field_value(state, g$id)) || is.null(w)) return(NULL)
       e$field_set(state, fields, g$id, w, by = "analyst")
       waiting = e$field_value(state, g$id)
+      if (!e$field_holds(g)) {
+        press(g$id)
+        return(c(if (!is.null(waiting)) paste0("'", g$id, "' has holds = FALSE, but a proposal over its confirmed value left it applied."),
+                 if (!identical(e$format_value(e$field_value(state, g$id)), e$format_value(w))) paste0("'", g$id, "': Confirm did not apply the proposal."),
+                 "driven"))
+      }
       refuse <<- TRUE
       press(g$id)
       refuse <<- FALSE
