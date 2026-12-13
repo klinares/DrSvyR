@@ -565,6 +565,10 @@ rule_14 <- function(t) {
     fs = e$stage_fields(fields, state, st)
     fs = c(purrr::keep(fs, function(f) !isTRUE(f$gated) || !e$field_holds(f)), purrr::keep(fs, function(f) isTRUE(f$gated) && e$field_holds(f)))
     other = function(f) { v = e$field_value(state, f$id); if (!is.null(v)) e$other_passing_value(f, v, state) }
+    # A field no other field needs comes first: changing a needed one can change
+    # which fields apply or make another stale, and then no summary is due.
+    needed = unique(unlist(purrr::map(fields, function(f) unlist(f$needs))))
+    fs = c(purrr::discard(fs, function(f) f$id %in% needed), purrr::keep(fs, function(f) f$id %in% needed))
     ch = purrr::detect(fs, function(f) !is.null(other(f)))
     w = if (!is.null(ch)) other(ch)
     p4 = if (is.null(w)) "No field of the first stage has a second value that passes its check, so a change after the approval could not be driven." else {
