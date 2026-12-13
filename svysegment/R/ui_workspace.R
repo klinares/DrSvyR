@@ -4,6 +4,9 @@
 #   before it is decided. Each decision is a field (R/fields_svysegment.R);
 #   what an applied one does is in R/apply_svysegment.R. The chat is the
 #   shared one; card_facts() and chat_decisions() are what it is told here.
+#   With the interview on (phase T8) the chat fills the fields and R shows them
+#   for the analyst's Approve; a card's own inputs are drawn only on the hand
+#   route (seg_hand_open()), and its results always.
 
 # ---- the steps, as plain functions ------------------------------------------
 # The cards call these and tests/smoke.R calls the same ones, so what the test
@@ -394,9 +397,12 @@ mod_workspace_server <- function(id, state) {
         item("Model calls", paste(.llm_state$calls - calls0, "this session")))
     })
 
+    # The report waits for the groups' Approve, which holds only while every
+    #   earlier Approve does (seg_step_ok()).
+    report_ok <- reactive(decided()[["c3"]] && seg_step_ok(state, "groups"))
     output$download <- renderUI(
       actionButton(ns("review"), "Download report", class = paste(
-        "btn-sm", if (decided()[["c3"]]) "btn-success" else "btn-secondary disabled")))
+        "btn-sm", if (report_ok()) "btn-success" else "btn-secondary disabled")))
 
     # The one thing that leaves the session. Download opens a review of every
     #   paragraph a model drafted: with a key, any domain not read yet is read
@@ -424,7 +430,7 @@ mod_workspace_server <- function(id, state) {
     prose_checks <- reactiveVal(NULL)
 
     observeEvent(input$review, {
-      req(state$scored)
+      req(state$scored, report_ok())
       draft_prose()
       items = prose_items(state)
       prose_checks(NULL)
@@ -488,7 +494,7 @@ mod_workspace_server <- function(id, state) {
       filename = function() paste0("svysegment_", fs::path_ext_remove(fs::path_file(
         state$data_file %||% "survey")), "_", format(Sys.Date(), "%Y%m%d"), ".html"),
       content = function(file) {
-        req(state$scored)
+        req(state$scored, report_ok())
         save_prose()
         path = build_report_html(state, state$report_summary, state$report_not_answered,
                                  APP_CLASSIFICATION)
@@ -501,39 +507,17 @@ mod_workspace_server <- function(id, state) {
       }, contentType = "text/html")
 
     # ---- card 1: how many segments ------------------------------------------
-    # k_range is applied by Fit, which then runs the search (an action, not a
-    #   field). k is card 1's Use: proposed here, applied by Confirm.
+    # k_range is set on the setup cards (the counts to fit); the search, an
+    #   action and not a field, starts on the survey's Approve in the chat
+    #   (seg_approved(), R/interview_svysegment.R), with the calls Fit made. k is
+    #   card 1's Use: proposed here or by the chat, applied by the count's Approve.
 
     output$fit_ui <- renderUI({
       req(state$cfg)
-      s = field_slot(state, "k_range")
-      kr = if (!is.null(s$value)) k_range_parts(s$value)
-      field_ui(fns, fld("k_range"), state, control = tagList(
-        help_box("search"),
-        sliderInput(ns("k_range"), "Counts to fit", min = 2, max = WISE_MAX_K,
-                    value = if (!is.null(kr$range)) c(kr$from, kr$to) else range(state$cfg$K_range),
-                    step = 1, width = "100%"),
-        textOutput(ns("eta")),
-        actionButton(ns("fit"), "Fit", class = "btn-primary mt-2")))
-    })
-
-    output$eta <- renderText({
-      req(input$k_range, state$item_frame)
-      s = fit_seconds(seq(input$k_range[1], input$k_range[2]),
-                      sum(state$item_frame$in_analysis), length(state$item_frame$items))
-      paste0("Roughly ", if (s < 90) paste(round(s), "seconds") else paste(round(s / 60), "minutes"),
-             ". The page does not respond while it runs.")
-    })
-
-    observeEvent(input$fit, {
-      req(state$cfg, input$k_range)
-      p = field_set(state, APP_FIELDS, "k_range", list(from = as.integer(input$k_range[1]),
-                                                       to = as.integer(input$k_range[2])), by = "analyst")
-      if (length(p)) return(notify(p))
-      apply_fields(state)
-      n = length(state$cfg$K_range)
-      withProgress(message = "Fitting", value = 0,
-                   run_search(state, function(k) incProgress(1 / n, detail = paste(k, "segments"))))
+      tagList(help_box("search"),
+              tags$p(class = "small", if (is.null(state$search))
+                       "The search starts when you press Approve under R's summary of the survey, in the chat."
+                     else paste0("Counts fitted: ", min(state$cfg$K_range), " to ", max(state$cfg$K_range), ".")))
     })
 
     # A chart and the label at the pointer: g is a reactive ggplot, label turns
@@ -559,6 +543,8 @@ mod_workspace_server <- function(id, state) {
 
     output$use_ui <- renderUI({
       req(state$search)
+      if (!seg_hand_open(state))
+        return(if (!is.null(state$dimension)) tags$p(class = "text-success", "Using ", state$dimension, " segments."))
       grid = state$cfg$K_range
       s = field_slot(state, "k")
       facts = size_facts(state$search$stats, sum(state$item_frame$in_analysis))
@@ -610,7 +596,9 @@ mod_workspace_server <- function(id, state) {
         tags$h6("Pairs the segments account for least well"),
         tags$ul(class = "small", purrr::map(r$pairs, tags$li)),
         tags$hr(),
-        field_ui(fns, fld("keep_items"), state,
+        if (!seg_hand_open(state)) {
+          if (isTRUE(state$items_decided)) tags$p(class = "text-success", "Kept ", length(state$cfg$items), " items.")
+        } else field_ui(fns, fld("keep_items"), state,
           evidence = if (identical(s$status, "proposed"))
             tags$p(class = "small", if (length(drop))
               paste0("Removes ", paste(drop, collapse = ", "), " and rebuilds the battery: the search, the ",
@@ -704,6 +692,13 @@ mod_workspace_server <- function(id, state) {
       sh = state$measure$shares
       st = list(cfg = state$cfg, item_frame = state$item_frame, model = state$model,
                 measure = state$measure)
+      # Off the hand route: the names in use (or drafted) beside each segment's evidence.
+      if (!seg_hand_open(state))
+        return(tagList(help_box("labels"), purrr::map(seq_len(nrow(lab)), function(i) div(class = "border-top pt-2",
+          tags$strong(lab$Label[i]), if (nzchar(lab$Description[i] %||% "")) tags$p(class = "small mb-1", lab$Description[i]),
+          tags$p(class = "small text-muted mb-1", sprintf("%.0f%% of the population [%.0f, %.0f]",
+                 100 * sh$share[i], 100 * sh$lo[i], 100 * sh$hi[i])),
+          tags$ul(class = "small", purrr::map(segment_evidence(st, i), tags$li))))))
       field_ui(fns, fld("names"), state, control = tagList(
         help_box("labels"),
         if (keyed()) actionButton(ns("draft"), "Draft the names", class = "mb-2"),
@@ -770,6 +765,7 @@ mod_workspace_server <- function(id, state) {
       if (!is.null(d))
         return(tags$p(class = "small", "Adding ", tags$strong(d$variable), ". ", tags$em("Hypothesis: "),
                       d$hypothesis))
+      if (!seg_hand_open(state)) return(NULL)
       tagList(
         selectizeInput(ns("var"), "Variable to compare by", width = "100%",
                        choices = rlang::set_names(cb$variable, paste0(cb$variable, " — ",
@@ -819,6 +815,11 @@ mod_workspace_server <- function(id, state) {
       s = field_slot(state, "recode")
       cur = if (!is.null(s$value)) recode_parts(s$value, d)
       sub = dplyr::filter(d$values, !nonresponse)
+      if (!seg_hand_open(state))
+        return(tagList(tags$hr(), tags$h6(d$variable, " — ", d$label),
+                       div(style = "max-height: 240px; overflow-y: auto;", ws_table(transmute(d$values,
+                         Value = value, Interviews = n, `Weighted share` = sprintf("%.1f%%", 100 * weighted),
+                         Nonresponse = if_else(nonresponse, "yes", ""))))))
       field_ui(fns, fld("recode"), state,
         evidence = if (identical(s$status, "proposed")) recode_evidence(d, cur$map),
         control = tagList(

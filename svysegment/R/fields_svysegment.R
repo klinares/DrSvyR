@@ -1,8 +1,10 @@
 # fields_svysegment.R: svysegment's fields, the text of its Start here page,
 #   and the readers R's checks use. Function definitions and constants only.
-#   The fields are the decisions on the seven cards: the setup (data, design,
-#   battery) and the four working cards (segments, items, names, groups). What
-#   an applied field does is in R/apply_svysegment.R.
+#   The fields are the decisions on the cards: the setup (data, the survey
+#   details, design, battery, the counts to fit) and the four working cards
+#   (segments, items, names, groups), in the interview's four stages (survey,
+#   count, items, groups; R/interview_svysegment.R). What an applied field
+#   does is in R/apply_svysegment.R.
 
 APP_TOOL <- "svysegment"
 APP_TAB <- "Segments"
@@ -14,14 +16,17 @@ START_WHAT <- paste(
   "common each segment is across groups such as region, age or education. Every interval comes",
   "from the design the file records. No respondent record and no standard error reaches a model.")
 START_STEPS_TEXT <- c(
-  "Paste a key above for the chat, or fill every setup field by hand on the Segments tab.",
-  "Choose the file, say how the sample was drawn and pick the battery, then confirm each card.",
-  "Work through the four cards from the number of segments to the groups, and download the report.")
+  "Paste a key above for the chat, or choose Fill in by hand on the Segments tab.",
+  "Choose the file on the Segments tab and answer the chat's questions about the survey, the design and the battery.",
+  "Press Approve under R's summary in the chat at each of the four steps, from the search to the groups, then download the report.")
 
 # The cards on the Segments tab, in order. The last four are the Workspace's.
-SEG_CARDS <- c(data = "The survey", design = "The sample design", battery = "The battery",
+SEG_CARDS <- c(data = "The survey", context = "Your survey and research question", design = "The sample design",
+               battery = "The battery", counts = "The counts to fit",
                segments = "1. How many segments", items = "2. Items", names = "3. Names",
                groups = "4. Compare groups")
+# The setup cards: the file's (its box stays on the tab) and those behind the hand route.
+SEG_SETUP_CARDS <- c("data", "context", "design", "battery", "counts")
 
 # The survey details, one text field each (SURVEY_FIELDS in core.R), not
 #   known allowed: the names and the report use whichever are given.
@@ -212,10 +217,10 @@ check_k <- function(value, state) {
   kr = k_range_parts(field_value(state, "k_range"))
   if (!K %in% kr$range) return(paste0("Choose a count the search fitted: from ", kr$from, " to ", kr$to, "."))
   if (is.null(state$cfg)) return(character(0))
-  if (is.null(state$search)) return("Run the search on card 1 first: press Fit.")
+  if (is.null(state$search)) return("The search has not run yet: it starts when you press Approve under R's summary of the survey.")
   if (!search_current(state))
-    return("The battery, the range or the file has changed since the search ran, so its facts no longer describe this analysis. Fit again.")
-  if (is.null(state$search$fits[[as.character(K)]])) paste0("The search holds no fit at ", K, " segments. Fit again.")
+    return("The battery, the range or the file has changed since the search ran, so its facts no longer describe this analysis. Approve the survey again to run it.")
+  if (is.null(state$search$fits[[as.character(K)]])) paste0("The search holds no fit at ", K, " segments. Approve the survey again to run it.")
 }
 
 example_k <- function(state) k_range_parts(field_value(state, "k_range"))$from
@@ -310,52 +315,57 @@ example_recode <- function(state) {
 no_check <- function(value, state) NULL
 
 survey_field <- function(id, label, ask)
-  list(id = id, card = "data", label = label, ask = ask, type = "text", check = no_check,
-       gated = FALSE, needs = "data", required = TRUE, unknown = SEG_NOT_GIVEN)
+  list(id = id, card = "context", label = label, ask = ask, type = "text", check = no_check,
+       gated = FALSE, needs = "data", required = TRUE, unknown = SEG_NOT_GIVEN, stage = "survey")
 
 APP_FIELDS <- list(
   list(id = "data", card = "data", label = "Survey file",
-       ask = "Which survey file should we work with? You can upload a .sav, .zsav or .dta file, or use the demonstration survey.",
+       ask = "Which survey file should we work with? Choose it in the survey box on the Segments tab: upload a .sav, .zsav or .dta file there, or use the demonstration survey.",
        type = "choice", choices = function(state) names(seg_files(state)),
        check = function(value, state) {
          r = seg_raw_of(state, value)
          if (inherits(r, "error")) paste("The file could not be read:", conditionMessage(r))
        },
-       gated = FALSE, needs = character(0), required = TRUE),
+       gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE, stage = "survey"),
   survey_field("survey", "Survey and year", "Which survey is this, and from what year?"),
   survey_field("population", "Country and population", "Which country, and which population does the survey represent?"),
   survey_field("topic", "What this battery asks about", "In a few words, what do the questions in the battery ask about?"),
-  list(id = "notes", card = "data", label = "Anything else the names should reflect", ask = "Is there anything else the segment names should reflect, such as who reads the results?",
-       type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NOT_GIVEN),
-  list(id = "question", card = "data", label = "Research question",
+  list(id = "notes", card = "context", label = "Anything else the names should reflect", ask = "Is there anything else the segment names should reflect, such as who reads the results?",
+       type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NOT_GIVEN,
+       stage = "survey"),
+  list(id = "question", card = "context", label = "Research question",
        ask = "What do you want this analysis to answer? Write it before you see any result.",
-       type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NO_QUESTION),
+       type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NO_QUESTION,
+       stage = "survey"),
   list(id = "design", card = "design", label = "Sample design",
        ask = "How was the sample drawn, and is that documented by whoever produced the data?",
        type = "map", check = check_design, chat_check = check_design_chat, gated = TRUE, needs = "data", required = TRUE,
-       holds = FALSE, example = example_design),
+       holds = FALSE, example = example_design, stage = "survey"),
   list(id = "battery", card = "battery", label = "Battery",
        ask = "Which questions make up the battery, and which answer codes mean don't know or refused?",
-       type = "map", check = check_battery, gated = TRUE, needs = "data", required = TRUE, holds = FALSE, example = example_battery),
-  list(id = "k_range", card = "segments", label = "Counts to fit",
-       ask = "Which numbers of segments should the search fit? The default is from two to ten; the search runs when you press Fit.",
-       type = "map", check = check_k_range, gated = FALSE, needs = c("design", "battery"), required = TRUE,
-       example = function(state) list(from = "2", to = "3")),
+       type = "map", check = check_battery, gated = TRUE, needs = "data", required = TRUE, holds = FALSE, example = example_battery,
+       stage = "survey"),
+  # Needs only the file (T8): it is part of the survey's summary, which the design and the
+  #   battery wait in, so it cannot wait for them to be applied.
+  list(id = "k_range", card = "counts", label = "Counts to fit",
+       ask = "Which numbers of segments should the search fit? The default is from two to ten; the search starts when you press Approve under R's summary.",
+       type = "map", check = check_k_range, gated = FALSE, needs = "data", required = TRUE,
+       example = function(state) list(from = "2", to = "3"), stage = "survey"),
   list(id = "k", card = "segments", label = "Count to use",
        ask = "Which number of segments should the analysis use, from the counts the search fitted?",
        type = "number", check = check_k, gated = TRUE, needs = "k_range", required = TRUE, holds = FALSE,
-       example = example_k, prepare = prepare_search),
+       example = example_k, prepare = prepare_search, stage = "count"),
   list(id = "drop_reason", card = "items", label = "Why remove them",
        ask = "If you remove items, why? One line, in your words; it goes in the log.",
-       type = "text", check = no_check, gated = FALSE, needs = "k", required = FALSE),
+       type = "text", check = no_check, gated = FALSE, needs = "k", required = FALSE, stage = "items"),
   list(id = "keep_items", card = "items", label = "Items",
        ask = "Do you keep every item, or remove some and refit once?",
        type = "columns", choices = battery_items_now, check = check_keep, gated = TRUE, needs = "k",
-       required = TRUE, holds = FALSE, example = battery_items_now, prepare = prepare_applied),
+       required = TRUE, holds = FALSE, example = battery_items_now, prepare = prepare_applied, stage = "items"),
   list(id = "names", card = "names", label = "Segment names",
        ask = "What should each segment be called? I can draft names for you to accept or edit.",
        type = "map", check = check_names, gated = FALSE, needs = "keep_items", required = TRUE,
-       example = example_names, prepare = prepare_applied),
+       example = example_names, prepare = prepare_applied, stage = "groups"),
   list(id = "domain", card = "groups", label = "Variable to compare by",
        ask = "Which variable should the segments be compared across?",
        type = "column", choices = function(state)
@@ -364,14 +374,14 @@ APP_FIELDS <- list(
        example = function(state) {
          ch = field_choices(field_by_id(APP_FIELDS, "domain"), state)
          if ("estratosec" %in% ch) "estratosec" else ch[1]
-       }),
+       }, stage = "groups"),
   list(id = "hypothesis", card = "groups", label = "Hypothesis",
        ask = "Before you see the comparison: what do you expect to find, in your own words?",
-       type = "text", check = no_check, gated = FALSE, needs = "domain", required = FALSE),
+       type = "text", check = no_check, gated = FALSE, needs = "domain", required = FALSE, stage = "groups"),
   list(id = "recode", card = "groups", label = "Recode",
        ask = "How should the values of this variable be grouped for the comparison?",
        type = "map", check = check_recode, gated = TRUE, needs = c("domain", "hypothesis"), required = FALSE,
-       example = example_recode, prepare = prepare_applied))
+       example = example_recode, prepare = prepare_applied, stage = "groups"))
 
 # ---- what the chat is told ----------------------------------------------------------
 
@@ -381,7 +391,7 @@ APP_FIELDS <- list(
 #   far (ui_workspace.R), as the Workspace chat had them.
 tool_facts <- function(state) {
   card = state$open_card %||% ""
-  if (is.null(state$cfg) || card %in% c("data", "design", "battery")) return(setup_facts(state))
+  if (is.null(state$cfg) || card %in% SEG_SETUP_CARDS) return(setup_facts(state))
   ws = unname(WS_CARD_OF[card])
   if (is.na(ws %||% NA)) ws = unname(WS_CARD_OF[field_next(APP_FIELDS, state)$card %||% "groups"])
   if (is.na(ws %||% NA)) ws = "c4"
