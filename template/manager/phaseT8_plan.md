@@ -180,7 +180,7 @@ Rules for the strip, the header button and the hand link.
 | Tool | Endpoint in T8 |
 |---|---|
 | svysegment, QuestionR, chaRt, template | The default `APP_LLM`, unchanged. svysegment's own writing model in `llm_svysegment.R` reads the same `APP_LLM`. |
-| SurvAI_Expert | OpenRouter, through its `public` profile (`SURVAI_PROFILE=public`, `https://openrouter.ai/api/v1`, `OPENROUTER_API_KEY`). The `work` and `test` profiles stay for work and home. |
+| SurvAI_Expert | Two deployments, one copy; see "SurvAI_Expert's two deployments" below. |
 
 **What I would add:**
 - A contract rule that `APP_LLM` is assigned only in `R/llm.R` and, at most once, in `app.R`, with
@@ -198,13 +198,114 @@ Rules for the strip, the header button and the hand link.
 - `.gitignore` already lists `.Renviron`. No key is written into any repository file, and none is
   in this plan.
 
-**Two things for Kevin to know:**
-- **The model.** The `public` profile's chat model is Gemma 4 31B on OpenRouter, not Sonnet 5.5.
-  The interviewer and the methodologist's advice would run on it. For Sonnet 5.5 on OpenRouter,
-  `public` would take the `test` profile's model ids, at about ten times the price (USD 2 / 10 per
-  million tokens against 0.2 / 0.4).
-- **The call caps.** The interview adds chat calls to each visit. `CALLS_PER_WINDOW` and
-  `CALLS_PER_DAY` may need raising; the hosted copy's settings are Kevin's.
+### SurvAI_Expert's two deployments (Kevin: Sonnet 5.5 at work, Llama 4 on shinyapps.io)
+
+**One copy, no code edits between deployments.** This is already how SurvAI picks its endpoint.
+- At start-up, `app.R` reads the environment variable `SURVAI_PROFILE`, defaulting to `"work"` when
+  it is not set, and takes that profile from `MODEL_PROFILES`.
+- `profile_chat_llm()` turns the profile into the chat's `APP_LLM`, and the pipeline (plan, rerank,
+  answer, embeddings) reads the same profile.
+- T8 changes only the `public` profile's model ids.
+
+| Deployment | `SURVAI_PROFILE` | Endpoint | Chat and answer model | Key |
+|---|---|---|---|---|
+| Work | not set (`work`) | the work server's OpenAI-compatible route (a placeholder in `app.R`, filled in at work) | Sonnet 5.5, under the work server's name for it | In `.Renviron` at work, in the variable the profile's `key_env` names (WORK_GUIDE: "Kevin sets `SURVAI_PROFILE=work` and the key variable in `.Renviron`"), or pasted in the key box on Start here: the key box is shown under `work` |
+| shinyapps.io | `public` | `https://openrouter.ai/api/v1` | `meta-llama/llama-4-maverick` (recommended; see below) | `OPENROUTER_API_KEY` in an `.Renviron` in the staged deploy folder, which is not a git repository, listed in `appFiles` (README, "Other hosts"). No key box: `SERVER_KEY` is TRUE |
+| Home | `test` | OpenRouter | `anthropic/claude-sonnet-5.5`, the same model as work, for comparing | `OPENROUTER_API_KEY` in the home `.Renviron` |
+
+- `.gitignore` lists `.Renviron`. No key is in any repository file, and none is in this plan.
+
+**Is the work endpoint APP_LLM's?** Not as the repository stands, and only Kevin can say at work.
+- **The other tools** call `APP_LLM`: format `"anthropic"`, which is the `/messages` route.
+  - At work its `base_url` is to be the work server's, by a commit (the llm.R comment says so).
+  - That is a code edit between home and work for those four tools.
+- **SurvAI** calls the `"openai"` format, the `/chat/completions` route, at the work profile's own
+  `base_url`.
+  - It needs that format because it also calls `/embeddings` and uses `response_format`.
+- **Both name Sonnet 5.5**, so the model is the same. The route and the URL may differ.
+- **Question for Kevin:** does the work server offer both routes? If it offers only the OpenAI one,
+  the other tools would move to `format = "openai"` at work. If it offers only the Anthropic one,
+  SurvAI's chat could, but its embeddings could not.
+- **Offered, not part of the plan:** the same start-up pattern could end the home/work edit for the
+  other four tools, for example `APP_LLM$base_url` read from an environment variable when it is
+  set. That is a shared-file change to llm.R, and Kevin's choice.
+
+**Which Llama 4: Maverick.** Checked against OpenRouter's live model list (`/api/v1/models`,
+fetched 2026-12-12):
+
+| id | context | USD per million tokens, in / out | lists `response_format` and `structured_outputs` |
+|---|---|---|---|
+| `meta-llama/llama-4-maverick` | 524,288 | 0.35 / 1.00 | yes / yes |
+| `meta-llama/llama-4-scout` | 1,310,720 | 0.10 / 0.30 | yes / yes |
+| `anthropic/claude-sonnet-5.5` (work's model, for comparison) | 1,000,000 | 2.00 / 10.00 | yes / yes |
+
+- **Why Maverick:** it is the larger of the two. Scout's lower price and longer context matter less
+  here than how well the model:
+  - keeps to the chat's JSON format, the citation rules, and formulas shown as stored;
+  - says when the library does not hold an answer.
+
+  Maverick costs about a sixth of Sonnet 5.5 per token.
+- **What changes in `MODEL_PROFILES$public`:** `worker` and `adviser` become
+  `meta-llama/llama-4-maverick`, with `price = c(input = 0.35, output = 1)`.
+- **What stays:** `embed` stays `openai/text-embedding-3-large`, because the public store was built
+  with it and a different embedding model would need the store rebuilt.
+- **One more setting:** `json` stays `"response_format"` for the pipeline only if the providers
+  OpenRouter routes to honour it.
+  - The list shows support across all of a model's providers, not that each one has it.
+  - The build adds OpenRouter's "require parameters" routing preference in `api_args`, so a call
+    goes only to a provider that supports the schema. If that is refused, the profile falls back to
+    `json = "prompt"`, which the pipeline's error hint already names.
+
+**The chat's contract under Llama 4.** It needs no JSON mode of OpenRouter's.
+- The chat call (`llm_json()` in the shared llm.R) asks for JSON in the prompt.
+- R parses the reply, with the repairs for quotes and closing brackets, and asks once more when no
+  JSON comes back.
+- `chat_reply()` then checks the type, the parts, the field's own check and the numbers, and sends a
+  failed reply back once with what was wrong.
+- A second failure becomes `cannot`: "could not fill this" for a set, or "No usable reply" for
+  anything else. Nothing unchecked is shown.
+
+So your reading is right: the existing retry and `cannot` path covers it. The cost is calls. One
+message can take up to four model calls (two parses, each up to twice), all counted against the
+caps.
+
+**The risk: answers will differ from work's.** Llama 4 is not Sonnet 5.5. Four things to watch on the
+hosted copy:
+- **Citations.** The library's passages are the same, but which ones are cited, and how faithfully,
+  may differ.
+- **Formulas.** The pipeline asks for a formula as stored. R's formula check is the guard, but a
+  weaker model may fail it more often, and fewer formulas would then be shown.
+- **No invented sources.** R checks every citation against the passages it was given. A model that
+  invents one has it refused, which costs a retry or loses the answer.
+- **The interview.** It may reach the summary in more turns, and may need the CHANGE line more
+  often.
+
+The hosted copy is labelled AI on every page, and its answers are in Kevin's voice. That stays.
+
+**A live check for Kevin to run on the Llama copy before he publishes.** It costs money, and it is
+not run without his yes.
+- **The script:** T8 adds a `public` step to `tests/live_check.R`, which already caps its calls and
+  has a dry run (`LIVE_DRY=1`, no network).
+  1. Five library questions from `tests/gold.csv`: a design-effect formula, a weighting step, a
+     variance method, a nonresponse adjustment, and one the library does not cover.
+  2. For each, it prints the answer and checks:
+     - that every citation is a passage it was given;
+     - that every formula matches the store character for character;
+     - that the uncovered question is answered "not in the library", not with an invented source.
+  3. One interview, driven with fixed analyst messages: from the first question through to R's
+     summary, then Approve, then the answer. It prints every chat reply and R's note, and counts
+     the turns.
+- **Cap:** 30 calls.
+- **Cost:** at Maverick's prices, about 30 calls of about 8,000 tokens in and 1,000 out, plus a few
+  embedding requests: about **USD 0.15 to 0.25**.
+- **An optional comparison:** the same run under `test` (Sonnet 5.5 on OpenRouter) sets the two
+  side by side, for about USD 1 to 1.50 more.
+- **When Kevin runs it:** at home, with `SURVAI_PROFILE=public` and his own `OPENROUTER_API_KEY` in
+  the environment. The key is never printed.
+
+**The call caps.** The interview adds chat calls to each visit, so `CALLS_PER_WINDOW` and
+`CALLS_PER_DAY` on the hosted copy may need raising. The live check's turn count will show by how
+much. The setting is Kevin's.
 
 ## 4. Tool by tool
 
@@ -261,6 +362,9 @@ Rules for the strip, the header button and the hand link.
   - A follow-up is a new question, so a new summary and a new Approve. That is one click a question,
     which is what "the user still confirms plans" asks for.
 - **Endpoint:** §3; there is no key box under `public`.
+- **The model change:** `public` moves to Llama 4 Maverick, with the comments in `app.R` and the README's
+  model lines (now Gemma 4) updated. `tests/live_check.R` gets the `public` step described in §3, which
+  is written and dry-run (`LIVE_DRY=1`) but not run live.
 - **Tests:**
   - Approve starts the answer, which no reply can do;
   - a follow-up needs a new Approve;
@@ -497,8 +601,8 @@ No live call, no push, no merge, no deploy.
 
 1. svysegment's search: does it start on the survey stage's Approve (my choice, with the time
    estimate in the summary), or stay a Fit button pressed after Approve?
-2. SurvAI's public chat model: keep Gemma 4 31B, or use Sonnet 5.5 on OpenRouter, at about ten
-   times the price?
+2. SurvAI's hosted copy: Llama 4 Maverick (my recommendation) or Scout? And may Kevin run the live
+   check of §3 (about USD 0.25) before publishing?
 3. The call caps on the hosted copy: raise them for the interview?
 4. Reword `confirm_is_the_analysts` and add the five reflexes in §7?
 5. Buttons in a strip under the conversation, not inside the message: acceptable?
