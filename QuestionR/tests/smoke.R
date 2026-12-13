@@ -563,7 +563,7 @@ ok("three pages: Start here, Questions (both jobs), Methodology",
 source(file.path("tests", "contract.R"), local = TRUE)
 contract <- contract_check(".")
 if (!all(contract$ok)) print(contract[!contract$ok, c("rule", "detail")])
-ok("the contract test passes, all thirteen rules", nrow(contract) == 13L && all(contract$ok))
+ok("the contract test passes, all seventeen rules (the interview is on)", nrow(contract) == 17L && all(contract$ok))
 
 # The short box: a standard form of each task gives at most 150 words, and the box never holds the
 #   system prompt, the checklist, the reply format or the pasted questions.
@@ -610,7 +610,16 @@ ok("a field's check is clean_form()'s: an empty research question, an over-long 
    }))
 
 key_planted <- "sk-planted-0123456789abcdef"
+# The analyst's Approve as the strip presses it (chat.R): R's summary recorded as shown, then
+#   field_approve(), which confirms what the model is told. The tests of the tab alone use it; the
+#   interview tests below press the strip itself.
+approve_now <- function(state) shiny::isolate({
+  approval_shown(state, "all", approval_rows(APP_FIELDS, state, "all", questionr_summary))
+  p = field_approve(state, APP_FIELDS, "all", questionr_summary)
+  if (length(p)) stop("Approve was refused: ", paste(p, collapse = " "))
+})
 app_state <- new_state()
+app_state$interview <- TRUE
 local({
   fa = fake_ask(function(user) {
     out = review_answer(user)
@@ -628,14 +637,17 @@ local({
     session$flushReact()
     cards = html_of(output$cards)
     msg = field_slot(state, "message")
-    ok("once the brief is whole, R assembles what the model is told and proposes it, with why; Run waits for the Confirm",
+    ok("once the brief is whole, R assembles what the model is told and proposes it, with why; Run waits for the Approve",
        identical(msg$value, assemble_message(fields_form(state))) && identical(msg$status, "proposed") && identical(msg$by, "R") &&
          identical(msg$why, MESSAGE_WHY) && grepl("R found 30 questions.", cards, fixed = TRUE) &&
-         grepl("Confirm", cards, fixed = TRUE) && grepl("disabled", html_of(output$run_ui), fixed = TRUE) && is.null(state$ev))
+         !grepl("confirm_", cards, fixed = TRUE) && !grepl("data-field=\"message\"", cards, fixed = TRUE) &&
+         grepl("disabled", html_of(output$run_ui), fixed = TRUE) && grepl("Waits for your Approve", html_of(output$run_ui), fixed = TRUE) &&
+         is.null(state$ev))
     set(message = paste(msg$value, "Be extra careful with Q11."))
-    field_confirm(state, APP_FIELDS, "message")
+    approve_now(state)
     session$flushReact()
-    ok("the analyst's edit, confirmed, enables Run", !grepl("disabled", html_of(output$run_ui), fixed = TRUE))
+    ok("the analyst's edit, approved, enables Run", !grepl("disabled", html_of(output$run_ui), fixed = TRUE) &&
+         identical(field_slot(state, "message")$status, "confirmed"))
     session$setInputs(run = 1)
     st = state
     h = html_of(output$results)
@@ -706,16 +718,16 @@ local({
          grepl("(stale:", questionr_facts(state), fixed = TRUE))
     sent_before = length(fa$state$calls)
     session$setInputs(run = 2)
-    ok("between a brief field changing and the new Confirm, the message has no value and Run sends nothing; the report says the review is stale",
+    ok("between a brief field changing and the new Approve, the message has no value and Run sends nothing; the report says the review is stale",
        is.null(field_value(state, "message")) && length(fa$state$calls) == sent_before &&
-         grepl("Confirm what the model is told first.", html_of(output$run_ui), fixed = TRUE) &&
+         !approval_holds(state, APP_FIELDS, "all") && grepl(RUN_WAITS, html_of(output$run_ui), fixed = TRUE) &&
          identical(state$ev$review, st$ev$review) &&
          grepl("Stale:", paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n"), fixed = TRUE))
     set(population = "Adults")
     session$flushReact()
     ok("put back, the brief is the one run: R puts back the text that run sent, the analyst's edit included",
        identical(field_slot(state, "message")$value, st$ev$prompt$sent) && identical(field_slot(state, "message")$why, MESSAGE_WHY_RUN))
-    field_confirm(state, APP_FIELDS, "message")
+    approve_now(state)
     set(job = "write", kind = "attitudinal", construct = "Trust in the town council", n_items = 2)
     session$flushReact()
     ok("changing the job alone makes no result stale; the review stays on the page",
@@ -736,7 +748,7 @@ local({
     ok("Write: R assembles the message from the fields, and the reference prompt opens with it",
        identical(field_slot(state, "message")$value, assemble_message(clean_form(fm))) &&
          startsWith(REF$attitudinal$draft$user, field_slot(state, "message")$value))
-    field_confirm(state, APP_FIELDS, "message")
+    approve_now(state)
     session$setInputs(run = 1)
     st = state
     h = html_of(output$items_ui)
@@ -787,6 +799,197 @@ local({
   })
 })
 ok("no key is anywhere on the page", !grepl(key_planted, page$html, fixed = TRUE))
+
+
+# ---- the interview: R's summary, Approve, Run, start over (phase T8) ----------------------------
+
+# app.R's server turns the interview on, with QuestionR's step after Approve and its summary words.
+ok("app.R's chat has the interview on, with questionr_approved() and questionr_summary()",
+   local({
+     srv = purrr::detect(as.list(parse("app.R", keep.source = FALSE)), function(e)
+       is.call(e) && identical(as.character(e[[1]]), "<-") && identical(as.character(e[[2]]), "server"))
+     cl = purrr::detect(as.list(srv[[3]][[3]])[-1], function(e) is.call(e) && identical(as.character(e[[1]]), "mod_chat_server"))
+     !is.null(cl) && isTRUE(cl$interview) && identical(cl$approved, as.name("questionr_approved")) &&
+       identical(cl$summary_extra, as.name("questionr_summary"))
+   }))
+
+# The modules as app.R's server runs them, with a stub interviewer (counted) and a fake model for
+#   Run: nothing reaches a network.
+#   state is made inside the server, as in app.R, so the tests below can read it.
+interview_server <- function(new, make_ask, ask) function(input, output, session) {
+  state <- new
+  mod_fields_server("fields", state, APP_FIELDS)
+  mod_chat_server("chat", state, APP_FIELDS, questionr_facts, ask = ask, interview = TRUE,
+                  approved = questionr_approved, summary_extra = questionr_summary)
+  mod_questions_server("questions", state, make_ask = make_ask)
+}
+# A field filled by hand, through its card (fields module), and a field filled by its ticks.
+hand_set <- function(session, id, value)
+  do.call(session$setInputs, rlang::set_names(list(value, stats::runif(1)), c(paste0("fields-in_", id), paste0("fields-use_", id))))
+tick_set <- function(session, id, value)
+  do.call(session$setInputs, rlang::set_names(list(value, stats::runif(1)), c(paste0("questions-tick_", id), paste0("questions-use_ticks_", id))))
+summaries_of <- function(state) purrr::keep(shiny::isolate(state$chat_log), function(m) identical(m$who, "tool") && startsWith(m$text %||% "", SUMMARY_HEAD))
+fields_drawn <- function(h) unique(sub("^data-field=\"([^\"]+)\"$", "\\1", regmatches(h, gregexpr("data-field=\"[^\"]+\"", h))[[1]]))
+row_cols <- c("id", "label", "value", "waiting")
+# The evaluate brief every interview test below fills: every field of the job.
+eval_brief <- list(job = "evaluate", research_question = "Energy use at home", population = "Adults", country = "[country]")
+hand_rows <- NULL
+
+local({
+  fa = fake_ask(review_answer)
+  asked = 0L
+  stub = function(prompt, system_prompt) { asked <<- asked + 1L; list(type = "ask", text = "Which one?", field = "job") }
+  shiny::testServer(interview_server(new_state(), function(total) fa$ask, stub), {
+    session$flushReact()
+    tab = function() html_of(output[["questions-cards"]])
+    run_ui = function() html_of(output[["questions-run_ui"]])
+    nokey = tab()
+    ok("with no key the tab says so before its Fill in by hand link, and draws no field",
+       isTRUE(state$interview) && grepl(HAND_NO_KEY, nokey, fixed = TRUE) &&
+         regexpr(HAND_NO_KEY, nokey, fixed = TRUE) < regexpr("app-hand-link", nokey, fixed = TRUE) && !length(fields_drawn(nokey)))
+    # The hand route, with no key: every field of the evaluate job by hand.
+    session$setInputs(`fields-hand_open` = 1)
+    opened = tab()
+    purrr::iwalk(eval_brief, function(v, id) hand_set(session, id, v))
+    tick_set(session, "modes", "web")
+    tick_set(session, "kinds", c("attitudinal", "behavioral"))
+    session$setInputs(`fields-hand_close` = 1)
+    state$key_ok <- TRUE
+    session$flushReact()
+    closed = tab()
+    ok("Fill in by hand opens the job and brief cards; closed, with a key, the questionnaire box is on the tab and no brief card is",
+       all(c("job", "research_question") %in% fields_drawn(opened)) && identical(fields_drawn(closed), "questionnaire") &&
+         grepl("app-hand-link", closed, fixed = TRUE) && !grepl(HAND_NO_KEY, closed, fixed = TRUE) &&
+         grepl("The questionnaire", closed, fixed = TRUE) && !grepl("The brief", closed, fixed = TRUE))
+    hand_set(session, "questionnaire", long_q)
+    session$flushReact()
+    msg = field_slot(state, "message")
+    sm = summaries_of(state)
+    txt = if (length(sm)) sm[[1]]$text else ""
+    hand_rows <<- shiny::isolate(state$summaries$all$rows)
+    ok("the brief whole, R assembles what the model is told and posts one summary, with no model call: each brief field with its setter, the questionnaire as N questions and the first, and last what the model is told, in full",
+       identical(msg$status, "proposed") && identical(msg$by, "R") && length(sm) == 1L && asked == 0L &&
+         grepl("Research question: Energy use at home (set by you)", txt, fixed = TRUE) &&
+         grepl("Country: [country] (set by you)", txt, fixed = TRUE) &&
+         grepl("Kinds of question in the questionnaire: attitudinal, behavioral (set by you)", txt, fixed = TRUE) &&
+         grepl("Questions with their response options: 30 questions; the first: Q1. ", txt, fixed = TRUE) &&
+         !grepl(substr(split_questions(long_q)[[2]], 1L, 30L), txt, fixed = TRUE) &&
+         endsWith(txt, paste0("What the model is told: waiting for your Approve: ", msg$value, " (set by R: ", MESSAGE_WHY, ")")) &&
+         identical(utils::tail(hand_rows$id, 1L), "message"))
+    session$setInputs(`questions-run` = 1)
+    ok("Run is disabled until Approve, and pressed anyway it sends nothing",
+       grepl("disabled", run_ui(), fixed = TRUE) && !length(fa$state$calls) && is.null(state$ev) && grepl(RUN_WAITS, run_ui(), fixed = TRUE))
+    session$setInputs(`chat-approve` = 1)
+    approved = field_slot(state, "message")$value
+    last = utils::tail(shiny::isolate(state$chat_log), 1L)[[1]]
+    ok("Approve on the strip confirms what the model is told, says Run is ready, and enables Run",
+       identical(field_slot(state, "message")$status, "confirmed") && approval_holds(state, APP_FIELDS, "all") &&
+         any(purrr::map_lgl(state$log, function(x) identical(x$field, "message") && identical(x$event, "confirmed by Approve"))) &&
+         startsWith(last$text, QUESTIONR_APPROVED) && !grepl("disabled", run_ui(), fixed = TRUE))
+    session$setInputs(`questions-run` = 2)
+    ok("Run sends exactly the approved text: every call of the review carries it",
+       !is.null(state$ev) && identical(state$ev$prompt$sent, approved) && length(fa$state$calls) == 5L &&
+         all(purrr::map_lgl(fa$state$calls, function(x) grepl(approved, x$user, fixed = TRUE))))
+    # An edit of what the model is told after the approval ends it.
+    session$setInputs(`fields-hand_open` = 2)
+    hand_set(session, "message", paste(approved, "Be brief."))
+    session$flushReact()
+    sm2 = summaries_of(state)
+    n_calls = length(fa$state$calls)
+    session$setInputs(`questions-run` = 3)
+    ok("a message edit after the approval disables Run, and R posts a new summary saying what changed",
+       !approval_holds(state, APP_FIELDS, "all") && grepl("disabled", run_ui(), fixed = TRUE) && length(fa$state$calls) == n_calls &&
+         length(sm2) == 2L && grepl("What changed since your last Approve: What the model is told: was", sm2[[2]]$text, fixed = TRUE))
+    session$setInputs(`chat-approve` = 2)
+    session$setInputs(`questions-run` = 4)
+    ok("approved again, Run sends the edited text",
+       identical(state$ev$prompt$sent, paste(approved, "Be brief.")) &&
+         all(purrr::map_lgl(fa$state$calls[-seq_len(n_calls)], function(x) grepl("Be brief.", x$user, fixed = TRUE))))
+    # Start over: the result stays, stale, and stays in the report; the same brief is assembled again.
+    ev = state$ev
+    session$setInputs(`chat-restart` = 1)
+    session$setInputs(`chat-restart_yes` = 1)
+    report = paste(readLines(output[["questions-report"]], encoding = "UTF-8", warn = FALSE), collapse = "\n")
+    ok("after a start over every field is empty, and the review stays on the page, stale, and in the report",
+       all(purrr::map_lgl(state$fields, function(s) identical(s$status, "empty"))) && identical(state$ev, ev) &&
+         is.null(state$message_key) && run_stale(state, "evaluate") &&
+         grepl("app-card mb-3 stale", html_of(output[["questions-ev_card"]]), fixed = TRUE) &&
+         grepl("Stale:", report, fixed = TRUE) && grepl("Evaluate questions: the result", report, fixed = TRUE) &&
+         grepl("disabled", run_ui(), fixed = TRUE))
+    n_sm = length(summaries_of(state))
+    purrr::iwalk(eval_brief, function(v, id) hand_set(session, id, v))
+    tick_set(session, "modes", "web")
+    tick_set(session, "kinds", c("attitudinal", "behavioral"))
+    hand_set(session, "questionnaire", long_q)
+    session$flushReact()
+    ok("the same brief typed again after the start over is assembled again, and R posts its summary again",
+       identical(field_slot(state, "message")$status, "proposed") && identical(field_slot(state, "message")$by, "R") &&
+         identical(field_slot(state, "message")$value, ev$prompt$sent) && length(summaries_of(state)) == n_sm + 1L)
+  })
+})
+
+# The same brief through the interview: the chat sets each field from what the analyst typed, and
+#   the analyst pastes the questions in their box. It reaches the same summary as the hand route.
+local({
+  replies = list(list(field = "job", value = "evaluate"), list(field = "research_question", value = "Energy use at home"),
+                 list(field = "population", value = "Adults"), list(field = "country", value = "[country]"),
+                 list(field = "modes", value = list("web")), list(field = "kinds", value = list("attitudinal", "behavioral")))
+  k = 0L
+  stub = function(prompt, system_prompt) { k <<- k + 1L; c(list(type = "set", text = "Noted."), replies[[k]]) }
+  shiny::testServer(interview_server(new_state(), function(total) fake_ask(review_answer)$ask, stub), {
+    state$key_ok <- TRUE
+    session$flushReact()
+    purrr::walk(c("Evaluate the questions I have.", "Energy use at home", "Adults", "[country]", "Web only.", "Attitudinal and behavioral."),
+                function(m) session$setInputs(`chat-chat_user_input` = m))
+    hand_set(session, "questionnaire", long_q)
+    session$flushReact()
+    rows = shiny::isolate(state$summaries$all$rows)
+    ok("the interview fills the brief (set by the chat) and reaches the same summary as the hand route",
+       k == 6L && identical(field_slot(state, "research_question")$by, "chat") && identical(field_slot(state, "kinds")$by, "chat") &&
+         !is.null(rows) && !is.null(hand_rows) && identical(rows[, row_cols], hand_rows[, row_cols]) &&
+         identical(rows$by[rows$id == "research_question"], "the chat"))
+  })
+})
+
+# Through the interview, the reference briefs still give the reference prompts, character for
+#   character: the hand route, the strip's Approve, then Run.
+local({
+  fa = fake_ask(review_answer)
+  fm = forms$evaluate
+  shiny::testServer(interview_server(new_state(), function(total) fa$ask, function(prompt, system_prompt) list(type = "ask", text = "Which one?", field = "job")), {
+    session$flushReact()
+    purrr::iwalk(list(job = "evaluate", research_question = fm$research_question, population = fm$population), function(v, id) hand_set(session, id, v))
+    tick_set(session, "modes", fm$modes)
+    hand_set(session, "questionnaire", fm$questionnaire)
+    session$flushReact()
+    session$setInputs(`chat-approve` = 1)
+    session$setInputs(`questions-run` = 1)
+    ok("Evaluate through the interview: Approve, then Run sends the reference prompts, character for character",
+       identical(purrr::map_chr(fa$state$calls, "user"), unname(purrr::map_chr(REF$evaluate, "user"))) &&
+         identical(purrr::map_chr(fa$state$calls, "system"), unname(purrr::map_chr(REF$evaluate, "system"))))
+  })
+})
+local({
+  fa = fake_ask(write_answer)
+  fm = forms$attitudinal
+  shiny::testServer(interview_server(new_state(), function(total) fa$ask, function(prompt, system_prompt) list(type = "ask", text = "Which one?", field = "job")), {
+    session$flushReact()
+    purrr::iwalk(list(job = "write", kind = "attitudinal", population = fm$population, country = fm$country), function(v, id) hand_set(session, id, v))
+    tick_set(session, "modes", fm$modes)
+    purrr::iwalk(list(research_question = fm$research_question, construct = fm$construct, n_items = fm$n_items), function(v, id) hand_set(session, id, v))
+    session$flushReact()
+    rows = shiny::isolate(state$summaries$all$rows)
+    ok("Write by hand: every field of the job reaches R's summary, what the model is told last",
+       !is.null(rows) && identical(rows$id, c("job", "research_question", "population", "country", "modes", "kind", "construct", "n_items", "message")) &&
+         all(rows$value[rows$id != "message"] != "not given") && isTRUE(utils::tail(rows$waiting, 1L)))
+    session$setInputs(`chat-approve` = 1)
+    session$setInputs(`questions-run` = 1)
+    ok("Write through the interview: Approve, then Run sends the reference prompts, character for character",
+       length(fa$state$calls) == 2L && identical(fa$state$calls[[1]]$user, REF$attitudinal$draft$user) &&
+         identical(fa$state$calls[[2]]$user, REF$attitudinal$refine$user) &&
+         identical(fa$state$calls[[1]]$system, REF$attitudinal$draft$system) && !is.null(state$wr))
+  })
+})
 
 
 # ---- tests/gold_test.R: flags.csv and calls.csv from reviews.json ------------------------------

@@ -6,7 +6,8 @@
 #   Start here, Questions (both jobs: Evaluate questions and Write questions), Methodology. The
 #   chat is docked on the right; it interviews the analyst and fills the fields of APP_FIELDS,
 #   but it does not review or write a question, and never sets the questionnaire or what the
-#   model is told.
+#   model is told. R shows every value in a summary in the chat, what the model is told last,
+#   and Run waits for the analyst's Approve there (the interview, phase T8).
 #     app.R        this file: settings, packages, state, layout, server
 #     R/           function definitions and constants only, sourced below.
 #                  Shared, the same bytes in every tool (tests/contract.R):
@@ -127,7 +128,7 @@ ui <- app_shell(
   name = APP_NAME, tagline = APP_TAGLINE,
   classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL, tool = APP_TOOL,
-  chat = mod_chat_ui("chat"),
+  chat = mod_chat_ui("chat", interview = TRUE),
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
     nav_panel(APP_TAB, mod_questions_ui("questions")),
@@ -140,7 +141,8 @@ server <- function(input, output, session) {
   state <- new_state()
   mod_key_server("key", state)
   mod_fields_server("fields", state, APP_FIELDS)
-  mod_chat_server("chat", state, APP_FIELDS, questionr_facts)
+  mod_chat_server("chat", state, APP_FIELDS, questionr_facts, interview = TRUE,
+                  approved = questionr_approved, summary_extra = questionr_summary)
   mod_questions_server("questions", state, make_ask_all = progress_ask_all)
 }
 
