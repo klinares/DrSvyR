@@ -34,7 +34,7 @@ chart_report_fields <- function(state) {
     # A proposal over a confirmed value in use: the field counts as applied, with the proposal named beside it (T6).
     used = if (identical(s$status, "proposed")) field_value(state, f$id)
     shown = if (is.null(used)) s else c(s$applied, list(status = "confirmed"))
-    status = if (!is.null(used)) paste0("confirmed; a proposal waits for Confirm: ", format_value(s$value)) else
+    status = if (!is.null(used)) paste0("confirmed; a proposal waits for Approve: ", format_value(s$value)) else
       if (identical(s$status, "confirmed") && field_stale(f, state)) "out of date (not applied)" else
       switch(s$status, empty = "not set", proposed = "proposed, not applied", confirmed = if (isTRUE(f$gated)) "confirmed" else "applied", s$status)
     data.frame(Field = f$label, Value = if (is.null(shown$value)) "" else format_value(shown$value), Status = status,

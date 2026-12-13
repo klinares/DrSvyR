@@ -131,7 +131,9 @@ later_ui <- function() tags$p(class = "text-muted", LATER_PHASE)
 # ---- Data -----------------------------------------------------------------------------------
 
 # The Charts tab (T5: the Data page and Explore in one): the data file and its read options; the two cards whose fields
-#   change what every chart is drawn from (app_card(), R/shell.R, fields drawn by field_ui()); the data dictionary and the
+#   change what every chart is drawn from (app_card(), R/shell.R, fields drawn by field_ui()), which since T8 are behind
+#   Fill in by hand (hand_route(), R/fields.R: the chat interviews and fills them), while the file chooser, the analyst's own
+#   material, stays on the tab, and so does the line that offers values confirmed for the file before; the data dictionary and the
 #   summary statistics, folded; then the canvas, which takes the width the chat's sidebar had. The upload and the editor are
 #   not inside a card that is drawn again, so a field changing never empties the file box or a label being typed.
 chart_tab_ui <- function() {
@@ -139,8 +141,8 @@ chart_tab_ui <- function() {
   tool_tab(APP_TOOL,
            tags$div(class = "chart-setup",
                     bslib::card(class = "mb-3", bslib::card_header("Data file"), bslib::card_body(mod_data_ui("data"))),
-                    uiOutput(sns("file_card")),
-                    uiOutput(sns("row_card")),
+                    uiOutput(sns("reapply")),
+                    uiOutput(sns("hand")),
                     bslib::accordion(id = sns("more"), open = FALSE, class = "mb-3",
                                      bslib::accordion_panel("Data dictionary", value = "dictionary",
                                                             tags$p(class = "text-muted small", "Each column's label, type and role. The model can suggest labels from the column summaries; it does not see the rows."),
@@ -151,7 +153,7 @@ chart_tab_ui <- function() {
 
 # The two cards. The file as read: the values that mean missing and, for a sheet, the text columns read as numbers. What one
 #   row is: the row_unit field. Each shows R's offers beside the field (evidence) and closes to its summary line when confirmed.
-chart_card_file <- function(state, ns, fields, own_ns = NS(NULL)) {
+chart_card_file <- function(state, ns, fields) {
   u = state$upload
   codes = missing_of(field_value(state, "missing_codes"))
   offers = chart_offers(state)
@@ -161,17 +163,11 @@ chart_card_file <- function(state, ns, fields, own_ns = NS(NULL)) {
              paste0(u$name, ": ", if (length(codes)) paste0("read with ", paste0("'", codes, "'", collapse = ", "), " as missing") else "no value besides a blank cell or NA means missing",
                     if (length(applied_numbers(state))) paste0("; read as numbers: ", paste(applied_numbers(state), collapse = ", ")), "."),
            body = tagList(
-             # Values confirmed for the file before: out of date for this one until the analyst applies them again, in one press.
-             if (field_stale(field_by_id(fields, "missing_codes"), state) && identical(field_slot(state, "missing_codes")$status, "confirmed"))
-               tags$div(class = "chart-reapply mb-2",
-                        tags$p(class = "small text-warning mb-1", paste0("These values were confirmed for the file read before and are not applied to this one: ",
-                                                                        format_value(field_slot(state, "missing_codes")$value), ".")),
-                        actionButton(own_ns("reapply_codes"), "Apply them to this file", class = "btn-sm btn-success")),
              field_ui(ns, field_by_id(fields, "missing_codes"), state,
                       evidence = if (length(offers$missing)) tags$p(class = "small", "R flagged these cells as values that may mean missing: ",
                                                                     paste0("'", offers$missing, "'", collapse = ", "), ".")),
-             tags$p(class = "text-muted small", "One value per line. Blank cells and NA are always missing; anything else is missing only once it is ",
-                    "confirmed here, and a value must match a whole cell. Say ", tags$em(CHART_KEEP_VALUES), " for none."),
+             tags$p(class = "text-muted small", "One value per line. Blank cells and NA are always missing; anything else is missing only once you ",
+                    "approve it, under R's summary in the chat, and a value must match a whole cell. Say ", tags$em(CHART_KEEP_VALUES), " for none."),
              if (field_applies(nums, state) && length(field_choices(nums, state))) field_ui(ns, nums, state)),
            state = if (is.null(u)) "waiting" else card_state("file", fields, state))
 }
@@ -183,23 +179,36 @@ chart_card_row <- function(state, ns, fields) {
            body = tagList(
              field_ui(ns, field_by_id(fields, "row_unit"), state,
                       evidence = if (is_text1(guess)) tags$p(class = "small", "The model's guess, which R offers: ", guess, ".")),
-             tags$p(class = "text-muted small", "Charts are drawn only after this is confirmed. Say ", tags$em(CHART_NOT_KNOWN), " if you do not know.")),
+             tags$p(class = "text-muted small", "Charts are drawn only after you approve this, under R's summary in the chat. Say ", tags$em(CHART_NOT_KNOWN), " if you do not know.")),
            state = if (is.null(state$data)) "waiting" else card_state("dictionary", fields, state))
+}
+
+# Values that mean missing confirmed for the file read before are out of date for this one (missing_codes needs file) and
+#   keep R's summary from being shown, so the line that offers them again stays on the tab, outside Fill in by hand (T8).
+#   Its button proposes them for this file; they are applied on the analyst's Approve, in the chat.
+chart_reapply <- function(state, ns) {
+  s = field_slot(state, "missing_codes")
+  if (!(field_stale(field_by_id(APP_FIELDS, "missing_codes"), state) && identical(s$status, "confirmed"))) return(NULL)
+  tags$div(class = "chart-reapply mb-3",
+           tags$p(class = "small text-warning mb-1", paste0("These values were confirmed for the file read before and are not applied to this one: ",
+                                                           format_value(s$value), ".")),
+           actionButton(ns("reapply_codes"), "Apply them to this file", class = "btn-sm btn-success"))
 }
 
 mod_setup_server <- function(id, state) {
   moduleServer(id, function(input, output, session) {
     fns = NS("fields")
-    output$file_card = renderUI(chart_card_file(state, fns, APP_FIELDS, session$ns))
-    # One press applies the values confirmed for the file before to this one: proposed and confirmed as the analyst's.
+    output$reapply = renderUI(chart_reapply(state, session$ns))
+    # One press proposes the values confirmed for the file before for this one, as the analyst's; Approve applies them (T8).
     observeEvent(input$reapply_codes, {
       s = field_slot(state, "missing_codes")
       if (!identical(s$status, "confirmed")) return()
       p = field_set(state, APP_FIELDS, "missing_codes", s$value, by = "analyst")
-      if (!length(p)) p = field_confirm(state, APP_FIELDS, "missing_codes")
       if (length(p)) showNotification(paste(p, collapse = " "), type = "warning")
     })
-    output$row_card = renderUI(chart_card_row(state, fns, APP_FIELDS))
+    # The two cards of fields, behind Fill in by hand (T8): with no key the tab says so first.
+    output$hand = renderUI(hand_route(fns, state, has_key = isTRUE(state$key_ok),
+                                      cards = tagList(chart_card_file(state, fns, APP_FIELDS), chart_card_row(state, fns, APP_FIELDS))))
   })
 }
 
@@ -210,6 +219,7 @@ mod_data_ui <- function(id) {
   tagList(
     fileInput(ns("file"), paste0("Data file: CSV or other delimited text, or an Excel workbook (.xlsx, .xls), up to ", APP_MAX_UPLOAD_MB, " MB"),
               accept = c(".csv", ".tsv", ".txt", ".tab", EXCEL_ACCEPT), width = "100%"),
+    uiOutput(ns("again")),
     uiOutput(ns("excel_box")),
     conditionalPanel("!output.excel_file", ns = ns,
       selectInput(ns("encoding"), "File encoding", choices = encoding_choices(NULL), width = "100%"),
@@ -340,6 +350,24 @@ mod_data_server <- function(id, state) {
       show_encoding(res, NULL)
     })
 
+    # After a start over the file field is empty and the file read before is still on the page, with its dictionary (T8): one
+    #   press chooses it again, as the upload does (the analyst's act: set and confirmed), without reading it again here; the
+    #   reader below then reads it with what is applied now.
+    output$again = renderUI({
+      u = state$upload
+      if (is.null(u) || !is.null(field_value(state, "file")) || !identical(field_slot(state, "file")$status, "empty")) return(NULL)
+      tags$div(class = "mb-2", actionButton(session$ns("use_again"), paste0("Use ", u$name, " again"), class = "btn-sm btn-success"))
+    })
+    observeEvent(input$use_again, {
+      u = isolate(state$upload)
+      if (is.null(u) || !is.null(field_value(state, "file"))) return()
+      p = field_set(state, APP_FIELDS, "file", chart_upload_value(u), by = "analyst")
+      if (!length(p) && is.null(attr(p, "note"))) field_confirm(state, APP_FIELDS, "file")
+      chart_control_log(state, "Use the file again", u$name)
+    })
+    # A start over clears the fields: the notes about a saved dictionary or a read again said for them go too.
+    observeEvent(state$restarts, { codebook_note(NULL); reread_note(NULL) })
+
     # The same upload read again (the encoding chosen); what the analyst entered in the codebook is kept for every column whose
     #   name is unchanged.
     observeEvent(input$reread, {
@@ -360,12 +388,14 @@ mod_data_server <- function(id, state) {
 
     # The reader: an applied value that changes what is read (missing_codes, as_numbers) reads the file again with it, keeping the
     #   dictionary and the encoding it was read with. What the data was read with is what its dictionary records (missing_codes(),
-    #   the codes reread_data() was given) and the sheet's options. A read that changes nothing says so in the chat.
-    observeEvent(list(applied_missing(state), applied_numbers(state)), {
+    #   the codes reread_data() was given) and the sheet's options. A read that changes nothing says so in the chat. While the
+    #   file field is empty (after a start over, T8) nothing is read: the data and the charts drawn from it stay as they were
+    #   until the file is chosen again, and then it is read with what is applied.
+    observeEvent(list(applied_missing(state), applied_numbers(state), field_value(state, "file")), {
       u = state$upload
       cb = isolate(state$codebook)
       now = list(codes = applied_missing(state), numbers = applied_numbers(state))
-      if (is.null(u) || is.null(cb)) return()
+      if (is.null(u) || is.null(cb) || is.null(field_value(state, "file"))) return()
       # A new value proposed over a confirmed one leaves the confirmed one applied (T6), so nothing here changes until Confirm.
       was = list(codes = missing_codes(cb), numbers = isolate(state$excel)$opts$numbers)
       if (setequal(now$codes, was$codes) && (is.null(isolate(state$excel)) || setequal(now$numbers, was$numbers %||% character(0)))) return()
@@ -381,7 +411,8 @@ mod_data_server <- function(id, state) {
 
     # A saved codebook: the file is first read again with its missing_codes and its encoding, then the codebook is applied only when
     #   check_codebook() has nothing to say about it. Uploading it is the analyst's act: its values that mean missing and its row
-    #   sentence are set and confirmed on their fields, as the analyst's.
+    #   sentence are set and confirmed on their fields, as the analyst's, as the upload sets the file (the file is read with them
+    #   here, so they must be applied); the row sentence reaches the dictionary on the analyst's Approve (T8).
     observeEvent(input$codebook, {
       u = isolate(state$upload)
       if (is.null(u)) return(codebook_note(warn_box("Read the data file first, then the data dictionary.")))
@@ -413,8 +444,8 @@ mod_data_server <- function(id, state) {
       show_encoding(res, up$encoding)
       reread_note(NULL)
       chart_control_log(state, "Saved data dictionary applied", input$codebook$name)
-      codebook_note(advice_box("The data dictionary was applied: its values that mean missing, encoding, labels, types, roles and row ",
-                               "sentence are in use; every fact comes from the file."))
+      codebook_note(advice_box("The data dictionary was applied: its values that mean missing, encoding, labels, types and roles are in use, ",
+                               "and its row sentence once you press Approve under R's summary in the chat; every fact comes from the file."))
     })
 
     output$codebook_note = renderUI(codebook_note())
@@ -437,11 +468,14 @@ mod_data_server <- function(id, state) {
                  Distinct = format_num(purrr::map_int(prof, function(p) as.integer(p$distinct))))
     }, striped = TRUE, spacing = "xs")
 
-    # What one row is follows the applied row_unit only: the dictionary's row sentence is written from it (and emptied when it is
-    #   not applied), so no chart is drawn from a row sentence the analyst has not confirmed.
+    # What one row is follows the applied row_unit only, and only while the analyst's Approve holds (T8): the dictionary's row
+    #   sentence is written from it (and emptied when it is not applied or not approved), so no chart is drawn before Approve or
+    #   from a row sentence the analyst has not approved. While the file field is empty (after a start over) the dictionary stays
+    #   as it was, so the charts already on the page stay as they were drawn.
     observe({
       cb = state$codebook
-      row = field_value(state, "row_unit")
+      if (is.null(field_value(state, "file"))) return()
+      row = if (chart_approved(state)) field_value(state, "row_unit")
       want = if (is.null(row)) "" else as.character(row)
       if (!is.null(cb) && !identical(cb$row_is %||% "", want)) { cb$row_is = want; state$codebook = cb }
     })
@@ -501,7 +535,7 @@ mod_codebook_server <- function(id, state) {
       unnamed = sum(purrr::map_lgl(cb$columns, function(e) identical(e$label, e$name)))
       guessed = sum(purrr::map_lgl(cb$columns, function(e) identical(e$label_source, "ai_guess")))
       tagList(
-        if (!codebook_ready(cb)) warn_box("Charts cannot be drawn until you say what one row represents."),
+        if (!codebook_ready(cb)) warn_box("Charts cannot be drawn until what one row represents is approved: answer the chat, then press Approve under R's summary."),
         tags$p(paste0(format_num(unnamed), " of ", format_num(length(cb$columns)), " labels are still the column name; ",
                       format_num(guessed), if (guessed == 1L) " AI guess is" else " AI guesses are", " not yet accepted.")),
         if (length(order_notes())) warn_box(tags$ul(purrr::map(order_notes(), tags$li))))
@@ -917,8 +951,11 @@ SETUP_LABEL <- "Label the columns"
 SETUP_READY <- "Ask a question about your data, or press Suggest charts."
 SETUP_TRY <- "Try one of these:"
 SETUP_NEED_DATA <- "Read a data file on the Charts tab first."
+# The canvas when the analyst's Approve no longer holds and charts are on it (T8).
+CHART_KEPT <- paste("Your Approve no longer holds: a value changed, or you started over. The charts below stay as they were drawn, marked out of date,",
+                    "and stay in the report; new charts, changes and headlines wait for R's summary and your Approve, in the chat.")
 SETUP_NEED_ROW <- paste("The data dictionary does not say what one row represents yet, and charts are drawn only after it does.",
-                        "Press \"Label the columns\" and then the row guess, or write it on the What one row is card, and confirm it there.")
+                        "Tell the chat what one row is, or press \"Label the columns\" and then the row guess, and press Approve under R's summary in the chat.")
 
 # The headline a chart shows (Phase 13), and who wrote it: the analyst's own (st$headline_by "analyst": typed on the card or in Edit text) as written;
 #   else the model's, when it passed the number and word checks and the limits (and, when the chart or its data has changed since it was written, `stale`,
@@ -1407,7 +1444,11 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
     data_key = reactive(if (!is.null(state$data)) digest::digest(state$data))
 
     cid = function(chart_id, what) paste0(chart_id, "_", what)
-    ready = reactive(codebook_ready(state$codebook) && !is.null(state$data))
+    # T8: the dictionary says what one row is only on the analyst's Approve (mod_data_server()); after a start over the data and its
+    #   dictionary are set aside until the file is chosen again (chart_set_aside(), R/fields_chart.R).
+    ready = reactive(codebook_ready(state$codebook) && !is.null(state$data) && !chart_set_aside(state))
+    # Not ready, with charts on the canvas: they were drawn before the approval stopped holding, and stay on the page as drawn (T8).
+    kept = reactive(!ready() && !is.null(state$codebook) && !is.null(state$data) && length(state$canvas) > 0L)
     needs_key = function() identical(ask, chart_llm_json) && !llm_key_ready()
     warn_style = "color: var(--bs-warning-text-emphasis, #8a5a00);"
 
@@ -1664,7 +1705,7 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
     # Whether a message may go to the model; if not, the chat says why. `what` names the action for the key sentence.
     send_ok = function(what = "Asking") {
       if (is.null(isolate(state$data)) || is.null(isolate(state$codebook))) { say(SETUP_NEED_DATA); return(FALSE) }
-      if (!codebook_ready(isolate(state$codebook))) { say(SETUP_NEED_ROW); return(FALSE) }
+      if (!isTRUE(isolate(ready()))) { say(SETUP_NEED_ROW); return(FALSE) }
       if (needs_key()) { say(CHAT_NEEDS_KEY); return(FALSE) }
       TRUE
     }
@@ -1706,7 +1747,7 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
         say("The Label the columns button is not on offer now: the columns were labelled already, or the data dictionary did not need it. Edit the labels in the data dictionary on the Charts tab, which also has Suggest labels."))
       g = guess()
       if (!is.null(g) && identical(m, row_text(g))) return(function() use_guess(g))
-      if (m %in% made$rows_offered) return(function() say("That row guess is not on offer now. Write what one row is on the What one row is card."))
+      if (m %in% made$rows_offered) return(function() say("That row guess is not on offer now. Say in the chat what one row is."))
       # A message that only asks for the selected chart to be animated is answered by R: no model call.
       if (animate_request(m)) return(animate_selected)
       # So is one that only asks for it to be designed, and one that asks for a specific look of a selected chart (a wish for the design call).
@@ -1755,7 +1796,7 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
 
     # Treat a value as missing, or read a text column of a sheet as numbers: proposed as the analyst's, on the field
     #   (missing_codes, as_numbers; R/fields_chart.R), with what is applied already. Nothing is read until the analyst
-    #   confirms it on The file card; the Charts tab then reads the file again and the new read is said here.
+    #   presses Approve under R's summary in the chat (T8); the Charts tab then reads the file again and the new read is said here.
     treat_missing = function(value = NULL, numbers = NULL) {
       if (is.null(isolate(state$codebook))) return(say(SETUP_NEED_DATA))
       id = if (length(numbers)) "as_numbers" else "missing_codes"
@@ -1765,7 +1806,7 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
       if (!is.null(attr(p, "note"))) return(say(attr(p, "note")))
       say(paste0("Proposed: ", if (length(numbers)) paste0("read ", paste0("'", numbers, "'", collapse = ", "), " as numbers")
                  else paste0("treat ", paste0("'", value, "'", collapse = ", "), " as missing"),
-                 ". Press Confirm on The file card and the file is read again; nothing is changed until then."))
+                 ". It waits for your Approve, under R's summary in the chat; the file is read again then, and nothing is changed until then."))
     }
 
     # The one setup call: labels for the columns, and the model's guess at what one row is.
@@ -1787,7 +1828,7 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
       say(c(paste0(format_num(landed), if (landed == 1L) " label was" else " labels were", " proposed",
                    if (unsure) paste0(", ", unsure, " of them marked 'check this'"),
                    ". Labels you wrote were not changed. Review and edit them in the data dictionary on the Charts tab."),
-            if (!is.null(g)) "The model also guessed what one row is. Press it to propose it, or write your own on the What one row is card."),
+            if (!is.null(g)) "The model also guessed what one row is. Press it to propose it, or say in the chat what one row is."),
           if (!is.null(g)) row_text(g))
     }
 
@@ -1798,7 +1839,7 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
       p = field_set(state, APP_FIELDS, "row_unit", g, by = "analyst")
       if (length(p)) return(say(paste(c("Nothing was proposed:", p), collapse = " ")))
       if (!is.null(attr(p, "note"))) return(say(attr(p, "note")))
-      say(paste0("Proposed: one row is ", g, ". Press Confirm on the What one row is card to use it."))
+      say(paste0("Proposed: one row is ", g, ". It waits for your Approve, under R's summary in the chat."))
     }
 
     # A file was read (or read again): what was read and what was wrong with it, a button for each value that may
@@ -1854,9 +1895,9 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
               paste0("The data changed, so the ", length(chart_ids()), if (length(chart_ids()) == 1L) " chart on the canvas was" else " charts on the canvas were",
                      " drawn again from it.", if (n_texts) paste0(" ", n_texts, if (n_texts == 1L) " headline and summary is" else " headlines and summaries are",
                                                                   " marked as changed since written, because their numbers may no longer hold. Press Write headlines to write them again.")),
-            if (length(words)) "If one of these stands for missing, press it to propose it, then confirm it on The file card:",
+            if (length(words)) "If one of these stands for missing, press it to propose it, then approve it under R's summary in the chat:",
             if (length(cols)) paste0("The sheet stores ", if (length(cols) == 1L) "this column" else "these columns", " of numbers as text: ", paste(cols, collapse = ", "),
-                                     ". To read ", if (length(cols) == 1L) "it" else "one", " as numbers, press its button and confirm it on The file card.")),
+                                     ". To read ", if (length(cols) == 1L) "it" else "one", " as numbers, press its button and approve it under R's summary in the chat.")),
           c(if (length(words)) treat_text(words), if (length(cols)) numbers_text(cols)))
       made$notes = character(0)
       made$label_offer = FALSE
@@ -1884,10 +1925,12 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
 
     output$gate = renderUI({
       if (is.null(state$codebook) || is.null(state$data))
-        return(warn_box("Choose a data file on The file card above first."))
+        return(warn_box("Choose a data file in the Data file box above first."))
+      # Charts already on the canvas when the approval stopped holding (a value changed, or a start over) stay as drawn (T8).
+      if (kept()) return(warn_box(CHART_KEPT))
       if (!codebook_ready(state$codebook))
         return(warn_box("The data dictionary does not say what one row represents yet, and charts are drawn only after it does. ",
-                        "Press \"Label the columns\" in the chat and then the row guess, or write it on the What one row is card above, and confirm it."))
+                        "Answer the chat, or press \"Label the columns\" in the chat and then the row guess, and press Approve under R's summary in the chat."))
       NULL
     })
 
@@ -1937,7 +1980,7 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
     # The canvas in blocks: each section's heading and then its cards (two to a row, as before), none shown while the section is collapsed; the cards before the
     #   first heading come first.
     output$cards = renderUI({
-      if (!ready()) return(NULL)
+      if (!ready() && !kept()) return(NULL)
       lay = canvas_layout()
       if (!length(lay$ids)) return(tags$p(class = "text-muted", "No charts yet. Ask a question, or press Suggest charts."))
       tagList(purrr::map(canvas_blocks(lay$ids, lay$secs), function(b) {
@@ -2831,7 +2874,7 @@ mod_explore_server <- function(id, state, ask = chart_llm_json, build = build_da
       cb = isolate(state$codebook)
       data = isolate(state$data)
       if (is.null(data) || is.null(cb)) { say(SETUP_NEED_DATA); return(invisible(FALSE)) }
-      if (!codebook_ready(cb)) { say(SETUP_NEED_ROW); return(invisible(FALSE)) }
+      if (!isTRUE(isolate(ready()))) { say(SETUP_NEED_ROW); return(invisible(FALSE)) }
       table_msg(NULL)
       showModal(modalDialog(
         title = "Add a summary table", size = "l", easyClose = TRUE,

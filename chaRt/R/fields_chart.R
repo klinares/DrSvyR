@@ -18,7 +18,7 @@ START_WHAT <- paste(
   "chart gets a headline and a short summary checked against those numbers. Charts collect on a canvas you export as a",
   "dashboard. Every chart describes the file, not a population.")
 START_STEPS_TEXT <- c(
-  "Choose a data file on the Charts tab and confirm the values that mean missing and what one row is.",
+  "Choose a data file on the Charts tab, answer the chat about it, and press Approve under R's summary in the chat.",
   "Ask the chat for a chart, or press Suggest charts, and change a selected chart in words.",
   "Write headlines, then export the canvas as a dashboard with its data dictionary and code.")
 
@@ -74,7 +74,8 @@ APP_FIELDS <- list(
        prepare = function(state) if (is.null(shiny::isolate(state$upload)))
          state$upload <- list(name = "orders.csv", path = file.path("tests", "data", "orders.csv")),
        example = function(state) chart_upload_value(shiny::isolate(state$upload)),
-       gated = TRUE, needs = character(0), required = TRUE),
+       # The analyst's own material (T8): the file chooser stays on the Charts tab, never behind Fill in by hand.
+       gated = TRUE, needs = character(0), required = TRUE, own_box = TRUE),
   list(id = "missing_codes", card = "file", label = "Values that mean missing",
        ask = paste("Does any value in the file stand for a missing answer, such as -99 or two dots? Say which,",
                    "or say keep as values."),
@@ -147,6 +148,50 @@ chart_chat_evidence <- function(state)
     s = field_slot(state, f$id)
     list(field_value(state, f$id), if (identical(s$status, "proposed")) s$value)
   }))), analyst_words(state))
+
+# ---- the interview (T8) ------------------------------------------------------------------------
+# The four fields are one stage. The chat interviews, R shows them in one summary in the chat, and the analyst's Approve under
+#   it is the Confirm: it confirms every proposal shown. What one row is reaches the data dictionary only while that approval
+#   holds (mod_data_server()), so the dictionary is ready, and the charts open, on Approve; any applied change ends it.
+
+# Whether the analyst's Approve holds: the values in use are the ones approved (approval_holds(), R/fields.R).
+chart_approved <- function(state) approval_holds(state, APP_FIELDS, "all")
+
+# After a start over (fields_restart(), R/fields.R) the file field is empty while the file read before is still on the page: the
+#   data, its dictionary and the charts drawn from them are set aside, kept as they were (stale) until the file is chosen again.
+chart_set_aside <- function(state) !is.null(state$upload) && is.null(field_value(state, "file"))
+
+# How many cells of the data as read hold exactly one of the values: what treating them as missing would read differently.
+chart_cells_of <- function(data, values)
+  if (is.null(data) || !length(values)) 0L else
+    sum(purrr::map_int(as.list(data), function(x) sum(trimws(as.character(x)) %in% values, na.rm = TRUE)))
+
+# What R adds to its summary (mod_chat_server(summary_extra =)): the file as R read it in place of its name and digest; for
+#   values that mean missing waiting for Approve, how many cells R would read as missing that it reads as values now; the
+#   values R flagged and the text columns of numbers R found that are not chosen. Words only, from the data as read.
+chart_summary <- function(state, stage) {
+  cb = state$codebook
+  d = state$data
+  file = if (!is.null(field_value(state, "file")) && !is.null(cb) && !is.null(d))
+    c(file = paste0(cb$file, if (is_text1(cb$sheet)) paste0(", sheet ", cb$sheet), ": R read ", format_num(nrow(d)), " rows and ",
+                    format_num(ncol(d)), " columns"))
+  s = field_slot(state, "missing_codes")
+  waiting = if (identical(s$status, "proposed")) setdiff(missing_of(s$value), applied_missing(state)) else character(0)
+  n = chart_cells_of(d, waiting)
+  flagged = setdiff(chart_offers(state)$missing, missing_of(s$value))
+  nums = if (field_applies(field_by_id(APP_FIELDS, "as_numbers"), state))
+    setdiff(chart_offers(state)$numbers, as.character(unlist(field_slot(state, "as_numbers")$value)))
+  c(file,
+    if (length(waiting)) paste0("with ", paste0("'", waiting, "'", collapse = ", "), " as missing, R would read ", format_num(n),
+                                if (n == 1L) " cell" else " cells", " as missing that it reads as values now"),
+    if (length(flagged)) paste0("these values may mean missing and are read as values: ", paste0("'", flagged, "'", collapse = ", "),
+                                ". To treat one as missing, press Change something"),
+    if (length(nums)) paste0("these text columns of the sheet hold numbers and are read as text: ", paste(nums, collapse = ", ")))
+}
+
+# R's line after the analyst's Approve (mod_chat_server(approved =)).
+CHART_APPROVED <- "Approved. What one row is is in the data dictionary, and the charts are open on the Charts tab: ask for a chart, or press Suggest charts."
+chart_approved_line <- function(stage, state) CHART_APPROVED
 
 # ---- the tool controls' log ----------------------------------------------------------------
 
