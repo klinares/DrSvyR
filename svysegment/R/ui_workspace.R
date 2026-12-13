@@ -277,7 +277,7 @@ mod_workspace_server <- function(id, state) {
 
     output$gate <- renderUI({
       if (is.null(state$cfg))
-        tags$p(class = "text-muted", "Confirm the design and the battery above first; the four cards follow.")
+        tags$p(class = "text-muted", "Approve the design and the battery first, under R's summary in the chat; the four cards follow.")
     })
 
     # ---- cards ----------------------------------------------------------------

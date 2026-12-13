@@ -124,7 +124,7 @@ weight_evidence <- function(value, state) {
           tags$li("Numeric: ", if (ck$numeric) "yes" else "no"),
           tags$li("Missing values: ", ck$missing),
           tags$li("Zero or negative: ", ck$not_positive),
-          tags$li("Another column could be the weight: check the codebook before you confirm."))
+          tags$li("Another column could be the weight: check the codebook before you approve."))
 }
 
 # ---- Methodology ------------------------------------------------------------------------
