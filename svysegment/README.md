@@ -33,10 +33,12 @@ Or open `svysegment/app.R` in RStudio and press **Run App**.
 
 An API key on the **Start here** screen lets a language model draft segment
 names and written sections from figures the app has already computed, and
-turns on the chat beside the Workspace cards, which explains, points and
-drafts but decides nothing. It never sees a respondent record or a standard
-error. Without a key the model, the estimates and the report are identical;
-only the drafted prose and the chat are missing.
+turns on the chat beside the Segments tab, which interviews you, fills the
+fields, explains, points and drafts, but approves nothing: every step waits for
+your Approve. It never sees a respondent record or a standard error. Without a
+key you fill the fields by hand and approve the same summaries; the model, the
+estimates and the report are identical, and only the drafted prose and the chat
+are missing.
 
 ## Publish it to Posit Connect
 
@@ -56,22 +58,33 @@ it. Size **Max processes** to the server's memory.
 
 ## The screens
 
-Four pages across the bar. **Start here**; **Setup**, which holds four steps:
-**1. Project** (the file), **2. Design** (how the sample was drawn: strata and
-sampling units, interviewers only, or weights only, and a box for a quota or
-opt-in sample), **3. Items** (the battery and your research question) and
-**4. Review** (approve the plan); **Workspace**: a status strip and four cards,
-one open at a time: how many segments, items, names, and compare groups; and
-**Methodology**: what the tool is, the source of error it addresses and how it
-was tested. Each card opens once the one before it is decided. The chat is
-docked on the right of every page; it explains, points and drafts, and cannot
-press a button. A key pasted on Start here is checked against the endpoint at
-once (its model list; no prompt is sent) and the page says whether you can
-proceed. Charts are PNGs; pointing at a point shows its value.
+Three pages across the bar. **Start here**; **Segments**, the tool's own tab;
+and **Methodology**: what the tool is, the source of error it addresses and how
+it was tested. The chat is docked on the right of every page. It interviews you
+as a survey methodologist and fills the fields; R checks every value.
+
+On **Segments**, the survey file is chosen in its box, which stays on the tab.
+The setup cards (your survey and research question, the sample design, the
+battery, the counts to fit) and the inputs of the four working cards (how many
+segments, items, names, compare groups) are behind **Fill in by hand**, first
+when there is no key; the working cards' results are always shown. The work
+comes in four stages: the survey and the search, the number of segments, the
+items, and the names and the comparison. When a stage is filled, R posts its
+summary in the chat (the design in words, the battery and R's check of it, the
+counts to fit and the search's time estimate, and so on), and **Approve**, under
+the conversation, starts that stage's step: the survey's Approve runs the
+search, unless it has already run on exactly those settings. A stage waits for
+the one before it, and a change ends the approval. **Start over**, in the chat's
+header, clears every field and approval: the results shown before stay under
+each card, marked stale, with an **Earlier report (before the restart)**
+download when segments had been scored. A key pasted on Start here is checked
+against the endpoint at once (its model list; no prompt is sent) and the page
+says whether you can proceed. Charts are PNGs; pointing at a point shows its
+value.
 
 ## What the analyst takes away
 
-One download, **Download report** on the Workspace's status strip. It first
+One download, **Download report** on the Segments tab's status strip. It first
 shows each paragraph a model drafted, to edit and tick as reviewed; any left
 unticked is marked "drafted by AI, not reviewed" in the report. The report is a
 self-contained HTML file holding every table and figure, each domain's
