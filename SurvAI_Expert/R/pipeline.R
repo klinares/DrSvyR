@@ -34,7 +34,7 @@ profile_model <- function(profile = MODEL_PROFILE, role = "adviser") {
   ph = c(placeholders(p[c("base_url", "key_env")]), paste0(role, "$", placeholders(m))[length(placeholders(m)) > 0])
   if (length(ph)) stop("The '", profile, "' profile is not filled in yet: set ", paste(ph, collapse = ", "),
                        " in MODEL_PROFILES in app.R.", call. = FALSE)
-  c(m, list(base_url = p$base_url))
+  c(m, list(base_url = p$base_url), if (!is.null(p$api_args)) list(api_args = p$api_args))
 }
 
 # The key of a profile, from the environment variable it names (console, tests, build).
@@ -48,15 +48,21 @@ read_reflex <- function(name) paste(readLines(file.path(PIPELINE_DIR, name), war
 ")
 read_vocab <- function() utils::read.csv(VOCAB_CSV, colClasses = "character", encoding = "UTF-8")
 
+# The body fields one kind of call adds: reasoning effort, the JSON schema, then the profile's own
+#   api_args (the public profile's OpenRouter routing preference, app.R).
+model_api_args <- function(m, kind, schema = NULL)
+  c(compact(list(reasoning_effort = if (is.na(m$effort[kind] %||% NA)) NULL else unname(m$effort[kind]),
+                 response_format = if (!is.null(schema) && identical(m$json, "response_format"))
+                   list(type = "json_schema", json_schema = list(name = "reply", schema = schema, strict = TRUE)))),
+    m$api_args)
+
 # The ellmer chat for one kind of call.
 model_chat <- function(m, kind, system, key, schema = NULL) {
   if (is.null(key) || !nzchar(key)) stop("No key: set the variable the profile's key_env names, or pass key =.", call. = FALSE)
   ellmer::chat_openai_compatible(
     base_url = m$base_url, name = sub("^[a-z]+://([^/]+).*$", "\\1", m$base_url), system_prompt = system,
     credentials = function() key, model = m$id, params = ellmer::params(max_tokens = LLM_MAX_TOKENS[[kind]]), echo = "none",
-    api_args = compact(list(reasoning_effort = if (is.na(m$effort[kind] %||% NA)) NULL else unname(m$effort[kind]),
-                            response_format = if (!is.null(schema) && identical(m$json, "response_format"))
-                              list(type = "json_schema", json_schema = list(name = "reply", schema = schema, strict = TRUE)))))
+    api_args = model_api_args(m, kind, schema))
 }
 
 # Tokens, seconds and an approximate cost of a finished chat.

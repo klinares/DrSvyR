@@ -1,7 +1,7 @@
 # fields_survai.R: what the interview fills in SurvAI_Expert, and what the chat is told. One gated
-#   field, the question: confirming it is asking it (R/tool_survai.R runs the pipeline on Confirm).
-#   The survey and the data columns are the analyst's words, optional and not gated. Function
-#   definitions and constants only.
+#   field, the question, in the analyst's own words, and one stage: the analyst's Approve under R's
+#   summary is asking it (R/tool_survai.R runs the pipeline on Approve). The survey and the data
+#   columns are the analyst's words, optional and not gated. Function definitions and constants only.
 
 APP_TOOL <- "survai"
 APP_TAB <- "Ask"
@@ -17,12 +17,12 @@ START_WHAT_PUBLIC <- paste(
   "questionnaire design and survey analysis in R. It answers in Kevin's voice from his graduate coursework,",
   "but it is an AI model, not Kevin, and it can be wrong: check anything that matters.")
 START_STEPS_WORK <- c(
-  "Type your question on the Ask tab or tell the chat, and describe your survey and your data's columns if you wish.",
-  "Press Confirm on the question's card to ask it: the tool plans a search, searches the library and writes the answer.",
-  "Ask a follow-up by changing the question and confirming it again, or press New topic to start afresh.")
+  "Tell the chat your question, or the situation you want advice on, and describe your survey and your data's columns if you wish.",
+  "Press Approve under the summary the chat shows to ask it: the tool plans a search, searches the library and writes the answer.",
+  "Ask a follow-up by telling the chat and approving it again, or press New topic to start afresh.")
 START_STEPS_PUBLIC <- c(
-  "Type your question on the Ask tab or tell the chat, which puts it on the question's card in your words.",
-  "Press Confirm on that card to ask it: the answer is written from the library, and you need no key.",
+  "Tell the chat your question, which it keeps in your own words.",
+  "Press Approve under the summary the chat shows to ask it: the answer is written from the library, and you need no key.",
   "Questions are limited per visit and per day to keep the cost modest, so press New topic when you change subject.")
 
 # ---- the fields -----------------------------------------------------------------------------------
@@ -127,7 +127,7 @@ tool_facts <- function(state) {
   paste(c(
     paste0("Each question uses ", calls_per_question(), " model calls; each chat message uses one, or two when its reply must be asked for again.",
            if (!is.na(CALLS_PER_WINDOW)) paste0(" The limit is ", CALLS_PER_WINDOW, " calls in ", CALLS_WINDOW_HOURS, " hours.")),
-    if (is.null(r)) "No question has been asked yet: the answer appears on Ask once the analyst confirms the question on its card."
+    if (is.null(r)) "No question has been asked yet: the answer appears on Ask once the analyst presses Approve under R's summary of the question."
     else if (!is.null(r$error)) paste("The last question could not be answered:", r$error)
     else answer_facts(r),
     if (!is.null(rd$text))

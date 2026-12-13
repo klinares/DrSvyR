@@ -318,9 +318,10 @@ examples_box <- function(ex)
           else map2(ex$task, ex$code, function(t, cd) tagList(if (nzchar(t %||% "")) tags$p(class = "small", tags$em(t)), code_box(cd))))
 
 formula_question <- function(name) sprintf("How do I compute %s in R?", name)
+FORMULA_PROPOSED <- "Your question is in R's summary in the chat: press Approve there to ask it."
 
-# "Show me how in R" sets the question as the analyst and confirms it in the same act (logged as
-#   both), with this formula pinned first; the Ask tab's question part then runs it.
+# "Show me how in R" proposes the question as the analyst, with this formula pinned first; R shows it
+#   in the chat, and the analyst's Approve there asks it (the Ask tab's question part runs it).
 formulas_server <- function(id, state, con) {
   moduleServer(id, function(input, output, session) {
     ns = session$ns
@@ -351,8 +352,8 @@ formulas_server <- function(id, state, con) {
               examples_box(library_lookup(con, r$name, c(code = FORMULA_EXAMPLES))$code),
               tags$div(class = "survai-how",
                        actionButton(ns("how_btn"), "Show me how in R"),
-                       tags$span(class = "small text-muted", sprintf(" Asks it as your question: %d model calls%s.", calls_per_question(),
-                                                                     if (isTRUE(SERVER_KEY)) "" else " and your key (Start here)"))))
+                       tags$span(class = "small text-muted", sprintf(" Puts it to you as your question; your Approve in the chat asks it: %d model calls%s.",
+                                                                     calls_per_question(), if (isTRUE(SERVER_KEY)) "" else " and your key (Start here)"))))
     })
     observeEvent(input$how_btn, {
       r = row()
@@ -363,7 +364,7 @@ formulas_server <- function(id, state, con) {
         state$pending_pin <- NULL
         return(showNotification(paste(c(p, attr(p, "note")), collapse = " "), type = "warning"))
       }
-      field_confirm(state, APP_FIELDS, "question")
+      showNotification(FORMULA_PROPOSED)
     })
   })
 }

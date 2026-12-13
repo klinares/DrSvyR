@@ -38,8 +38,11 @@ see Deploy). Retrieval results:
 The public copy is embedded in the chat panel on klinares.github.io (`SURVAI_URL` in that site's
 `assets/site.js`). Under `SURVAI_PROFILE=public` (`app.R`, section "public"):
 
-- **Models:** Gemma 4 on OpenRouter (`google/gemma-4-31b-it` for worker and adviser,
-  `json = "response_format"`; `google/gemma-4-26b-a4b-it` is the cheaper alternative). Embeddings stay
+- **Models:** Llama 4 Maverick on OpenRouter (`meta-llama/llama-4-maverick` for worker and adviser,
+  USD 0.35 / 1.00 per million tokens in / out, `json = "response_format"`, with OpenRouter's
+  `provider = list(require_parameters = TRUE)` in the profile's `api_args`, so a call goes only to a
+  provider that supports the schema; if that is refused, set `json = "prompt"`;
+  `meta-llama/llama-4-scout` is the cheaper alternative). Embeddings stay
   `openai/text-embedding-3-large` at 1536 dimensions, the model the store was built with.
 - **Key:** the server's `OPENROUTER_API_KEY`, set as a secret of the host. Visitors never paste a key,
   and the page, the logs and the error messages never show it.
