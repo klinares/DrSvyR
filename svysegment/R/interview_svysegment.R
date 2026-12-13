@@ -190,13 +190,20 @@ approved_groups <- function(state) {
 }
 
 # ---- start over ---------------------------------------------------------------------------
-# After the analyst's start over (state$restarts, raised by the shared fields_restart()),
-#   before the observer that applies the fields runs: svysegment's results are written from
-#   the applied fields, so with every field empty its existing path empties them
-#   (apply_fields()); each card that held a result says it was cleared because the analyst
-#   started over. What was drafted for the report from those results is cleared with them.
+# After the analyst's start over (state$restarts, raised by the shared fields_restart()).
+#   fields_restart() empties the fields at once, inside the strip's click, but svysegment's
+#   results are emptied only when the observer that applies the fields runs, at the next
+#   flush; this runs first (priority 10 over its 0), so the results are still there:
+#   1. What the cards show and what the report would hold are kept as display text, in
+#      state$before_restart (seg_before_restart()). Nothing computes from it: it is HTML
+#      and a report file, read only by the cards' stale panels and the downloads.
+#   2. The results are emptied through the existing path (apply_fields() with every field
+#      empty), and each card that held one says it was cleared because the analyst started
+#      over. What was drafted for the report from them is cleared with them.
 #   The decision log keeps every earlier decision.
 seg_restarted <- function(state) isolate({
+  before = tryCatch(seg_before_restart(state), error = function(e) NULL)
+  if (length(before$cards) || !is.null(before$report)) state$before_restart <- before
   decided = c(c1 = !is.null(state$measure), c2 = isTRUE(state$items_decided),
               c3 = !is.null(state$scored), c4 = length(state$domains) > 0)
   apply_fields(state)
@@ -205,4 +212,69 @@ seg_restarted <- function(state) isolate({
   state$ws_cleared <- if (length(cl)) cl
   null_slots(state, c("domain_reads", "report_summary", "report_not_answered", "report_evidence",
                       "report_summary_for", "prose_reviewed", "names_draft", "open_domain", "open_card"))
+})
+
+SEG_BEFORE_LINE <- "From before you started over, and no longer current. A new result on this card replaces it."
+SEG_BEFORE_FILE <- "report_before_start_over.html"
+
+# What is on the page at a start over, as display text: one HTML string per Workspace card
+#   that shows a result (its charts as PNG data URIs, its tables), and the report as the
+#   report functions build it then, marked as earlier. state$seg_report_ok is whether the
+#   groups' Approve held just before (kept by the Workspace; the approvals are already gone).
+seg_before_restart <- function(state) isolate({
+  time = format(Sys.time(), "%Y-%m-%d %H:%M")
+  report = if (!is.null(state$scored)) tryCatch({
+    dest = wise_path("output", SEG_BEFORE_FILE)
+    fs::file_copy(build_report_html(state, state$report_summary, state$report_not_answered, APP_CLASSIFICATION),
+                  dest, overwrite = TRUE)
+    seg_mark_report(dest, paste0(
+      "Earlier results, from before you started over (", time, "). They are no longer current: the analysis was ",
+      "started over after this report was built. ",
+      if (isTRUE(state$seg_report_ok)) "Every step in it had been approved when you started over."
+      else "Not every step in it had been approved when you started over: read it as a draft."))
+    dest
+  }, error = function(e) NULL)
+  list(time = time, cards = seg_snapshot_cards(state), report = report)
+})
+
+# A line at the top of a report file, under its title bar, in a box of its own.
+seg_mark_report <- function(path, text) {
+  h = paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+  box = paste0("<div class=\"seg-before-report\" style=\"border:2px solid #b40404; padding:8px 12px; margin:0 0 1rem 0;\">",
+               "<strong>", htmltools::htmlEscape(text), "</strong></div>")
+  writeLines(sub("(<main[^>]*>)", paste0("\\1", box), h, perl = TRUE), path, useBytes = TRUE)
+  invisible(path)
+}
+
+# The results each Workspace card shows, drawn as they are on the page: card 1's sizes and
+#   facts, card 2's profiles and item ranks, card 3's named profiles and shares, card 4's
+#   domains. A card with no result, or one that cannot be drawn, is left out.
+seg_snapshot_cards <- function(state) isolate({
+  img = function(g, h) tags$img(style = "max-width:100%;", src = plot_data_uri(screen_figure(g), 6.4, h, bg = APP_PLOT_BG))
+  one = function(f) tryCatch(as.character(f()), error = function(e) NULL)
+  labs = state$labels$Label %||% paste("Group", seq_along(state$model$fit$pi))
+  purrr::compact(list(
+    c1 = if (!is.null(state$search)) one(function() tagList(
+      img(plot_sizes(state$search, APP_PLOT_ACCENT, APP_PLOT_BG), 3.4),
+      if (!is.null(state$dimension)) tags$p("Used ", state$dimension, " segments."),
+      ws_table(size_facts(state$search$stats, sum(state$item_frame$in_analysis))))),
+    c2 = if (!is.null(state$measure$profile) && !is.null(state$model)) one(function() {
+      ord = state$model$diag$discrimination$item
+      tagList(img(plot_profiles_ci(dplyr::mutate(state$measure$profile, item = factor(item, levels = ord)),
+                                   title = "Items in order of how far they separate the segments"), 4.4),
+              tags$ul(class = "small", purrr::map(item_ranks(state$model$diag)$items, tags$li)),
+              if (isTRUE(state$items_decided)) tags$p("Kept ", length(state$cfg$items), " items."))
+    }),
+    c3 = if (!is.null(state$scored)) one(function() tagList(
+      img(plot_profiles_ci(state$measure$profile, labels = labs), 4.4),
+      ws_table(dplyr::transmute(state$shares, Group = labs[segment], n, `Assigned share` = assigned,
+                                `Model prevalence` = prevalence, Gap = gap)))),
+    c4 = if (length(state$domains)) one(function() {
+      dw = cfg_design_words(state)
+      tagList(purrr::imap(state$domains, function(e, v) tags$div(class = "border-top pt-2",
+        tags$h6(aux_heading(state, v)), tags$p(class = "small", tags$em("Hypothesis: "), e$hypothesis),
+        img(plot_domain(e$dom, v, labs, e$levels, estimator_label = dw$estimator_label),
+            plot_domain_height(e$dom, v, labs, e$levels)),
+        tags$h6("Pairs R found to differ"), tags$pre(class = "small", resolved_pairs(e, v, labs)))))
+    })))
 })

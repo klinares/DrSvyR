@@ -233,9 +233,12 @@ mod_workspace_ui <- function(id) {
     uiOutput(ns("gate")),
     div(class = "ws-strip",
         uiOutput(ns("strip"), inline = TRUE),
-        div(class = "ms-auto", uiOutput(ns("download"), inline = TRUE))),
+        div(class = "ms-auto", uiOutput(ns("download_before"), inline = TRUE), uiOutput(ns("download"), inline = TRUE))),
+    # Under each card, what it showed before a start over, marked stale, until a new
+    #   result replaces it (state$before_restart, R/interview_svysegment.R).
     div(class = "ws-cards", purrr::map(names(WS_CARD_OF), function(card)
-      seg_card_div(card, uiOutput(ns(paste0("card_ui_", WS_CARD_OF[[card]])))))))
+      seg_card_div(card, uiOutput(ns(paste0("card_ui_", WS_CARD_OF[[card]]))),
+                   uiOutput(ns(paste0("before_", WS_CARD_OF[[card]])))))))
 }
 
 # Each card's body: the outputs the server fills.
@@ -308,6 +311,20 @@ mod_workspace_server <- function(id, state) {
         app_card(WS_CARDS[[k]], x$summary, if (x$state != "waiting") ws_card_body(ns, k), x$state)
       })
     })
+
+    # ---- what the cards showed before a start over ---------------------------------
+    # Display text only (seg_before_restart()): no computing reads it. A card's stale
+    #   panel goes once the card shows a result of its own again.
+    replaced <- reactive(c(c1 = !is.null(state$cfg) && !is.null(state$search), c2 = !is.null(state$measure),
+                           c3 = !is.null(state$scored), c4 = length(state$domains) > 0))
+    purrr::walk(names(WS_CARDS), function(k) output[[paste0("before_", k)]] <- renderUI({
+      b = state$before_restart
+      h = b$cards[[k]]
+      if (is.null(h) || replaced()[[k]]) return(NULL)
+      div(class = "seg-before mb-3",
+          warn_box(tags$strong("Stale. "), SEG_BEFORE_LINE, " (", b$time, ")"),
+          HTML(h))
+    }))
 
     purrr::walk(names(WS_CARDS), function(k) output[[paste0("note_", k)]] <- renderUI({
       why = state$ws_cleared[[k]]
@@ -400,6 +417,20 @@ mod_workspace_server <- function(id, state) {
     # The report waits for the groups' Approve, which holds only while every
     #   earlier Approve does (seg_step_ok()).
     report_ok <- reactive(decided()[["c3"]] && seg_step_ok(state, "groups"))
+    # Kept for a start over, which runs after the approvals are gone (seg_before_restart()).
+    observe(state$seg_report_ok <- report_ok())
+
+    # The report from before a start over, as it was built then: a separate file, marked
+    #   at its top as earlier and no longer current.
+    output$download_before <- renderUI(
+      if (!is.null(state$before_restart$report))
+        downloadButton(ns("report_before"), "Earlier report (before the restart)", class = "btn-sm btn-outline-secondary me-2"))
+    output$report_before <- downloadHandler(
+      filename = function() paste0("svysegment_earlier_", format(Sys.Date(), "%Y%m%d"), ".html"),
+      content = function(file) {
+        req(state$before_restart$report)
+        fs::file_copy(state$before_restart$report, file, overwrite = TRUE)
+      }, contentType = "text/html")
     output$download <- renderUI(
       actionButton(ns("review"), "Download report", class = paste(
         "btn-sm", if (report_ok()) "btn-success" else "btn-secondary disabled")))
@@ -498,6 +529,9 @@ mod_workspace_server <- function(id, state) {
         save_prose()
         path = build_report_html(state, state$report_summary, state$report_not_answered,
                                  APP_CLASSIFICATION)
+        if (!is.null(state$before_restart$report))
+          seg_mark_report(path, paste0("An earlier report, from before you started over (", state$before_restart$time,
+                                       "), is a separate download beside this one: Earlier report, on the strip."))
         n_rev = sum(unlist(state$prose_reviewed %||% list()))
         log_decision("labels", "Report downloaded",
                      decision = paste0(length(state$domains), " domain(s) in the report; ",

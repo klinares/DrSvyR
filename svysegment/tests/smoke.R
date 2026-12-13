@@ -950,6 +950,42 @@ shiny::testServer(server, {
             is.null(state$domain_reads), is.null(state$prose_reviewed))
   cat("T8-7. start over: every field and approval empty; the results emptied through the existing path, each card saying",
       "it was cleared because you started over\n")
+
+  # T8-8. What was on the page stays, as display text only: under each card, marked stale,
+  #   and as the earlier report, marked as earlier, offered beside the new one.
+  bf = state$before_restart
+  drawn = function(id) paste(as.character(output[[id]]$html), collapse = "")
+  dl = tryCatch(output$`workspace-report_before`, error = function(e) NULL)
+  dl_html = paste(readLines(if (is.character(dl) && length(dl) == 1L && file.exists(dl)) dl else bf$report, warn = FALSE), collapse = "\n")
+  stopifnot(identical(names(bf$cards), c("c1", "c2", "c3", "c4")), file.exists(bf$report),
+            all(purrr::map_lgl(paste0("workspace-before_", names(bf$cards)), function(id)
+              grepl("Stale.", drawn(id), fixed = TRUE) && grepl(SEG_BEFORE_LINE, drawn(id), fixed = TRUE))),
+            grepl("data:image/png;base64,", bf$cards$c1, fixed = TRUE), grepl("Steady voters", bf$cards$c3, fixed = TRUE),
+            grepl("Earlier results, from before you started over", dl_html, fixed = TRUE),
+            grepl("Every step in it had been approved when you started over.", dl_html, fixed = TRUE),
+            grepl("estratosec", dl_html, fixed = TRUE), grepl("Steady voters", dl_html, fixed = TRUE),
+            grepl("Earlier report", drawn("workspace-download_before"), fixed = TRUE))
+  cat("T8-8. after a start over each card shows what it held, marked stale, and the earlier report, marked as",
+      "earlier, is a download of its own", if (is.character(dl) && length(dl) == 1L) "(read through its download)" else "(read from its file)", "\n")
+
+  # T8-9. Nothing computes from the stored copy: the same survey approved again runs a new
+  #   search identical to the first one in T8-2 (from an empty session), and each card's
+  #   stale panel goes when its own result is back.
+  ok_set("data", demo_name)
+  purrr::walk(c("survey", "population", "topic"), function(id) ok_set(id, SEG_NOT_GIVEN))
+  ok_set("design", doc_value); ok_set("battery", bat_value); ok_set("k_range", list(from = 2L, to = 3L))
+  session$flushReact()
+  press()
+  stopifnot(identical(state$search$stats, srch$stats), identical(state$search$fits, srch$fits),
+            !nzchar(drawn("workspace-before_c1")), grepl("Stale.", drawn("workspace-before_c2"), fixed = TRUE))
+  ok_set("k", 3); session$flushReact(); press()
+  stopifnot(identical(state$measure, u8$measure), identical(state$model, u8$model), !nzchar(drawn("workspace-before_c2")),
+            grepl("Stale.", drawn("workspace-before_c4"), fixed = TRUE))
+  readers = purrr::keep(c(list.files("R", "[.]R$", full.names = TRUE), "app.R"), function(f)
+    any(grepl("before_restart", readLines(f, warn = FALSE), fixed = TRUE)))
+  stopifnot(setequal(basename(readers), c("interview_svysegment.R", "ui_workspace.R")))
+  cat("T8-9. after the start over a new search and count are identical to a fresh run's; each stale panel goes when",
+      "its card has a result again; only the start over and the cards' display read the stored copy\n")
 })
 
 # 8. The app object builds the way Connect loads it. Last of the quick checks:
