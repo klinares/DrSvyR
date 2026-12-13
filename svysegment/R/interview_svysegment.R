@@ -185,7 +185,7 @@ approved_groups <- function(state) {
   added = setdiff(names(state$domains), before)
   if (length(added))
     return(paste0("Approved. The comparison by ", state$domains[[added[1]]]$label, " is on card 4 of the Segments tab. ",
-                  "R shows the names again: approve them to unlock the report, or name another variable to compare by."))
+                  "The report can be downloaded from the strip on the Segments tab, or name another variable to compare by."))
   "Approved. The report can be downloaded from the strip on the Segments tab. To compare groups, name a variable to compare by."
 }
 

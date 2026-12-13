@@ -917,18 +917,29 @@ shiny::testServer(server, {
   stopifnot(is.null(state$domains), !seg_step_ok(state, "groups"),
             grepl("Hypothesis: Towns differ.", last_summary(), fixed = TRUE),
             grepl("Recode: waiting for your Approve", last_summary(), fixed = TRUE))
+  n_sum8 = length(summaries())
   press()
   session$flushReact()
   x8 = build_demo_frame(raw, list(estratosec = list(source = "estratosec", kind = "map", map = rlang::set_names(sub8, sub8))), na)$estratosec
   e8 = estimate_domain(state$scored, state$score_design, x8, "estratosec", 3L, state$cfg$weight)
+  # The recode's own step emptied the three fields; that is part of the analyst's Approve (T8 fix):
+  #   the report is available at once, with no second Approve and no new summary, and the estimates
+  #   are estimate_domain()'s.
+  dom8 = state$domains
   stopifnot(names(state$domains) == "estratosec", identical(state$domains$estratosec$dom, e8$dom),
             identical(state$domains$estratosec$wald, e8$wald), is.null(field_value(state, "domain")),
-            is.null(field_value(state, "recode")), !seg_step_ok(state, "groups"),
-            grepl("Variable to compare by: was estratosec", last_summary(), fixed = TRUE))
-  press()
-  stopifnot(seg_step_ok(state, "groups"), all(holds_all(state)))
+            is.null(field_value(state, "recode")), is.null(field_value(state, "hypothesis")),
+            seg_step_ok(state, "groups"), all(holds_all(state)), isTRUE(state$seg_report_ok),
+            length(summaries()) == n_sum8, startsWith(said(), "Approved. The comparison by"))
+  # A later change still ends the approval; set back, it holds again, and the estimates are as they were.
+  ok_set("domain", "estratopri")
+  session$flushReact()
+  changed8 = !seg_step_ok(state, "groups") && !isTRUE(state$seg_report_ok)
+  field_clear(state, APP_FIELDS, "domain", "a test")
+  session$flushReact()
+  stopifnot(changed8, seg_step_ok(state, "groups"), all(holds_all(state)), identical(state$domains, dom8))
   cat("T8-5. the groups' Approve unlocks the report; with a recode it adds estimate_domain()'s estimates and empties",
-      "the three fields, and the names are approved again before the report\n")
+      "the three fields, and the report is available with no second Approve; a later change still ends the approval\n")
 
   # A change in an early stage ends every later approval; approved again, the search is kept.
   ok_set("notes", "For the board.")
