@@ -10,13 +10,12 @@
 SEG_STAGES <- c(survey = "the survey and the search", count = "the number of segments",
                 items = "the items", groups = "the names and the comparison")
 
-# With the interview on, a field's own inputs on a Workspace card are drawn only
-#   on the hand route (hand_route(), opened on the setup cards); the results stay.
-#   With it off (a module tested alone), they are always drawn, as before.
-seg_hand_open <- function(state) !isTRUE(state$interview) || isTRUE(state$hand_open)
+# A field's own inputs on a Workspace card are drawn only on the hand route
+#   (hand_route(), opened on the setup cards); the results stay.
+seg_hand_open <- function(state) isTRUE(state$hand_open)
 
-# Whether a stage's Approve still holds; always TRUE with the interview off.
-seg_step_ok <- function(state, stage) !isTRUE(state$interview) || approval_holds(state, APP_FIELDS, stage)
+# Whether a stage's Approve still holds.
+seg_step_ok <- function(state, stage) approval_holds(state, APP_FIELDS, stage)
 
 seg_n <- function(x) format(x, big.mark = ",")
 

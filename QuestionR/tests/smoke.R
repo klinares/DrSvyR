@@ -563,7 +563,7 @@ ok("three pages: Start here, Questions (both jobs), Methodology",
 source(file.path("tests", "contract.R"), local = TRUE)
 contract <- contract_check(".")
 if (!all(contract$ok)) print(contract[!contract$ok, c("rule", "detail")])
-ok("the contract test passes, all seventeen rules (the interview is on)", nrow(contract) == 17L && all(contract$ok))
+ok("the contract test passes, all seventeen rules", nrow(contract) == 17L && all(contract$ok))
 
 # The short box: a standard form of each task gives at most 150 words, and the box never holds the
 #   system prompt, the checklist, the reply format or the pasted questions.
@@ -619,7 +619,6 @@ approve_now <- function(state) shiny::isolate({
   if (length(p)) stop("Approve was refused: ", paste(p, collapse = " "))
 })
 app_state <- new_state()
-app_state$interview <- TRUE
 local({
   fa = fake_ask(function(user) {
     out = review_answer(user)
@@ -803,13 +802,13 @@ ok("no key is anywhere on the page", !grepl(key_planted, page$html, fixed = TRUE
 
 # ---- the interview: R's summary, Approve, Run, start over (phase T8) ----------------------------
 
-# app.R's server turns the interview on, with QuestionR's step after Approve and its summary words.
-ok("app.R's chat has the interview on, with questionr_approved() and questionr_summary()",
+# app.R's server gives the chat QuestionR's step after Approve and its summary words.
+ok("app.R's chat has questionr_approved() and questionr_summary()",
    local({
      srv = purrr::detect(as.list(parse("app.R", keep.source = FALSE)), function(e)
        is.call(e) && identical(as.character(e[[1]]), "<-") && identical(as.character(e[[2]]), "server"))
      cl = purrr::detect(as.list(srv[[3]][[3]])[-1], function(e) is.call(e) && identical(as.character(e[[1]]), "mod_chat_server"))
-     !is.null(cl) && isTRUE(cl$interview) && identical(cl$approved, as.name("questionr_approved")) &&
+     !is.null(cl) && identical(cl$approved, as.name("questionr_approved")) &&
        identical(cl$summary_extra, as.name("questionr_summary"))
    }))
 
@@ -819,7 +818,7 @@ ok("app.R's chat has the interview on, with questionr_approved() and questionr_s
 interview_server <- function(new, make_ask, ask) function(input, output, session) {
   state <- new
   mod_fields_server("fields", state, APP_FIELDS)
-  mod_chat_server("chat", state, APP_FIELDS, questionr_facts, ask = ask, interview = TRUE,
+  mod_chat_server("chat", state, APP_FIELDS, questionr_facts, ask = ask,
                   approved = questionr_approved, summary_extra = questionr_summary)
   mod_questions_server("questions", state, make_ask = make_ask)
 }
@@ -845,7 +844,7 @@ local({
     run_ui = function() html_of(output[["questions-run_ui"]])
     nokey = tab()
     ok("with no key the tab says so before its Fill in by hand link, and draws no field",
-       isTRUE(state$interview) && grepl(HAND_NO_KEY, nokey, fixed = TRUE) &&
+       grepl(HAND_NO_KEY, nokey, fixed = TRUE) &&
          regexpr(HAND_NO_KEY, nokey, fixed = TRUE) < regexpr("app-hand-link", nokey, fixed = TRUE) && !length(fields_drawn(nokey)))
     # The hand route, with no key: every field of the evaluate job by hand.
     session$setInputs(`fields-hand_open` = 1)

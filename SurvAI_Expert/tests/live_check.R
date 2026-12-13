@@ -90,7 +90,7 @@ con <- store_connect(STORE_PATH)
 shiny::testServer(function(input, output, session) {
   mod_fields_server("fields", st, APP_FIELDS)
   mod_chat_server("chat", st, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, st, chat_complete),
-                  interview = TRUE, approved = survai_approved, summary_extra = survai_summary)
+                  approved = survai_approved, summary_extra = survai_summary)
   mod_ask_server("ask", st, con)
 }, {
   chat = function(text) {

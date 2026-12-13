@@ -6,8 +6,10 @@
 #   field_confirm(), and every step is logged. A tool reads a field only through
 #   field_value(), which returns nothing until the value is applied. A proposal
 #   over a confirmed value leaves the confirmed value applied until Confirm
-#   replaces it (Kevin's ruling, phase T6). The Confirm
-#   button is drawn here and nowhere else. Function definitions and constants only.
+#   replaces it (Kevin's ruling, phase T6). Since phase T8 the analyst's Confirm
+#   is the Approve under R's summary in the chat (chat.R), which confirms every
+#   proposal of its stage through field_confirm(); no card draws a Confirm
+#   button. Function definitions and constants only.
 
 FIELD_TYPES <- c("choice", "column", "columns", "text", "number", "map")
 FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs", "required")
@@ -203,8 +205,9 @@ field_set <- function(state, fields, id, value, by = "analyst", why = NULL) {
   character(0)
 }
 
-# The analyst's Confirm on a proposed gated field, or R's, with why, when R set
-#   it. The check runs again, since what it depends on may have changed since
+# The Confirm of a proposed gated field: the analyst's, through Approve
+#   (field_approve()) or the analyst's own material (chaRt's upload), or R's,
+#   with why, when R set it. The check runs again, since what it depends on may have changed since
 #   the value was proposed. Confirm makes the proposal the applied value and
 #   drops the one it replaces; a refused Confirm leaves that one applied. event,
 #   when given, is what the log says in place of "confirmed" (Approve's
@@ -256,12 +259,12 @@ field_stale <- function(f, state)
 
 # The next field to ask about: the first required one not yet applied whose
 #   needs are applied. A field with a confirmed value in use and a proposal
-#   waiting counts as applied. With the interview on, a field whose proposal
-#   waits for Approve is not asked about again: R's summary shows it. NULL when
-#   the interview has nothing left to ask.
+#   waiting counts as applied. A field whose proposal waits for Approve is not
+#   asked about again: R's summary shows it. NULL when the interview has nothing
+#   left to ask.
 field_next <- function(fields, state)
   purrr::detect(fields, function(f) isTRUE(f$required) && field_applies(f, state) && field_needs_met(f, state) &&
-                  is.null(field_value(state, f$id)) && !(isTRUE(state$interview) && field_waiting(state, f$id)))
+                  is.null(field_value(state, f$id)) && !field_waiting(state, f$id))
 
 # A card's state from its fields: waiting, stale, proposed, confirmed or open.
 card_state <- function(card, fields, state) {
@@ -306,57 +309,15 @@ log_table <- function(log)
 
 # ---- a field on its card ---------------------------------------------------------------
 
-# The Confirm button. Drawn here only: no tool and no chat reply can draw one.
-confirm_button <- function(input_id) actionButton(input_id, "Confirm", class = "btn-sm btn-success app-confirm")
-
 # The input that fills a field by hand, what was set and by whom, and for a
-#   proposed gated field R's check beside the Confirm button. evidence is what
-#   the tool shows beside the proposal (R's own checks), drawn above Confirm.
-#   control replaces the input and its button with the tool's own selectors,
-#   which hand their value to field_set() (a map field, say). With the interview
-#   on (state$interview, set by mod_chat_server(interview = TRUE)) a gated field
-#   only proposes: there is no Confirm on the card, and the proposal waits for
-#   the analyst's Approve under R's summary in the chat (T8).
-field_ui <- function(ns, f, state, evidence = NULL, control = NULL) {
-  if (isTRUE(state$interview)) return(field_ui_interview(ns, f, state, evidence, control))
-  s = field_slot(state, f$id)
-  ch = field_choices(f, state)
-  val = s$value
-  input = switch(f$type,
-    choice = , column = selectInput(ns(paste0("in_", f$id)), f$label, choices = c("", ch),
-                                    selected = format_value(val), width = "100%"),
-    columns = selectInput(ns(paste0("in_", f$id)), f$label, choices = ch, selected = unlist(val),
-                          multiple = TRUE, width = "100%"),
-    number = numericInput(ns(paste0("in_", f$id)), f$label, value = val %||% NA, width = "100%"),
-    textAreaInput(ns(paste0("in_", f$id)), f$label, value = format_value(val), rows = 2, width = "100%"))
-  used = if (identical(s$status, "proposed")) field_value(state, f$id)
-  who = switch(s$status,
-    empty = "Not filled yet.",
-    proposed = if (is.null(used))
-      paste0("Proposed by ", field_setter(s), ": ", format_value(val), ". It is not applied until you confirm it.")
-    else paste0("In use (set by ", field_setter(s$applied), "): ", format_value(used), ". Waiting for your Confirm, proposed by ",
-                field_setter(s), ": ", format_value(val), ". The value in use stays until you confirm the new one."),
-    confirmed = paste0(if (isTRUE(f$gated)) "Confirmed" else "Applied", " (set by ", field_setter(s), "): ",
-                       format_value(val), "."))
-  tags$div(class = paste("app-field", s$status),
-    if (is.null(control)) input else control,
-    tags$div(class = "d-flex align-items-center gap-2 flex-wrap",
-             if (is.null(control))
-               actionButton(ns(paste0("use_", f$id)), if (isTRUE(f$gated)) "Propose this value" else "Use this value",
-                            class = "btn-sm"),
-             tags$span(class = "small text-muted", who)),
-    if (identical(s$status, "proposed"))
-      tags$div(class = "app-proposal",
-               tags$div(class = "small", tags$strong("R checked it: "), "no problems found."),
-               evidence,
-               confirm_button(ns(paste0("confirm_", f$id)))))
-}
-
-# field_ui() with the interview on: the same input, the words name Approve, and
-#   no Confirm button. data-field marks the field's input for the contract test
-#   (rule 16).
+#   proposed gated field R's check. evidence is what the tool shows beside the
+#   proposal (R's own checks). control replaces the input and its button with
+#   the tool's own selectors, which hand their value to field_set() (a map
+#   field, say). A gated field only proposes: there is no Confirm on the card,
+#   and the proposal waits for the analyst's Approve under R's summary in the
+#   chat (T8). data-field marks the field's input for the contract test (rule 16).
 FIELD_WAITS_APPROVE <- "Waiting for your Approve, in the chat."
-field_ui_interview <- function(ns, f, state, evidence = NULL, control = NULL) {
+field_ui <- function(ns, f, state, evidence = NULL, control = NULL) {
   s = field_slot(state, f$id)
   ch = field_choices(f, state)
   val = s$value
@@ -390,7 +351,7 @@ field_ui_interview <- function(ns, f, state, evidence = NULL, control = NULL) {
                tags$div(class = "small app-proposal-waits", FIELD_WAITS_APPROVE)))
 }
 
-# The one wrapper around a tool's cards when the interview is on. Closed, it is
+# The one wrapper around a tool's cards. Closed, it is
 #   a "Fill in by hand" link, after a line saying the chat needs a key when it
 #   has none; open, the cards, under "Back to the interview". ns is the fields
 #   module's namespace (the one field_ui() is drawn with): mod_fields_server()
@@ -409,8 +370,9 @@ hand_route <- function(ns, state, cards, has_key, no_key = HAND_NO_KEY) {
            cards)
 }
 
-# The hand-filling and Confirm buttons of every field. The tool's tab draws
-#   field_ui() with this module's namespace (NS(id)); this observes them.
+# The hand-filling buttons of every field and the hand route's two links. The
+#   tool's tab draws field_ui() with this module's namespace (NS(id)); this
+#   observes them. A gated field filled by hand is proposed, and waits for Approve.
 mod_fields_server <- function(id, state, fields) {
   moduleServer(id, function(input, output, session) {
     # The hand route's two links (hand_route()).
@@ -429,17 +391,11 @@ mod_fields_server <- function(id, state, fields) {
         if (length(p)) showNotification(paste(p, collapse = " "), type = "warning")
         else if (!is.null(attr(p, "note"))) showNotification(attr(p, "note"))
       })
-      if (isTRUE(f$gated))
-        observeEvent(input[[paste0("confirm_", f$id)]], {
-          p = field_confirm(state, fields, f$id)
-          if (length(p)) showNotification(paste(p, collapse = " "), type = "warning")
-        })
     })
   })
 }
 # ---- the interview: stages, the approval, start over (T8) ------------------------------------
-# With the interview on (mod_chat_server(interview = TRUE)), a field is filled by the chat or by
-#   hand and nothing a stage needs is used until the analyst presses Approve under R's summary in
+# A field is filled by the chat or by hand and nothing a stage needs is used until the analyst presses Approve under R's summary in
 #   the chat. The approval is over the values in use: it holds while they are the ones approved,
 #   whatever wrote a field since. Nothing is written when a field changes; the approval simply
 #   stops holding. A tool reads it with approval_holds(); a start over raises state$restarts.

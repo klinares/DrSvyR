@@ -3,8 +3,8 @@
 #   The chat interviews the analyst and fills the fields of APP_FIELDS. One
 #   model call per message. A reply is one JSON object of one of six types; R
 #   checks it before anything is shown. A "set" goes through field_set(), so R
-#   runs the field's check, and a gated field waits for the analyst's Confirm
-#   on its card, which no reply can press. The model is given the fields and
+#   runs the field's check, and a gated field waits for the analyst's Approve
+#   under R's summary, which no reply can press. The model is given the fields and
 #   their state, the open card's facts as R wrote them, and the last few
 #   exchanges; never a respondent row or a standard error. shinychat draws it;
 #   each message is sent whole, after R has checked it, through md_text().
@@ -60,8 +60,6 @@ CHAT_TYPES <- list(ask = c("text", "field"), set = c("text", "field", "value"), 
                    point = c("text", "card"), draft = c("text", "target", "value"), cannot = "text")
 
 # No digits here: a number in an example is the kind of thing a model copies.
-#   With the interview on, the Confirm sentence is replaced by the Approve one.
-CHAT_CONFIRM_LINE <- "  R checks every value. A gated field is not applied until the analyst presses Confirm on its card; you cannot press it."
 CHAT_APPROVE_LINE <- "  R checks every value. A gated field is not applied until the analyst presses Approve under R's summary; you cannot press it."
 CHAT_FORMAT <- paste(
   "REPLY FORMAT",
@@ -70,28 +68,25 @@ CHAT_FORMAT <- paste(
   '- {"type": "set", "text": "...", "field": "<field id>", "value": "..."}: propose a value for one field, with one sentence of why.',
   "  For a choice or a column the value is one of the field's allowed values, written exactly as listed; for columns, a list of them.",
   "  For a map the value is a JSON object of named entries, {\"<name>\": \"<value>\"}, never a string that spells one out.",
-  CHAT_CONFIRM_LINE,
+  CHAT_APPROVE_LINE,
   '- {"type": "explain", "text": "..."}: a few sentences about the open card, from FACTS only.',
   '- {"type": "point", "text": "...", "card": "<card id>"}: send the analyst to a card.',
   '- {"type": "draft", "text": "...", "target": "<what it is for>", "value": "..."}: prose for the analyst to accept or edit.',
   '- {"type": "cannot", "text": "..."}: what you cannot do here, and why.', sep = "\n")
 
-chat_system_prompt <- function(rx = read_reflexes(), interview = FALSE)
-  paste0(reflexes_prompt(rx), "\n\n",
-         if (isTRUE(interview)) sub(CHAT_CONFIRM_LINE, CHAT_APPROVE_LINE, CHAT_FORMAT, fixed = TRUE) else CHAT_FORMAT)
+chat_system_prompt <- function(rx = read_reflexes()) paste0(reflexes_prompt(rx), "\n\n", CHAT_FORMAT)
 
 # The fields and their state: the chat's memory. The next field to ask about
-#   comes last. With the interview on (state$interview), the gate is Approve, and
-#   an APPROVAL line per stage and, after Change something, a CHANGE line come
-#   before it. An own_box field says so: the chat points to its box.
+#   comes last. The gate is Approve; an APPROVAL line per stage and, after
+#   Change something, a CHANGE line come before it. An own_box field says so:
+#   the chat points to its box.
 fields_block <- function(fields, state) {
-  iv = isTRUE(state$interview)
-  gate = if (iv) "Approve" else "Confirm"
+  gate = "Approve"
   one = function(f) {
     s = field_slot(state, f$id)
     ch = field_choices(f, state)
     paste0("- ", f$id, ": ", f$label, " | card ", f$card, " | ", f$type,
-           if (isTRUE(f$gated)) paste0(" | gated (needs ", if (iv) "the analyst's Approve" else "Confirm", ")") else " | not gated",
+           if (isTRUE(f$gated)) " | gated (needs the analyst's Approve)" else " | not gated",
            if (isTRUE(f$required)) " | required" else " | optional",
            " | ", switch(s$status, empty = "empty",
                          proposed = if (is.null(field_value(state, f$id)))
@@ -115,8 +110,8 @@ fields_block <- function(fields, state) {
     else "not yet: values are still to be filled.")
   nx = field_next(fields, state)
   paste(c(purrr::map_chr(fields, one), "",
-          if (iv) purrr::map_chr(stages, approval),
-          if (iv && !is.null(state$change_pending))
+          purrr::map_chr(stages, approval),
+          if (!is.null(state$change_pending))
             "CHANGE: the analyst pressed Change something; this message says which value to change. Ask for its new value, or set it from what they said, and leave every other field as it is.",
           if (is.null(nx)) "NEXT FIELD: none; every required field is applied."
           else paste0("NEXT FIELD: ", nx$id, " (ask: ", nx$ask, ")")), collapse = "\n")
@@ -242,8 +237,8 @@ chat_send <- function(state, text)
 # The words shown in the chat's empty box. Setting them sends nothing.
 chat_placeholder <- function(state, text) state$chat_placeholder <- as.character(text)
 
-# What the chat says when it has no key and a message needs the model; a tool's
-#   own turn says the same.
+# What a tool's own turn says when it has no key and a message needs the model
+#   (chaRt's); the shared chat itself says CHAT_NEEDS_KEY_HAND, below.
 CHAT_NEEDS_KEY <- "The chat needs a key: paste one on Start here. Every field can also be filled by hand on its card."
 
 # The one append. The analyst's own messages are drawn by shinychat as they
@@ -272,14 +267,13 @@ restart_said <- function(msg) grepl(RESTART_WORDS, msg, perl = TRUE)
 
 # ---- the module ------------------------------------------------------------------------
 
-# With interview = TRUE: a Start over button in the header, and under the
-#   conversation the strip, where R draws Approve and Change something, or Start
-#   over and Keep going, only while they apply. These are the only Approve and
-#   Start over buttons; no reply and no tool file can draw or press one.
-mod_chat_ui <- function(id, interview = FALSE) {
+# A Start over button in the header, and under the conversation the strip,
+#   where R draws Approve and Change something, or Start over and Keep going,
+#   only while they apply. These are the only Approve and Start over buttons; no
+#   reply and no tool file can draw or press one.
+mod_chat_ui <- function(id) {
   ns <- NS(id)
-  if (isTRUE(interview))
-    return(div(class = "ws-chat app-interview",
+  div(class = "ws-chat app-interview",
       div(class = "app-chat-head d-flex align-items-center gap-2",
           tags$strong(class = "ws-chat-title", "The interviewer"),
           actionButton(ns("restart"), "Start over", class = "btn-sm app-restart ms-auto")),
@@ -288,14 +282,7 @@ mod_chat_ui <- function(id, interview = FALSE) {
              "Nothing that can change a result is used until you press Approve, under the conversation."),
       shinychat::chat_ui(ns("chat"), width = "100%", height = "auto", fill = TRUE,
                          placeholder = "Answer, or ask a question"),
-      uiOutput(ns("strip"), class = "app-strip")))
-  div(class = "ws-chat",
-      tags$strong(class = "ws-chat-title", "The interviewer"),
-      tags$p(class = "small text-muted mt-1",
-             "It asks for what the work needs and fills the fields. R checks every value. ",
-             "It cannot press Confirm: decisions that can change a result are yours, on the card."),
-      shinychat::chat_ui(ns("chat"), width = "100%", height = "auto", fill = TRUE,
-                         placeholder = "Answer, or ask a question"))
+      uiOutput(ns("strip"), class = "app-strip"))
 }
 
 # facts(state) is the open card's facts, as the tool's R writes them. ask is the
@@ -318,8 +305,7 @@ mod_chat_ui <- function(id, interview = FALSE) {
 #   as before; a function, evidence(state) returns the values a reply's numbers
 #   must be found in, in place of all of those. The retry and "No usable reply"
 #   are the same either way.
-# interview, optional (FALSE: everything as before T8). With TRUE:
-#   - state$interview is set, so field_ui() only proposes and FIELDS names Approve;
+# The interview (T8), the only flow:
 #   - R posts its summary of a stage (approval_rows()) once for each new set of rows
 #     of a stage that is ready and not approved (approval_pending()), through
 #     chat_tell(), with no model call and with or without a key;
@@ -337,13 +323,11 @@ mod_chat_ui <- function(id, interview = FALSE) {
 # summary_extra, optional: summary_extra(state, stage) returns words for the
 #   summary (approval_rows()).
 mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL, evidence = NULL,
-                            interview = FALSE, stages = NULL, approved = NULL, summary_extra = NULL) {
-  interview = isTRUE(interview)
-  if (interview && !is.null(stages) && !identical(names(stages), fields_stages(fields)))
+                            stages = NULL, approved = NULL, summary_extra = NULL) {
+  if (!is.null(stages) && !identical(names(stages), fields_stages(fields)))
     stop("mod_chat_server(stages =) must be named by the stages of APP_FIELDS, in their order: ",
          paste(fields_stages(fields), collapse = ", "), call. = FALSE)
   moduleServer(id, function(input, output, session) {
-    if (interview) state$interview <- TRUE
     needs_key = is.null(ask)
     ask = ask %||% function(prompt, system_prompt) llm_json(prompt, system_prompt, key_in_force(session$token))
     log_show = function(entry, shown) {
@@ -386,7 +370,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         say("chat", paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% "")))
     })
     answer = function(msg) {
-      if (interview && restart_said(msg)) return(ask_restart())
+      if (restart_said(msg)) return(ask_restart())
       if (is.function(own) && is.null(state$change_pending)) {
         who = utils::tail(shiny::isolate(state$chat_log), 1L)[[1]]$who
         mine = withProgress(message = "Working", value = 0.5, own(msg, state, who))
@@ -395,7 +379,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       }
       if (needs_key && !isTRUE(state$key_ok)) {
         nx = field_next(fields, state)
-        return(say("chat", paste(if (interview) CHAT_NEEDS_KEY_HAND else CHAT_NEEDS_KEY,
+        return(say("chat", paste(CHAT_NEEDS_KEY_HAND,
                                  if (!is.null(nx)) paste("Next:", nx$ask) else "")))
       }
       # LAST: the messages since the last start over (state$chat_from).
@@ -405,7 +389,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       ftxt = fields_block(fields, state)
       state$change_pending <- NULL
       ftext = facts(state)
-      system = chat_system_prompt(interview = interview)
+      system = chat_system_prompt()
       prompt = chat_prompt(ftxt, ftext, last, msg)
       state$chat_calls <- (state$chat_calls %||% 0L) + 1L
       ev = if (is.function(evidence)) paste(as.character(unlist(evidence(state))), collapse = " ")
@@ -420,8 +404,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         p = field_set(state, fields, f$id, v, by = "chat")
         note = if (length(p)) paste("R refused it:", paste(p, collapse = " "))
                else if (!is.null(attr(p, "note"))) paste(attr(p, "note"), "Nothing was changed.")
-               else if (isTRUE(f$gated) && interview) paste0("Proposed for ", f$label, ". It waits for your Approve, under R's summary in the chat.")
-               else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It is not applied until you press Confirm on its card, beside R's checks.")
+               else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It waits for your Approve, under R's summary in the chat.")
                else paste0("Applied to ", f$label, ".")
         return(say("chat", rep$text, note, "set"))
       }
@@ -462,64 +445,62 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       state$restart_asked <- TRUE
       r_tell(RESTART_ASK)
     }
-    if (interview) {
-      observe(tryCatch(post_summaries(), error = function(e)
-        r_tell(paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% ""))))
-      output$strip <- renderUI({
-        if (isTRUE(state$restart_asked))
-          return(tags$div(class = "app-strip-row",
-                          tags$span(class = "small", "Start over? Every field and approval is cleared."),
-                          actionButton(session$ns("restart_yes"), "Start over", class = "btn-sm btn-danger"),
-                          actionButton(session$ns("restart_no"), "Keep going", class = "btn-sm")))
-        if (is.null(strip_stage())) return(NULL)
-        tags$div(class = "app-strip-row",
-                 actionButton(session$ns("approve"), "Approve", class = "btn-sm btn-success app-approve"),
-                 actionButton(session$ns("change"), "Change something", class = "btn-sm"))
+    observe(tryCatch(post_summaries(), error = function(e)
+      r_tell(paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% ""))))
+    output$strip <- renderUI({
+      if (isTRUE(state$restart_asked))
+        return(tags$div(class = "app-strip-row",
+                        tags$span(class = "small", "Start over? Every field and approval is cleared."),
+                        actionButton(session$ns("restart_yes"), "Start over", class = "btn-sm btn-danger"),
+                        actionButton(session$ns("restart_no"), "Keep going", class = "btn-sm")))
+      if (is.null(strip_stage())) return(NULL)
+      tags$div(class = "app-strip-row",
+               actionButton(session$ns("approve"), "Approve", class = "btn-sm btn-success app-approve"),
+               actionButton(session$ns("change"), "Change something", class = "btn-sm"))
+    })
+    observeEvent(input$approve, {
+      st = strip_stage()
+      if (is.null(st)) return(r_tell(APPROVE_NOTHING))
+      p = field_approve(state, fields, st, summary_extra)
+      if (length(p)) {
+        sm = state$summaries %||% list()
+        sm[[st]] = NULL
+        state$summaries <- sm
+        r_tell(p)
+        return(post_summaries())
+      }
+      failed = FALSE
+      line = if (is.function(approved)) tryCatch(approved(st, state), error = function(e) {
+        failed <<- TRUE
+        paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% "")
       })
-      observeEvent(input$approve, {
-        st = strip_stage()
-        if (is.null(st)) return(r_tell(APPROVE_NOTHING))
-        p = field_approve(state, fields, st, summary_extra)
-        if (length(p)) {
-          sm = state$summaries %||% list()
-          sm[[st]] = NULL
-          state$summaries <- sm
-          r_tell(p)
-          return(post_summaries())
-        }
-        failed = FALSE
-        line = if (is.function(approved)) tryCatch(approved(st, state), error = function(e) {
-          failed <<- TRUE
-          paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% "")
-        })
-        # What the stage's own step, run by the analyst's Approve, did to the values in use (svysegment's
-        #   recode empties the next comparison's fields) is part of that approval: the values in use are
-        #   kept again. No proposal is confirmed and no summary posted by this; any later change still
-        #   ends the approval. A step that failed keeps nothing.
-        if (!failed) approval_keep(state, fields, st)
-        line = paste(as.character(unlist(line)), collapse = " ")
-        nx = field_next(fields, state)
-        r_tell(list(if (nzchar(line)) line else APPROVED_LINE, if (!is.null(nx)) nx$ask))
-      })
-      observeEvent(input$change, {
-        st = strip_stage() %||% fields_stages(fields)[1]
-        state$change_pending <- st
-        r_tell(CHANGE_ASK, suggestions = purrr::map_chr(stage_fields(fields, state, st), "label"))
-      })
-      observeEvent(input$restart, ask_restart())
-      observeEvent(input$restart_no, {
-        if (!isTRUE(state$restart_asked)) return()
-        state$restart_asked <- FALSE
-        r_tell(KEPT_GOING)
-      })
-      observeEvent(input$restart_yes, {
-        if (!isTRUE(state$restart_asked)) return()
-        state$restart_asked <- FALSE
-        state$change_pending <- NULL
-        fields_restart(state, fields)
-        nx = field_next(fields, state)
-        r_tell(list(RESTARTED, if (!is.null(nx)) nx$ask))
-      })
-    }
+      # What the stage's own step, run by the analyst's Approve, did to the values in use (svysegment's
+      #   recode empties the next comparison's fields) is part of that approval: the values in use are
+      #   kept again. No proposal is confirmed and no summary posted by this; any later change still
+      #   ends the approval. A step that failed keeps nothing.
+      if (!failed) approval_keep(state, fields, st)
+      line = paste(as.character(unlist(line)), collapse = " ")
+      nx = field_next(fields, state)
+      r_tell(list(if (nzchar(line)) line else APPROVED_LINE, if (!is.null(nx)) nx$ask))
+    })
+    observeEvent(input$change, {
+      st = strip_stage() %||% fields_stages(fields)[1]
+      state$change_pending <- st
+      r_tell(CHANGE_ASK, suggestions = purrr::map_chr(stage_fields(fields, state, st), "label"))
+    })
+    observeEvent(input$restart, ask_restart())
+    observeEvent(input$restart_no, {
+      if (!isTRUE(state$restart_asked)) return()
+      state$restart_asked <- FALSE
+      r_tell(KEPT_GOING)
+    })
+    observeEvent(input$restart_yes, {
+      if (!isTRUE(state$restart_asked)) return()
+      state$restart_asked <- FALSE
+      state$change_pending <- NULL
+      fields_restart(state, fields)
+      nx = field_next(fields, state)
+      r_tell(list(RESTARTED, if (!is.null(nx)) nx$ask))
+    })
   })
 }

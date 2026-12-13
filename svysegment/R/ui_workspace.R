@@ -4,7 +4,7 @@
 #   before it is decided. Each decision is a field (R/fields_svysegment.R);
 #   what an applied one does is in R/apply_svysegment.R. The chat is the
 #   shared one; card_facts() and chat_decisions() are what it is told here.
-#   With the interview on (phase T8) the chat fills the fields and R shows them
+#   Since phase T8 the chat fills the fields and R shows them
 #   for the analyst's Approve; a card's own inputs are drawn only on the hand
 #   route (seg_hand_open()), and its results always.
 

@@ -1,7 +1,7 @@
 # tool_questionr.R: the Questions tab (the cards of the fields, Run, the review and the written
 #   items), the facts the chat is given, and the Methodology page. A run is built from applied
 #   fields only: fields_form() for the brief and field_value(state, "message") for the text sent.
-#   With the interview on (phase T8) the questionnaire box stays on the tab, the job, brief and
+#   Since phase T8 the questionnaire box stays on the tab, the job, brief and
 #   message cards are behind hand_route(), R's summary in the chat ends with what the model is
 #   told, and Run waits for the analyst's Approve there (approval_holds()).
 #   Function definitions and constants only.

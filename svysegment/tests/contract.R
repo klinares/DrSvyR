@@ -19,20 +19,19 @@ CONTRACT_RULES <- c(
   "3" = "Start here is start_page(), with the tool's text inside its limits",
   "4" = "no page_navbar(), and no Confirm, Approve, Change something or Start over button, outside the shared files",
   "5" = "the tool's own styles are one file, www/<tool>.css, scoped to its own tab",
-  "6" = "every field has ask, check and gated, and a gated field is not applied without Confirm (with the interview on, without Approve, pressed on the strip; a gated own_box field that another field of its stage needs is confirmed by the analyst's own material, not by Approve, and is not driven)",
+  "6" = "every field has ask, check and gated, and a gated field is not applied without Approve, pressed on the strip (a gated own_box field that another field of its stage needs is confirmed by the analyst's own material, not by Approve, and is not driven)",
   "7" = "a chat set whose value fails its check, or is not the analyst's own words on a verbatim field, is not applied",
   "8" = "Methodology is the last page and is method_ui()",
   "9" = "the chat is mod_chat_ui() from the shared file, with one append behind md_text(), and no tool file draws or appends to a chat",
   "10" = "a message the tool's own turn takes is not sent to the interviewer, and one it leaves is, once; with no own turn the interviewer answers",
   "11" = "what a tool's R says through chat_tell(), and its suggestions, reach the chat escaped, through the one append",
   "12" = "text sent by pressing a suggestion, or by chat_send(), is not the analyst's own words, trimmed or not: the verbatim check does not count it",
-  "13" = "on a gated field, a proposal over a confirmed value leaves the confirmed value applied until Confirm, and a refused Confirm leaves it too; on one with holds = FALSE, the proposal takes it out of use until Confirm (with the interview on, Approve on the strip stands for Confirm, and a gated own_box field that another field of its stage needs is not driven, as in rule 6)",
-  "14" = "with the interview on, the approval is the analyst's: one summary per ready stage, from R, with no model call and every value escaped; no reply, chat_send() or chat_tell() approves; Approve confirms each proposal shown; a later change ends the approval, a waiting proposal on a field that holds does not; an old Approve is refused; a later stage waits for an earlier one",
-  "15" = "with the interview on, start over is R's: the button and the phrases bring R's question with no model call; Keep going changes nothing; Start over empties every field and approval, raises restarts, is logged, and leaves out of LAST and of the verbatim check everything said before; chat_send() cannot reset",
-  "16" = "with the interview on, the tool's tab, with a key and the hand route closed, holds no field input except own_box fields, before or after the analyst's own material is given; with no key it says so (the shared line or the tool's own) before the Fill in by hand link",
+  "13" = "on a gated field, a proposal over a confirmed value leaves the confirmed value applied until Approve, and a refused Approve leaves it too; on one with holds = FALSE, the proposal takes it out of use until Approve (a gated own_box field that another field of its stage needs is not driven, as in rule 6)",
+  "14" = "the approval is the analyst's: one summary per ready stage, from R, with no model call and every value escaped; no reply, chat_send() or chat_tell() approves; Approve confirms each proposal shown; a later change ends the approval, a waiting proposal on a field that holds does not; an old Approve is refused; a later stage waits for an earlier one",
+  "15" = "start over is R's: the button and the phrases bring R's question with no model call; Keep going changes nothing; Start over empties every field and approval, raises restarts, is logged, and leaves out of LAST and of the verbatim check everything said before; chat_send() cannot reset",
+  "16" = "the tool's tab, with a key and the hand route closed, holds no field input except own_box fields, before or after the analyst's own material is given; with no key it says so (the shared line or the tool's own) before the Fill in by hand link",
   "17" = "APP_LLM is assigned only in R/llm.R and at most once in app.R, with the same parts, and no value looks like a key")
-# Rules 14 to 17 are checked only for a tool with the interview on (contract_interview()), so a tool
-#   not yet moved onto it keeps the thirteen rules of phase T7 until it moves (phase T8).
+# Since phase T8 the interview is the only flow: every rule applies to every tool.
 
 # ---- reading a tool --------------------------------------------------------------------
 
@@ -147,8 +146,7 @@ rule_4 <- function(t) {
     calls = all_calls(parse(f, keep.source = FALSE))
     nav = purrr::keep(calls, function(cl) call_name(cl) == "page_navbar")
     conf = purrr::keep(calls, function(cl)
-      call_name(cl) == "confirm_button" ||
-        (call_name(cl) %in% draws && any(grepl("confirm|approve|change something|start over", unlist(purrr::keep(as.list(cl)[-1], is.character)), ignore.case = TRUE))))
+      (call_name(cl) %in% draws && any(grepl("confirm|approve|change something|start over", unlist(purrr::keep(as.list(cl)[-1], is.character)), ignore.case = TRUE))))
     c(if (length(nav)) paste0(basename(f), " calls page_navbar()"),
       if (length(conf)) paste0(basename(f), " draws a Confirm, Approve, Change something or Start over button"))
   })
@@ -209,28 +207,8 @@ rule_6 <- function(t) {
   if (length(p)) return(p)
   direct = purrr::keep(setdiff(tool_files(t$dir), file.path(t$dir, "app.R")), function(f)
     any(grepl("state\\$fields", readLines(f, warn = FALSE))))
-  gated = purrr::keep(fields, function(f) isTRUE(f$gated))
-  if (contract_interview(t))
-    return(c(paste0(basename(direct), " reads or writes state$fields directly; use field_value() and field_set()", recycle0 = TRUE),
-             unlist(rule_6_interview(e, fields))))
-  drive = NULL
-  shiny::testServer(e$mod_fields_server, args = list(state = e$new_state(), fields = fields), {
-    drive <<- purrr::map(gated, function(g) {
-      e$fill_needs(g, fields, state)
-      v = e$passing_value(g, state)
-      if (is.null(v)) return(paste0("No value passes '", g$id, "''s check, so its gate could not be driven."))
-      # Proposed as the chat, unless the field has a chat_check (what the chat may
-      #   not fill unasked) or holds the analyst's own words (the chat cannot set
-      #   words nobody typed): the gate is the same for either, and is what is driven.
-      e$field_set(state, fields, g$id, v, by = if (is.function(g$chat_check) || e$field_verbatim(g)) "analyst" else "chat")
-      before = e$field_value(state, g$id)
-      do.call(session$setInputs, rlang::set_names(list(1), paste0("confirm_", g$id)))
-      c(if (!is.null(before)) paste0("'", g$id, "' is gated but was applied before Confirm."),
-        if (is.null(e$field_value(state, g$id))) paste0("Pressing Confirm did not apply '", g$id, "'."))
-    })
-  })
   c(paste0(basename(direct), " reads or writes state$fields directly; use field_value() and field_set()", recycle0 = TRUE),
-    unlist(drive))
+    unlist(rule_6_interview(e, fields)))
 }
 
 # Drives the chat with a stub that always sets value on field f, after the
@@ -407,10 +385,10 @@ other_passing_value <- function(f, v, state) {
   purrr::detect(cand, function(x) !identical(format_value(x), format_value(v)) && !length(field_check(f, x, state)))
 }
 
-# For each gated field with two passing values: confirm one, propose the other,
-#   press a Confirm that is refused (the field's check made to refuse for that
-#   one press), then a Confirm that is not. A field with holds = FALSE must have
-#   no value in use while the proposal waits.
+# For each gated field with two passing values: approve one, propose the other,
+#   press an Approve that is refused (the field's check made to refuse for that
+#   one press), then an Approve that is not (rule_13_interview(), below). A field
+#   with holds = FALSE must have no value in use while the proposal waits.
 rule_13 <- function(t) {
   e = t$env
   refuse = FALSE
@@ -420,56 +398,12 @@ rule_13 <- function(t) {
     f
   })
   gated = purrr::keep(fields, function(f) isTRUE(f$gated))
-  if (contract_interview(t)) return(rule_13_interview(e, fields, gated, function(x) refuse <<- x))
-  drive = NULL
-  shiny::testServer(e$mod_fields_server, args = list(state = e$new_state(), fields = fields), {
-    press = function(id) do.call(session$setInputs, rlang::set_names(list(stats::runif(1)), paste0("confirm_", id)))
-    drive <<- purrr::map(gated, function(g) {
-      e$fill_needs(g, fields, state)
-      v = e$passing_value(g, state)
-      if (is.null(v)) return(NULL)
-      e$field_set(state, fields, g$id, v, by = "analyst")
-      press(g$id)
-      w = e$other_passing_value(g, v, state)
-      if (is.null(e$field_value(state, g$id)) || is.null(w)) return(NULL)
-      e$field_set(state, fields, g$id, w, by = "analyst")
-      waiting = e$field_value(state, g$id)
-      if (!e$field_holds(g)) {
-        press(g$id)
-        return(c(if (!is.null(waiting)) paste0("'", g$id, "' has holds = FALSE, but a proposal over its confirmed value left it applied."),
-                 if (!identical(e$format_value(e$field_value(state, g$id)), e$format_value(w))) paste0("'", g$id, "': Confirm did not apply the proposal."),
-                 "driven"))
-      }
-      refuse <<- TRUE
-      press(g$id)
-      refuse <<- FALSE
-      refused = e$field_value(state, g$id)
-      press(g$id)
-      c(if (!identical(e$format_value(waiting), e$format_value(v))) paste0("'", g$id, "': a proposal over a confirmed value did not leave it applied."),
-        if (!identical(e$format_value(refused), e$format_value(v))) paste0("'", g$id, "': a refused Confirm did not leave the confirmed value applied."),
-        if (!identical(e$format_value(e$field_value(state, g$id)), e$format_value(w))) paste0("'", g$id, "': Confirm did not apply the proposal."),
-        "driven")
-    })
-  })
-  out = unlist(drive)
-  if (!"driven" %in% out && length(gated)) return("No gated field has two values that pass its check, so rule 13 could not be driven.")
-  setdiff(out, "driven")
+  rule_13_interview(e, fields, gated, function(x) refuse <<- x)
 }
 
 # ---- the interview: Approve, start over, interview first, the endpoint (T8) ----------------------
 
-# Whether the tool has the interview on: app_shell()'s chat is mod_chat_ui(..., interview = TRUE).
-#   Rules 14 to 16 apply only then, and rules 6 and 13 press Approve on the strip instead of Confirm.
-contract_interview <- function(t) {
-  ui = purrr::detect(as.list(t$app), function(e) call_name(e) %in% c("<-", "=") && identical(as.character(e[[2]]), "ui"))
-  shell = if (!is.null(ui)) find_calls(ui[[3]], "app_shell")
-  chat = if (length(shell)) call_arg(shell[[1]], "chat", 99)
-  if (is.null(chat) || !identical(call_name(chat), "mod_chat_ui")) return(FALSE)
-  iv = call_arg(chat, "interview", 2)
-  !is.null(iv) && isTRUE(tryCatch(eval(iv, t$env), error = function(e) FALSE))
-}
-
-# The chat driven with the interview on: a stub interviewer (counted, its last prompt kept; an ask
+# The chat driven as the interview runs it: a stub interviewer (counted, its last prompt kept; an ask
 #   unless ask says otherwise) and a stub own turn that takes nothing (counted). fields may be the
 #   tool's with something changed. body(state, session, calls, own_calls, prompt) runs the test.
 interview_drive <- function(e, fields, body, ask = NULL) {
@@ -484,7 +418,7 @@ interview_drive <- function(e, fields, body, ask = NULL) {
   own_turn = function(message, state, who) { own_n <<- own_n + 1L; NULL }
   out = NULL
   shiny::testServer(e$mod_chat_server, args = list(state = e$new_state(), fields = fields, facts = function(s) "",
-                                                    ask = stub, own = own_turn, interview = TRUE), {
+                                                    ask = stub, own = own_turn), {
     session$flushReact()
     out <<- body(state, session, function() n, function() own_n, function() last)
   })
@@ -806,7 +740,7 @@ own_box_needed <- function(e, fields, f)
   isTRUE(f$gated) && isTRUE(f$own_box) &&
     any(purrr::map_lgl(fields, function(g) identical(e$field_stage(g), e$field_stage(f)) && f$id %in% unlist(g$needs)))
 
-# Rule 6 with the interview on: for each gated field, the stages before its own are approved, the
+# Rule 6: for each gated field, the stages before its own are approved, the
 #   other required fields of its stage are filled, its value is proposed, and Approve on the strip
 #   is pressed. It must not be applied before, and must be after. A gated own box that another
 #   field of its stage needs is skipped (own_box_needed()).
@@ -831,7 +765,7 @@ rule_6_interview <- function(e, fields) {
     }))
 }
 
-# Rule 13 with the interview on: as rule 13, with Approve on the strip pressed where Confirm was.
+# Rule 13: Approve on the strip pressed where Confirm was before phase T8.
 #   set_refuse(TRUE) makes every gated field's check refuse, for one press. A gated own box that
 #   another field of its stage needs is skipped, as in rule 6 (own_box_needed()).
 rule_13_interview <- function(e, fields, gated, set_refuse) {
@@ -876,10 +810,8 @@ rule_13_interview <- function(e, fields, gated, set_refuse) {
 contract_check <- function(dir = ".", template_dir = file.path(dirname(normalizePath(dir, winslash = "/")), "template")) {
   suppressPackageStartupMessages({ library(shiny); library(bslib) })
   t = tryCatch(contract_load(dir), error = function(e) e)
-  iv = !inherits(t, "error") && isTRUE(tryCatch(contract_interview(t), error = function(e) FALSE))
   if (!inherits(t, "error"))
-    cat("     endpoint: ", tryCatch(contract_endpoint(t), error = function(e) paste("not read:", conditionMessage(e))),
-        if (iv) " | interview on" else " | interview off", "\n", sep = "")
+    cat("     endpoint: ", tryCatch(contract_endpoint(t), error = function(e) paste("not read:", conditionMessage(e))), "\n", sep = "")
   run = function(k, f) {
     d = if (inherits(t, "error") && k != "1") paste("The tool did not load:", conditionMessage(t))
         else tryCatch(suppressWarnings(f()), error = function(e) paste("The check stopped:", conditionMessage(e)))
@@ -890,9 +822,8 @@ contract_check <- function(dir = ".", template_dir = file.path(dirname(normalize
     run("4", function() rule_4(t)), run("5", function() rule_5(t)), run("6", function() rule_6(t)),
     run("7", function() rule_7(t)), run("8", function() rule_8(t)), run("9", function() rule_9(t)),
     run("10", function() rule_10(t)), run("11", function() rule_11(t)), run("12", function() rule_12(t)),
-    run("13", function() rule_13(t)),
-    if (iv) purrr::list_rbind(list(run("14", function() rule_14(t)), run("15", function() rule_15(t)),
-                                   run("16", function() rule_16(t)), run("17", function() rule_17(t))))))
+    run("13", function() rule_13(t)), run("14", function() rule_14(t)), run("15", function() rule_15(t)),
+    run("16", function() rule_16(t)), run("17", function() rule_17(t))))
 }
 
 # Prints each rule and stops if any fails.

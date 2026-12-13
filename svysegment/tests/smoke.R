@@ -631,7 +631,7 @@ stopifnot(grepl("respondents", facts_t2), grepl("QUESTIONS THAT CAN BE IN A BATT
           grepl("estratopri", facts_t2), !grepl("NA, NA", facts_t2))
 source("tests/contract.R")
 contract_res = contract_check(".")
-# With the interview on, the contract has seventeen rules; rules 6 and 13 press the strip's Approve.
+# The contract has seventeen rules; rules 6 and 13 press the strip's Approve.
 stopifnot(nrow(contract_res) == 17L, all(contract_res$ok))
 cat("T2a-6. the setup facts hold names and counts; the contract test passes, all seventeen rules,",
     "pressing the strip's Approve where Confirm was\n")

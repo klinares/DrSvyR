@@ -80,7 +80,7 @@ ui <- app_shell(
   name = APP_NAME, tagline = APP_TAGLINE,
   classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL, tool = APP_TOOL,
-  chat = mod_chat_ui("chat", interview = TRUE),
+  chat = mod_chat_ui("chat"),
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
     nav_panel(APP_TAB, mod_tool_ui("tool")),
@@ -93,7 +93,7 @@ server <- function(input, output, session) {
   state <- new_state()
   mod_key_server("key", state)
   mod_fields_server("fields", state, APP_FIELDS)
-  mod_chat_server("chat", state, APP_FIELDS, tool_facts, interview = TRUE,
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts,
                   approved = template_approved, summary_extra = template_summary)
   mod_tool_server("tool", state)
 }

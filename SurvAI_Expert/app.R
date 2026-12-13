@@ -227,7 +227,7 @@ ui <- app_shell(
   tagline = "Survey methodology answers from the course materials, with sources.",
   classification = if (PUBLIC) PUBLIC_LABEL else APP_CLASSIFICATION, banner_kind = if (PUBLIC) "ai",
   logo = APP_LOGO, office = APP_OFFICE, source_url = APP_SOURCE_URL, tool = APP_TOOL,
-  chat = mod_chat_ui("chat", interview = TRUE),
+  chat = mod_chat_ui("chat"),
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key", server_key = SERVER_KEY))),
     nav_panel(APP_TAB, mod_ask_ui("ask")),
@@ -245,7 +245,7 @@ server <- function(input, output, session) {
   mod_fields_server("fields", state, APP_FIELDS)
   # The interview: R's summary of the question in the chat, and the analyst's Approve asks it.
   mod_chat_server("chat", state, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, state),
-                  interview = TRUE, approved = survai_approved, summary_extra = survai_summary)
+                  approved = survai_approved, summary_extra = survai_summary)
   mod_ask_server("ask", state, con)
   methodology_server("methodology", con)
 }

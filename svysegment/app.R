@@ -160,7 +160,7 @@ ui <- app_shell(
                   "with intervals built from the design the file records."),
   classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL, tool = APP_TOOL,
-  chat = mod_chat_ui("chat", interview = TRUE),
+  chat = mod_chat_ui("chat"),
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
     nav_panel(APP_TAB, tool_tab(APP_TOOL, mod_setup_ui("setup"), mod_workspace_ui("workspace"))),
@@ -173,7 +173,7 @@ server <- function(input, output, session) {
   state <- new_state()
   mod_key_server("key", state)
   mod_fields_server(SETUP_FIELDS_NS, state, APP_FIELDS)
-  mod_chat_server("chat", state, APP_FIELDS, tool_facts, interview = TRUE, stages = SEG_STAGES,
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts, stages = SEG_STAGES,
                   approved = seg_approved, summary_extra = seg_summary)
   mod_setup_server("setup", state)
   mod_workspace_server("workspace", state)

@@ -104,7 +104,7 @@ reply_plain <- function(r) paste(purrr::map_chr(chat_reply_text(r), function(p) 
 chart_page <- function(classification, logo, office, source_url)
   app_shell(name = "chaRt", tagline = "Publishable charts from a data file, drawn to written visualization rules.",
             classification = classification, logo = logo, office = office, source_url = source_url, tool = APP_TOOL,
-            chat = mod_chat_ui("chat", interview = TRUE),
+            chat = mod_chat_ui("chat"),
             pages = list(bslib::nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, chart_start_key())),
                          bslib::nav_panel(APP_TAB, chart_tab_ui()),
                          bslib::nav_panel("Methodology", method_page())))
@@ -11617,7 +11617,7 @@ if (run_fast) {
   t5_ct <- new.env()
   sys.source(file.path("tests", "contract.R"), envir = t5_ct)
   t5_contract <- tryCatch(t5_ct$contract_check("."), error = function(e) NULL)
-  check(paste0("T5-1: the DrSvyR contract test passes on chaRt, all seventeen rules (the interview is on, T8)",
+  check(paste0("T5-1: the DrSvyR contract test passes on chaRt, all seventeen rules (T8)",
                if (!is.null(t5_contract) && !all(t5_contract$ok)) paste0(" (failing: ", paste(t5_contract$rule[!t5_contract$ok], collapse = ", "), ")")),
         !is.null(t5_contract) && nrow(t5_contract) == 17L && all(t5_contract$ok))
 
@@ -12032,7 +12032,7 @@ if (run_fast) {
   check("T5-5: chaRt's own turn is registered by the canvas's server (state$chart_turn) and reached through chart_own(), the hook app.R gives the shared chat; once the dictionary is ready a message is chaRt's (here R answers 'animate it' with no call); before, a message that is no setup button is not (NULL: the interviewer answers it)",
         isTRUE(t5_turn$registered) && !is.null(t5_turn$own) && identical(t5_turn$said, ANIMATE_NONE) && is.null(t5_turn$not_ready) &&
           is.null(chart_own("x", shiny::reactiveValues(chart_turn = NULL), "you")) &&
-          grepl("mod_chat_server(\"chat\", state, APP_FIELDS, tool_facts, own = chart_own, evidence = chart_chat_evidence, interview = TRUE,\n                  approved = chart_approved_line, summary_extra = chart_summary)", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE))
+          grepl("mod_chat_server(\"chat\", state, APP_FIELDS, tool_facts, own = chart_own, evidence = chart_chat_evidence,\n                  approved = chart_approved_line, summary_extra = chart_summary)", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE))
 
   # The interviewer's facts: no row of the file, R's offers, and no weight or design applied.
   t5_facts_st <- t5_state()

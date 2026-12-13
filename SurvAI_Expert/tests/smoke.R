@@ -455,7 +455,7 @@ ok("FACTS: the answer as shown, the sentences tied to no passage and R's flags; 
     grepl("linearization [S1]", f1, fixed = TRUE) && grepl("\n- S1: ", f1, fixed = TRUE)
 }))
 
-# One session with the chat docked beside the Ask tab, as app.R has it (the interview on): the chat's
+# One session with the chat docked beside the Ask tab, as app.R has it: the chat's
 #   model is stubbed (sent counts what would be sent), the pipeline too.
 chat_session <- function(st, reply, code) {
   sent = new.env(); sent$n = 0L
@@ -463,7 +463,7 @@ chat_session <- function(st, reply, code) {
   shiny::testServer(function(input, output, session) {
     mod_fields_server("fields", st, APP_FIELDS)
     mod_chat_server("chat", st, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, st, fake),
-                    interview = TRUE, approved = survai_approved, summary_extra = survai_summary)
+                    approved = survai_approved, summary_extra = survai_summary)
     mod_ask_server("ask", st, con, asker = stub_ask)
   }, { code(session, sent) })
 }
@@ -683,7 +683,7 @@ dbDisconnect(con)
 
 source(file.path("tests", "contract.R"))
 res <- contract_run(".")
-ok("the contract test passes: all seventeen rules (the interview is on)", nrow(res) == 17L && all(res$ok))
+ok("the contract test passes: all seventeen rules", nrow(res) == 17L && all(res$ok))
 local({
   old = Sys.getenv("SURVAI_PROFILE", unset = NA)
   on.exit(if (is.na(old)) Sys.unsetenv("SURVAI_PROFILE") else Sys.setenv(SURVAI_PROFILE = old))
