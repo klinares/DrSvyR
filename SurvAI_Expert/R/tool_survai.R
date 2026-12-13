@@ -82,13 +82,13 @@ survai_has_key <- function(state, token)
   isTRUE(state$key_ok) || (isTRUE(SERVER_KEY) && !is.null(session_key(token)))
 
 # The fields behind the hand route (fields.R): every field here is filled by the interview, and by
-#   hand only when the analyst opens it. Under the public profile with no server key the page says
-#   the assistant is not available first.
+#   hand only when the analyst opens it. Under the public profile there is no key box, so with no
+#   server key the hand route's no-key line is that the assistant is not available (no_key_note()).
 survai_hand <- function(state, token, followup)
-  tagList(if (isTRUE(SERVER_KEY) && is.null(session_key(token))) warn_box(no_key_note()),
-          hand_route(NS("fields"), state, has_key = survai_has_key(state, token),
-                     cards = tagList(question_card(state, followup),
-                                     tags$div(class = "survai-optional", optional_card("survey", state), optional_card("data", state)))))
+  hand_route(NS("fields"), state, has_key = survai_has_key(state, token),
+             no_key = if (isTRUE(SERVER_KEY)) no_key_note() else HAND_NO_KEY,
+             cards = tagList(question_card(state, followup),
+                             tags$div(class = "survai-optional", optional_card("survey", state), optional_card("data", state))))
 
 # ---- the interview (phase T8) -----------------------------------------------------------------------
 # What R adds to its summary of the question (mod_chat_server(summary_extra =)): what Approve will do,

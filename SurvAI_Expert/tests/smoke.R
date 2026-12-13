@@ -624,8 +624,10 @@ local({
     Sys.setenv(OPENROUTER_API_KEY = "")
     ok("public: with no server key a question is refused with a plain note", is.null(session_key("x")) && grepl("not available", no_key_note()))
     h0 = hand_with()
-    ok("public: with no server key the Ask tab says the assistant is not available, before the hand link",
-       grepl(no_key_note(), h0, fixed = TRUE) && regexpr(no_key_note(), h0, fixed = TRUE) < regexpr("app-hand-link", h0, fixed = TRUE))
+    ok("public: with no server key the Ask tab says once that the assistant is not available, as the hand route's no-key line before the hand link, and does not ask for a key",
+       grepl(paste0('class="app-hand-nokey">', no_key_note()), h0, fixed = TRUE) && lengths(regmatches(h0, gregexpr(no_key_note(), h0, fixed = TRUE))) == 1L &&
+         regexpr(no_key_note(), h0, fixed = TRUE) < regexpr("app-hand-link", h0, fixed = TRUE) && !grepl(HAND_NO_KEY, h0, fixed = TRUE) &&
+         !grepl("paste one", h0, fixed = TRUE))
     st0 = new_state()
     chat_session(st0, ask_reply, function(session, sent) {
       session$setInputs(`chat-chat_user_input` = "What is a design effect?")
