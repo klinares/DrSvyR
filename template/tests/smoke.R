@@ -47,7 +47,7 @@ ok("the classification banner is first, and the tool's stylesheet follows the sh
 
 source("tests/contract.R")
 res = contract_run(".")
-ok("the contract test passes on the template: all thirteen rules", nrow(res) == 13L && all(res$ok))
+ok("the contract test passes on the template: all seventeen rules (the interview is on)", nrow(res) == 17L && all(res$ok))
 
 # ---- 3. each rule fails when it is broken ---------------------------------------------------
 
@@ -120,7 +120,7 @@ ok("rule 8 fails when Methodology is not built by method_ui()",
 ok("rule 9 fails when a tool file appends to the chat itself",
    fails(broken("R/tool_template.R", function(t) paste0(t, '\nmy_note <- function(x) shinychat::chat_append_message("chat", list(role = "assistant", content = x), chunk = FALSE)\n')), "9"))
 ok("rule 9 fails when a tool draws its own chat",
-   fails(broken("app.R", sub1('chat = mod_chat_ui("chat")', 'chat = shinychat::chat_ui("chat")')), "9"))
+   fails(broken("app.R", sub1('chat = mod_chat_ui("chat", interview = TRUE)', 'chat = shinychat::chat_ui("chat")')), "9"))
 ok("rule 9 fails when the shared chat sends a reply without escaping it",
    fails(broken("R/chat.R", sub1('if (!is.null(shown)) chat_show(shown, session)',
                                  'if (!is.null(shown)) chat_show(paste(entry$text, entry$note), session)')), "9"))
@@ -128,7 +128,7 @@ ok("rule 9 fails when the shared chat appends in a second place",
    fails(broken("R/chat.R", sub1('      say(if (msg %in% shiny::isolate(state$chat_offered)) "suggestion" else "you", msg)',
                                  '      say("you", msg)\n      shinychat::chat_append("chat", msg)')), "9"))
 ok("rule 10 fails when the tool's own turn is passed over and its message goes to the interviewer",
-   fails(broken("R/chat.R", sub1("if (is.function(own)) {", "if (FALSE) {")), "10"))
+   fails(broken("R/chat.R", sub1("if (is.function(own) && is.null(state$change_pending)) {", "if (FALSE) {")), "10"))
 ok("rule 10 fails when a message the tool's own turn took goes to the interviewer as well",
    fails(broken("R/chat.R", sub1("if (!is.null(mine)) return(", "if (FALSE) return(")), "10"))
 ok("rule 11 fails when chat_tell()'s words are not escaped",
@@ -158,9 +158,18 @@ ok("rule 13 passes on a copy whose gated weight has holds = FALSE",
    local({ r = contract_check(broken("R/fields_template.R", unheld), template_dir = TEMPLATE); isTRUE(r$ok[r$rule == "13"]) }))
 ok("rule 13 fails when a field with holds = FALSE keeps its confirmed value beside a proposal",
    fails(unheld_dir(broken("R/fields.R", sub1(' && field_holds(f)', ''))), "13"))
-ok("rule 13 fails when a refused Confirm drops the confirmed value",
-   fails(broken("R/fields.R", sub1('  if (length(problems)) return(problems)\n  slots = state$fields\n  slots[[id]]$status = "confirmed"',
-                                   '  if (length(problems)) { slots = state$fields; slots[[id]]$applied = NULL; state$fields <- slots; return(problems) }\n  slots = state$fields\n  slots[[id]]$status = "confirmed"')), "13"))
+# With the interview off (Confirm on the card): a copy of the template whose chat has it off.
+interview_off = function(dir) {
+  p = file.path(dir, "app.R")
+  writeLines(sub('chat = mod_chat_ui("chat", interview = TRUE)', 'chat = mod_chat_ui("chat")', paste(readLines(p, warn = FALSE), collapse = "\n"), fixed = TRUE), p)
+  dir
+}
+ok("rule 13 fails, with the interview off, when a refused Confirm drops the confirmed value",
+   fails(interview_off(broken("R/fields.R", sub1('  if (length(problems)) return(problems)\n  slots = state$fields\n  slots[[id]]$status = "confirmed"',
+                                   '  if (length(problems)) { slots = state$fields; slots[[id]]$applied = NULL; state$fields <- slots; return(problems) }\n  slots = state$fields\n  slots[[id]]$status = "confirmed"'))), "13"))
+ok("rule 13 fails, with the interview on, when a refused Approve drops the confirmed value",
+   fails(broken("R/fields.R", sub1('  if (length(bad)) return(paste("Nothing was approved.", bad))',
+                                   '  if (length(bad)) { purrr::walk(waiting, function(f) { slots = state$fields; slots[[f$id]]$applied = NULL; state$fields <- slots }); return(paste("Nothing was approved.", bad)) }')), "13"))
 
 # ---- 4. the engine --------------------------------------------------------------------------
 
@@ -179,10 +188,9 @@ isolate({
      !length(field_set(s, APP_FIELDS, "weight", "wt")) && identical(field_slot(s, "weight")$status, "proposed") &&
        is.null(field_value(s, "weight")) && is.null(weighted_count(s)) &&
        identical(card_state("weight", APP_FIELDS, s), "proposed"))
-  ok("Confirm applies it, and R computes the weighted count from it",
+  ok("Confirm applies it; the weighted count still waits for the analyst's Approve (T8)",
      !length(field_confirm(s, APP_FIELDS, "weight")) && identical(field_value(s, "weight"), "wt") &&
-       isTRUE(all.equal(weighted_count(s)$total, sum(example_data()$wt))) &&
-       identical(card_state("weight", APP_FIELDS, s), "confirmed"))
+       is.null(weighted_count(s)) && identical(card_state("weight", APP_FIELDS, s), "confirmed"))
   s$files <- c(s$files, list(other.csv = example_data(40L)))
   field_set(s, APP_FIELDS, "data", "other.csv")
   ok("changing the data file makes the weight stale: not used, and its card says so",
@@ -333,7 +341,7 @@ d = chat_drive(list(list(type = "set", text = "wt again.", field = "weight", val
                setup = function(s) { field_set(s, APP_FIELDS, "data", "example.csv"); field_set(s, APP_FIELDS, "weight", "wt")
                                      field_confirm(s, APP_FIELDS, "weight") })
 ok("the chat's note on a value already applied says nothing was changed",
-   identical(d$log[[3]]$note, paste(ALREADY_APPLIED, "Nothing was changed.")) && !is.null(isolate(weighted_count(d$state))))
+   identical(d$log[[3]]$note, paste(ALREADY_APPLIED, "Nothing was changed.")) && identical(isolate(field_value(d$state, "weight")), "wt"))
 
 # A field's chat_check runs only on a value the chat sets (T2b, the quota ruling).
 isolate({
@@ -394,19 +402,35 @@ ok("an R error in the chat's handler ends in one message, escaped, with the erro
 testServer(mod_fields_server, args = list(state = st_new(), fields = APP_FIELDS), {
   field_set(state, APP_FIELDS, "data", "example.csv", by = "chat")
   field_set(state, APP_FIELDS, "weight", "wt", by = "chat")
-  ok("before Confirm the weighted count is not computed", is.null(weighted_count(state)))
+  ok("before Confirm the weight is not applied", is.null(field_value(state, "weight")))
   session$setInputs(confirm_weight = 1)
-  ok("the Confirm button on the card applies the gated field", identical(field_value(state, "weight"), "wt") &&
-       !is.null(weighted_count(state)))
+  ok("the Confirm button on the card applies the gated field (the interview off)", identical(field_value(state, "weight"), "wt"))
   session$setInputs(in_context = "A made-up phone survey of adults, drawn at random.", use_context = 1)
   ok("a field filled by hand is applied and logged as the analyst's",
      identical(field_slot(state, "context")$by, "analyst") && identical(utils::tail(state$log, 1)[[1]]$event, "applied (not gated)"))
 })
 
+# The analyst's Approve, as the chat's strip gives it: the summary shown, then Approve (T8).
+CONTEXT_TEXT = "A made-up phone survey of adults, drawn at random."
+approve_all = function(s) {
+  approval_shown(s, "all", approval_rows(APP_FIELDS, s, "all", template_summary))
+  field_approve(s, APP_FIELDS, "all", template_summary)
+}
+fill_all = function(s) {
+  field_set(s, APP_FIELDS, "data", "example.csv"); field_set(s, APP_FIELDS, "context", CONTEXT_TEXT)
+  field_set(s, APP_FIELDS, "weight", "wt")
+}
+isolate({
+  s = st_new(); fill_all(s)
+  ok("Approve confirms the weight and R computes the weighted count from it",
+     !length(approve_all(s)) && identical(field_value(s, "weight"), "wt") &&
+       isTRUE(all.equal(weighted_count(s)$total, sum(example_data()$wt))))
+})
+
 # The report.
 isolate({
   s = st_new()
-  field_set(s, APP_FIELDS, "data", "example.csv"); field_set(s, APP_FIELDS, "weight", "wt"); field_confirm(s, APP_FIELDS, "weight")
+  fill_all(s); approve_all(s)
   f = tempfile(fileext = ".html")
   report_html(f, "UNCLASSIFIED//TEST", "Test report", list(list(title = "The weighted count", body = result_body(weighted_count(s)))),
               s$log, METHOD_LIMITS)
@@ -525,7 +549,7 @@ ok("the template's context field cannot go on without an answer (unknown = NULL)
 
 # Item 6: the log records whether a result had been shown.
 testServer(mod_tool_server, args = list(state = st_new()), {
-  field_set(state, APP_FIELDS, "data", "example.csv"); field_set(state, APP_FIELDS, "weight", "wt"); field_confirm(state, APP_FIELDS, "weight")
+  fill_all(state); approve_all(state)
   ok("before a result is drawn, the log says no value was set after results",
      !isTRUE(state$results_shown) && all(log_table(state$log)$`After results` == "no"))
   invisible(output$cards)
@@ -641,6 +665,230 @@ isolate({
   ok("the declaration check names a holds that is not TRUE or FALSE",
      identical(fields_problems(list(modifyList(T6F[[1]], list(holds = "no")))), "Field 'a' has a holds that is not TRUE or FALSE") &&
        !length(fields_problems(T6H)))
+})
+
+# ---- T8: the interview, one Approve, start over ----------------------------------------------
+
+# 5a. Each new rule, and the changed ones, fail when broken in a copy.
+# Section 4 defined its own chat_drive(), over the contract's: the contract is read again.
+source("tests/contract.R")
+ok("rule 4 fails when the tool draws its own Approve button",
+   fails(broken("R/tool_template.R", function(t) paste0(t, '\nmy_ok <- function() actionButton("ok2", "Approve")\n')), "4"))
+ok("rule 4 fails when the tool draws its own Start over link",
+   fails(broken("R/tool_template.R", function(t) paste0(t, '\nmy_again <- function() actionLink("again", "Start over")\n')), "4"))
+ok("rule 6 fails when Approve confirms nothing (the gate driven through the strip)",
+   fails(broken("R/fields.R", sub1('refused(f, field_confirm(state, fields, f$id, event = "confirmed by Approve"))', 'refused(f, character(0))')), "6"))
+ok("rule 14 fails when a model reply approves",
+   fails(broken("R/chat.R", sub1("      state$chat_last <- rep\n", "      state$chat_last <- rep\n      if (interview) field_approve(state, fields, fields_stages(fields)[1], summary_extra)\n")), "14"))
+ok("rule 14 fails when an Approve for values changed after the summary is accepted",
+   fails(broken("R/fields.R", sub1("  if (is.null(shown) || !identical(shown, approval_rows(fields, state, stage, summary_extra))) return(APPROVE_CHANGED)\n", "")), "14"))
+ok("rule 14 fails when a later change does not end the approval",
+   fails(broken("R/fields.R", sub1("!is.null(a) && identical(a$snapshot, approval_snapshot(fields, state, stage)) &&", "!is.null(a) &&")), "14"))
+ok("rule 14 fails when a proposal waiting on a field that holds ends the approval",
+   fails(broken("R/fields.R", sub1("purrr::map(fs, function(f) field_value(state, f$id))", "purrr::map(fs, function(f) field_slot(state, f$id)$value)")), "14"))
+ok("rule 14 fails when R posts more than one summary for a ready stage",
+   fails(broken("R/chat.R", sub1("      r_tell(summary_text(st, rows), SUMMARY_NOTE)", "      r_tell(summary_text(st, rows), SUMMARY_NOTE); r_tell(summary_text(st, rows))")), "14"))
+ok("rule 14 fails when R's summary asks the model",
+   fails(broken("R/chat.R", sub1("      approval_shown(state, st, rows)\n", "      approval_shown(state, st, rows)\n      try(ask(\"summary\", \"\"), silent = TRUE)\n")), "14"))
+ok("rule 14 fails when the summary's labels are not escaped",
+   fails(broken("R/chat.R", sub1("      r_tell(summary_text(st, rows), SUMMARY_NOTE)", "      log_show(list(who = \"tool\", text = paste(unlist(summary_text(st, rows)), collapse = \" \")), paste(unlist(summary_text(st, rows)), collapse = \" \")); approval_shown(state, st, rows)")), "14"))
+ok("rule 14 fails when a tool file calls field_approve()",
+   fails(broken("R/tool_template.R", function(t) paste0(t, '\nauto_ok <- function(state) field_approve(state, APP_FIELDS, "all")\n')), "14"))
+two_stage = sub1('gated = TRUE, needs = "data", required = TRUE))', 'gated = TRUE, needs = "data", required = TRUE, stage = "weight"))')
+ok("rule 14 passes on a copy with two stages (the weight a stage of its own)",
+   local({ r = contract_check(broken("R/fields_template.R", two_stage), template_dir = TEMPLATE); isTRUE(r$ok[r$rule == "14"]) }))
+ok("rule 14 fails on that copy when a later stage is ready before an earlier one is approved",
+   fails(local({
+     d = broken("R/fields.R", sub1("    all(purrr::map_lgl(stages_before(fields, stage), function(b) approval_holds(state, fields, b))) &&\n    !any(", "    !any("))
+     p = file.path(d, "R", "fields_template.R"); writeLines(two_stage(paste(readLines(p, warn = FALSE), collapse = "\n")), p); d
+   }), "14"))
+ok("rule 15 fails when a start-over phrase goes to the model",
+   fails(broken("R/chat.R", sub1("      if (interview && restart_said(msg)) return(ask_restart())\n", "")), "15"))
+ok("rule 15 fails when the strip's Start over resets without R's question",
+   fails(broken("R/chat.R", sub1("observeEvent(input$restart_yes, {\n        if (!isTRUE(state$restart_asked)) return()\n", "observeEvent(input$restart_yes, {\n")), "15"))
+ok("rule 15 fails when Keep going resets",
+   fails(broken("R/chat.R", sub1("        r_tell(KEPT_GOING)", "        fields_restart(state, fields); r_tell(KEPT_GOING)")), "15"))
+ok("rule 15 fails when LAST still holds what was said before a start over",
+   fails(broken("R/chat.R", sub1("log_all[seq_along(log_all) >= (state$chat_from %||% 1L)]", "log_all")), "15"))
+ok("rule 15 fails when the verbatim check counts words typed before a start over",
+   fails(broken("R/fields.R", sub1("since = log[seq_along(log) >= (state$chat_from %||% 1L)]", "since = log")), "15"))
+ok("rule 15 fails when start over does not raise restarts",
+   fails(broken("R/fields.R", sub1("  state$restarts <- (state$restarts %||% 0L) + 1L\n", "")), "15"))
+ok("rule 15 fails when a tool file calls fields_restart()",
+   fails(broken("R/tool_template.R", function(t) paste0(t, '\nauto_again <- function(state) fields_restart(state, APP_FIELDS)\n')), "15"))
+ok("rule 16 fails when the tab draws a card outside the hand route",
+   fails(broken("R/tool_template.R", sub1("hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = tagList(",
+                                          "tagList(hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = NULL), tagList(")), "16"))
+ok("rule 16 fails when, with no key, the hand route does not say so",
+   fails(broken("R/fields.R", sub1('if (!isTRUE(has_key)) tags$p(class = "app-hand-nokey", HAND_NO_KEY),', '')), "16"))
+llm_app = function(code) function(t) sub("shinyApp(ui, server)", paste0(code, "\n\nshinyApp(ui, server)"), t, fixed = TRUE)
+ok("rule 17 fails when app.R assigns APP_LLM twice",
+   fails(broken("app.R", llm_app('APP_LLM <- APP_LLM\nassign("APP_LLM", APP_LLM, envir = globalenv())')), "17"))
+ok("rule 17 fails when app.R's APP_LLM lacks a part",
+   fails(broken("app.R", llm_app('APP_LLM <- list(format = "anthropic", base_url = "https://x.org", key_var = "A_KEY", model = "m")')), "17"))
+ok("rule 17 fails when a value of APP_LLM looks like a key",
+   fails(broken("app.R", llm_app('APP_LLM <- utils::modifyList(APP_LLM, list(model = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz"))')), "17"))
+ok("rule 17 fails when a tool file assigns APP_LLM",
+   fails(broken("R/tool_template.R", function(t) paste0(t, '\nmy_llm <- function() assign("APP_LLM", list(), envir = globalenv())\n')), "17"))
+ok("rule 17 passes when app.R replaces APP_LLM once with the same parts, and the contract names it as the endpoint",
+   local({
+     d = broken("app.R", llm_app('APP_LLM <- utils::modifyList(APP_LLM, list(model = "claude-other"))'))
+     out = utils::capture.output(r <- contract_check(d, template_dir = TEMPLATE))
+     isTRUE(r$ok[r$rule == "17"]) && any(grepl("endpoint: anthropic at https://api.anthropic.com/v1, model claude-other, key from ANTHROPIC_API_KEY (set in app.R)", out, fixed = TRUE))
+   }))
+ok("a copy with the interview off keeps the thirteen rules of T7, and passes them: a tool not yet moved still passes",
+   local({
+     d = broken("app.R", sub1('chat = mod_chat_ui("chat", interview = TRUE)', 'chat = mod_chat_ui("chat")'))
+     r = contract_check(d, template_dir = TEMPLATE)
+     nrow(r) == 13L && all(r$ok)
+   }))
+
+# 5b. The engine, with the interview on.
+ok("mod_chat_ui() with the interview off is as before: no Start over, no strip; on, both",
+   local({
+     off = as.character(mod_chat_ui("chat")); on = as.character(mod_chat_ui("chat", interview = TRUE))
+     !grepl("restart|strip|Approve", off) && grepl('id="chat-restart"', on, fixed = TRUE) && grepl('id="chat-strip"', on, fixed = TRUE)
+   }))
+ok("the reply format names Confirm with the interview off and Approve with it on",
+   grepl(CHAT_CONFIRM_LINE, CHAT_FORMAT, fixed = TRUE) &&
+     identical(chat_system_prompt(read_reflexes()), paste0(reflexes_prompt(read_reflexes()), "\n\n", CHAT_FORMAT)) &&
+     grepl(CHAT_APPROVE_LINE, chat_system_prompt(read_reflexes(), interview = TRUE), fixed = TRUE) &&
+     !grepl(CHAT_CONFIRM_LINE, chat_system_prompt(read_reflexes(), interview = TRUE), fixed = TRUE))
+ok("the declaration check names an own_box that is not TRUE or FALSE and a stage that is not one text",
+   identical(fields_problems(list(modifyList(UF[[3]], list(own_box = "yes", stage = c("a", "b"))))),
+             c("Field 'why' has an own_box that is not TRUE or FALSE", "Field 'why' has a stage that is not one piece of text")))
+isolate({
+  s = st_new(); s$interview <- TRUE
+  field_set(s, APP_FIELDS, "data", "example.csv"); field_set(s, APP_FIELDS, "weight", "wt")
+  h = as.character(field_ui(NS("fields"), field_by_id(APP_FIELDS, "weight"), s))
+  ok("with the interview on, a gated field's card only proposes: no Confirm, and it waits for Approve in the chat",
+     !grepl("confirm_weight", h) && grepl(FIELD_WAITS_APPROVE, h, fixed = TRUE) && grepl('data-field="weight"', h, fixed = TRUE) &&
+       grepl("It is not applied until you press Approve, in the chat.", h, fixed = TRUE))
+  b = fields_block(APP_FIELDS, s)
+  ok("with the interview on, FIELDS names Approve, has an APPROVAL line, and says the data is in its box",
+     grepl("gated (needs the analyst's Approve)", b, fixed = TRUE) && grepl("awaiting Approve: wt", b, fixed = TRUE) &&
+       grepl("APPROVAL: not yet", b, fixed = TRUE) && grepl("data: .*pasted in its box on the page: point to it", b) &&
+       !grepl("Confirm", b, fixed = TRUE))
+  key = as.character(hand_route(NS("fields"), s, tags$p("CARDS"), has_key = TRUE))
+  nokey = as.character(hand_route(NS("fields"), s, tags$p("CARDS"), has_key = FALSE))
+  s$hand_open <- TRUE
+  open = as.character(hand_route(NS("fields"), s, tags$p("CARDS"), has_key = FALSE))
+  ok("hand_route(): closed it is one link, after the no-key line when there is no key; open, the cards under Back to the interview",
+     grepl("fields-hand_open", key) && !grepl("CARDS", key) && !grepl(HAND_NO_KEY, key, fixed = TRUE) &&
+       regexpr(HAND_NO_KEY, nokey, fixed = TRUE) > 0 && regexpr(HAND_NO_KEY, nokey, fixed = TRUE) < regexpr("Fill in by hand", nokey, fixed = TRUE) &&
+       grepl("CARDS", open) && grepl("fields-hand_close", open) && grepl("Back to the interview", open))
+})
+testServer(mod_fields_server, args = list(state = st_new(), fields = APP_FIELDS), {
+  session$setInputs(hand_open = 1)
+  a = isTRUE(state$hand_open)
+  session$setInputs(hand_close = 1)
+  ok("the fields module keeps the hand route open or closed from its two links", a && isFALSE(state$hand_open))
+})
+
+# Stages and the approval, on fields built here: a (gated, holds), b (gated, needs a), c (text), d an own box.
+T8F = list(
+  modifyList(T6F[[1]], list(stage = "one")),
+  modifyList(T6F[[2]], list(stage = "two")),
+  list(id = "c", card = "c", label = "C", ask = "C?", type = "text", check = function(value, state) NULL,
+       gated = FALSE, needs = character(0), required = FALSE, stage = "one", verbatim = FALSE),
+  list(id = "d", card = "c", label = "D", ask = "D?", type = "text", check = function(value, state) NULL,
+       gated = FALSE, needs = character(0), required = TRUE, stage = "one", own_box = TRUE, verbatim = FALSE))
+show_and_approve = function(s, st, extra = NULL) { approval_shown(s, st, approval_rows(T8F, s, st, extra)); field_approve(s, T8F, st, extra) }
+isolate({
+  s = reactiveValues(fields = fields_init(T8F), log = list(), chat_log = list(), refuse_b = FALSE)
+  ok("the stages come in the order they first appear; a field with no stage is in 'all'",
+     identical(fields_stages(T8F), c("one", "two")) && identical(fields_stages(APP_FIELDS), "all") && !length(fields_problems(T8F)))
+  field_set(s, T8F, "a", "a1")
+  long = paste(rep("word", 40), collapse = " ")
+  field_set(s, T8F, "d", long)
+  r = approval_rows(T8F, s, "one", function(state, stage) c("R checked a.", d = "Forty words."))
+  ok("the summary's rows: each field that applies, the proposal waiting last, R's words after; a named word replaces an own box's value",
+     identical(r$id, c("c", "d", "a", NA)) && identical(r$value[1], "not given") && identical(r$value[2], "Forty words.") &&
+       identical(r$value[3], "waiting for your Approve: a1") && identical(r$waiting, c(FALSE, FALSE, TRUE, FALSE)) &&
+       identical(r$value[4], "R checked a.") && identical(r$by[3], "you"))
+  ok("an own box's text is cut short in the summary when the tool says nothing about it",
+     local({ v = approval_rows(T8F, s, "one")$value[2]; nchar(v) == OWN_BOX_SHOWN + 3L && endsWith(v, "...") && startsWith(long, substr(v, 1, OWN_BOX_SHOWN)) }))
+  ok("stage one is ready and waiting; stage two is not ready before stage one is approved",
+     approval_ready(T8F, s, "one") && approval_pending(T8F, s, "one") && !approval_holds(s, T8F, "one"))
+  ok("an Approve with no summary shown, or for a later stage, is refused and confirms nothing",
+     identical(field_approve(s, T8F, "one"), APPROVE_CHANGED) && identical(field_slot(s, "a")$status, "proposed") &&
+       identical(field_approve(s, T8F, "two"), APPROVE_NOT_READY))
+  ok("Approve confirms the proposal, logged confirmed by Approve, keeps the values in use, and logs the approval",
+     !length(show_and_approve(s, "one")) && identical(field_value(s, "a"), "a1") && approval_holds(s, T8F, "one") &&
+       !approval_pending(T8F, s, "one") && any(purrr::map_lgl(s$log, function(x) identical(x$event, "confirmed by Approve"))) &&
+       identical(utils::tail(s$log, 1)[[1]]$label, "(approval)"))
+  field_set(s, T8F, "b", "b1")
+  ok("the next stage is ready once the earlier one is approved", approval_ready(T8F, s, "two") && !length(show_and_approve(s, "two")))
+  field_set(s, T8F, "a", "a2")
+  ok("a proposal waiting on a field that holds leaves the approval in force, and the stage waits for a new Approve",
+     approval_holds(s, T8F, "one") && approval_pending(T8F, s, "one") && approval_holds(s, T8F, "two"))
+  field_set(s, T8F, "c", "Some words.")
+  ok("an applied change ends the approval, and every later stage's; approval_changes() says what was",
+     !approval_holds(s, T8F, "one") && !approval_holds(s, T8F, "two") && identical(approval_changes(T8F, s, "one"), "C: was not given"))
+  approved_one = !length(show_and_approve(s, "one"))
+  field_set(s, T8F, "b", "b2")
+  s$refuse_b <- TRUE
+  ok("an Approve whose proposal R refuses confirms nothing and says which value failed",
+     approved_one && grepl("^Nothing was approved\\. R refused B: Refused for the test\\.", show_and_approve(s, "two")) &&
+       identical(field_slot(s, "b")$status, "proposed"))
+  s$chat_log <- list(list(who = "you", text = "Before."), list(who = "chat", text = "Q"))
+  fields_restart(s, T8F)
+  ok("fields_restart() empties every field and approval, moves chat_from on, raises restarts and logs it",
+     all(purrr::map_lgl(s$fields, function(x) identical(x$status, "empty"))) && is.null(s$approvals) && is.null(s$summaries) &&
+       identical(s$chat_from, 3L) && identical(s$restarts, 1L) && identical(utils::tail(s$log, 1)[[1]]$label, "(start over)") &&
+       sum(purrr::map_lgl(s$log, function(x) identical(x$event, "cleared: start over"))) == 4L && !length(analyst_words(s)))
+})
+
+# The chat with the interview on, as the template's app runs it, with a stub model.
+iv_drive = function(body, replies = list(list(type = "ask", text = "Which file?", field = "data")), ask_null = FALSE) {
+  stub = replay(replies)
+  count = attr(stub, "count")
+  testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = if (!ask_null) stub,
+                                          interview = TRUE, approved = template_approved, summary_extra = template_summary), {
+    session$flushReact()
+    body(state, session, count)
+  })
+}
+said = function(state) purrr::map_chr(state$chat_log, function(m) m$text %||% "")
+iv_drive(ask_null = TRUE, function(state, session, calls) {
+  fill_all(state)
+  session$flushReact()
+  sm = purrr::keep(state$chat_log, function(m) startsWith(m$text, SUMMARY_HEAD))
+  ok("with no key and no model call, R posts one summary once the fields are filled: the file as R found it, the weight waiting, R's check",
+     length(sm) == 1L && calls() == 0L && grepl("Data file: example.csv, 120 rows and 5 columns (set by you)", sm[[1]]$text, fixed = TRUE) &&
+       grepl("Weight column: waiting for your Approve: wt (set by you)", sm[[1]]$text, fixed = TRUE) &&
+       grepl("R found: the weight wt is numeric", sm[[1]]$text, fixed = TRUE) && is.null(weighted_count(state)))
+  session$setInputs(approve = 1)
+  ok("Approve on the strip confirms the weight, R says the tool's line, and the weighted count is computed",
+     identical(field_value(state, "weight"), "wt") && !is.null(weighted_count(state)) &&
+       identical(utils::tail(state$chat_log, 1)[[1]]$text, template_approved("all", state)))
+  field_set(state, APP_FIELDS, "context", "A made-up web survey of adults, by quota.")
+  session$flushReact()
+  last = utils::tail(state$chat_log, 1)[[1]]$text
+  ok("a change ends the approval: the count is gone, and R's new summary says what changed",
+     is.null(weighted_count(state)) && startsWith(last, SUMMARY_HEAD) && grepl(paste0("Survey context: was ", CONTEXT_TEXT), last, fixed = TRUE))
+  session$setInputs(change = 1)
+  m = utils::tail(state$chat_log, 1)[[1]]
+  ok("Change something asks which value, with the labels as suggestions",
+     identical(m$text, CHANGE_ASK) && identical(m$suggestions, c("Data file", "Survey context", "Weight column")) && isTRUE(nzchar(state$change_pending)))
+  session$setInputs(chat_user_input = "Start over, please")
+  ok("with no key, a start-over phrase brings R's question, not the key message", identical(utils::tail(said(state), 1), RESTART_ASK) && calls() == 0L)
+  session$setInputs(restart_yes = 1)
+  ok("the strip's Start over clears the fields, and R says Started over and asks the first question again",
+     is.null(field_value(state, "data")) && identical(utils::tail(said(state), 1), paste(RESTARTED, APP_FIELDS[[1]]$ask)) &&
+       is.null(state$change_pending))
+})
+iv_drive(replies = list(list(type = "ask", text = "Which value?", field = "context")), function(state, session, calls) {
+  fill_all(state)
+  session$flushReact()
+  session$setInputs(approve = 1)
+  session$setInputs(change = 1)
+  session$setInputs(chat_user_input = "Survey context")
+  p1 = last_prompt
+  session$setInputs(chat_user_input = "The context is wrong.")
+  ok("after Change something, the next message goes to the interviewer with a CHANGE line in FIELDS, and the one after without",
+     calls() == 2L && grepl("CHANGE: the analyst pressed Change something", p1, fixed = TRUE) &&
+       !grepl("CHANGE:", last_prompt, fixed = TRUE) && grepl("APPROVAL: approved by the analyst.", p1, fixed = TRUE))
 })
 
 # Item 7: the contract test states its one limit.

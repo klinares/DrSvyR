@@ -4,7 +4,8 @@
 #
 # Started from template/. A plain Shiny app directory, not a package. Three
 #   pages: Start here, the tool's own tab, Methodology. The chat is docked on
-#   the right; it interviews the analyst and fills the fields of APP_FIELDS.
+#   the right; it interviews the analyst and fills the fields of APP_FIELDS, and
+#   R shows them in the chat for the analyst's Approve (the interview, phase T8).
 #     app.R        this file: settings, packages, state, layout, server
 #     R/           function definitions and constants only, sourced below.
 #                  Shared, the same bytes in every tool (tests/contract.R):
@@ -79,7 +80,7 @@ ui <- app_shell(
   name = APP_NAME, tagline = APP_TAGLINE,
   classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL, tool = APP_TOOL,
-  chat = mod_chat_ui("chat"),
+  chat = mod_chat_ui("chat", interview = TRUE),
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
     nav_panel(APP_TAB, mod_tool_ui("tool")),
@@ -92,7 +93,8 @@ server <- function(input, output, session) {
   state <- new_state()
   mod_key_server("key", state)
   mod_fields_server("fields", state, APP_FIELDS)
-  mod_chat_server("chat", state, APP_FIELDS, tool_facts)
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts, interview = TRUE,
+                  approved = template_approved, summary_extra = template_summary)
   mod_tool_server("tool", state)
 }
 
