@@ -105,7 +105,8 @@ card has a title, one summary line shown when it is closed, a body, and one of f
 | confirmed | Decided. Closed to one line |
 | stale | An earlier decision changed; what this card showed no longer holds |
 
-The Confirm button is drawn by the shared code only. A tool cannot draw its own.
+The Confirm button is drawn by the shared code only. A tool cannot draw its own. (Since T8 there
+is no Confirm on a card: the analyst's Approve under R's summary in the chat confirms; section 18.)
 
 ### 4.4 Fields
 
@@ -146,7 +147,8 @@ What happens to a `set`:
    a second failure is shown as "could not fill this" and the analyst fills it by hand.
 2. A value that passes is written to the card, marked "proposed by the chat".
 3. If the field is not gated it is applied. If it is gated, nothing runs until the analyst
-   presses Confirm on the card. The chat cannot press it and is told so.
+   presses Confirm on the card. The chat cannot press it and is told so. (Since T8: Approve under
+   R's summary in the chat, section 18.)
 
 What the model is given each turn: the fields and their state (confirmed, proposed, empty), the
 open card's facts as R wrote them, and the last few exchanges. The state is its memory; there
@@ -228,7 +230,9 @@ or deleted by that script.
 1. **The analyst agrees with whatever a confident expert proposes.** People over-accept
    automated advice. (a) For a gated field the card shows R's own check results beside the
    proposal (for a design, the checks table), and the chat must name one alternative. Confirm
-   is on the card, beside R's evidence, not in the chat. (c) that this is enough.
+   is on the card, beside R's evidence, not in the chat. (c) that this is enough. (Since T8 the
+   Approve is on a strip under the chat, after R's summary, which carries R's evidence in words;
+   section 18.)
 2. **The chat infers the sample design from column names.** A column called `strata` is not
    proof of a stratified design. The design must come from whoever produced the data. (a) The
    chat may propose columns; how the sample was drawn is asked of the analyst, and the log
@@ -412,3 +416,124 @@ value the analyst gave, not a figure from R's facts.
   `chat.R` whose default leaves FACTS out.
 - chaRt passes `chart_chat_evidence()`: each field's value in use, a value waiting for Confirm,
   and what the analyst typed in the chat. The other tools pass nothing.
+
+## 18. Every tool interviews; one Approve confirms; start over (T8, 2026-12-13)
+
+Kevin: "The chat should interview the user and fill in the fields. Once filled, it shows it to the
+user for an approval." "Approve is confirm." The plan is `phaseT8_plan.md`; what was built, and
+where it differs, is `phaseT8_report.md`. Where this section and an earlier one disagree, this
+section holds. It is the only flow: the old Confirm button and the `interview` switch are gone.
+
+**The flow, the same in all five tools.**
+1. The tool's tab shows its results, its report and the boxes for the analyst's own material
+   (`own_box` fields). Every other card is behind one **Fill in by hand** link (`hand_route()`).
+   With no key the tab says so first, above the link.
+2. The chat interviews, one field at a time, and its `set` replies fill the fields. A gated field
+   is only proposed. `field_next()` skips a field whose proposal waits for Approve.
+3. When a stage's required fields are filled, R posts one summary in the chat, through
+   `chat_tell()`, with no model call and with or without a key: each field's label, its value
+   ("not given" for an empty optional one, "waiting for your Approve: Y" for a proposal) and who set
+   it, the proposals last, then what the tool adds (`summary_extra`).
+4. Under the conversation a strip holds **Approve** and **Change something**. Approve confirms
+   every proposal of the stage and records the approval; the stage's next step needs it to hold.
+   Any later change to a value in use ends it, and R posts a new summary that says what changed.
+5. **Start over** is in the chat's header, and a message that says "start over", "start again",
+   "restart", "go back to the beginning" or "begin again" (whole words) brings the same question.
+   R asks first; only the strip's Start over resets. Results already shown stay, marked stale.
+6. No reply type, `chat_send()` or `chat_tell()` can approve, confirm or start over. There is no
+   new reply type; the six stay.
+
+**Field parts (optional), in `R/fields.R`.**
+- `own_box = TRUE`: the analyst's own material, in a box that stays on the tab. FIELDS tells the
+  chat to point to the box.
+- `stage = "<name>"`: which approval the field belongs to; `"all"` by default. Stages come in the
+  order they first appear in `APP_FIELDS`, and a stage's summary waits until the stages before it
+  are approved and still hold.
+
+**New functions, `R/fields.R`.**
+- `approval_rows(fields, state, stage, summary_extra = NULL)`: the summary's rows (id, label, value,
+  by, waiting). An element of `summary_extra(state, stage)` named with a field id replaces that
+  field's value (what R found in an own box); the rest are rows labelled "R found".
+- `approval_ready(fields, state, stage)`: the earlier stages hold, nothing in the stage is stale,
+  and each required field that applies is in use or a proposal waiting.
+- `approval_snapshot(fields, state, stage)`: the stage's values in use, through `field_value()`.
+- `approval_holds(state, fields, stage)`: approved, the snapshot unchanged, and every earlier stage
+  holds. Nothing is written when a field changes; the approval just stops holding.
+- `approval_pending(fields, state, stage)`: ready, and not approved or with a proposal waiting.
+- `approval_changes(fields, state, stage)`: "Label: was X" for each value changed since the approval.
+- `approval_shown(state, stage, rows)`: what the chat module records when it posts a summary.
+- `field_approve(state, fields, stage, summary_extra = NULL)`: the analyst's Approve. Refused
+  unless the stage is ready and its rows are those of the last summary shown, so an old Approve
+  never approves new values. It checks every waiting proposal first and confirms none if one fails;
+  else it confirms each through `field_confirm(..., event = "confirmed by Approve")`, stores the
+  snapshot and logs "(approval) approved".
+- `approval_keep(state, fields, stage)`: after the stage's own step has run on an Approve, the values
+  in use are kept as the approval's again (svysegment's recode empties the next comparison's
+  fields). It confirms nothing; called only by `chat.R` (rule 14).
+- `fields_restart(state, fields)`: every field cleared ("cleared: start over"), every approval and
+  summary gone, `state$chat_from` set past the last message, `state$restarts` raised by one,
+  "(start over)" logged.
+- `hand_route(ns, state, cards, has_key, no_key = HAND_NO_KEY)`: closed, the no-key line (when
+  `has_key` is not TRUE) and the link; open, "Back to the interview" and the cards.
+  `mod_fields_server()` keeps `state$hand_open`. A tool with no key box gives its own `no_key`
+  (SurvAI's public copy).
+- Changed: `field_ui(ns, f, state, evidence = NULL, control = NULL)` only proposes, with "Waiting for
+  your Approve, in the chat."; `field_confirm(state, fields, id, by = "analyst", why = NULL,
+  event = NULL)` stays, for Approve and for chaRt's upload; `analyst_words(state)` reads from
+  `chat_from`; `field_next(fields, state)` skips a waiting field.
+
+**`R/chat.R`.**
+- `mod_chat_ui(id)`: the header with Start over, the shinychat box, and the strip (`uiOutput`).
+- `mod_chat_server(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL,
+  evidence = NULL, stages = NULL, approved = NULL, summary_extra = NULL)`. `stages` names each
+  stage for the summary's heading and must be named by the stages in order. `approved(stage, state)`
+  is the tool's step after an Approve and returns R's line ("Approved." when NULL or empty); if it
+  does not fail, `approval_keep()` follows. On a refused Approve the stage's summary is dropped, R
+  says why, and the summary is posted again.
+- Change something asks "Which value do you want to change?" with the stage's labels as
+  suggestions; the next message reaches the interviewer with a CHANGE line in FIELDS, and skips the
+  tool's own turn.
+- The start-over question comes before the tool's own turn and the key check. LAST is built from
+  `chat_from` on. FIELDS gains an APPROVAL line per stage and the own-box line; `CHAT_FORMAT`'s
+  gate sentence names Approve. `chat_system_prompt(rx = read_reflexes())`.
+- Kept from before: `CHAT_NEEDS_KEY` (chaRt's own turn says it), `CHAT_UNKNOWN_OWN`'s wording
+  ("waiting for Confirm"), and the helper names.
+
+**Approve and the T6 holds rule (section 16).** The approval is over the values in use. A proposal
+waiting on a field that holds leaves the approved value in use, so the approval holds, and R posts a
+new summary with the proposal waiting. A proposal on a field with `holds = FALSE` (QuestionR's
+`message`; svysegment's `design`, `battery`, `k`, `keep_items`) takes the value out of use, so the
+approval ends and the step waits. `field_value()`, `field_set()` and `field_confirm()` are unchanged.
+
+**Each tool's step after Approve.** template: the weighted count. QuestionR: Run is enabled
+(Approve confirms `message`; Run stays the analyst's button). SurvAI_Expert: the question is asked.
+chaRt: what one row is reaches the dictionary, and the charts open. svysegment, four stages
+(survey, count, items, groups): the search, the profiles, the refit or the accepted model, the
+comparison and the report, each through the same `apply_fields()` and `run_search()` the Fit and
+Confirm buttons called; the search is not run again when it is current.
+
+**The contract (`tests/contract.R`), seventeen rules, every one for every tool.**
+- Rule 4: no Confirm, Approve, Change something or Start over button outside the shared files.
+- Rule 6: a gated field is not applied before Approve on the strip, and is after it.
+- Rule 13: the three T6 cases, pressing Approve.
+- Rules 6 and 13 skip a gated `own_box` field that another field of its stage needs: chaRt's
+  `file`, confirmed by the analyst's own upload.
+- Rule 14, the approval is the analyst's: one summary per ready stage, from R, with no model call
+  and escaped; no reply, `chat_send()` or `chat_tell()` approves; Approve confirms each proposal
+  shown and is logged; a later change ends the approval (the change is made on a field no other
+  field needs, so the stage stays ready); a waiting proposal on a field that holds does not; an old
+  Approve is refused; a later stage waits for an earlier one. No tool file calls `field_approve()`,
+  `approval_shown()` or `approval_keep()`.
+- Rule 15, start over is R's: the button and the phrases bring R's question with no model call;
+  Keep going changes nothing; Start over empties every field and approval, raises `restarts`, is
+  logged, and leaves out of LAST and of the verbatim check everything said before; `chat_send()`
+  cannot reset; no tool file calls `fields_restart()`.
+- Rule 16, interview first: with a key and the hand route closed, the tab draws no field input
+  except `own_box` fields, and again once the analyst's own material is given; that material is
+  given before the hand route is opened, so the cards that wait for it draw their fields. With no
+  key the tab says so, the shared line or the tool's own, before the link.
+- Rule 17, the endpoint: `APP_LLM` is assigned once in `R/llm.R` and at most once in `app.R`, with
+  the same parts; `key_var` names a variable; no value looks like a key. The test prints each tool's
+  endpoint.
+
+The template's smoke test breaks each new or changed rule on a copy to show it fails.
