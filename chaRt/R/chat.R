@@ -487,8 +487,16 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
           r_tell(p)
           return(post_summaries())
         }
-        line = if (is.function(approved)) tryCatch(approved(st, state), error = function(e)
-          paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% ""))
+        failed = FALSE
+        line = if (is.function(approved)) tryCatch(approved(st, state), error = function(e) {
+          failed <<- TRUE
+          paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% "")
+        })
+        # What the stage's own step, run by the analyst's Approve, did to the values in use (svysegment's
+        #   recode empties the next comparison's fields) is part of that approval: the values in use are
+        #   kept again. No proposal is confirmed and no summary posted by this; any later change still
+        #   ends the approval. A step that failed keeps nothing.
+        if (!failed) approval_keep(state, fields, st)
         line = paste(as.character(unlist(line)), collapse = " ")
         nx = field_next(fields, state)
         r_tell(list(if (nzchar(line)) line else APPROVED_LINE, if (!is.null(nx)) nx$ask))

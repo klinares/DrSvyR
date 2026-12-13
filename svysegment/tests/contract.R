@@ -19,17 +19,17 @@ CONTRACT_RULES <- c(
   "3" = "Start here is start_page(), with the tool's text inside its limits",
   "4" = "no page_navbar(), and no Confirm, Approve, Change something or Start over button, outside the shared files",
   "5" = "the tool's own styles are one file, www/<tool>.css, scoped to its own tab",
-  "6" = "every field has ask, check and gated, and a gated field is not applied without Confirm (with the interview on, without Approve, pressed on the strip)",
+  "6" = "every field has ask, check and gated, and a gated field is not applied without Confirm (with the interview on, without Approve, pressed on the strip; a gated own_box field that another field of its stage needs is confirmed by the analyst's own material, not by Approve, and is not driven)",
   "7" = "a chat set whose value fails its check, or is not the analyst's own words on a verbatim field, is not applied",
   "8" = "Methodology is the last page and is method_ui()",
   "9" = "the chat is mod_chat_ui() from the shared file, with one append behind md_text(), and no tool file draws or appends to a chat",
   "10" = "a message the tool's own turn takes is not sent to the interviewer, and one it leaves is, once; with no own turn the interviewer answers",
   "11" = "what a tool's R says through chat_tell(), and its suggestions, reach the chat escaped, through the one append",
   "12" = "text sent by pressing a suggestion, or by chat_send(), is not the analyst's own words, trimmed or not: the verbatim check does not count it",
-  "13" = "on a gated field, a proposal over a confirmed value leaves the confirmed value applied until Confirm, and a refused Confirm leaves it too; on one with holds = FALSE, the proposal takes it out of use until Confirm (with the interview on, Approve on the strip stands for Confirm)",
+  "13" = "on a gated field, a proposal over a confirmed value leaves the confirmed value applied until Confirm, and a refused Confirm leaves it too; on one with holds = FALSE, the proposal takes it out of use until Confirm (with the interview on, Approve on the strip stands for Confirm, and a gated own_box field that another field of its stage needs is not driven, as in rule 6)",
   "14" = "with the interview on, the approval is the analyst's: one summary per ready stage, from R, with no model call and every value escaped; no reply, chat_send() or chat_tell() approves; Approve confirms each proposal shown; a later change ends the approval, a waiting proposal on a field that holds does not; an old Approve is refused; a later stage waits for an earlier one",
   "15" = "with the interview on, start over is R's: the button and the phrases bring R's question with no model call; Keep going changes nothing; Start over empties every field and approval, raises restarts, is logged, and leaves out of LAST and of the verbatim check everything said before; chat_send() cannot reset",
-  "16" = "with the interview on, the tool's tab, with a key and the hand route closed, holds no field input except own_box fields; with no key it says so before the Fill in by hand link",
+  "16" = "with the interview on, the tool's tab, with a key and the hand route closed, holds no field input except own_box fields, before or after the analyst's own material is given; with no key it says so (the shared line or the tool's own) before the Fill in by hand link",
   "17" = "APP_LLM is assigned only in R/llm.R and at most once in app.R, with the same parts, and no value looks like a key")
 # Rules 14 to 17 are checked only for a tool with the interview on (contract_interview()), so a tool
 #   not yet moved onto it keeps the thirteen rules of phase T7 until it moves (phase T8).
@@ -610,7 +610,7 @@ rule_14 <- function(t) {
     c(if (e$approval_ready(fields, state, stages[2])) paste0("Stage '", stages[2], "' is ready before '", stages[1], "' is approved."),
       if (!length(e$field_approve(state, fields, stages[2]))) paste0("Stage '", stages[2], "' was approved before '", stages[1], "'."))
   })
-  c(calls_reserved(t, c("field_approve", "approval_shown")), main, later)
+  c(calls_reserved(t, c("field_approve", "approval_shown", "approval_keep")), main, later)
 }
 
 CONTRACT_EARLY <- "Words typed before the start over, xyzzy."
@@ -716,17 +716,33 @@ rule_16 <- function(t) {
     state$key_ok <- FALSE
     session$flushReact()
     nokey = tab_html(static, output)
+    # The analyst's own material is given (a passing value, by the analyst, confirmed if gated), so
+    #   that cards which wait for it (chaRt's, for the file) draw their fields once opened. The tab
+    #   is looked at closed again first: own material given must not bring a field input out.
+    purrr::walk(purrr::keep(e$APP_FIELDS, function(f) isTRUE(f$own_box)), function(f) {
+      v = e$passing_value(f, state)
+      if (!is.null(v)) {
+        e$field_set(state, e$APP_FIELDS, f$id, v, by = "analyst")
+        if (isTRUE(f$gated)) e$field_confirm(state, e$APP_FIELDS, f$id)
+      }
+    })
+    session$flushReact()
+    given = tab_html(static, output)
     state$hand_open <- TRUE
     session$flushReact()
     opened = tab_html(static, output)
     not_own = function(h) setdiff(drawn(h), own)
     at = function(h, x) regexpr(x, h, fixed = TRUE)[1]
+    # The no-key line: the shared one, or the tool's own (hand_route(no_key =)), not empty.
+    said = function(h) regexpr('class="app-hand-nokey">[^<[:space:]]', h)[1]
     out <<- c(
       if (length(not_own(keyed))) paste0("With a key and the hand route closed, the tab draws the field input of: ", paste(not_own(keyed), collapse = ", "), "."),
       if (at(keyed, "app-hand-link") < 0) "With a key, the tab has no Fill in by hand link.",
       if (length(not_own(nokey))) paste0("With no key and the hand route closed, the tab draws the field input of: ", paste(not_own(nokey), collapse = ", "), "."),
-      if (at(nokey, e$HAND_NO_KEY) < 0 || at(nokey, "app-hand-link") < at(nokey, e$HAND_NO_KEY))
+      if (said(nokey) < 0 || at(nokey, "app-hand-link") < said(nokey))
         "With no key, the tab does not say so before its Fill in by hand link.",
+      if (length(not_own(given))) paste0("With the analyst's own material given and the hand route closed, the tab draws the field input of: ",
+                                         paste(not_own(given), collapse = ", "), "."),
       if (!length(not_own(opened)) && length(setdiff(purrr::map_chr(e$APP_FIELDS, "id"), own)))
         "With the hand route open, the tab draws no field input, so the check would prove nothing.")
   })
@@ -782,12 +798,21 @@ rule_17 <- function(t) {
     if (length(app) == 1L) parts(tryCatch(eval(app[[1]], e), error = function(x) x), "app.R"))
 }
 
+# The one exception to rules 6 and 13 (phase T8): a gated own_box field that another field of its
+#   stage needs. Its value is the analyst's own material (chaRt's file, confirmed by the analyst's
+#   own upload, as before T8), and the stage cannot be filled without it, so Approve can never be
+#   what confirms it. Every other gated field is driven.
+own_box_needed <- function(e, fields, f)
+  isTRUE(f$gated) && isTRUE(f$own_box) &&
+    any(purrr::map_lgl(fields, function(g) identical(e$field_stage(g), e$field_stage(f)) && f$id %in% unlist(g$needs)))
+
 # Rule 6 with the interview on: for each gated field, the stages before its own are approved, the
 #   other required fields of its stage are filled, its value is proposed, and Approve on the strip
-#   is pressed. It must not be applied before, and must be after.
+#   is pressed. It must not be applied before, and must be after. A gated own box that another
+#   field of its stage needs is skipped (own_box_needed()).
 rule_6_interview <- function(e, fields) {
   stages = e$fields_stages(fields)
-  purrr::map(purrr::keep(fields, function(f) isTRUE(f$gated)), function(g)
+  purrr::map(purrr::keep(fields, function(f) isTRUE(f$gated) && !own_box_needed(e, fields, f)), function(g)
     interview_drive(e, fields, function(state, session, calls, own_calls, prompt) {
       st = e$field_stage(g)
       approve_stages(e, fields, state, session, stages[seq_len(match(st, stages) - 1L)])
@@ -807,9 +832,11 @@ rule_6_interview <- function(e, fields) {
 }
 
 # Rule 13 with the interview on: as rule 13, with Approve on the strip pressed where Confirm was.
-#   set_refuse(TRUE) makes every gated field's check refuse, for one press.
+#   set_refuse(TRUE) makes every gated field's check refuse, for one press. A gated own box that
+#   another field of its stage needs is skipped, as in rule 6 (own_box_needed()).
 rule_13_interview <- function(e, fields, gated, set_refuse) {
   stages = e$fields_stages(fields)
+  gated = purrr::discard(gated, function(g) own_box_needed(e, fields, g))
   out = unlist(purrr::map(gated, function(g) interview_drive(e, fields, function(state, session, calls, own_calls, prompt) {
     st = e$field_stage(g)
     approve_stages(e, fields, state, session, stages[seq_len(match(st, stages) - 1L)])

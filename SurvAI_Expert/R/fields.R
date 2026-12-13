@@ -256,10 +256,12 @@ field_stale <- function(f, state)
 
 # The next field to ask about: the first required one not yet applied whose
 #   needs are applied. A field with a confirmed value in use and a proposal
-#   waiting counts as applied. NULL when the interview has nothing left to ask.
+#   waiting counts as applied. With the interview on, a field whose proposal
+#   waits for Approve is not asked about again: R's summary shows it. NULL when
+#   the interview has nothing left to ask.
 field_next <- function(fields, state)
   purrr::detect(fields, function(f) isTRUE(f$required) && field_applies(f, state) && field_needs_met(f, state) &&
-                  is.null(field_value(state, f$id)))
+                  is.null(field_value(state, f$id)) && !(isTRUE(state$interview) && field_waiting(state, f$id)))
 
 # A card's state from its fields: waiting, stale, proposed, confirmed or open.
 card_state <- function(card, fields, state) {
@@ -394,11 +396,13 @@ field_ui_interview <- function(ns, f, state, evidence = NULL, control = NULL) {
 #   module's namespace (the one field_ui() is drawn with): mod_fields_server()
 #   observes the two links and keeps state$hand_open. has_key is whether the
 #   chat can be used (state$key_ok, or a server key).
+#   no_key is that line: a tool with no key box gives its own (SurvAI's public
+#   copy: the assistant is not available).
 HAND_NO_KEY <- "The chat needs a key: paste one on Start here, or fill in by hand."
-hand_route <- function(ns, state, cards, has_key) {
+hand_route <- function(ns, state, cards, has_key, no_key = HAND_NO_KEY) {
   if (!isTRUE(state$hand_open))
     return(tags$div(class = "app-hand",
-                    if (!isTRUE(has_key)) tags$p(class = "app-hand-nokey", HAND_NO_KEY),
+                    if (!isTRUE(has_key)) tags$p(class = "app-hand-nokey", no_key),
                     actionLink(ns("hand_open"), "Fill in by hand", class = "app-hand-link")))
   tags$div(class = "app-hand open",
            tags$p(class = "app-hand-back", actionLink(ns("hand_close"), "Back to the interview", class = "app-hand-link")),
@@ -574,6 +578,18 @@ field_approve <- function(state, fields, stage, summary_extra = NULL) {
   state$approvals <- ap
   field_log(state, list(id = "(approval)", label = "(approval)", gated = FALSE), stage, "analyst", "approved")
   character(0)
+}
+
+# After an Approve, the stage's own step has run (mod_chat_server(approved =)): what it did to the
+#   values in use is part of the analyst's approval, so they are kept as the approval's values again.
+#   Called by chat.R only, right after that step. It confirms nothing and writes no field; nothing
+#   happens to a stage that is not approved.
+approval_keep <- function(state, fields, stage) {
+  ap = shiny::isolate(state$approvals) %||% list()
+  if (is.null(ap[[stage]])) return(invisible(FALSE))
+  ap[[stage]]$snapshot = approval_snapshot(fields, state, stage)
+  state$approvals <- ap
+  invisible(TRUE)
 }
 
 # Start over, after the analyst confirms it on the strip: every field cleared with field_clear()

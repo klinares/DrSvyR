@@ -720,7 +720,7 @@ ok("rule 16 fails when the tab draws a card outside the hand route",
    fails(broken("R/tool_template.R", sub1("hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = tagList(",
                                           "tagList(hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = NULL), tagList(")), "16"))
 ok("rule 16 fails when, with no key, the hand route does not say so",
-   fails(broken("R/fields.R", sub1('if (!isTRUE(has_key)) tags$p(class = "app-hand-nokey", HAND_NO_KEY),', '')), "16"))
+   fails(broken("R/fields.R", sub1('if (!isTRUE(has_key)) tags$p(class = "app-hand-nokey", no_key),', '')), "16"))
 llm_app = function(code) function(t) sub("shinyApp(ui, server)", paste0(code, "\n\nshinyApp(ui, server)"), t, fixed = TRUE)
 ok("rule 17 fails when app.R assigns APP_LLM twice",
    fails(broken("app.R", llm_app('APP_LLM <- APP_LLM\nassign("APP_LLM", APP_LLM, envir = globalenv())')), "17"))
@@ -735,6 +735,34 @@ ok("rule 17 passes when app.R replaces APP_LLM once with the same parts, and the
      d = broken("app.R", llm_app('APP_LLM <- utils::modifyList(APP_LLM, list(model = "claude-other"))'))
      out = utils::capture.output(r <- contract_check(d, template_dir = TEMPLATE))
      isTRUE(r$ok[r$rule == "17"]) && any(grepl("endpoint: anthropic at https://api.anthropic.com/v1, model claude-other, key from ANTHROPIC_API_KEY (set in app.R)", out, fixed = TRUE))
+   }))
+# The T8 fixes the tool workers found: a tool's own no-key line, own material given, the own-box exception.
+ok("rule 16 passes on a copy whose tab gives its own no-key line (hand_route(no_key =))",
+   local({
+     d = broken("R/tool_template.R", sub1("hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = tagList(",
+                                          "hand_route(fns, state, has_key = isTRUE(state$key_ok), no_key = \"The assistant is not available now.\", cards = tagList("))
+     r = contract_check(d, template_dir = TEMPLATE)
+     isTRUE(r$ok[r$rule == "16"])
+   }))
+ok("rule 16 fails when the no-key line is empty",
+   fails(broken("R/tool_template.R", sub1("hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = tagList(",
+                                          "hand_route(fns, state, has_key = isTRUE(state$key_ok), no_key = \"\", cards = tagList(")), "16"))
+ok("rule 16 fails when the tab draws a field input outside the hand route once the analyst's own material is given",
+   fails(broken("R/tool_template.R", sub1("hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = tagList(",
+                                          "(if (!is.null(field_value(state, \"data\"))) function(x) x else function(x) hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = x))(tagList(")), "16"))
+own_weight = sub1('gated = TRUE, needs = "data", required = TRUE))', 'gated = TRUE, needs = "data", required = TRUE, own_box = TRUE))')
+ok("rule 6 still fails when a gated field is applied without Approve on a copy whose weight is an own box no field needs: the exception is only for one another field needs",
+   fails(local({
+     d = broken("R/fields.R", sub1('status = if (isTRUE(f$gated)) "proposed" else "confirmed"', 'status = "confirmed"'))
+     p = file.path(d, "R", "fields_template.R"); writeLines(own_weight(paste(readLines(p, warn = FALSE), collapse = "\n")), p); d
+   }), "6"))
+ok("own_box_needed() exempts only a gated own box another field of its stage needs",
+   local({
+     e = list(field_stage = field_stage)
+     f = list(list(id = "a", gated = TRUE, own_box = TRUE, needs = character(0)), list(id = "b", gated = TRUE, needs = "a"),
+              list(id = "c", gated = TRUE, own_box = TRUE, needs = character(0)), list(id = "d", gated = FALSE, own_box = TRUE, needs = character(0)),
+              list(id = "x", gated = TRUE, own_box = TRUE, needs = character(0), stage = "two"), list(id = "y", gated = FALSE, needs = "x"))
+     identical(purrr::map_lgl(f, function(g) own_box_needed(e, f, g)), c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE))
    }))
 ok("a copy with the interview off keeps the thirteen rules of T7, and passes them: a tool not yet moved still passes",
    local({
@@ -838,6 +866,63 @@ isolate({
        identical(s$chat_from, 3L) && identical(s$restarts, 1L) && identical(utils::tail(s$log, 1)[[1]]$label, "(start over)") &&
        sum(purrr::map_lgl(s$log, function(x) identical(x$event, "cleared: start over"))) == 4L && !length(analyst_words(s)))
 })
+
+# A field whose proposal waits for Approve is not asked about again (a T8 fix): R's summary shows it.
+isolate({
+  s = st_new()
+  field_set(s, APP_FIELDS, "data", "example.csv"); field_set(s, APP_FIELDS, "context", CONTEXT_TEXT); field_set(s, APP_FIELDS, "weight", "wt")
+  off = field_next(APP_FIELDS, s)$id
+  s$interview <- TRUE
+  on = field_next(APP_FIELDS, s)
+  field_confirm(s, APP_FIELDS, "weight")
+  s$files <- c(s$files, list(other.csv = example_data(40L)))
+  field_set(s, APP_FIELDS, "data", "other.csv", by = "analyst")
+  ok("with the interview on, field_next() skips a field whose proposal waits for Approve; off, it is still next; a stale one is asked again",
+     identical(off, "weight") && is.null(on) && identical(field_next(APP_FIELDS, s)$id, "weight"))
+})
+
+# The stage's own step, run by the analyst's Approve, is part of that approval (a T8 fix: svysegment's recode
+#   empties the next comparison's fields). Fields built here: a gated a, an optional c the step empties.
+A2F = list(T6F[[1]], list(id = "c", card = "c", label = "C", ask = "C?", type = "text", check = function(value, state) NULL,
+                          gated = FALSE, needs = character(0), required = FALSE, verbatim = FALSE))
+a2_drive = function(server, step) {
+  out = NULL
+  summ = function(state) purrr::keep(state$chat_log, function(m) identical(m$who, "tool") && startsWith(m$text %||% "", SUMMARY_HEAD))
+  testServer(server, args = list(state = reactiveValues(fields = fields_init(A2F), log = list(), chat_log = list()), fields = A2F,
+                                 facts = function(s) "", ask = replay(list(list(type = "ask", text = "A?", field = "a"))), interview = TRUE,
+                                 approved = function(stage, state) { step(state); "Done." }), {
+    session$flushReact()
+    field_set(state, A2F, "a", "a1"); field_set(state, A2F, "c", "Some words.")
+    session$flushReact()
+    n1 = length(summ(state))
+    session$setInputs(approve = 1)
+    out <<- list(n1 = n1, held = approval_holds(state, A2F, "all"), c = field_value(state, "c"), a = field_value(state, "a"),
+                 a_status = field_slot(state, "a")$status, n2 = length(summ(state)), strip = is.null(output$strip$html) || !grepl("chat-approve", output$strip$html))
+    field_set(state, A2F, "c", "Other words.")
+    out$ended <<- !approval_holds(state, A2F, "all")
+    session$flushReact()
+    out$n3 <<- length(summ(state))
+  })
+  out
+}
+a2_ok = function(server) {
+  x = a2_drive(server, function(state) field_clear(state, A2F, "c", "used by the step"))
+  x$n1 == 1L && isTRUE(x$held) && is.null(x$c) && identical(x$a, "a1") && x$n2 == 1L && isTRUE(x$strip) && isTRUE(x$ended) && x$n3 == 2L
+}
+ok("a stage's own step that empties an optional field of its stage leaves the approval holding, with no new summary and no strip; a change after that ends it",
+   a2_ok(mod_chat_server))
+x = a2_drive(mod_chat_server, function(state) { field_clear(state, A2F, "c", "used by the step"); field_set(state, A2F, "a", "a2") })
+ok("a proposal the step leaves waiting is not confirmed by it: the value in use stays, R shows a new summary with it waiting",
+   isTRUE(x$held) && identical(x$a, "a1") && identical(x$a_status, "proposed") && x$n2 == 2L)
+a2_broken = local({
+  e = new.env(parent = globalenv())
+  txt = paste(readLines("R/chat.R", warn = FALSE), collapse = "\n")
+  new = sub("        if (!failed) approval_keep(state, fields, st)\n", "", txt, fixed = TRUE)
+  if (identical(new, txt)) stop("The edit to chat.R changed nothing, so the test would prove nothing.", call. = FALSE)
+  eval(parse(text = new), envir = e)
+  e$mod_chat_server
+})
+ok("that check fails on a copy of chat.R that does not keep the values after the stage's own step", !a2_ok(a2_broken))
 
 # The chat with the interview on, as the template's app runs it, with a stub model.
 iv_drive = function(body, replies = list(list(type = "ask", text = "Which file?", field = "data")), ask_null = FALSE) {
