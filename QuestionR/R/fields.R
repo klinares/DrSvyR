@@ -28,7 +28,12 @@ FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs"
 #   that may not apply. holds: on a gated field, whether a proposal over a
 #   confirmed value keeps that value in use until Confirm (TRUE by default, the
 #   T6 rule); FALSE for a field whose proposal takes the confirmed value out of
-#   use at once, as before T6 (phase T6 Part B, Kevin's ruling).
+#   use at once, as before T6 (phase T6 Part B, Kevin's ruling). own_box: TRUE
+#   for the analyst's own material, entered in a box that stays on the tool's tab
+#   and is never behind the hand link; the chat points to it instead of asking
+#   for it (phase T8). stage: which approval the field belongs to, "all" by
+#   default; the stages come in the order they first appear in APP_FIELDS, and
+#   each stage's summary waits until the stages before it are approved (T8).
 VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
@@ -51,6 +56,8 @@ fields_problems <- function(fields) {
       if (!is.null(f$chat_check) && !is.function(f$chat_check)) "has a chat_check that is not a function",
       if (!is.null(f$applies) && !is.function(f$applies)) "has an applies that is not a function",
       if (!is.null(f$unknown) && !(is.character(f$unknown) && length(f$unknown) == 1L && nzchar(f$unknown))) "has an unknown that is not one piece of text or NULL",
+      if (!is.null(f$own_box) && !(is.logical(f$own_box) && length(f$own_box) == 1L && !is.na(f$own_box))) "has an own_box that is not TRUE or FALSE",
+      if (!is.null(f$stage) && !(is.character(f$stage) && length(f$stage) == 1L && !is.na(f$stage) && nzchar(f$stage))) "has a stage that is not one piece of text",
       paste0("needs '", setdiff(unlist(f$needs), ids), "', which is not a field", recycle0 = TRUE))
     if (length(p)) paste0("Field '", id, "' ", p)
   }
@@ -107,9 +114,13 @@ field_is_unknown <- function(f, value) !is.null(f$unknown) && identical(trimws(f
 # Lower case, runs of white space as one space: how "word for word" is compared.
 words_squash <- function(x) trimws(gsub("\\s+", " ", tolower(paste(x, collapse = " "))))
 
-# What the analyst has typed in the chat this session.
-analyst_words <- function(state)
-  purrr::map_chr(purrr::keep(state$chat_log %||% list(), function(m) identical(m$who, "you")), function(m) m$text)
+# What the analyst has typed in the chat this session, since the last start over
+#   (state$chat_from, set by fields_restart(); from the first message when unset).
+analyst_words <- function(state) {
+  log = state$chat_log %||% list()
+  since = log[seq_along(log) >= (state$chat_from %||% 1L)]
+  purrr::map_chr(purrr::keep(since, function(m) identical(m$who, "you")), function(m) m$text)
+}
 
 # Whether a value is found word for word in something the analyst typed.
 verbatim_found <- function(value, state) {
@@ -195,8 +206,10 @@ field_set <- function(state, fields, id, value, by = "analyst", why = NULL) {
 # The analyst's Confirm on a proposed gated field, or R's, with why, when R set
 #   it. The check runs again, since what it depends on may have changed since
 #   the value was proposed. Confirm makes the proposal the applied value and
-#   drops the one it replaces; a refused Confirm leaves that one applied.
-field_confirm <- function(state, fields, id, by = "analyst", why = NULL) {
+#   drops the one it replaces; a refused Confirm leaves that one applied. event,
+#   when given, is what the log says in place of "confirmed" (Approve's
+#   "confirmed by Approve").
+field_confirm <- function(state, fields, id, by = "analyst", why = NULL, event = NULL) {
   f = field_by_id(fields, id)
   s = field_slot(state, id)
   if (is.null(f) || !identical(s$status, "proposed")) return("There is nothing to confirm.")
@@ -209,7 +222,7 @@ field_confirm <- function(state, fields, id, by = "analyst", why = NULL) {
   if (identical(by, "R")) slots[[id]]$by = "R"
   if (!is.null(why)) slots[[id]]$why = why
   state$fields <- slots
-  field_log(state, f, s$value, by, if (is.null(why)) "confirmed" else paste("confirmed; set by R:", why))
+  field_log(state, f, s$value, by, event %||% (if (is.null(why)) "confirmed" else paste("confirmed; set by R:", why)))
   character(0)
 }
 
@@ -298,8 +311,12 @@ confirm_button <- function(input_id) actionButton(input_id, "Confirm", class = "
 #   proposed gated field R's check beside the Confirm button. evidence is what
 #   the tool shows beside the proposal (R's own checks), drawn above Confirm.
 #   control replaces the input and its button with the tool's own selectors,
-#   which hand their value to field_set() (a map field, say).
+#   which hand their value to field_set() (a map field, say). With the interview
+#   on (state$interview, set by mod_chat_server(interview = TRUE)) a gated field
+#   only proposes: there is no Confirm on the card, and the proposal waits for
+#   the analyst's Approve under R's summary in the chat (T8).
 field_ui <- function(ns, f, state, evidence = NULL, control = NULL) {
+  if (isTRUE(state$interview)) return(field_ui_interview(ns, f, state, evidence, control))
   s = field_slot(state, f$id)
   ch = field_choices(f, state)
   val = s$value
@@ -333,10 +350,68 @@ field_ui <- function(ns, f, state, evidence = NULL, control = NULL) {
                confirm_button(ns(paste0("confirm_", f$id)))))
 }
 
+# field_ui() with the interview on: the same input, the words name Approve, and
+#   no Confirm button. data-field marks the field's input for the contract test
+#   (rule 16).
+FIELD_WAITS_APPROVE <- "Waiting for your Approve, in the chat."
+field_ui_interview <- function(ns, f, state, evidence = NULL, control = NULL) {
+  s = field_slot(state, f$id)
+  ch = field_choices(f, state)
+  val = s$value
+  input = switch(f$type,
+    choice = , column = selectInput(ns(paste0("in_", f$id)), f$label, choices = c("", ch),
+                                    selected = format_value(val), width = "100%"),
+    columns = selectInput(ns(paste0("in_", f$id)), f$label, choices = ch, selected = unlist(val),
+                          multiple = TRUE, width = "100%"),
+    number = numericInput(ns(paste0("in_", f$id)), f$label, value = val %||% NA, width = "100%"),
+    textAreaInput(ns(paste0("in_", f$id)), f$label, value = format_value(val), rows = 2, width = "100%"))
+  used = if (identical(s$status, "proposed")) field_value(state, f$id)
+  who = switch(s$status,
+    empty = "Not filled yet.",
+    proposed = if (is.null(used))
+      paste0("Proposed by ", field_setter(s), ": ", format_value(val), ". It is not applied until you press Approve, in the chat.")
+    else paste0("In use (set by ", field_setter(s$applied), "): ", format_value(used), ". Waiting for your Approve, proposed by ",
+                field_setter(s), ": ", format_value(val), ". The value in use stays until you approve the new one."),
+    confirmed = paste0(if (isTRUE(f$gated)) "Confirmed" else "Applied", " (set by ", field_setter(s), "): ",
+                       format_value(val), "."))
+  tags$div(class = paste("app-field", s$status), `data-field` = f$id,
+    if (is.null(control)) input else control,
+    tags$div(class = "d-flex align-items-center gap-2 flex-wrap",
+             if (is.null(control))
+               actionButton(ns(paste0("use_", f$id)), if (isTRUE(f$gated)) "Propose this value" else "Use this value",
+                            class = "btn-sm"),
+             tags$span(class = "small text-muted", who)),
+    if (identical(s$status, "proposed"))
+      tags$div(class = "app-proposal",
+               tags$div(class = "small", tags$strong("R checked it: "), "no problems found."),
+               evidence,
+               tags$div(class = "small app-proposal-waits", FIELD_WAITS_APPROVE)))
+}
+
+# The one wrapper around a tool's cards when the interview is on. Closed, it is
+#   a "Fill in by hand" link, after a line saying the chat needs a key when it
+#   has none; open, the cards, under "Back to the interview". ns is the fields
+#   module's namespace (the one field_ui() is drawn with): mod_fields_server()
+#   observes the two links and keeps state$hand_open. has_key is whether the
+#   chat can be used (state$key_ok, or a server key).
+HAND_NO_KEY <- "The chat needs a key: paste one on Start here, or fill in by hand."
+hand_route <- function(ns, state, cards, has_key) {
+  if (!isTRUE(state$hand_open))
+    return(tags$div(class = "app-hand",
+                    if (!isTRUE(has_key)) tags$p(class = "app-hand-nokey", HAND_NO_KEY),
+                    actionLink(ns("hand_open"), "Fill in by hand", class = "app-hand-link")))
+  tags$div(class = "app-hand open",
+           tags$p(class = "app-hand-back", actionLink(ns("hand_close"), "Back to the interview", class = "app-hand-link")),
+           cards)
+}
+
 # The hand-filling and Confirm buttons of every field. The tool's tab draws
 #   field_ui() with this module's namespace (NS(id)); this observes them.
 mod_fields_server <- function(id, state, fields) {
   moduleServer(id, function(input, output, session) {
+    # The hand route's two links (hand_route()).
+    observeEvent(input$hand_open, state$hand_open <- TRUE)
+    observeEvent(input$hand_close, state$hand_open <- FALSE)
     purrr::walk(fields, function(f) {
       observeEvent(input[[paste0("use_", f$id)]], {
         v = input[[paste0("in_", f$id)]]
@@ -357,4 +432,161 @@ mod_fields_server <- function(id, state, fields) {
         })
     })
   })
+}
+# ---- the interview: stages, the approval, start over (T8) ------------------------------------
+# With the interview on (mod_chat_server(interview = TRUE)), a field is filled by the chat or by
+#   hand and nothing a stage needs is used until the analyst presses Approve under R's summary in
+#   the chat. The approval is over the values in use: it holds while they are the ones approved,
+#   whatever wrote a field since. Nothing is written when a field changes; the approval simply
+#   stops holding. A tool reads it with approval_holds(); a start over raises state$restarts.
+
+# Which approval a field belongs to, and the stages in the order they first appear in APP_FIELDS.
+field_stage <- function(f) f$stage %||% "all"
+fields_stages <- function(fields) unique(purrr::map_chr(fields, field_stage))
+field_own_box <- function(f) isTRUE(f$own_box)
+
+# The fields of a stage that apply now, in APP_FIELDS order.
+stage_fields <- function(fields, state, stage)
+  purrr::keep(fields, function(f) identical(field_stage(f), stage) && field_applies(f, state))
+
+stages_before <- function(fields, stage) {
+  st = fields_stages(fields)
+  i = match(stage, st)
+  if (is.na(i)) character(0) else st[seq_len(i - 1L)]
+}
+
+# A gated field whose proposal waits for Approve.
+field_waiting <- function(state, id) identical(field_slot(state, id)$status, "proposed")
+
+# A value as the summary shows it: an own box's text cut short (what R found in it is the tool's to add).
+OWN_BOX_SHOWN <- 60L
+approval_show <- function(f, v) {
+  x = format_value(v)
+  if (!field_own_box(f)) return(x)
+  x = trimws(gsub("\\s+", " ", x))
+  if (nchar(x) > OWN_BOX_SHOWN) paste0(substr(x, 1L, OWN_BOX_SHOWN), "...") else x
+}
+
+approval_value <- function(f, state) {
+  s = field_slot(state, f$id)
+  used = field_value(state, f$id)
+  if (identical(s$status, "proposed"))
+    return(paste0(if (!is.null(used)) paste0(approval_show(f, used), " is in use; "), "waiting for your Approve: ", approval_show(f, s$value)))
+  if (is.null(used)) "not given" else approval_show(f, used)
+}
+
+# The rows of a stage's summary: one per field that applies, in APP_FIELDS order with the
+#   proposals waiting for Approve last, then R's evidence. summary_extra(state, stage), the tool's,
+#   returns words: an element named with a field's id is shown as that field's value (what R found
+#   in an own box, say); the others are added as R's evidence, after the fields.
+approval_rows <- function(fields, state, stage, summary_extra = NULL) {
+  fs = stage_fields(fields, state, stage)
+  wait = purrr::map_lgl(fs, function(f) field_waiting(state, f$id))
+  fs = c(fs[!wait], fs[wait])
+  x = if (is.function(summary_extra)) unlist(summary_extra(state, stage)) else NULL
+  extra = as.character(x)
+  nm = names(x) %||% rep("", length(extra))
+  ids = purrr::map_chr(fs, "id")
+  ev = extra[!nm %in% ids]
+  tibble::tibble(
+    id = c(ids, rep(NA_character_, length(ev))),
+    label = c(purrr::map_chr(fs, "label"), rep("R found", length(ev))),
+    value = c(purrr::map_chr(fs, function(f)
+      if (f$id %in% nm) paste(extra[nm == f$id], collapse = " ") else approval_value(f, state)), ev),
+    by = c(purrr::map_chr(fs, function(f) { s = field_slot(state, f$id); if (identical(s$status, "empty")) "" else field_setter(s) }),
+           rep("R", length(ev))),
+    waiting = c(sort(wait), rep(FALSE, length(ev))))
+}
+
+# TRUE when the stage can be shown for approval: the stages before it are approved and their
+#   approvals hold, nothing in it is stale, and every required field that applies is applied or
+#   a gated proposal waiting for Approve.
+approval_ready <- function(fields, state, stage) {
+  fs = stage_fields(fields, state, stage)
+  length(fs) > 0L &&
+    all(purrr::map_lgl(stages_before(fields, stage), function(b) approval_holds(state, fields, b))) &&
+    !any(purrr::map_lgl(fs, field_stale, state = state)) &&
+    all(purrr::map_lgl(purrr::keep(fs, function(f) isTRUE(f$required)), function(f)
+      !is.null(field_value(state, f$id)) || field_waiting(state, f$id)))
+}
+
+# The values of the stage in use, through field_value(), by field id.
+approval_snapshot <- function(fields, state, stage) {
+  fs = stage_fields(fields, state, stage)
+  rlang::set_names(purrr::map(fs, function(f) field_value(state, f$id)), purrr::map_chr(fs, "id"))
+}
+
+# TRUE when the stage was approved, the values in use are still the ones approved, and every
+#   earlier stage's approval holds. A proposal waiting on a field that holds leaves the value in
+#   use, so it does not end the approval; one with holds = FALSE, or any applied change, does.
+approval_holds <- function(state, fields, stage) {
+  a = (state$approvals %||% list())[[stage]]
+  !is.null(a) && identical(a$snapshot, approval_snapshot(fields, state, stage)) &&
+    all(purrr::map_lgl(stages_before(fields, stage), function(b) approval_holds(state, fields, b)))
+}
+
+# Ready, and either not approved or with a proposal waiting: what R's summary is shown for.
+approval_pending <- function(fields, state, stage)
+  approval_ready(fields, state, stage) &&
+    (!approval_holds(state, fields, stage) || any(purrr::map_lgl(stage_fields(fields, state, stage), function(f) field_waiting(state, f$id))))
+
+# "Label: was X", for each value in use that differs from the stage's last approval.
+approval_changes <- function(fields, state, stage) {
+  a = (state$approvals %||% list())[[stage]]
+  if (is.null(a)) return(character(0))
+  now = approval_snapshot(fields, state, stage)
+  ids = union(names(a$snapshot), names(now))
+  changed = purrr::keep(ids, function(id) !identical(a$snapshot[[id]], now[[id]]))
+  purrr::map_chr(changed, function(id) {
+    f = field_by_id(fields, id)
+    was = a$snapshot[[id]]
+    paste0(f$label %||% id, ": was ", if (is.null(was)) "not given" else approval_show(f, was))
+  })
+}
+
+# What the chat module records when it shows a stage's summary: the rows the analyst saw.
+approval_shown <- function(state, stage, rows) {
+  sm = shiny::isolate(state$summaries) %||% list()
+  sm[[stage]] = list(rows = rows)
+  state$summaries <- sm
+}
+
+APPROVE_NOT_READY <- "There is nothing to approve here yet: a value is still to be filled, a value is out of date, or an earlier step waits for its Approve."
+APPROVE_CHANGED <- "The values changed after the summary you saw, so nothing was approved. R shows them again."
+
+# The analyst's Approve of a stage, pressed on the strip under the chat (chat.R). Refused unless
+#   the stage is ready and its rows are those of the last summary shown, so an old Approve never
+#   approves new values. It confirms every proposal of the stage through field_confirm(), logged
+#   "confirmed by Approve"; if R refuses one, it confirms none and says which. It then keeps the
+#   values in use and logs "(approval) approved". Returns the problems; none means approved.
+field_approve <- function(state, fields, stage, summary_extra = NULL) {
+  if (!approval_ready(fields, state, stage)) return(APPROVE_NOT_READY)
+  shown = ((state$summaries %||% list())[[stage]])$rows
+  if (is.null(shown) || !identical(shown, approval_rows(fields, state, stage, summary_extra))) return(APPROVE_CHANGED)
+  waiting = purrr::keep(stage_fields(fields, state, stage), function(f) field_waiting(state, f$id))
+  refused = function(f, p) if (length(p)) paste0("R refused ", f$label, ": ", paste(p, collapse = " "))
+  bad = unlist(purrr::map(waiting, function(f) refused(f, field_check(f, field_slot(state, f$id)$value, state))))
+  if (length(bad)) return(paste("Nothing was approved.", bad))
+  bad = unlist(purrr::map(waiting, function(f) refused(f, field_confirm(state, fields, f$id, event = "confirmed by Approve"))))
+  if (length(bad)) return(paste("Not every value was confirmed.", bad))
+  ap = state$approvals %||% list()
+  ap[[stage]] = list(snapshot = approval_snapshot(fields, state, stage), time = format(Sys.time(), "%Y-%m-%d %H:%M:%S"))
+  state$approvals <- ap
+  field_log(state, list(id = "(approval)", label = "(approval)", gated = FALSE), stage, "analyst", "approved")
+  character(0)
+}
+
+# Start over, after the analyst confirms it on the strip: every field cleared with field_clear()
+#   ("cleared: start over"), every approval and summary gone, the chat's memory starting after
+#   this point (chat_from: LAST and the verbatim check read from it), restarts raised by one, and
+#   "(start over)" logged. Results a tool has shown are its own: it marks them stale.
+fields_restart <- function(state, fields) {
+  purrr::walk(fields, function(f) field_clear(state, fields, f$id, "start over"))
+  state$approvals <- NULL
+  state$summaries <- NULL
+  state$chat_from <- length(state$chat_log %||% list()) + 1L
+  state$restarts <- (state$restarts %||% 0L) + 1L
+  field_log(state, list(id = "(start over)", label = "(start over)", gated = FALSE), "", "analyst",
+            "started over: every field and approval cleared")
+  invisible(TRUE)
 }

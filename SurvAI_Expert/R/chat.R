@@ -60,6 +60,9 @@ CHAT_TYPES <- list(ask = c("text", "field"), set = c("text", "field", "value"), 
                    point = c("text", "card"), draft = c("text", "target", "value"), cannot = "text")
 
 # No digits here: a number in an example is the kind of thing a model copies.
+#   With the interview on, the Confirm sentence is replaced by the Approve one.
+CHAT_CONFIRM_LINE <- "  R checks every value. A gated field is not applied until the analyst presses Confirm on its card; you cannot press it."
+CHAT_APPROVE_LINE <- "  R checks every value. A gated field is not applied until the analyst presses Approve under R's summary; you cannot press it."
 CHAT_FORMAT <- paste(
   "REPLY FORMAT",
   "Return exactly one JSON object with a type and that type's fields. Its text is at most about one hundred words unless the analyst asks for more:",
@@ -67,38 +70,54 @@ CHAT_FORMAT <- paste(
   '- {"type": "set", "text": "...", "field": "<field id>", "value": "..."}: propose a value for one field, with one sentence of why.',
   "  For a choice or a column the value is one of the field's allowed values, written exactly as listed; for columns, a list of them.",
   "  For a map the value is a JSON object of named entries, {\"<name>\": \"<value>\"}, never a string that spells one out.",
-  "  R checks every value. A gated field is not applied until the analyst presses Confirm on its card; you cannot press it.",
+  CHAT_CONFIRM_LINE,
   '- {"type": "explain", "text": "..."}: a few sentences about the open card, from FACTS only.',
   '- {"type": "point", "text": "...", "card": "<card id>"}: send the analyst to a card.',
   '- {"type": "draft", "text": "...", "target": "<what it is for>", "value": "..."}: prose for the analyst to accept or edit.',
   '- {"type": "cannot", "text": "..."}: what you cannot do here, and why.', sep = "\n")
 
-chat_system_prompt <- function(rx = read_reflexes()) paste0(reflexes_prompt(rx), "\n\n", CHAT_FORMAT)
+chat_system_prompt <- function(rx = read_reflexes(), interview = FALSE)
+  paste0(reflexes_prompt(rx), "\n\n",
+         if (isTRUE(interview)) sub(CHAT_CONFIRM_LINE, CHAT_APPROVE_LINE, CHAT_FORMAT, fixed = TRUE) else CHAT_FORMAT)
 
 # The fields and their state: the chat's memory. The next field to ask about
-#   comes last.
+#   comes last. With the interview on (state$interview), the gate is Approve, and
+#   an APPROVAL line per stage and, after Change something, a CHANGE line come
+#   before it. An own_box field says so: the chat points to its box.
 fields_block <- function(fields, state) {
+  iv = isTRUE(state$interview)
+  gate = if (iv) "Approve" else "Confirm"
   one = function(f) {
     s = field_slot(state, f$id)
     ch = field_choices(f, state)
     paste0("- ", f$id, ": ", f$label, " | card ", f$card, " | ", f$type,
-           if (isTRUE(f$gated)) " | gated (needs Confirm)" else " | not gated",
+           if (isTRUE(f$gated)) paste0(" | gated (needs ", if (iv) "the analyst's Approve" else "Confirm", ")") else " | not gated",
            if (isTRUE(f$required)) " | required" else " | optional",
            " | ", switch(s$status, empty = "empty",
                          proposed = if (is.null(field_value(state, f$id)))
-                           paste0("proposed by ", s$by, ", awaiting Confirm: ", format_value(s$value))
+                           paste0("proposed by ", s$by, ", awaiting ", gate, ": ", format_value(s$value))
                          else paste0("applied: ", format_value(field_value(state, f$id)), "; a proposal by ", s$by,
-                                     " waits for Confirm: ", format_value(s$value)),
+                                     " waits for ", gate, ": ", format_value(s$value)),
                          confirmed = paste0(if (field_stale(f, state)) "stale, was " else "applied: ", format_value(s$value))),
            if (length(ch)) paste0(" | allowed values: ", paste(ch, collapse = ", ")),
            if (field_verbatim(f)) " | the analyst's own words: set exactly what they typed",
            if (!is.null(f$unknown)) paste0(" | accepts not known as: ", f$unknown)
            else " | cannot go on without an answer",
+           if (field_own_box(f)) " | pasted in its box on the page: point to it",
            if (!field_needs_met(f, state)) paste0(" | waits for: ", paste(unlist(f$needs), collapse = ", ")),
            if (!field_applies(f, state)) " | does not apply now: do not ask about it or set it")
   }
+  stages = fields_stages(fields)
+  approval = function(st) paste0("APPROVAL", if (length(stages) > 1L) paste0(" (", st, ")"), ": ",
+    if (approval_pending(fields, state, st) && !is.null((state$summaries %||% list())[[st]]))
+      "R has shown its summary of these values; it waits for the analyst's Approve, which you cannot press."
+    else if (approval_holds(state, fields, st)) "approved by the analyst."
+    else "not yet: values are still to be filled.")
   nx = field_next(fields, state)
   paste(c(purrr::map_chr(fields, one), "",
+          if (iv) purrr::map_chr(stages, approval),
+          if (iv && !is.null(state$change_pending))
+            "CHANGE: the analyst pressed Change something; this message says which value to change. Ask for its new value, or set it from what they said, and leave every other field as it is.",
           if (is.null(nx)) "NEXT FIELD: none; every required field is applied."
           else paste0("NEXT FIELD: ", nx$id, " (ask: ", nx$ask, ")")), collapse = "\n")
 }
@@ -235,10 +254,41 @@ chat_show <- function(content, session = getDefaultReactiveDomain())
 # The message when R fails inside the chat's handler; the error's first line follows.
 CHAT_R_ERROR <- "Something went wrong in R, so nothing was changed: "
 
+# ---- the interview: R's summary, Approve, Change something, start over (T8) -----------------
+# R's words in the interview, the same in every tool. No digits, so a model copies none.
+SUMMARY_HEAD <- "R's summary"
+SUMMARY_NOTE <- "Nothing waiting here is used until you press Approve, under the conversation. To change a value, press Change something."
+APPROVE_NOTHING <- "There is nothing waiting for your Approve now."
+APPROVED_LINE <- "Approved."
+CHANGE_ASK <- "Which value do you want to change?"
+RESTART_ASK <- "Start over? Every field and every approval is cleared, and the chat forgets the conversation. Results already shown stay on the page, marked stale, and stay in the report. Press Start over below to go ahead, or Keep going."
+RESTARTED <- "Started over."
+KEPT_GOING <- "Nothing was changed. Carry on where you were."
+CHAT_NEEDS_KEY_HAND <- "The chat needs a key: paste one on Start here, or choose Fill in by hand on the tool's tab."
+# The words that bring R's start-over question, whole words, any case.
+RESTART_WORDS <- "(?i)\\b(start\\s+over|start\\s+again|restart|go\\s+back\\s+to\\s+the\\s+beginning|begin\\s+again)\\b"
+
+restart_said <- function(msg) grepl(RESTART_WORDS, msg, perl = TRUE)
+
 # ---- the module ------------------------------------------------------------------------
 
-mod_chat_ui <- function(id) {
+# With interview = TRUE: a Start over button in the header, and under the
+#   conversation the strip, where R draws Approve and Change something, or Start
+#   over and Keep going, only while they apply. These are the only Approve and
+#   Start over buttons; no reply and no tool file can draw or press one.
+mod_chat_ui <- function(id, interview = FALSE) {
   ns <- NS(id)
+  if (isTRUE(interview))
+    return(div(class = "ws-chat app-interview",
+      div(class = "app-chat-head d-flex align-items-center gap-2",
+          tags$strong(class = "ws-chat-title", "The interviewer"),
+          actionButton(ns("restart"), "Start over", class = "btn-sm app-restart ms-auto")),
+      tags$p(class = "small text-muted mt-1",
+             "It asks for what the work needs and fills the fields. R checks every value and shows them to you. ",
+             "Nothing that can change a result is used until you press Approve, under the conversation."),
+      shinychat::chat_ui(ns("chat"), width = "100%", height = "auto", fill = TRUE,
+                         placeholder = "Answer, or ask a question"),
+      uiOutput(ns("strip"), class = "app-strip")))
   div(class = "ws-chat",
       tags$strong(class = "ws-chat-title", "The interviewer"),
       tags$p(class = "small text-muted mt-1",
@@ -268,8 +318,32 @@ mod_chat_ui <- function(id) {
 #   as before; a function, evidence(state) returns the values a reply's numbers
 #   must be found in, in place of all of those. The retry and "No usable reply"
 #   are the same either way.
-mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL, evidence = NULL) {
+# interview, optional (FALSE: everything as before T8). With TRUE:
+#   - state$interview is set, so field_ui() only proposes and FIELDS names Approve;
+#   - R posts its summary of a stage (approval_rows()) once for each new set of rows
+#     of a stage that is ready and not approved (approval_pending()), through
+#     chat_tell(), with no model call and with or without a key;
+#   - the strip's Approve calls field_approve(); then approved(stage, state), the
+#     tool's step after an Approve, runs and returns R's line ("Approved. Run is
+#     ready on the Questions tab."); NULL or "" says "Approved.";
+#   - Change something asks which value, with the labels as suggestions, and the
+#     next message goes to the interviewer with a CHANGE line in FIELDS;
+#   - the header's Start over, or a message that says start over (RESTART_WORDS),
+#     brings R's question, before the tool's own turn and the key check, with no
+#     model call; only the strip's Start over then resets (fields_restart()), and
+#     R says "Started over." and asks the first question.
+# stages, optional: the labels of the stages for the summary's heading, a
+#   character vector named by stage id, the stages of fields in their order.
+# summary_extra, optional: summary_extra(state, stage) returns words for the
+#   summary (approval_rows()).
+mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL, evidence = NULL,
+                            interview = FALSE, stages = NULL, approved = NULL, summary_extra = NULL) {
+  interview = isTRUE(interview)
+  if (interview && !is.null(stages) && !identical(names(stages), fields_stages(fields)))
+    stop("mod_chat_server(stages =) must be named by the stages of APP_FIELDS, in their order: ",
+         paste(fields_stages(fields), collapse = ", "), call. = FALSE)
   moduleServer(id, function(input, output, session) {
+    if (interview) state$interview <- TRUE
     needs_key = is.null(ask)
     ask = ask %||% function(prompt, system_prompt) llm_json(prompt, system_prompt, key_in_force(session$token))
     log_show = function(entry, shown) {
@@ -312,7 +386,8 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         say("chat", paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% "")))
     })
     answer = function(msg) {
-      if (is.function(own)) {
+      if (interview && restart_said(msg)) return(ask_restart())
+      if (is.function(own) && is.null(state$change_pending)) {
         who = utils::tail(shiny::isolate(state$chat_log), 1L)[[1]]$who
         mine = withProgress(message = "Working", value = 0.5, own(msg, state, who))
         flush_tells()
@@ -320,14 +395,17 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       }
       if (needs_key && !isTRUE(state$key_ok)) {
         nx = field_next(fields, state)
-        return(say("chat", paste(CHAT_NEEDS_KEY,
+        return(say("chat", paste(if (interview) CHAT_NEEDS_KEY_HAND else CHAT_NEEDS_KEY,
                                  if (!is.null(nx)) paste("Next:", nx$ask) else "")))
       }
-      log = utils::tail(state$chat_log, 2L * max_exchanges + 1L)
+      # LAST: the messages since the last start over (state$chat_from).
+      log_all = state$chat_log
+      log = utils::tail(log_all[seq_along(log_all) >= (state$chat_from %||% 1L)], 2L * max_exchanges + 1L)
       last = paste(purrr::map_chr(log[-length(log)], function(m) paste0(m$who, ": ", m$text)), collapse = "\n")
       ftxt = fields_block(fields, state)
+      state$change_pending <- NULL
       ftext = facts(state)
-      system = chat_system_prompt()
+      system = chat_system_prompt(interview = interview)
       prompt = chat_prompt(ftxt, ftext, last, msg)
       state$chat_calls <- (state$chat_calls %||% 0L) + 1L
       ev = if (is.function(evidence)) paste(as.character(unlist(evidence(state))), collapse = " ")
@@ -342,6 +420,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         p = field_set(state, fields, f$id, v, by = "chat")
         note = if (length(p)) paste("R refused it:", paste(p, collapse = " "))
                else if (!is.null(attr(p, "note"))) paste(attr(p, "note"), "Nothing was changed.")
+               else if (isTRUE(f$gated) && interview) paste0("Proposed for ", f$label, ". It waits for your Approve, under R's summary in the chat.")
                else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It is not applied until you press Confirm on its card, beside R's checks.")
                else paste0("Applied to ", f$label, ".")
         return(say("chat", rep$text, note, "set"))
@@ -349,6 +428,90 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       if (identical(rep$type, "point")) state$open_card <- as.character(rep$card)[1]
       if (identical(rep$type, "draft")) return(say("chat", rep$text, paste0("Draft (", rep$target, "): ", rep$value), "draft"))
       say("chat", rep$text, NULL, rep$type)
+    }
+
+    # ---- the interview (T8) ----
+    # R's own words in the chat: through chat_tell(), escaped, shown at once.
+    r_tell = function(text, note = NULL, suggestions = character(0)) {
+      chat_tell(state, purrr::compact(as.list(text)), note, suggestions)
+      flush_tells()
+    }
+    stage_label = function(st) if (!is.null(stages)) unname(stages[[st]]) else if (length(fields_stages(fields)) > 1L) st else ""
+    summary_text = function(st, rows) {
+      lab = stage_label(st)
+      ch = approval_changes(fields, state, st)
+      fr = rows[!is.na(rows$id), ]
+      ex = rows[is.na(rows$id), ]
+      list(paste0(SUMMARY_HEAD, if (nzchar(lab)) paste0(", ", lab), ": check each value, then press Approve under the conversation, or Change something."),
+           if (length(ch)) paste("What changed since your last Approve:", paste(ch, collapse = "; ")),
+           if (nrow(fr)) paste0(fr$label, ": ", fr$value, ifelse(nzchar(fr$by), paste0(" (set by ", fr$by, ")"), "")),
+           if (nrow(ex)) paste0(ex$label, ": ", ex$value))
+    }
+    post_summaries = function() purrr::walk(fields_stages(fields), function(st) {
+      if (!approval_pending(fields, state, st)) return(invisible())
+      rows = approval_rows(fields, state, st, summary_extra)
+      if (identical(rows, (shiny::isolate(state$summaries) %||% list())[[st]]$rows)) return(invisible())
+      approval_shown(state, st, rows)
+      r_tell(summary_text(st, rows), SUMMARY_NOTE)
+    })
+    # The stage the strip's Approve is for: the first one waiting whose summary is the one shown.
+    strip_stage = function() purrr::detect(fields_stages(fields), function(st)
+      approval_pending(fields, state, st) &&
+        identical((state$summaries %||% list())[[st]]$rows, approval_rows(fields, state, st, summary_extra)))
+    ask_restart = function() {
+      state$restart_asked <- TRUE
+      r_tell(RESTART_ASK)
+    }
+    if (interview) {
+      observe(tryCatch(post_summaries(), error = function(e)
+        r_tell(paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% ""))))
+      output$strip <- renderUI({
+        if (isTRUE(state$restart_asked))
+          return(tags$div(class = "app-strip-row",
+                          tags$span(class = "small", "Start over? Every field and approval is cleared."),
+                          actionButton(session$ns("restart_yes"), "Start over", class = "btn-sm btn-danger"),
+                          actionButton(session$ns("restart_no"), "Keep going", class = "btn-sm")))
+        if (is.null(strip_stage())) return(NULL)
+        tags$div(class = "app-strip-row",
+                 actionButton(session$ns("approve"), "Approve", class = "btn-sm btn-success app-approve"),
+                 actionButton(session$ns("change"), "Change something", class = "btn-sm"))
+      })
+      observeEvent(input$approve, {
+        st = strip_stage()
+        if (is.null(st)) return(r_tell(APPROVE_NOTHING))
+        p = field_approve(state, fields, st, summary_extra)
+        if (length(p)) {
+          sm = state$summaries %||% list()
+          sm[[st]] = NULL
+          state$summaries <- sm
+          r_tell(p)
+          return(post_summaries())
+        }
+        line = if (is.function(approved)) tryCatch(approved(st, state), error = function(e)
+          paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% ""))
+        line = paste(as.character(unlist(line)), collapse = " ")
+        nx = field_next(fields, state)
+        r_tell(list(if (nzchar(line)) line else APPROVED_LINE, if (!is.null(nx)) nx$ask))
+      })
+      observeEvent(input$change, {
+        st = strip_stage() %||% fields_stages(fields)[1]
+        state$change_pending <- st
+        r_tell(CHANGE_ASK, suggestions = purrr::map_chr(stage_fields(fields, state, st), "label"))
+      })
+      observeEvent(input$restart, ask_restart())
+      observeEvent(input$restart_no, {
+        if (!isTRUE(state$restart_asked)) return()
+        state$restart_asked <- FALSE
+        r_tell(KEPT_GOING)
+      })
+      observeEvent(input$restart_yes, {
+        if (!isTRUE(state$restart_asked)) return()
+        state$restart_asked <- FALSE
+        state$change_pending <- NULL
+        fields_restart(state, fields)
+        nx = field_next(fields, state)
+        r_tell(list(RESTARTED, if (!is.null(nx)) nx$ask))
+      })
     }
   })
 }
