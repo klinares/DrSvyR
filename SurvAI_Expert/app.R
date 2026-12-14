@@ -86,10 +86,12 @@ RERANK <- TRUE
 # Embedding calls allowed per minute (a call holds up to `batch` texts).
 EMBED_PER_MINUTE <- 600
 
-# The profile: the environment variable SURVAI_PROFILE, or "work" when it is not set.
+# The profile: the environment variable SURVAI_PROFILE. When it is not set: "work" once the work
+#   profile is filled in, and until then "test" (OpenRouter), so a home copy runs with an
+#   OpenRouter key and no setting.
 MODEL_PROFILE <- local({
   p = tolower(trimws(Sys.getenv("SURVAI_PROFILE")))
-  if (nzchar(p)) p else "work"
+  if (nzchar(p)) p else if (grepl("^<", MODEL_PROFILES$work$base_url)) "test" else "work"
 })
 
 # Where a source's markdown file opens: the full base, branch included, to which its path under
@@ -241,7 +243,7 @@ server <- function(input, output, session) {
   con <- store_connect(STORE_PATH)
   session$onSessionEnded(function() { dbDisconnect(con); forget_calls(session$token) })
   state <- new_state()
-  mod_key_server("key", state, server_key = SERVER_KEY)
+  mod_key_server("key", state, check = survai_key_check, server_key = SERVER_KEY)
   mod_fields_server("fields", state, APP_FIELDS)
   # The interview: R's summary of the question in the chat, and the analyst's Approve asks it.
   mod_chat_server("chat", state, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, state),

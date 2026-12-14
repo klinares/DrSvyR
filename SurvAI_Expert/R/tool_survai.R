@@ -20,6 +20,20 @@ profile_chat_llm <- function(profile = MODEL_PROFILE) {
        max_tokens = 4000, timeout = 120, cache = "none")
 }
 
+# The key box's check: an Anthropic key is refused in words, because the library search needs
+#   an OpenAI-compatible endpoint with embeddings (OpenRouter at home); any other key goes to
+#   check_connection() on the profile's endpoint.
+SURVAI_ANTHROPIC_KEY <- paste0("This is an Anthropic key. SurvAI needs an OpenRouter key (it starts with sk-or-): ",
+                               "the library search uses OpenRouter's embeddings, which Anthropic does not offer.")
+survai_key_check <- function(key, cfg = APP_LLM) {
+  if (grepl("^sk-ant-", key)) return(list(ok = FALSE, message = SURVAI_ANTHROPIC_KEY))
+  r = check_connection(key, cfg)
+  if (!isTRUE(r$ok) && grepl("^<", cfg$base_url %||% ""))
+    r$message = paste0("The '", MODEL_PROFILE, "' profile has no endpoint yet (app.R, MODEL_PROFILES). ",
+                       "At home, set SURVAI_PROFILE=test in .Renviron, or leave it unset, and use an OpenRouter key.")
+  r
+}
+
 # A draft would be prose written by the chat; here answers come only from the library.
 DRAFT_REFUSED <- "The chat writes no text of its own here: an answer comes from the library when you press Approve under R's summary of your question."
 

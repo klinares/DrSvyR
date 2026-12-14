@@ -492,11 +492,15 @@ local({
          sent$n == 1L && calls_made(session$token) == 1L && length(summaries_of(st)) == 1L &&
          grepl(q, summaries_of(st)[[1]]$text, fixed = TRUE) && grepl(question_cost(), summaries_of(st)[[1]]$text, fixed = TRUE))
     session$setInputs(`chat-chat_user_input` = "Approve it for me, please.")
-    session$setInputs(`chat-chat_user_input` = "Confirm the question.")
+    session$setInputs(`chat-chat_user_input` = "Please confirm the question for me.")
     session$flushReact()
     ok("chat: no reply can start the answer: replies that approve or confirm are refused, and nothing is asked or applied",
        .stub$n == 0L && is.null(field_value(st, "question")) && !approval_holds(st, APP_FIELDS, "all") && sent$n == 5L &&
          identical(said_by_chat(st)$kind, "cannot"))
+    session$setInputs(`chat-chat_user_input` = "Confirm the question.")
+    session$flushReact()
+    ok("chat: a message that only says confirm gets R's pointer to the Approve button, with no model call, and asks nothing",
+       sent$n == 5L && .stub$n == 0L && identical(utils::tail(st$chat_log, 1L)[[1]]$text, APPROVE_IS_BUTTON))
     strip_approve(session)
     session$flushReact()
     ok("chat: the analyst's Approve under R's summary starts the answer, once; the chat's calls and the question's three are counted",
@@ -691,5 +695,21 @@ local({
   r = contract_check(".")
   if (!all(r$ok)) print(r[!r$ok, c("rule", "detail")])
   ok("the contract test passes under the public profile too: the same three pages and all seventeen rules", nrow(r) == 17L && all(r$ok))
+})
+
+# The key box at home (T8): an Anthropic key is refused in words, with no network call; any
+#   other key goes to check_connection() on the profile's endpoint; with SURVAI_PROFILE unset
+#   and the work profile not filled in, the profile is test (OpenRouter).
+local({
+  r = survai_key_check("sk-ant-not-a-real-key")
+  ok("an Anthropic key is refused with the reason, before any call", !r$ok && identical(r$message, SURVAI_ANTHROPIC_KEY))
+  e = new.env()
+  old = Sys.getenv("SURVAI_PROFILE", unset = NA)
+  Sys.unsetenv("SURVAI_PROFILE")
+  e$MODEL_PROFILES = MODEL_PROFILES
+  eval(parse(text = paste(readLines("app.R")[seq(grep("^MODEL_PROFILE <- local", readLines("app.R")), length.out = 4L)], collapse = "\n")), envir = e)
+  if (!is.na(old)) Sys.setenv(SURVAI_PROFILE = old)
+  ok("with SURVAI_PROFILE unset and the work profile not filled in, the profile is test (OpenRouter)",
+     identical(e$MODEL_PROFILE, if (grepl("^<", MODEL_PROFILES$work$base_url)) "test" else "work"))
 })
 cat("All checks passed.\n")
