@@ -819,17 +819,24 @@ shiny::testServer(server, {
   purrr::walk(c("survey", "population", "topic"), function(id) ok_set(id, SEG_NOT_GIVEN))
   ok_set("design", doc_value); ok_set("battery", bat_value); ok_set("k_range", list(from = 2L, to = 3L))
   session$flushReact()
-  s1 = last_summary()
+  s0 = last_summary()
   stopifnot(length(summaries()) == 1L, is.null(state$cfg), is.null(state$search), state$chat_calls %||% 0L == 0L,
-            grepl("the survey and the search", s1, fixed = TRUE),
-            grepl("a stratified jackknife over 84 sampling units in 3 strata", s1, fixed = TRUE),
-            grepl("as the file documents it", s1, fixed = TRUE),
+            grepl("the survey and its design", s0, fixed = TRUE),
+            grepl("a stratified jackknife over 84 sampling units in 3 strata", s0, fixed = TRUE),
+            grepl("as the file documents it", s0, fixed = TRUE),
+            grepl("Sample design: waiting for your Approve", s0, fixed = TRUE),
+            !grepl("respondents qualify", s0, fixed = TRUE), !approval_holds(state, APP_FIELDS, "design"))
+  # The design's own Approve: the design in use, nothing configured or searched.
+  press(); session$flushReact()
+  s1 = last_summary()
+  stopifnot(approval_holds(state, APP_FIELDS, "design"), identical(field_slot(state, "design")$status, "confirmed"),
+            identical(state$design_dat, dd), length(summaries()) == 2L, is.null(state$cfg), is.null(state$search),
+            grepl("the battery and the search", s1, fixed = TRUE),
             grepl("1,516 of 1,604 respondents qualify", s1, fixed = TRUE),
             grepl("it fits from 2 to 3 segments, roughly", s1, fixed = TRUE),
-            grepl("Sample design: waiting for your Approve", s1, fixed = TRUE),
-            !approval_holds(state, APP_FIELDS, "survey"))
-  cat("T8-1. the survey's summary is R's, with no model call: the design in words, the battery and R's check,",
-      "the counts and the time estimate; nothing is configured or searched before Approve\n")
+            !approval_holds(state, APP_FIELDS, "survey"), state$chat_calls %||% 0L == 0L)
+  cat("T8-1. the design has its own summary and Approve, R's, with no model call; then the battery, R's check,",
+      "the counts and the time estimate; nothing is configured or searched before the survey's Approve\n")
 
   # Approve: the search, with Fit's calls; and nothing after it.
   press()
@@ -842,7 +849,7 @@ shiny::testServer(server, {
             identical(state$search$stats, srch$stats), identical(state$search$fits, srch$fits),
             identical(state$search_key, model_key(state$cfg, state$cfg$items, 0L, dat_now())),
             is.null(state$model), is.null(field_value(state, "k")),
-            startsWith(said(), "Approved. The search fitted 2 to 3 segments"), grepl("Which number of segments", said(), fixed = TRUE))
+            startsWith(said(), "Approved. The search fitted 2 to 3 segments"), grepl("recommend the number of segments", said(), fixed = TRUE))
   cat("T8-2. the survey's Approve confirms the design and the battery and runs the search, with the",
       "configuration the old Fit wrote and the search search_sizes() gives; nothing after it runs\n")
 
@@ -995,7 +1002,7 @@ shiny::testServer(server, {
   purrr::walk(c("survey", "population", "topic"), function(id) ok_set(id, SEG_NOT_GIVEN))
   ok_set("design", doc_value); ok_set("battery", bat_value); ok_set("k_range", list(from = 2L, to = 3L))
   session$flushReact()
-  press()
+  press(); session$flushReact(); press()
   stopifnot(identical(state$search$stats, srch$stats), identical(state$search$fits, srch$fits),
             !nzchar(drawn("workspace-before_c1")), grepl("Stale.", drawn("workspace-before_c2"), fixed = TRUE))
   ok_set("k", 3); session$flushReact(); press()

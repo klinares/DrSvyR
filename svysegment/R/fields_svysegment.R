@@ -2,8 +2,8 @@
 #   and the readers R's checks use. Function definitions and constants only.
 #   The fields are the decisions on the cards: the setup (data, the survey
 #   details, design, battery, the counts to fit) and the four working cards
-#   (segments, items, names, groups), in the interview's four stages (survey,
-#   count, items, groups; R/interview_svysegment.R). What an applied field
+#   (segments, items, names, groups), in the interview's five stages (design,
+#   survey, count, items, groups; R/interview_svysegment.R). What an applied field
 #   does is in R/apply_svysegment.R.
 
 APP_TOOL <- "svysegment"
@@ -18,7 +18,7 @@ START_WHAT <- paste(
 START_STEPS_TEXT <- c(
   "Paste a key above for the chat, or choose Fill in by hand on the Segments tab.",
   "Choose the file on the Segments tab and answer the chat's questions about the survey, the design and the battery.",
-  "Press Approve under R's summary in the chat at each of the four steps, from the search to the groups, then download the report.")
+  "Press Approve under R's summary in the chat at each of the five steps, from the design to the groups, then download the report.")
 
 # The cards on the Segments tab, in order. The last four are the Workspace's.
 SEG_CARDS <- c(data = "The survey", context = "Your survey and research question", design = "The sample design",
@@ -328,7 +328,7 @@ no_check <- function(value, state) NULL
 
 survey_field <- function(id, label, ask)
   list(id = id, card = "context", label = label, ask = ask, type = "text", check = no_check,
-       gated = FALSE, needs = "data", required = TRUE, unknown = SEG_NOT_GIVEN, stage = "survey")
+       gated = FALSE, needs = "data", required = TRUE, unknown = SEG_NOT_GIVEN, stage = "design")
 
 APP_FIELDS <- list(
   list(id = "data", card = "data", label = "Survey file",
@@ -338,48 +338,48 @@ APP_FIELDS <- list(
          r = seg_raw_of(state, value)
          if (inherits(r, "error")) paste("The file could not be read:", conditionMessage(r))
        },
-       gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE, stage = "survey"),
+       gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE, stage = "design"),
   survey_field("survey", "Survey and year", "Which survey is this, and from what year?"),
   survey_field("population", "Country and population", "Which country, and which population does the survey represent?"),
   survey_field("topic", "What this battery asks about", "In a few words, what do the questions in the battery ask about?"),
   list(id = "notes", card = "context", label = "Anything else the names should reflect", ask = "Is there anything else the segment names should reflect, such as who reads the results?",
        type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NOT_GIVEN,
-       stage = "survey"),
+       stage = "design"),
   list(id = "question", card = "context", label = "Research question",
        ask = "What do you want this analysis to answer? Write it before you see any result.",
        type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NO_QUESTION,
-       stage = "survey"),
+       stage = "design"),
   list(id = "design", card = "design", label = "Sample design",
-       ask = "How was the sample drawn: a probability sample, or quota or opt-in volunteers? And is the design documented by whoever produced the data?",
+       ask = "Was this a probability sample, with no quotas or volunteers, and does whoever produced the data document its design?",
        type = "map", check = check_design, chat_check = check_design_chat, gated = TRUE, needs = "data", required = TRUE,
-       holds = FALSE, example = example_design, stage = "survey"),
+       holds = FALSE, example = example_design, stage = "design"),
   list(id = "battery", card = "battery", label = "Battery",
-       ask = "Which questions make up the battery, and which answer codes mean don't know or refused?",
+       ask = "Shall I propose the battery: the questions whose labels fit the topic, with the answer codes labelled don't know or refused left out?",
        type = "map", check = check_battery, gated = TRUE, needs = "data", required = TRUE, holds = FALSE, example = example_battery,
        stage = "survey"),
   # Needs only the file (T8): it is part of the survey's summary, which the design and the
   #   battery wait in, so it cannot wait for them to be applied.
   list(id = "k_range", card = "counts", label = "Counts to fit",
-       ask = "Which numbers of segments should the search fit? The default is from two to ten; the search starts when you press Approve under R's summary.",
+       ask = "Shall the search fit from two to six segments? Say another range if you want one; the search starts when you press Approve under R's summary.",
        type = "map", check = check_k_range, gated = FALSE, needs = "data", required = TRUE,
        example = function(state) list(from = "2", to = "3"), stage = "survey"),
   list(id = "k", card = "segments", label = "Count to use",
-       ask = "Which number of segments should the analysis use, from the counts the search fitted?",
+       ask = "Shall I recommend the number of segments to use, from what the search found?",
        type = "number", check = check_k, gated = TRUE, needs = "k_range", required = TRUE, holds = FALSE,
        example = example_k, prepare = prepare_search, stage = "count"),
   list(id = "drop_reason", card = "items", label = "Why remove them",
        ask = "If you remove items, why? One line, in your words; it goes in the log.",
        type = "text", check = no_check, gated = FALSE, needs = "k", required = FALSE, stage = "items"),
   list(id = "keep_items", card = "items", label = "Items",
-       ask = "Do you keep every item, or remove some and refit once?",
+       ask = "Shall we keep every item? Removing some refits the model once, and I can first say which item separates the segments least.",
        type = "columns", choices = battery_items_now, check = check_keep, gated = TRUE, needs = "k",
        required = TRUE, holds = FALSE, example = battery_items_now, prepare = prepare_applied, stage = "items"),
   list(id = "names", card = "names", label = "Segment names",
-       ask = "What should each segment be called? I can draft a name for each segment; it appears in that segment's box on card 3, Names, where you edit it and press Accept the names.",
+       ask = "Shall I draft a name for segment one from its profile? Each draft goes in that segment's box on card 3, Names, where you edit the names and press Accept the names.",
        type = "map", check = check_names, gated = FALSE, needs = "keep_items", required = TRUE,
        own_box = TRUE, example = example_names, prepare = prepare_applied, stage = "groups"),
   list(id = "domain", card = "groups", label = "Variable to compare by",
-       ask = "Which variable should the segments be compared across?",
+       ask = "Shall I suggest a variable to compare the segments by?",
        type = "column", choices = function(state)
          setdiff((state$codebook %||% seg_codebook(state))$variable, c(names(state$scored), names(state$domains))),
        check = no_check, gated = FALSE, needs = "names", required = FALSE, prepare = prepare_applied,
@@ -412,7 +412,7 @@ tool_facts <- function(state) {
   if (is.na(ws %||% NA)) ws = unname(WS_CARD_OF[field_next(APP_FIELDS, state)$card %||% "groups"])
   if (is.na(ws %||% NA)) ws = "c4"
   paste(c(paste0("OPEN CARD: ", names(WS_CARD_OF)[WS_CARD_OF == ws], " (", WS_CARDS[[ws]], ")"),
-          card_facts(state, ws, state$open_domain), "DECISIONS SO FAR", chat_decisions(state)), collapse = "\n")
+          card_facts(state, ws, state$open_domain), "DECISIONS SO FAR", chat_decisions(state), SEG_INTERVIEW_PLAN), collapse = "\n")
 }
 
 setup_facts <- function(state) {
@@ -433,11 +433,42 @@ setup_facts <- function(state) {
     "  A design map is {\"kind\": ..., \"quota\": \"yes\" or \"no\", and one column for each role of that kind}.",
     "COLUMNS WHOSE NAME OR LABEL MATCHES A DESIGN ROLE (candidates only, not evidence of the design)",
     paste0("  ", nom$role, ": ", nom$variable, " (", dplyr::coalesce(nom$label, ""), ")"),
+    design_guess_line(nom),
     if (!is.null(d) && !inherits(d, "error")) c("R'S CHECKS ON THE PROPOSED DESIGN",
       paste0("  ", d$checks$check, ": ", d$checks$value, " [", d$checks$status, "] ", dplyr::coalesce(d$checks$note, ""))),
     "QUESTIONS THAT CAN BE IN A BATTERY (variable: label)",
     paste0("  ", cand$variable, ": ", cand$label),
     if (NROW(na)) c("ANSWER CODES LABELLED AS NONRESPONSE (code: label, items carrying it)",
                     paste0("  ", na$code, ": ", na$response, ", ", na$n_items, " items")),
-    "  A battery map is {\"items\": [...], \"na_codes\": [...], \"complete\": \"yes\" or \"no\"}.")
+    "  A battery map is {\"items\": [...], \"na_codes\": [...], \"complete\": \"yes\" or \"no\"}.",
+    SEG_INTERVIEW_PLAN)
 }
+
+# R's best guess at a documented design, one column per role, from names and labels only:
+#   a column named or labelled as primary (estratopri, "Unidad de muestreo primaria") first,
+#   else the first match. The chat offers it for the analyst's yes; it is not evidence.
+design_guess_line <- function(nom) {
+  if (!NROW(nom)) return(NULL)
+  pick = nom |>
+    dplyr::filter(role %in% DESIGN_ROLES$documented) |>
+    dplyr::mutate(primary = grepl("prim|pri$", paste(variable, dplyr::coalesce(label, "")), ignore.case = TRUE)) |>
+    dplyr::arrange(role, dplyr::desc(primary)) |>
+    dplyr::distinct(role, .keep_all = TRUE)
+  paste0("R'S BEST GUESS AT A DOCUMENTED DESIGN (names and labels only; offer it whole for the analyst's yes): ",
+         paste0(pick$role, " = ", pick$variable, collapse = ", "), ".")
+}
+
+# How svysegment's interviewer leads (the user's T8 review: the analyst must not have to drive).
+#   Facts the chat reads beside the file's; the reflex files are Kevin's and are not changed.
+SEG_INTERVIEW_PLAN <- paste(sep = "\n",
+  "HOW TO LEAD THIS INTERVIEW",
+  "  Survey details: read what you can from the file's name and labels and offer it as a yes-or-no question, for example the survey, producer, year and country the file name shows. When the analyst says yes, set those fields from your question's words; when one message gives several details, set them all at once with also.",
+  "  Ask questions a plain yes or no can answer, with your best guess inside the question; never an either-or question.",
+  "  Design: in one question, offer R's best guess above as a documented probability sample with no quotas, naming each column, and say these are matched by name only and should match the producer's documentation. If the analyst says yes, set the design map at once (kind documented, quota no, and those columns); do not ask again for each column or for the quota. If the analyst says no or names other columns, ask only what differs.",
+  "  Battery: from the topic, offer the questions whose labels fit it and the answer codes labelled as nonresponse, fitted on respondents who answered every item (complete = yes), and ask whether to use that list. If the analyst says yes, set the battery map at once. complete is about which respondents are fitted, never about whether the list is the whole battery. Do not ask the analyst to name the questions first.",
+  "  Counts: propose fitting from two to six segments unless the analyst wants another range.",
+  "  Count to use: from the search's facts, name the count you would weigh most seriously and why (rank on BIC, the smallest segment, convergence), and the one alternative to rule out; ask whether to use it. If the analyst says yes, set it.",
+  "  Items: say which item the facts show separating the segments least, and propose keeping every item unless one is flagged; ask whether to keep them all. If yes, set the items to the full list.",
+  "  Names: without being asked, draft a name for segment one from its profile; after each accepted draft, draft the next. Tell the analyst the drafts go into the boxes on card 3, Names, where they edit them and press Accept the names.",
+  "  Comparison: offer one variable to compare the segments by that fits the research question or the topic, and ask whether to use it; then ask for the hypothesis in the analyst's own words before any result; then propose keeping its categories as coded.",
+  "  Each stage has an Approve under R's summary; once a stage's values are set, tell the analyst to check R's summary and press Approve there.")

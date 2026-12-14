@@ -144,7 +144,7 @@ ok("rule 12 fails when offered texts are compared untrimmed",
 ok("rule 12 fails when a text chat_send() sends is not recorded as offered",
    fails(broken("R/chat.R", sub1('      offer(pending)', '      invisible(pending)')), "12"))
 ok("rule 12 fails when the verbatim check counts a pressed suggestion as the analyst's words",
-   fails(broken("R/fields.R", sub1('function(m) identical(m$who, "you")', 'function(m) m$who %in% c("you", "suggestion")')), "12"))
+   fails(broken("R/fields.R", sub1('if (!identical(m$who, "you")) return(NULL)', 'if (!m$who %in% c("you", "suggestion")) return(NULL)')), "12"))
 ok("rule 13 fails when a proposal over a confirmed value takes it out of use",
    fails(broken("R/fields.R", sub1(' else if (identical(s$status, "proposed")) s$applied', '')), "13"))
 # T6 Part B: the weight with holds = FALSE, in a copy only (no field of the real template has it).
@@ -805,6 +805,18 @@ T8F = list(
        gated = FALSE, needs = character(0), required = FALSE, stage = "one", verbatim = FALSE),
   list(id = "d", card = "c", label = "D", ask = "D?", type = "text", check = function(value, state) NULL,
        gated = FALSE, needs = character(0), required = TRUE, stage = "one", own_box = TRUE, verbatim = FALSE))
+isolate({
+  s = reactiveValues(fields = fields_init(T8F), log = list(), chat_log = list(), refuse_b = FALSE)
+  got = chat_also(list(list(field = "c", value = "from the same answer"), list(field = "d", value = "x"),
+                       list(field = "a", value = "a1"), list(field = "nope", value = "y")), T8F, s)
+  ok("an answer's other values: also sets an empty field that is not gated, never a gated field or an own box",
+     identical(got, "C: from the same answer") && identical(field_value(s, "c"), "from the same answer") &&
+       identical(field_slot(s, "d")$status, "empty") && identical(field_slot(s, "a")$status, "empty"))
+  s$chat_log = list(list(who = "chat", text = "Is this the Example Survey of the year before last?"), list(who = "you", text = "Yes, it is."))
+  s2 = reactiveValues(chat_log = list(list(who = "chat", text = "Is this the Example Survey?"), list(who = "you", text = "No.")))
+  ok("a plain yes to the chat's question makes its words the analyst's; a no does not",
+     verbatim_found("the Example Survey", s) && !verbatim_found("the Example Survey", s2))
+})
 show_and_approve = function(s, st, extra = NULL) { approval_shown(s, st, approval_rows(T8F, s, st, extra)); field_approve(s, T8F, st, extra) }
 isolate({
   s = reactiveValues(fields = fields_init(T8F), log = list(), chat_log = list(), refuse_b = FALSE)

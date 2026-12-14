@@ -150,7 +150,7 @@ new_state <- function() {
 # The shell is the shared R/shell.R: banner, one bar with the logo, the three
 #   pages and Source code, and the chat docked on the right of every page.
 #   The chat interviews the analyst (phase T8): it fills the fields, R shows each
-#   of the four stages in the chat for the analyst's Approve (R/interview_svysegment.R).
+#   of the five stages in the chat for the analyst's Approve (R/interview_svysegment.R).
 #   Segments holds the cards: the survey file, with the survey details, the
 #   design, the battery and the counts to fit behind Fill in by hand
 #   (R/ui_data.R), then the Workspace's four (R/ui_workspace.R).

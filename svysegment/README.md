@@ -68,8 +68,8 @@ The setup cards (your survey and research question, the sample design, the
 battery, the counts to fit) and the inputs of the four working cards (how many
 segments, items, names, compare groups) are behind **Fill in by hand**, first
 when there is no key; the working cards' results are always shown. The work
-comes in four stages: the survey and the search, the number of segments, the
-items, and the names and the comparison. When a stage is filled, R posts its
+comes in five stages: the survey and its design, the battery and the search,
+the number of segments, the items, and the names and the comparison. When a stage is filled, R posts its
 summary in the chat (the design in words, the battery and R's check of it, the
 counts to fit and the search's time estimate, and so on), and **Approve**, under
 the conversation, starts that stage's step: the survey's Approve runs the

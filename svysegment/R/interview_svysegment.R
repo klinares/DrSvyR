@@ -1,5 +1,5 @@
 # interview_svysegment.R: what svysegment hands the shared interview (R/chat.R,
-#   phase T8): its four stages, what R adds to each stage's summary, the step
+#   phase T8): its five stages, what R adds to each stage's summary, the step
 #   each Approve starts, and what a start over resets. The computing itself is
 #   untouched: each Approve calls the functions the stage's Fit or Confirm
 #   called before, apply_fields() and run_search() (R/apply_svysegment.R).
@@ -7,7 +7,7 @@
 
 # The stages, in the order they first appear in APP_FIELDS, with the words the
 #   summary's heading uses.
-SEG_STAGES <- c(survey = "the survey and the search", count = "the number of segments",
+SEG_STAGES <- c(design = "the survey and its design", survey = "the battery and the search", count = "the number of segments",
                 items = "the items", groups = "the names and the comparison")
 
 # A field's own inputs on a Workspace card are drawn only on the hand route
@@ -28,19 +28,26 @@ seg_eta_words <- function(s) if (s < 90) paste(round(s), "seconds") else paste(r
 #   An element named with a field id replaces that field's value; the rest are R's findings.
 
 seg_summary <- function(state, stage)
-  tryCatch(switch(stage, survey = summary_survey(state), count = summary_count(state),
+  tryCatch(switch(stage, design = summary_design_stage(state), survey = summary_survey(state), count = summary_count(state),
                   items = summary_items(state), groups = summary_groups(state), character(0)),
            error = function(e) paste("R could not describe this step:", conditionMessage(e)))
 
-summary_survey <- function(state) {
+# The first stage (since the user's T8 review): the file, the survey's details and the
+#   design, approved on their own, so the design is never left waiting for the battery.
+summary_design_stage <- function(state) {
   raw = seg_raw(state)
   dv = field_slot(state, "design")$value
-  bv = field_slot(state, "battery")$value
-  kr = field_value(state, "k_range")
   c(if (!is.null(raw)) c(data = paste0(field_value(state, "data"), ": ", seg_n(nrow(raw)), " respondents and ",
                                        seg_n(ncol(raw)), " variables")),
     if (!is.null(dv) && !is.null(raw)) summary_design(state, dv),
-    if (!is.null(bv) && !is.null(raw)) summary_battery(state, bv),
+    "Approve puts this design in use; the battery and the search come next.")
+}
+
+summary_survey <- function(state) {
+  raw = seg_raw(state)
+  bv = field_slot(state, "battery")$value
+  kr = field_value(state, "k_range")
+  c(if (!is.null(bv) && !is.null(raw)) summary_battery(state, bv),
     if (!is.null(kr)) summary_search(state, kr, bv))
 }
 
@@ -143,13 +150,23 @@ summary_groups <- function(state) {
 #   acts only on what changed, so the observer's next run changes nothing). Returns R's line.
 
 seg_approved <- function(stage, state) switch(stage,
-  survey = approved_survey(state), count = approved_count(state),
+  design = approved_design(state), survey = approved_survey(state), count = approved_count(state),
   items = approved_items(state), groups = approved_groups(state), NULL)
 
 # The search starts on the survey's Approve (Kevin's decision, T8): no Fit button. A search
 #   already run on exactly these settings (search_current()) is not run again, so an
 #   Approve after a change that does not touch the search (the notes, the design's kind)
 #   keeps it and what follows from it, as a design change kept it before.
+approved_design <- function(state) {
+  apply_fields(state)
+  if (is.null(state$design_dat)) return("Approved, but R could not build the design: see the message on the page.")
+  # A design changed after the search: the battery and the search were approved already and
+  #   still hold, so the configuration is written again and the search kept, not run again.
+  if (seg_step_ok(state, "survey") && !is.null(state$search))
+    return("Approved. The design is in use; the battery and the search you approved still hold, so the search was not run again.")
+  "Approved. The design is in use; the battery comes next."
+}
+
 approved_survey <- function(state) {
   apply_fields(state)
   if (is.null(state$cfg)) return("Approved, but the configuration could not be written, so the search did not run: see the message on the page.")

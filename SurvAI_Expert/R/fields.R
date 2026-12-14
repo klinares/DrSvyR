@@ -118,11 +118,18 @@ words_squash <- function(x) trimws(gsub("\\s+", " ", tolower(paste(x, collapse =
 
 # What the analyst has typed in the chat this session, since the last start over
 #   (state$chat_from, set by fields_restart(); from the first message when unset).
+#   A plain yes (yes, correct, right, exactly) to the chat's question makes that question's
+#   words the analyst's too: the interviewer offers its best guess and the analyst confirms it.
 analyst_words <- function(state) {
   log = state$chat_log %||% list()
   since = log[seq_along(log) >= (state$chat_from %||% 1L)]
-  purrr::map_chr(purrr::keep(since, function(m) identical(m$who, "you")), function(m) m$text)
+  unlist(purrr::imap(since, function(m, i) {
+    if (!identical(m$who, "you")) return(NULL)
+    c(m$text, if (i > 1L && identical(since[[i - 1L]]$who, "chat") && grepl(CONFIRM_WORDS, m$text, ignore.case = TRUE, perl = TRUE))
+      since[[i - 1L]]$text)
+  })) %||% character(0)
 }
+CONFIRM_WORDS <- "^\\s*(yes|yeah|yep|correct|right|that's right|that is right|exactly|confirmed|sure)\\b"
 
 # Whether a value is found word for word in something the analyst typed.
 verbatim_found <- function(value, state) {

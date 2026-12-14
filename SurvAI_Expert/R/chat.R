@@ -69,10 +69,31 @@ CHAT_FORMAT <- paste(
   "  For a choice or a column the value is one of the field's allowed values, written exactly as listed; for columns, a list of them.",
   "  For a map the value is a JSON object of named entries, {\"<name>\": \"<value>\"}, never a string that spells one out.",
   CHAT_APPROVE_LINE,
+  '  When one message answers several empty fields that are not gated, add them to the same set reply: "also": [{"field": "<field id>", "value": "..."}]. Never ask again for what the analyst has already said.',
+  "  For the analyst's own words, set only the words that answer the question; leave out words such as again, yes or correct.",
+  "LEAD THE INTERVIEW",
+  "  You are the expert; the analyst should not have to drive. When FIELDS or FACTS let you work out a value (from the file's name, its labels, the columns, or what the analyst said), propose it with a set reply and say why in one sentence, rather than asking an open question. Ask only for what you cannot work out, one short question at a time, offering your best guess for the analyst to confirm.",
   '- {"type": "explain", "text": "..."}: a few sentences about the open card, from FACTS only.',
   '- {"type": "point", "text": "...", "card": "<card id>"}: send the analyst to a card.',
   '- {"type": "draft", "text": "...", "target": "<what it is for>", "value": "..."}: prose for the analyst to accept or edit.',
   '- {"type": "cannot", "text": "..."}: what you cannot do here, and why.', sep = "\n")
+
+# A set reply's "also": other fields the same answer gave, [{"field": "...", "value": "..."}].
+#   Only fields that are not gated and have no box of their own; each goes through
+#   field_set() and R's checks. Returns the labels applied.
+chat_also <- function(also, fields, state) {
+  if (!is.list(also) || !length(also)) return(character(0))
+  if (!is.null(also$field)) also = list(also)
+  as.character(unlist(purrr::map(utils::head(also, 6L), function(a) {
+    f = if (is.list(a)) field_by_id(fields, as.character(a$field %||% "")[1])
+    if (is.null(f) || isTRUE(f$gated) || field_own_box(f) || !field_applies(f, state) ||
+        !identical(field_slot(state, f$id)$status, "empty")) return(NULL)
+    v = if (identical(f$type, "columns")) unlist(a$value) else if (identical(f$type, "map")) a$value else unlist(a$value)[1]
+    if (!length(v)) return(NULL)
+    p = field_set(state, fields, f$id, v, by = "chat")
+    if (!length(p) && is.null(attr(p, "note"))) paste0(f$label, ": ", format_value(v))
+  })))
+}
 
 chat_system_prompt <- function(rx = read_reflexes()) paste0(reflexes_prompt(rx), "\n\n", CHAT_FORMAT)
 
@@ -435,6 +456,10 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
                else if (!is.null(attr(p, "note"))) paste(attr(p, "note"), "Nothing was changed.")
                else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It waits for your Approve, under R's summary in the chat.")
                else paste0("Applied to ", f$label, ".")
+        # One answer can hold several values: the reply's "also" sets other fields that are
+        #   not gated, each through field_set() and R's checks; a refused one is left for its question.
+        extra = chat_also(rep$also, fields, state)
+        if (length(extra)) note = paste(note, paste0("Also applied: ", paste(extra, collapse = "; "), "."))
         # The interview goes on: when the reply asks nothing, R adds the next question.
         nx = if (!length(p) && is.null(attr(p, "note"))) field_next(fields, state)
         if (!is.null(nx) && !grepl("?", rep$text, fixed = TRUE)) note = paste(note, "Next:", nx$ask)
