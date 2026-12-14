@@ -450,12 +450,14 @@ approval_value <- function(f, state) {
 #   returns words: an element named with a field's id is shown as that field's value (what R found
 #   in an own box, say); the others are added as R's evidence, after the fields.
 approval_rows <- function(fields, state, stage, summary_extra = NULL) {
-  fs = stage_fields(fields, state, stage)
-  wait = purrr::map_lgl(fs, function(f) field_waiting(state, f$id))
-  fs = c(fs[!wait], fs[wait])
   x = if (is.function(summary_extra)) unlist(summary_extra(state, stage)) else NULL
   extra = as.character(x)
   nm = names(x) %||% rep("", length(extra))
+  # An optional field nobody filled is left out: the summary shows what will be used.
+  fs = purrr::keep(stage_fields(fields, state, stage), function(f)
+    isTRUE(f$required) || !identical(field_slot(state, f$id)$status, "empty") || f$id %in% nm)
+  wait = purrr::map_lgl(fs, function(f) field_waiting(state, f$id))
+  fs = c(fs[!wait], fs[wait])
   ids = purrr::map_chr(fs, "id")
   ev = extra[!nm %in% ids]
   tibble::tibble(

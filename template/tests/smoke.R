@@ -245,7 +245,7 @@ testServer(mod_chat_server, args = list(state = st_new(), fields = evil_fields, 
   evil <<- utils::tail(state$chat_log, 1)[[1]]$shown
 })
 ok("a reply holding HTML and markdown links, and a note holding a label with them, are shown as text",
-   identical(evil, paste0(md_text("<script>alert(1)</script> See [here](http://x.org)."), "\n\n*", md_text(paste0("Applied to ", evil_label, ".")), "*")) &&
+   startsWith(evil, paste0(md_text("<script>alert(1)</script> See [here](http://x.org)."), "\n\n*", md_text(paste0("Applied to ", evil_label, ".")))) &&
      !grepl("<(script|img)", evil) && !grepl("](", evil, fixed = TRUE) && !grepl("http:", evil, fixed = TRUE) && grepl("&lt;img", evil, fixed = TRUE))
 ok("the prompt carries the fields, the facts and the next field, and no respondent row",
    grepl("FIELDS", last_prompt) && grepl("NEXT FIELD: data", last_prompt) && grepl("Files available: example.csv", last_prompt) &&
@@ -814,12 +814,12 @@ isolate({
   long = paste(rep("word", 40), collapse = " ")
   field_set(s, T8F, "d", long)
   r = approval_rows(T8F, s, "one", function(state, stage) c("R checked a.", d = "Forty words."))
-  ok("the summary's rows: each field that applies, the proposal waiting last, R's words after; a named word replaces an own box's value",
-     identical(r$id, c("c", "d", "a", NA)) && identical(r$value[1], "not given") && identical(r$value[2], "Forty words.") &&
-       identical(r$value[3], "waiting for your Approve: a1") && identical(r$waiting, c(FALSE, FALSE, TRUE, FALSE)) &&
-       identical(r$value[4], "R checked a.") && identical(r$by[3], "you"))
+  ok("the summary's rows: each field that applies, an empty optional one left out, the proposal waiting last, R's words after; a named word replaces an own box's value",
+     identical(r$id, c("d", "a", NA)) && identical(r$value[1], "Forty words.") &&
+       identical(r$value[2], "waiting for your Approve: a1") && identical(r$waiting, c(FALSE, TRUE, FALSE)) &&
+       identical(r$value[3], "R checked a.") && identical(r$by[2], "you"))
   ok("an own box's text is cut short in the summary when the tool says nothing about it",
-     local({ v = approval_rows(T8F, s, "one")$value[2]; nchar(v) == OWN_BOX_SHOWN + 3L && endsWith(v, "...") && startsWith(long, substr(v, 1, OWN_BOX_SHOWN)) }))
+     local({ v = approval_rows(T8F, s, "one")$value[1]; nchar(v) == OWN_BOX_SHOWN + 3L && endsWith(v, "...") && startsWith(long, substr(v, 1, OWN_BOX_SHOWN)) }))
   ok("stage one is ready and waiting; stage two is not ready before stage one is approved",
      approval_ready(T8F, s, "one") && approval_pending(T8F, s, "one") && !approval_holds(s, T8F, "one"))
   ok("an Approve with no summary shown, or for a later stage, is refused and confirms nothing",

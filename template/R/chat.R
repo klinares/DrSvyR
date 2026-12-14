@@ -435,6 +435,9 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
                else if (!is.null(attr(p, "note"))) paste(attr(p, "note"), "Nothing was changed.")
                else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It waits for your Approve, under R's summary in the chat.")
                else paste0("Applied to ", f$label, ".")
+        # The interview goes on: when the reply asks nothing, R adds the next question.
+        nx = if (!length(p) && is.null(attr(p, "note"))) field_next(fields, state)
+        if (!is.null(nx) && !grepl("?", rep$text, fixed = TRUE)) note = paste(note, "Next:", nx$ask)
         return(say("chat", rep$text, note, "set"))
       }
       if (identical(rep$type, "point")) state$open_card <- as.character(rep$card)[1]

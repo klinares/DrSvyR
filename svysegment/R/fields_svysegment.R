@@ -375,9 +375,9 @@ APP_FIELDS <- list(
        type = "columns", choices = battery_items_now, check = check_keep, gated = TRUE, needs = "k",
        required = TRUE, holds = FALSE, example = battery_items_now, prepare = prepare_applied, stage = "items"),
   list(id = "names", card = "names", label = "Segment names",
-       ask = "What should each segment be called? I can draft names for you to accept or edit.",
+       ask = "What should each segment be called? I can draft a name for each segment; it appears in that segment's box on card 3, Names, where you edit it and press Accept the names.",
        type = "map", check = check_names, gated = FALSE, needs = "keep_items", required = TRUE,
-       example = example_names, prepare = prepare_applied, stage = "groups"),
+       own_box = TRUE, example = example_names, prepare = prepare_applied, stage = "groups"),
   list(id = "domain", card = "groups", label = "Variable to compare by",
        ask = "Which variable should the segments be compared across?",
        type = "column", choices = function(state)
@@ -389,10 +389,14 @@ APP_FIELDS <- list(
        }, stage = "groups"),
   list(id = "hypothesis", card = "groups", label = "Hypothesis",
        ask = "Before you see the comparison: what do you expect to find, in your own words?",
-       type = "text", check = no_check, gated = FALSE, needs = "domain", required = FALSE, stage = "groups"),
+       type = "text", check = no_check, gated = FALSE, needs = "domain", required = TRUE,
+       applies = function(state) !is.null(field_value(state, "domain")), stage = "groups"),
   list(id = "recode", card = "groups", label = "Recode",
-       ask = "How should the values of this variable be grouped for the comparison?",
-       type = "map", check = check_recode, gated = TRUE, needs = c("domain", "hypothesis"), required = FALSE,
+       ask = "How should the values of this variable be grouped for the comparison? Keeping every category as it is coded is a choice too.",
+       # Required once a variable to compare by is given (T8): the comparison is computed
+       #   from the recode, so the groups' Approve must not come before it.
+       type = "map", check = check_recode, gated = TRUE, needs = c("domain", "hypothesis"), required = TRUE,
+       applies = function(state) !is.null(field_value(state, "domain")),
        example = example_recode, prepare = prepare_applied, stage = "groups"))
 
 # ---- what the chat is told ----------------------------------------------------------

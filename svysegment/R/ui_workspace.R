@@ -726,13 +726,8 @@ mod_workspace_server <- function(id, state) {
       sh = state$measure$shares
       st = list(cfg = state$cfg, item_frame = state$item_frame, model = state$model,
                 measure = state$measure)
-      # Off the hand route: the names in use (or drafted) beside each segment's evidence.
-      if (!seg_hand_open(state))
-        return(tagList(help_box("labels"), purrr::map(seq_len(nrow(lab)), function(i) div(class = "border-top pt-2",
-          tags$strong(lab$Label[i]), if (nzchar(lab$Description[i] %||% "")) tags$p(class = "small mb-1", lab$Description[i]),
-          tags$p(class = "small text-muted mb-1", sprintf("%.0f%% of the population [%.0f, %.0f]",
-                 100 * sh$share[i], 100 * sh$lo[i], 100 * sh$hi[i])),
-          tags$ul(class = "small", purrr::map(segment_evidence(st, i), tags$li))))))
+      # The names are the analyst's own words (an own box): their boxes are always on the card,
+      #   filled with the chat's drafts, and Accept the names sets them.
       field_ui(fns, fld("names"), state, control = tagList(
         help_box("labels"),
         if (keyed()) actionButton(ns("draft"), "Draft the names", class = "mb-2"),

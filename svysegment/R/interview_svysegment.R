@@ -128,7 +128,7 @@ summary_groups <- function(state) {
   })
   c(if (!is.null(nm)) c(names = paste0(names_table(nm)$target, ". ", names_table(nm)$Label, collapse = "; ")),
     if (!is.null(dom)) paste0("The comparison: ", dom, " (", lab, "). Hypothesis: ",
-                              if (is.null(hyp)) "not given yet" else format_value(hyp), "."),
+                              if (is.null(hyp)) "not given yet." else sub("([^.!?])$", "\\1.", trimws(format_value(hyp)))),
     recode,
     if (length(state$domains)) paste0("Compared already: ", paste(names(state$domains), collapse = ", "), "."),
     if (!is.null(rv)) "Approve runs the comparison on the replicates and adds it to card 4."
