@@ -490,6 +490,21 @@ approval_pending <- function(fields, state, stage)
   approval_ready(fields, state, stage) &&
     (!approval_holds(state, fields, stage) || any(purrr::map_lgl(stage_fields(fields, state, stage), function(f) field_waiting(state, f$id))))
 
+# Why a stage is not ready for Approve, in words: an earlier stage not approved, a value
+#   out of date, a required value not given (and what it waits for). character(0) when ready.
+approval_missing <- function(fields, state, stage, stage_names = NULL) {
+  lab = function(st) unname(stage_names[st] %||% st)
+  before = purrr::keep(stages_before(fields, stage), function(b) !approval_holds(state, fields, b))
+  fs = stage_fields(fields, state, stage)
+  stale = purrr::keep(fs, field_stale, state = state)
+  empty = purrr::keep(fs, function(f) isTRUE(f$required) && !field_stale(f, state) &&
+                        is.null(field_value(state, f$id)) && !field_waiting(state, f$id))
+  c(purrr::map_chr(before, function(b) paste0("the earlier stage '", lab(b), "' is not approved")),
+    purrr::map_chr(stale, function(f) paste0(f$label, " (out of date: set it again)")),
+    purrr::map_chr(empty, function(f) paste0(f$label, if (!field_needs_met(f, state))
+      paste0(" (waits for: ", paste(purrr::map_chr(unlist(f$needs), function(n) field_by_id(fields, n)$label %||% n), collapse = ", "), ")"))))
+}
+
 # "Label: was X", for each value in use that differs from the stage's last approval.
 approval_changes <- function(fields, state, stage) {
   a = (state$approvals %||% list())[[stage]]

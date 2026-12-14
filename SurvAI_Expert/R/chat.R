@@ -107,7 +107,12 @@ fields_block <- function(fields, state) {
     if (approval_pending(fields, state, st) && !is.null((state$summaries %||% list())[[st]]))
       "R has shown its summary of these values; it waits for the analyst's Approve, which you cannot press."
     else if (approval_holds(state, fields, st)) "approved by the analyst."
-    else "not yet: values are still to be filled.")
+    else {
+      m = approval_missing(fields, state, st)
+      if (length(m)) paste0("not yet; R needs before it can show its summary: ", paste(m, collapse = "; "),
+                            ". Ask for these, one at a time; do not tell the analyst to approve yet.")
+      else "not yet: R will show its summary next."
+    })
   nx = field_next(fields, state)
   paste(c(purrr::map_chr(fields, one), "",
           purrr::map_chr(stages, approval),
@@ -265,6 +270,12 @@ RESTART_WORDS <- "(?i)\\b(start\\s+over|start\\s+again|restart|go\\s+back\\s+to\
 
 restart_said <- function(msg) grepl(RESTART_WORDS, msg, perl = TRUE)
 
+# A message that only says approve: R answers it, with no model call. A message can never approve.
+APPROVE_WORDS <- "(?i)^\\s*(yes,?\\s+)?(i\\s+)?(approve|approved|confirm|confirmed)(\\s+(it|this|that|all|them|these|the\\s+\\w+))?\\s*[.!]*\\s*$"
+approve_said <- function(msg) grepl(APPROVE_WORDS, msg, perl = TRUE)
+APPROVE_IS_BUTTON <- "To approve, press the green Approve button under this conversation. Typing cannot approve."
+APPROVE_NOT_YET <- "There is nothing to approve yet. R shows its summary, with the Approve button, once it has"
+
 # ---- the module ------------------------------------------------------------------------
 
 # A Start over button in the header, and under the conversation the strip,
@@ -371,6 +382,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
     })
     answer = function(msg) {
       if (restart_said(msg)) return(ask_restart())
+      if (approve_said(msg)) return(answer_approve())
       if (is.function(own) && is.null(state$change_pending)) {
         who = utils::tail(shiny::isolate(state$chat_log), 1L)[[1]]$who
         mine = withProgress(message = "Working", value = 0.5, own(msg, state, who))
@@ -445,6 +457,20 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       state$restart_asked <- TRUE
       r_tell(RESTART_ASK)
     }
+    # The first stage whose approval does not hold, and what it still needs.
+    blocked = function() {
+      st = purrr::detect(fields_stages(fields), function(s) !approval_holds(state, fields, s))
+      if (is.null(st) || approval_ready(fields, state, st)) return(NULL)
+      list(stage = st, missing = approval_missing(fields, state, st, stages))
+    }
+    answer_approve = function() {
+      if (!is.null(strip_stage())) return(r_tell(APPROVE_IS_BUTTON))
+      b = blocked()
+      if (is.null(b)) return(r_tell(APPROVE_NOTHING))
+      nx = field_next(fields, state)
+      r_tell(c(paste0(APPROVE_NOT_YET, ": ", paste(b$missing, collapse = "; "), "."),
+               if (!is.null(nx)) paste("Next:", nx$ask)))
+    }
     observe(tryCatch(post_summaries(), error = function(e)
       r_tell(paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% ""))))
     output$strip <- renderUI({
@@ -453,7 +479,14 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
                         tags$span(class = "small", "Start over? Every field and approval is cleared."),
                         actionButton(session$ns("restart_yes"), "Start over", class = "btn-sm btn-danger"),
                         actionButton(session$ns("restart_no"), "Keep going", class = "btn-sm")))
-      if (is.null(strip_stage())) return(NULL)
+      if (is.null(strip_stage())) {
+        b = blocked()
+        started = !is.null(b) && any(purrr::map_lgl(stage_fields(fields, state, b$stage), function(f)
+          !identical(field_slot(state, f$id)$status, "empty")))
+        if (!started || !length(b$missing)) return(NULL)
+        return(tags$div(class = "app-strip-row app-strip-waiting small text-muted",
+                        paste0("Approve appears here once R has: ", paste(b$missing, collapse = "; "), ".")))
+      }
       tags$div(class = "app-strip-row",
                actionButton(session$ns("approve"), "Approve", class = "btn-sm btn-success app-approve"),
                actionButton(session$ns("change"), "Change something", class = "btn-sm"))

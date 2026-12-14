@@ -913,6 +913,24 @@ iv_drive = function(body, replies = list(list(type = "ask", text = "Which file?"
   })
 }
 said = function(state) purrr::map_chr(state$chat_log, function(m) m$text %||% "")
+# A typed "approve" is answered by R, with no model call, and approves nothing.
+iv_drive(function(state, session, calls) {
+  session$setInputs(chat_user_input = "I approve")
+  last = utils::tail(said(state), 1)
+  ok("a typed approve before the summary: R says what it still needs, with no model call, and approves nothing",
+     startsWith(last, APPROVE_NOT_YET) && grepl("Data file", last, fixed = TRUE) && calls() == 0L &&
+       is.null((state$approvals %||% list())[["all"]]))
+  ok("the APPROVAL line tells the interviewer what R still needs",
+     grepl("APPROVAL: not yet; R needs before it can show its summary: Data file", fields_block(APP_FIELDS, state), fixed = TRUE))
+  fill_all(state)
+  session$flushReact()
+  session$setInputs(chat_user_input = "approve")
+  ok("a typed approve while the summary waits points to the button and approves nothing",
+     identical(utils::tail(said(state), 1), APPROVE_IS_BUTTON) && calls() == 0L && is.null(weighted_count(state)))
+  ok("approve_said() takes only a message that just says approve",
+     all(purrr::map_lgl(c("approve", "Approved.", "yes, I approve it", "confirm the design"), approve_said)) &&
+       !any(purrr::map_lgl(c("I do not approve of this weight", "what does approve do?", "approve if the weight is fine"), approve_said)))
+})
 iv_drive(ask_null = TRUE, function(state, session, calls) {
   fill_all(state)
   session$flushReact()
