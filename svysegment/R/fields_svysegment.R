@@ -134,8 +134,20 @@ check_design <- function(value, state) {
 QUOTA_WORDS <- c("quota", "opt-in", "volunteer", "probability")
 QUOTA_REASON <- "The analyst has not said whether respondents were chosen by quota. Ask them."
 
+#   An answer the analyst typed right after a chat question that named one of
+#   these words counts too ("Were they chosen by quota?" "No."), so the analyst
+#   is never asked again and again (T8).
+quota_said <- function(state) {
+  rx = paste(QUOTA_WORDS, collapse = "|")
+  if (any(grepl(rx, analyst_words(state), ignore.case = TRUE))) return(TRUE)
+  log = shiny::isolate(state$chat_log) %||% list()
+  log = log[seq_along(log) >= (shiny::isolate(state$chat_from) %||% 1L)]
+  who = purrr::map_chr(log, function(m) m$who %||% "")
+  asked = purrr::map_lgl(log, function(m) m$who %in% c("chat", "tool") && grepl(rx, m$text %||% "", ignore.case = TRUE))
+  any(who == "you" & c(FALSE, utils::head(asked, -1L)))
+}
 check_design_chat <- function(value, state)
-  if (!any(grepl(paste(QUOTA_WORDS, collapse = "|"), analyst_words(state), ignore.case = TRUE))) QUOTA_REASON
+  if (!quota_said(state)) QUOTA_REASON
 
 # A value that passes, for the contract test: on the demonstration survey its
 #   documented design, elsewhere the first nominated column for each role.
@@ -338,7 +350,7 @@ APP_FIELDS <- list(
        type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NO_QUESTION,
        stage = "survey"),
   list(id = "design", card = "design", label = "Sample design",
-       ask = "How was the sample drawn, and is that documented by whoever produced the data?",
+       ask = "How was the sample drawn: a probability sample, or quota or opt-in volunteers? And is the design documented by whoever produced the data?",
        type = "map", check = check_design, chat_check = check_design_chat, gated = TRUE, needs = "data", required = TRUE,
        holds = FALSE, example = example_design, stage = "survey"),
   list(id = "battery", card = "battery", label = "Battery",

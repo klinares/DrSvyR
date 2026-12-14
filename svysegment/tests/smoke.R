@@ -564,6 +564,15 @@ shiny::testServer(mod_setup_server, args = list(state = shiny::isolate(new_state
   # The chat may not set a design until the analyst has said how respondents were chosen.
   stopifnot(identical(field_set(state, APP_FIELDS, "design", doc_value, by = "chat"), QUOTA_REASON),
             identical(field_slot(state, "design")$status, "empty"))
+  # A plain "No" to the chat's quota question counts as the analyst saying it (T8); a "No" to
+  #   some other question does not.
+  log0 = state$chat_log
+  state$chat_log <- c(log0, list(list(who = "chat", text = "Was the sample drawn as a random sample?"), list(who = "you", text = "No.")))
+  stopifnot(!quota_said(state))
+  state$chat_log <- c(log0, list(list(who = "chat", text = "Were respondents chosen by quota?"), list(who = "you", text = "No.")))
+  stopifnot(quota_said(state))
+  state$chat_log <- log0
+  cat("T8-10. an answer to the chat's quota question counts; an answer to another question does not\n")
   state$chat_log <- c(state$chat_log, list(list(who = "you", text = "It was a Probability sample: no quota.")))
   stopifnot(!length(field_set(state, APP_FIELDS, "design", doc_value, by = "chat")))
   session$flushReact()
