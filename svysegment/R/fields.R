@@ -391,6 +391,16 @@ mod_fields_server <- function(id, state, fields) {
         if (length(p)) showNotification(paste(p, collapse = " "), type = "warning")
         else if (!is.null(attr(p, "note"))) showNotification(attr(p, "note"))
       })
+      # A box on the page chosen from a list (an own_box field with choices) is used as soon as
+      #   it is chosen: there is no second press to miss.
+      if (field_own_box(f))
+        observeEvent(input[[paste0("in_", f$id)]], ignoreInit = TRUE, {
+          v = input[[paste0("in_", f$id)]]
+          if (!length(field_choices(f, state)) || is.null(v) || !nzchar(paste(v, collapse = "")) ||
+              identical(v, field_value(state, f$id))) return()
+          p = field_set(state, fields, f$id, v, by = "analyst")
+          if (length(p)) showNotification(paste(p, collapse = " "), type = "warning")
+        })
     })
   })
 }

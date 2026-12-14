@@ -371,6 +371,23 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       nx = field_next(fields, state)
       if (!is.null(nx)) say("chat", nx$ask)
     })
+    # When the analyst fills a box on the page (an own_box field), R says what it read and
+    #   asks the next question at once, with no model call, so the interview goes on.
+    own_ids = purrr::map_chr(purrr::keep(fields, field_own_box), "id")
+    own_values = reactive(purrr::map(rlang::set_names(own_ids), function(id) field_value(state, id)))
+    own_said = reactiveVal(list())
+    observeEvent(own_values(), ignoreInit = TRUE, {
+      v = own_values()
+      before = own_said()
+      own_said(v)
+      given = purrr::keep(own_ids, function(id) !is.null(v[[id]]) && !identical(v[[id]], before[[id]]) &&
+                            !identical(field_slot(state, id)$by, "chat"))
+      if (!length(given)) return()
+      f = field_by_id(fields, utils::tail(given, 1L))
+      nx = field_next(fields, state)
+      r_tell(c(paste0("R has ", f$label, ": ", approval_show(f, v[[f$id]]), "."),
+               if (!is.null(nx)) nx$ask))
+    })
     observeEvent(input$chat_user_input, {
       msg = trimws(input$chat_user_input %||% "")
       if (!nzchar(msg)) return(say("chat", "Type an answer or a question."))

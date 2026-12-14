@@ -703,6 +703,13 @@ local({
 local({
   r = survai_key_check("sk-ant-not-a-real-key")
   ok("an Anthropic key is refused with the reason, before any call", !r$ok && identical(r$message, SURVAI_ANTHROPIC_KEY))
+  or = list(base_url = "https://openrouter.ai/api/v1", model = "anthropic/claude-sonnet-5.5")
+  stub = function(key_status, ids) function(url, key = NULL)
+    if (endsWith(url, "/key")) list(status = key_status, body = NULL) else list(status = 200L, body = list(data = purrr::map(ids, function(i) list(id = i))))
+  ok("an OpenRouter key is checked on OpenRouter's key endpoint, then the model on its list",
+     isTRUE(survai_key_check("sk-or-x", or, stub(200L, c("a/b", or$model)))$ok) &&
+       !survai_key_check("sk-or-x", or, stub(401L, or$model))$ok &&
+       grepl("does not list", survai_key_check("sk-or-x", or, stub(200L, "a/b"))$message, fixed = TRUE))
   e = new.env()
   old = Sys.getenv("SURVAI_PROFILE", unset = NA)
   Sys.unsetenv("SURVAI_PROFILE")

@@ -25,13 +25,38 @@ profile_chat_llm <- function(profile = MODEL_PROFILE) {
 #   check_connection() on the profile's endpoint.
 SURVAI_ANTHROPIC_KEY <- paste0("This is an Anthropic key. SurvAI needs an OpenRouter key (it starts with sk-or-): ",
                                "the library search uses OpenRouter's embeddings, which Anthropic does not offer.")
-survai_key_check <- function(key, cfg = APP_LLM) {
+survai_key_check <- function(key, cfg = APP_LLM, get = survai_get) {
   if (grepl("^sk-ant-", key)) return(list(ok = FALSE, message = SURVAI_ANTHROPIC_KEY))
+  if (grepl("openrouter[.]ai", cfg$base_url %||% "")) return(openrouter_key_check(key, cfg, get))
   r = check_connection(key, cfg)
   if (!isTRUE(r$ok) && grepl("^<", cfg$base_url %||% ""))
     r$message = paste0("The '", MODEL_PROFILE, "' profile has no endpoint yet (app.R, MODEL_PROFILES). ",
                        "At home, set SURVAI_PROFILE=test in .Renviron, or leave it unset, and use an OpenRouter key.")
   r
+}
+
+# OpenRouter: ellmer's model list cannot read OpenRouter's reply, so the key is checked on
+#   OpenRouter's own key endpoint (GET /key: 200 for a working key, 401 for a wrong one) and
+#   the model on its model list. Neither sends a prompt or costs anything. get(url, key)
+#   returns list(status, body); a test passes its own.
+survai_get <- function(url, key = NULL) {
+  req = httr2::req_error(httr2::req_timeout(httr2::request(url), 30), is_error = function(r) FALSE)
+  if (!is.null(key)) req = httr2::req_auth_bearer_token(req, key)
+  r = tryCatch(httr2::req_perform(req), error = function(e) e)
+  if (inherits(r, "error")) return(list(status = NA_integer_, body = NULL, error = conditionMessage(r)))
+  list(status = httr2::resp_status(r), body = tryCatch(httr2::resp_body_json(r), error = function(e) NULL))
+}
+openrouter_key_check <- function(key, cfg, get = survai_get) {
+  k = get(paste0(cfg$base_url, "/key"), key)
+  if (is.na(k$status))
+    return(list(ok = FALSE, message = paste0("OpenRouter could not be reached: ", substr(gsub(key, "[key]", k$error %||% "", fixed = TRUE), 1, 200))))
+  if (k$status == 401L) return(list(ok = FALSE, message = "OpenRouter does not know this key: check that it was copied whole."))
+  if (k$status != 200L) return(list(ok = FALSE, message = paste0("OpenRouter answered ", k$status, " for this key.")))
+  m = get(paste0(cfg$base_url, "/models"))
+  ids = purrr::map_chr(m$body$data %||% list(), function(x) x$id %||% "")
+  if (!cfg$model %in% ids)
+    return(list(ok = FALSE, message = paste0("The key works, but OpenRouter does not list ", cfg$model, ", the model this tool is set to use.")))
+  list(ok = TRUE, message = paste0("Connected to OpenRouter. ", cfg$model, " is available."))
 }
 
 # A draft would be prose written by the chat; here answers come only from the library.

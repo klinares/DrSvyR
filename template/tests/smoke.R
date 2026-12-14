@@ -444,6 +444,10 @@ ok("with the server's key the key box takes no key, says so, and the session use
      old = Sys.getenv(APP_LLM$key_var, unset = NA)
      on.exit(if (is.na(old)) Sys.unsetenv(APP_LLM$key_var) else do.call(Sys.setenv, rlang::set_names(list(old), APP_LLM$key_var)))
      do.call(Sys.setenv, rlang::set_names(list("server-key-not-real"), APP_LLM$key_var))
+     ok("a key in the environment is not used by a copy with a key box: only a pasted key",
+        identical(key_in_force("no-such-session"), ""))
+     assign("SERVER_KEY", TRUE, envir = globalenv())
+     on.exit(rm("SERVER_KEY", envir = globalenv()), add = TRUE)
      used = NULL
      shiny::testServer(mod_key_server, args = list(state = reactiveValues(key_ok = FALSE), server_key = TRUE,
                                                    check = function(k) { used <<- k; list(ok = TRUE, message = "Connected.") }), {
@@ -913,6 +917,18 @@ iv_drive = function(body, replies = list(list(type = "ask", text = "Which file?"
   })
 }
 said = function(state) purrr::map_chr(state$chat_log, function(m) m$text %||% "")
+# A box on the page filled by the analyst: R says what it has and asks the next question at once.
+iv_drive(function(state, session, calls) {
+  nx_before = field_next(APP_FIELDS, state)$id
+  own = purrr::detect(APP_FIELDS, field_own_box)
+  v = passing_value(own, state)
+  field_set(state, APP_FIELDS, own$id, v, by = "analyst")
+  session$flushReact()
+  last = utils::tail(said(state), 1)
+  nx = field_next(APP_FIELDS, state)
+  ok("filling an own box brings R's next question at once, with no model call",
+     startsWith(last, paste0("R has ", own$label)) && calls() == 0L && (is.null(nx) || grepl(nx$ask, last, fixed = TRUE)))
+})
 # A typed "approve" is answered by R, with no model call, and approves nothing.
 iv_drive(function(state, session, calls) {
   session$setInputs(chat_user_input = "I approve")

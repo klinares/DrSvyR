@@ -42,16 +42,15 @@ llm_session_key <- function() {
   if (is.null(k) || !nzchar(k)) NULL else k
 }
 
-# Whether a call would find a key, without making one: a key pasted this
-#   session, else the server's (key_in_force(), R/llm.R).
-llm_key_available <- function() !is.null(llm_session_key()) || nzchar(Sys.getenv(APP_LLM$key_var))
+# Whether a call would find a key, without making one: only a key pasted this
+#   session. A key in .Renviron is never used (key_in_force(), R/llm.R).
+llm_key_available <- function() !is.null(llm_session_key())
 
 llm_api_key <- function() {
   if (!llm_key_available())
     stop("No API key is set, so nothing can be drafted. Paste a key on the ",
-         "Start here tab, or set ", APP_LLM$key_var, " on the server. ",
-         "Everything else works without one.", call. = FALSE)
-  llm_session_key() %||% Sys.getenv(APP_LLM$key_var)
+         "Start here tab. Everything else works without one.", call. = FALSE)
+  llm_session_key()
 }
 
 # Both roles, the project manager (reads the analysis, writes prose) and the
