@@ -4,7 +4,11 @@
 #   of the profile (SURVAI_PROFILE, work when unset) and its key, and are added when both are there.
 # Run from SurvAI_Expert/:  Rscript --no-init-file build/store.R
 # Writes data/catalog/receipt.csv (rows and an md5 checksum per source and table) and compares it
-#   with the receipt already there.
+#   with the receipt already there. At its end it also writes the export the in-memory search reads
+#   (data/store/mem/full/, or mem/public/ with `public`): .rds files for the tables the searches read,
+#   raw 4-byte float vector files and meta.rds. It is written beside the old one and swapped in whole.
+# `Rscript --no-init-file build/store.R export` (or `... build/store.R public export`) only exports the
+#   store that is already there, opened read only: no build, no receipt, no model call.
 
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb) })
 source("R/retrieve.R")
@@ -17,8 +21,11 @@ PRIVATE_PREFIX <- "private_"   # the private side: file names starting with this
 #   Its vectors come from the same cache, so it costs no embedding call when the full store was built
 #   first with the same embed model. Its receipt goes to data/build/ (not in git).
 PUBLIC_ONLY <- "public" %in% commandArgs(trailingOnly = TRUE)
+EXPORT_ONLY <- "export" %in% commandArgs(trailingOnly = TRUE)
 STORE <- if (PUBLIC_ONLY) "data/store/survai_public.duckdb" else "data/store/survai.duckdb"
 RECEIPT_CSV <- if (PUBLIC_ONLY) "data/build/receipt_public.csv" else file.path(CAT_DIR, "receipt.csv")
+MEM_DIR <- "data/store/mem"   # the export folders full/ and public/ live here, and only the export touches them
+EXPORT_DIR <- file.path(MEM_DIR, if (PUBLIC_ONLY) "public" else "full")
 MARKER_RX <- "^<!-- page \\d+ -->$"
 FENCE_RX <- "^\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)?`{3,}"
 CODE_WEIGHTS <- c(task = 2, functions = 2, packages = 1, code = 1)
@@ -347,8 +354,98 @@ add_vectors <- function(con, setup) {
   invisible(list(texts = length(hash), new = sum(need), calls = r$calls, tokens = r$tokens, usd = r$usd, sec = sec, dimensions = d))
 }
 
+# ---- export: what the in-memory search reads, as .rds and raw float files -----------------------------------
+
+MEM_FORMAT <- 1L
+# table -> the columns the functions of R/retrieve.R read at run time (code_functions: only fn, see mem_sql)
+MEM_COLUMNS <- list(
+  docs = c("id", "source", "course", "title", "markdown"),
+  passages = c("passage_id", "doc_id", "source", "heading_path", "pages", "description", "text"),
+  passage_aliases = c("alias_id", "passage_id"),
+  passage_tags = c("passage_id", "facet", "value"),
+  formulas = c("formula_id", "group_id", "passage_id", "doc_id", "source", "page", "line_from", "name", "role", "f_design", "general",
+               "latex", "symbols", "condition"),
+  code = c("code_id", "passage_id", "doc_id", "source", "task", "packages", "functions", "code", "usable"),
+  code_functions = "fn",
+  terms = c("term", "passage_id", "weight"), term_stats = c("term", "df", "idf"), passage_len = c("passage_id", "len"),
+  formula_terms = c("term", "group_id", "weight"), formula_term_stats = c("term", "df", "idf"), formula_len = c("group_id", "len"),
+  code_terms = c("term", "code_id", "weight"), code_term_stats = c("term", "df", "idf"), code_len = c("code_id", "len"))
+# The sort of each table (DuckDB sorts text in binary order): by key, term tables by term then id.
+MEM_ORDER <- c(docs = "id", passages = "passage_id", passage_aliases = "alias_id", passage_tags = "passage_id, facet, value",
+               formulas = "formula_id", code = "code_id", code_functions = "fn", terms = "term, passage_id", term_stats = "term",
+               passage_len = "passage_id", formula_terms = "term, group_id", formula_term_stats = "term", formula_len = "group_id",
+               code_terms = "term, code_id", code_term_stats = "term", code_len = "code_id")
+# The vector tables and their id columns.
+MEM_VECTORS <- c(passage_vec = "passage_id", formula_vec = "group_id", code_vec = "code_id")
+MEM_CHUNK <- 2000L   # vectors read from the store at a time
+
+mem_sql <- function(table) if (table == "code_functions") "SELECT DISTINCT fn FROM code_functions WHERE fn IS NOT NULL ORDER BY fn" else
+  sprintf("SELECT %s FROM %s ORDER BY %s", paste(MEM_COLUMNS[[table]], collapse = ", "), table, MEM_ORDER[[table]])
+
+# Deletes one of the export's own folders (full or public, with .tmp or .old) and nothing else.
+mem_unlink <- function(path) {
+  stopifnot(basename(sub("[.](tmp|old)$", "", path)) %in% c("full", "public"))
+  unlink(path, recursive = TRUE)
+}
+
+# One vector table as raw little-endian 4-byte floats, vector after vector, and its ids (by id).
+write_vectors <- function(con, table, key, dir, dimensions) {
+  ids = dbGetQuery(con, sprintf("SELECT %s AS id FROM %s ORDER BY %s", key, table, key))$id
+  out = file(file.path(dir, paste0(table, ".f32")), "wb")
+  tryCatch(walk((seq_len(ceiling(length(ids) / MEM_CHUNK)) - 1L) * MEM_CHUNK, function(o) {
+    v = dbGetQuery(con, sprintf("SELECT CAST(vec AS DOUBLE[]) AS vec FROM %s ORDER BY %s LIMIT %d OFFSET %d", table, key, MEM_CHUNK, o))$vec
+    if (any(lengths(v) != dimensions) || anyNA(unlist(v))) stop(table, ": a vector is not ", dimensions, " numbers", call. = FALSE)
+    writeBin(as.numeric(unlist(v)), out, size = 4L, endian = "little")
+  }), finally = close(out))
+  saveRDS(ids, file.path(dir, paste0(table, "_ids.rds")))
+  length(ids)
+}
+
+# Writes the export of an open store to `dir` (full or public, the last part of the path). It is made in
+#   dir.tmp and swapped in only when complete, so a failure leaves the old export as it was. The public
+#   export stops, writing nothing, when the store holds a private document.
+export_memory <- function(con, dir, name = basename(dir), source = basename(STORE)) {
+  t0 = Sys.time()
+  stopifnot(name %in% c("full", "public"), basename(dir) %in% c("full", "public"))
+  if (name == "public" && length(store_private_docs(con)))
+    stop("The public export stops: the store holds ", length(store_private_docs(con)), " private document(s). Build it with `public`.", call. = FALSE)
+  tmp = paste0(dir, ".tmp")
+  mem_unlink(tmp)
+  dir.create(tmp, recursive = TRUE)
+  rows = tryCatch({
+    n = imap_int(MEM_COLUMNS, function(cols, table) {
+      x = dbGetQuery(con, mem_sql(table))
+      saveRDS(x, file.path(tmp, paste0(table, ".rds")))
+      nrow(x)
+    })
+    vec = store_vectors(con)
+    nv = if (!is.null(vec)) imap_int(MEM_VECTORS, function(key, table) write_vectors(con, table, key, tmp, vec$dimensions))
+    saveRDS(list(format = MEM_FORMAT, store = name, source = source, rows = as.list(c(n, nv)), dimensions = vec$dimensions,
+                 model = vec$model, exported = Sys.time()), file.path(tmp, "meta.rds"))
+    mem_unlink(paste0(dir, ".old"))
+    if (dir.exists(dir) && !file.rename(dir, paste0(dir, ".old"))) stop("Could not move the old export ", dir, " aside.", call. = FALSE)
+    if (!file.rename(tmp, dir)) {
+      if (dir.exists(paste0(dir, ".old"))) file.rename(paste0(dir, ".old"), dir)
+      stop("Could not move the new export into ", dir, ".", call. = FALSE)
+    }
+    mem_unlink(paste0(dir, ".old"))
+    c(n, nv)
+  }, error = function(e) { mem_unlink(tmp); stop(e) })
+  f = list.files(dir, full.names = TRUE)
+  message(sprintf("Export %s: %d files, %d tables, %s, %.1f MB, %.1f s.", dir, length(f), length(rows),
+                  if (is.null(store_vectors(con))) "no vectors" else "with vectors", sum(file.size(f)) / 2^20,
+                  as.numeric(difftime(Sys.time(), t0, units = "secs"))))
+  invisible(rows)
+}
+
 store_main <- function() {
   t0 = Sys.time()
+  if (EXPORT_ONLY) {
+    if (!file.exists(STORE)) stop("The store ", STORE, " is missing: build it first (without `export`).", call. = FALSE)
+    con = store_connect(STORE, read_only = TRUE)
+    on.exit(dbDisconnect(con, shutdown = TRUE), add = TRUE)
+    return(invisible(export_memory(con, EXPORT_DIR)))
+  }
   dir.create(dirname(STORE), showWarnings = FALSE, recursive = TRUE)
   unlink(c(STORE, paste0(STORE, ".wal")))
   con = store_connect(STORE, read_only = FALSE)
@@ -367,6 +464,7 @@ store_main <- function() {
   if (!is.null(setup$why)) keyword_only(setup$why) else
     tryCatch(add_vectors(con, setup), error = function(e) keyword_only(conditionMessage(e)))
   message(sprintf("%s is %.1f MB.", STORE, file.size(STORE) / 2^20))
+  export_memory(con, EXPORT_DIR)
 }
 
 if (sys.nframe() == 0L) store_main()

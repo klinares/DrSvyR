@@ -126,6 +126,7 @@ build_reference <- function(con) {
 
 if (sys.nframe() == 0L && identical(commandArgs(trailingOnly = TRUE)[1], "save")) {
   app = shiny::shinyAppDir(".")
+  suppressPackageStartupMessages({ library(DBI); library(duckdb) })   # app.R no longer attaches them
   con = store_connect(STORE_PATH)
   ref = build_reference(con)
   DBI::dbDisconnect(con)

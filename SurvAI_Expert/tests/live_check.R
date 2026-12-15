@@ -19,6 +19,7 @@
 #      library does not cover it.
 
 suppressPackageStartupMessages(app <- shiny::shinyAppDir("."))
+suppressPackageStartupMessages({ library(DBI); library(duckdb) })   # app.R no longer attaches them; only the checks below use SQL
 LIVE_CAP <- c(test = 12L, public = 30L)
 if (!MODEL_PROFILE %in% names(LIVE_CAP)) stop("Set SURVAI_PROFILE to test or public.", call. = FALSE)
 DRY <- identical(Sys.getenv("LIVE_DRY"), "1")
@@ -86,7 +87,8 @@ show_answer <- function(r) {
 }
 
 st <- new_state()
-con <- store_connect(STORE_PATH)
+con <- store_con()                  # what the app searches
+db <- store_connect(STORE_PATH)     # the SQL checks of the public run
 shiny::testServer(function(input, output, session) {
   mod_fields_server("fields", st, APP_FIELDS)
   mod_chat_server("chat", st, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, st, chat_complete),
@@ -140,7 +142,7 @@ if (MODEL_PROFILE == "public") local({
   gold = utils::read.csv(file.path("tests", "gold.csv"), stringsAsFactors = FALSE, encoding = "UTF-8")
   picks = c("design-effect formula" = "equation_008", "weighting step" = "concept_010",
             "variance method" = "equation_027", "nonresponse adjustment" = "equation_012")
-  in_store = function(doc) nrow(DBI::dbGetQuery(con, "SELECT id FROM docs WHERE id = ?", params = list(doc))) > 0L
+  in_store = function(doc) nrow(DBI::dbGetQuery(db, "SELECT id FROM docs WHERE id = ?", params = list(doc))) > 0L
   qs = c(purrr::imap(picks, function(id, what) {
            g = gold[gold$item_id == id, ][1, ]
            list(what = what, question = g$question, covered = TRUE, doc = g$doc_id, in_store = in_store(g$doc_id))
@@ -148,7 +150,7 @@ if (MODEL_PROFILE == "public") local({
          list(list(what = "not in the library", covered = FALSE, doc = "", in_store = NA,
                    question = "What response rate did the 2031 wave of the European Social Survey reach in Iceland?")))
   NOT_COVERED_RX = "(?i)passages found do not cover|not from the library|library does not|not in the library|do not cover"
-  store_latex = function(gid) DBI::dbGetQuery(con, "SELECT latex FROM formulas WHERE group_id = ? ORDER BY formula_id LIMIT 1",
+  store_latex = function(gid) DBI::dbGetQuery(db, "SELECT latex FROM formulas WHERE group_id = ? ORDER BY formula_id LIMIT 1",
                                               params = list(gid))$latex
   res = purrr::map(qs, function(q) {
     live$turn <- 0L
@@ -178,5 +180,5 @@ if (MODEL_PROFILE == "public") local({
   purrr::pwalk(tab, function(what, cites, formulas, uncovered)
     say("- ", what, ": citations ", cites, ", formulas ", formulas, if (!is.na(uncovered)) paste0(", not in the library said ", uncovered)))
 })
-DBI::dbDisconnect(con)
+DBI::dbDisconnect(db)
 say("\nCalls made: ", live$n, " of ", LIVE_CAP[[MODEL_PROFILE]], ".")

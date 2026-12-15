@@ -2,6 +2,9 @@
 #   search_library()  passages, formulas and R code for a question, with scores
 #   store_connect()   the DuckDB store, read only, with no extension ever installed or loaded
 #   library_counts()  documents, passages, formulas and code per source
+# Every function that reads the store takes either handle: a DuckDB connection, or a memory_store
+#   (R/memory.R), which answers the same questions from files loaded into memory. The DuckDB SQL is
+#   the reference; the first line of each function sends a memory_store to its mem_ twin.
 # (build/store.R also uses tokenize(), weigh_terms() and index_stats(), so that the index is cut into
 #  words exactly as the queries are.)
 # Inside: BM25 in SQL (tags boost and never filter); cosine similarity to each query's embedding over
@@ -9,7 +12,8 @@
 #   rank fusion; then one call to the worker model reranks the top RERANK_CANDIDATES, and its order is
 #   fused with the search order. Fallbacks: no
 #   vectors or a failed embedding call -> keywords only; a failed rerank -> the fused order.
-# Function definitions and constants only. Needs dplyr, purrr, stringr, DBI and duckdb attached.
+# Function definitions and constants only. Needs dplyr, purrr, stringr and tibble attached; DBI and duckdb
+#   too, for a DuckDB handle.
 
 # Tuned by tests/eval.R on half of the gold questions. Weights stay multiples of 0.5 so sums are exact.
 FIELD_WEIGHTS <- c(heading = 0.5, description = 0.5, topic = 5, formula = 1, fn = 0, text = 0.5)
@@ -95,13 +99,17 @@ tag_where <- function(con, tags) {
         collapse = " OR ")
 }
 
-search_passages <- function(con, query, tags = list(), k = BM25_N) {
+search_passages <- function(con, query, tags = list(), k = BM25_N) scored_passages(con, query, tags, k)$passage_id
+
+# The same with the scores: a data frame (passage_id, score), best first, ties by id.
+scored_passages <- function(con, query, tags = list(), k = BM25_N) {
+  if (inherits(con, "memory_store")) return(mem_passages(con, query, tags, k))
   q = query_terms(query)
   dbGetQuery(con, sprintf(paste(
     "WITH s AS (%s), g AS (SELECT passage_id, count(*) AS ntag FROM passage_tags WHERE %s GROUP BY passage_id)",
     "SELECT passage_id, s.bm25 * (1 + %f * coalesce(g.ntag, 0)) AS score FROM s LEFT JOIN g USING (passage_id)",
     "ORDER BY score DESC, passage_id LIMIT %d"),
-    bm25_sql(con, INDEX$passage, if (length(q)) q else "\u0001"), tag_where(con, tags), TAG_BOOST, as.integer(k)))$passage_id
+    bm25_sql(con, INDEX$passage, if (length(q)) q else "\u0001"), tag_where(con, tags), TAG_BOOST, as.integer(k)))
 }
 
 # The columns of one formula group (labels are the same on every member): every place it occurs.
@@ -116,20 +124,26 @@ FORMULA_GROUP_SQL <- paste(
 
 # Formula groups (general ones) by keywords: name, symbols and the parent passages all count. An
 #   empty query lists them by number of places.
-find_formulas <- function(con, query, k = BM25_N) {
+find_formulas <- function(con, query, k = BM25_N) scored_formulas(con, query, k)$group_id
+
+# The same with the scores: cols is the SELECT list, "sc.group_id, sc.score" for both (the memory
+#   store always returns both).
+scored_formulas <- function(con, query, k = BM25_N, cols = "sc.group_id") {
+  if (inherits(con, "memory_store")) return(mem_formulas(con, query, k))
   q = query_terms(query)
   sc = if (length(q)) sprintf(paste("WITH fs AS (%s), ps AS (%s),",
     "pg AS (SELECT f.group_id, max(ps.bm25) AS pb FROM formulas f JOIN ps USING (passage_id) GROUP BY ALL),",
     "sc AS (SELECT group_id, coalesce(fs.bm25, 0) + %f * coalesce(pg.pb, 0) AS score FROM fs FULL JOIN pg USING (group_id))"),
     bm25_sql(con, INDEX$formula, q), bm25_sql(con, INDEX$passage, q), PARENT_WEIGHT) else
     "WITH sc AS (SELECT group_id, count(*) * 1.0 AS score FROM formulas WHERE name <> '' GROUP BY group_id)"
-  dbGetQuery(con, sprintf("%s SELECT sc.group_id FROM sc JOIN formulas f USING (group_id) WHERE f.general
-                          GROUP BY sc.group_id, sc.score ORDER BY sc.score DESC, sc.group_id LIMIT %d", sc, as.integer(k)))$group_id
+  dbGetQuery(con, sprintf("%s SELECT %s FROM sc JOIN formulas f USING (group_id) WHERE f.general
+                          GROUP BY sc.group_id, sc.score ORDER BY sc.score DESC, sc.group_id LIMIT %d", sc, cols, as.integer(k)))
 }
 
 # The formula groups with a member inside the given passages (or a passage they stand for), in the
 #   order of the passages; general ones only by default.
 formulas_in_passages <- function(con, passage_ids, general = TRUE) {
+  if (inherits(con, "memory_store")) return(mem_formulas_in_passages(con, passage_ids, general))
   if (!length(passage_ids)) return(tibble())
   ids = paste(dbQuoteString(con, passage_ids), collapse = ", ")
   r = dbGetQuery(con, sprintf(paste(
@@ -140,7 +154,11 @@ formulas_in_passages <- function(con, passage_ids, general = TRUE) {
   r |> mutate(at = map_int(ats, function(a) min(match(unlist(a), passage_ids)))) |> arrange(at, group_id) |> select(-at, -ats)
 }
 
-find_code <- function(con, query, k = BM25_N) {
+find_code <- function(con, query, k = BM25_N) scored_code(con, query, k)$code_id
+
+# The same with the scores: a data frame (code_id, score).
+scored_code <- function(con, query, k = BM25_N) {
+  if (inherits(con, "memory_store")) return(mem_code(con, query, k))
   q = query_terms(query)
   if (!length(q)) q = "\u0001"
   dbGetQuery(con, sprintf(paste(
@@ -148,19 +166,21 @@ find_code <- function(con, query, k = BM25_N) {
     "SELECT c.code_id, coalesce(cs.bm25, 0) + %f * coalesce(ps.bm25, 0) AS score FROM code c",
     "LEFT JOIN cs USING (code_id) LEFT JOIN ps USING (passage_id) WHERE c.usable AND (cs.bm25 IS NOT NULL OR ps.bm25 IS NOT NULL)",
     "ORDER BY score DESC, c.code_id LIMIT %d"),
-    bm25_sql(con, INDEX$code, q), bm25_sql(con, INDEX$passage, q), PARENT_WEIGHT, as.integer(k)))$code_id
+    bm25_sql(con, INDEX$code, q), bm25_sql(con, INDEX$passage, q), PARENT_WEIGHT, as.integer(k)))
 }
 
 id_list <- function(con, ids) paste(dbQuoteString(con, ids), collapse = ", ")
 
 # Rows of the given ids, in their order, with a score column.
 formula_rows <- function(con, ids, score) {
+  if (inherits(con, "memory_store")) return(mem_formula_rows(con, ids, score))
   if (!length(ids)) return(tibble())
   r = dbGetQuery(con, sprintf("SELECT %s FROM formulas f JOIN docs d ON d.id = f.doc_id WHERE f.group_id IN (%s) GROUP BY f.group_id",
                               FORMULA_GROUP_SQL, id_list(con, ids))) |> as_tibble()
   r[match(ids, r$group_id), ] |> mutate(score = score)
 }
 code_rows <- function(con, ids, score) {
+  if (inherits(con, "memory_store")) return(mem_code_rows(con, ids, score))
   if (!length(ids)) return(tibble())
   r = dbGetQuery(con, sprintf("SELECT code_id, doc_id, passage_id, task, packages, functions, code FROM code WHERE code_id IN (%s)",
                               id_list(con, ids))) |> as_tibble()
@@ -169,6 +189,7 @@ code_rows <- function(con, ids, score) {
 
 # What a source shows, for each id as given (an alias id shows the passage it duplicates).
 passage_cards <- function(con, ids) {
+  if (inherits(con, "memory_store")) return(mem_cards(con, ids))
   if (!length(ids)) return(tibble(id = character(), title = character(), markdown = character(), heading_path = character(),
                                   pages = character(), description = character(), text = character()))
   r = dbGetQuery(con, sprintf(paste(
@@ -180,16 +201,24 @@ passage_cards <- function(con, ids) {
 
 # The model and dimensions of the store's vectors, or NULL when it has none.
 store_vectors <- function(con) {
+  if (inherits(con, "memory_store")) return(mem_vectors_meta(con))
   if (!"embed_meta" %in% dbListTables(con)) return(NULL)
   as.list(dbGetQuery(con, "SELECT model, dimensions FROM embed_meta")[1, ])
 }
 
 vec_literal <- function(v) sprintf("[%s]::FLOAT[%d]", paste(formatC(v, digits = 9, format = "g"), collapse = ","), length(v))
 
-# The ids of one vector table, nearest first. where: an SQL condition on the id.
-nearest <- function(con, table, id, qvec, k = VEC_N, where = "TRUE") dbGetQuery(con, sprintf(
-  "SELECT %2$s AS id, array_cosine_similarity(vec, %3$s) AS sim FROM %1$s WHERE %4$s ORDER BY sim DESC, id LIMIT %5$d",
-  table, id, vec_literal(qvec), where, as.integer(k)))$id
+# The ids of one vector table, nearest first. general: only the formula groups with a general formula.
+nearest <- function(con, table, id, qvec, k = VEC_N, general = FALSE) scored_nearest(con, table, id, qvec, k, general)$id
+
+# The same with the similarities: a data frame (id, sim).
+scored_nearest <- function(con, table, id, qvec, k = VEC_N, general = FALSE) {
+  if (inherits(con, "memory_store")) return(mem_nearest(con, table, qvec, k, general))
+  where = if (isTRUE(general)) "group_id IN (SELECT group_id FROM formulas WHERE general)" else "TRUE"
+  dbGetQuery(con, sprintf(
+    "SELECT %2$s AS id, array_cosine_similarity(vec, %3$s) AS sim FROM %1$s WHERE %4$s ORDER BY sim DESC, id LIMIT %5$d",
+    table, id, vec_literal(qvec), where, as.integer(k)))
+}
 
 # Reciprocal rank fusion of ranked id vectors: a tibble(id, score), best first, ties by id.
 rrf_fuse <- function(lists, weights = rep(1, length(lists)), rrf_k = RRF_K[["hybrid"]]) {
@@ -258,9 +287,8 @@ search_library <- function(con, queries, k = SEARCH_K, question = queries[1], ta
   if (length(rr$order)) P = rrf_fuse(list(P$id, rr$order), c(1, RERANK_WEIGHT), RRF_K[[vx$mode]])
   P = tibble(passage_id = P$id, score = P$score, doc_id = str_remove(P$id, "#[^#]*$")) |>   # file names may hold "#"
     group_by(doc_id) |> filter(row_number() <= PER_DOC) |> ungroup() |> head(k$passages)
-  general = "group_id IN (SELECT group_id FROM formulas WHERE general)"
   Fs = if (!length(w)) tibble(id = find_formulas(con, "", k$formulas), score = NA_real_) else if (k$formulas > 0)
-    fuse(function(q) find_formulas(con, q), function(v) nearest(con, "formula_vec", "group_id", v, where = general))
+    fuse(function(q) find_formulas(con, q), function(v) nearest(con, "formula_vec", "group_id", v, general = TRUE))
   inp = if (nrow(P)) formulas_in_passages(con, head(P$passage_id, FORMULA_PASSAGES))[["group_id"]]
   fid = head(unique(c(head(Fs$id, ceiling(k$formulas * 0.8)), inp, Fs$id)), k$formulas)
   Ks = if (k$code > 0 && length(w)) fuse(function(q) find_code(con, q), function(v) nearest(con, "code_vec", "code_id", v)) |> head(k$code)
@@ -269,30 +297,25 @@ search_library <- function(con, queries, k = SEARCH_K, question = queries[1], ta
   cards = passage_cards(con, unique(c(P$passage_id, Fm[["passage_id"]], Kc[["passage_id"]])))
   list(passages = left_join(P, cards, by = c(passage_id = "id")), formulas = Fm, code = Kc, cards = cards, mode = vx$mode,
        note = vx$note, reranked = !is.null(rr$order), rerank_note = rr$note, calls = rr$calls %||% 0L,
-       usd = sum(vx$usd, rr$usd, na.rm = TRUE), functions = dbGetQuery(con, "SELECT DISTINCT fn FROM code_functions WHERE fn IS NOT NULL")$fn)
+       usd = sum(vx$usd, rr$usd, na.rm = TRUE), functions = library_functions(con))
+}
+
+# Every R function named in the library's code.
+library_functions <- function(con) {
+  if (inherits(con, "memory_store")) return(mem_functions(con))
+  dbGetQuery(con, "SELECT DISTINCT fn FROM code_functions WHERE fn IS NOT NULL")$fn
 }
 
 # The ids of the store's private documents (markdown file name starting with prefix). The public store
 #   must have none: the app refuses to start under the public profile otherwise.
-store_private_docs <- function(con, prefix = "private_")
+store_private_docs <- function(con, prefix = "private_") {
+  if (inherits(con, "memory_store")) return(mem_private_docs(con, prefix))
   dbGetQuery(con, sprintf("SELECT id FROM docs WHERE starts_with(regexp_replace(markdown, '^.*/', ''), %s) ORDER BY id",
                           dbQuoteString(con, prefix)))$id
-
-# The public store ships gzipped (63 MB, under GitHub's 100 MB file limit; the plain file is 135 MB), as
-#   <store>.gz. unpack_store() writes the plain file to `to` once per R process and returns its path.
-#   readBin() on a gzfile stops at the end of the data, so n only has to be large enough.
-unpack_store <- function(gz, to = file.path(tempdir(), sub("[.]gz$", "", basename(gz))), max_mb = 1024) {
-  if (file.exists(to)) return(to)
-  con = gzfile(gz, "rb")
-  bytes = tryCatch(readBin(con, "raw", n = max_mb * 2^20), finally = close(con))
-  tmp = paste0(to, ".part")
-  writeBin(bytes, tmp)
-  if (!file.rename(tmp, to)) stop("Could not unpack ", gz, " to ", to, call. = FALSE)
-  to
 }
 
 # Documents, passages, formulas and usable code blocks per source.
-library_counts <- function(con) dbGetQuery(con, paste(
+library_counts <- function(con) if (inherits(con, "memory_store")) mem_counts(con) else dbGetQuery(con, paste(
   "SELECT d.source, count(DISTINCT d.id) AS Documents,",
   "(SELECT count(*) FROM passages p WHERE p.source = d.source) AS Passages,",
   "(SELECT count(*) FROM formulas f WHERE f.source = d.source) AS Formulas,",

@@ -9,7 +9,7 @@
 #                                                and tests/advice_answers.csv
 # Every search goes through search_library() (R/retrieve.R), as the app's does.
 
-suppressPackageStartupMessages(library(tidyverse))
+suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb) })   # app.R no longer attaches DBI and duckdb
 
 GOLD_CSV <- "tests/gold.csv"
 DEPTH <- 50L
@@ -100,9 +100,10 @@ pass_checks <- function(m) {
 
 main_compare <- function(with_rerank = FALSE) {
   g = gold_halves() |> mutate(question = as.character(question))
-  con = store_connect(STORE_PATH)
-  on.exit(dbDisconnect(con, shutdown = TRUE), add = TRUE)
-  docs_of = passage_docs(con)
+  db = store_connect(STORE_PATH)   # the SQL below; the searches are the app's, on store_con()
+  on.exit(dbDisconnect(db, shutdown = TRUE), add = TRUE)
+  con = store_con()
+  docs_of = passage_docs(db)
   e = profile_model(MODEL_PROFILE, "embed")
   runs = c(a = "keyword", b = "vector", c = "hybrid", d = if (with_rerank) "hybrid")
   R = imap(runs, function(mode, v) question_ranks(con, g, mode, v == "d", docs_of) |> mutate(variant = v)) |> list_rbind()
@@ -251,9 +252,11 @@ main_answers <- function() {
                   n_calls, nrow(g_plan), n_rerank, length(ans_ids), length(ans_ids), CALL_BUDGET))
   if (n_calls > CALL_BUDGET) stop("That is more than CALL_BUDGET; lower N_PLAN or N_ANSWER.", call. = FALSE)
   con = store_con()
-  receipt = receipt_status(con)
-  al = alias_docs(con)
-  raw = question_ranks(con, g_plan, "keyword", FALSE) |> select(id, raw_rank = rank)
+  db = store_connect(STORE_PATH)   # the SQL of the receipt, the aliases, the hits and the judge's passage
+  on.exit(dbDisconnect(db, shutdown = TRUE), add = TRUE)
+  receipt = receipt_status(db)
+  al = alias_docs(db)
+  raw = question_ranks(con, g_plan, "keyword", FALSE, passage_docs(db)) |> select(id, raw_rank = rank)
 
   P = map(seq_len(nrow(g_plan)), function(i) {
     t0 = Sys.time()
@@ -261,7 +264,7 @@ main_answers <- function() {
     if (inherits(p, "error")) { stop_if_fatal(conditionMessage(p)); message("  plan failed: ", conditionMessage(p)); return(list(id = g_plan$id[i], error = conditionMessage(p))) }
     t1 = Sys.time()
     gg = gather(con, p, MODEL_PROFILE, key)   # the app's search: embed, rank, rerank
-    h = planned_hits(con, gg, g_plan$doc_id[i], al)
+    h = planned_hits(db, gg, g_plan$doc_id[i], al)
     if (i %% 10 == 0) message(sprintf("  %d/%d planned", i, nrow(g_plan)))
     list(id = g_plan$id[i], plan = p, gathered = gg, rank = h$rank, formula_hit = h$formula_hit, usd = attr(p, "usage")$usd,
          usd_search = gg$retrieval$usd,
@@ -279,7 +282,7 @@ main_answers <- function() {
     if (is.null(P[[i]]$plan)) return(tibble(id = i, error = "no plan"))
     res = tryCatch(ask(row$question, MODEL_PROFILE, key, con, plan = P[[i]]$plan, gathered = P[[i]]$gathered), error = function(e) e)
     if (inherits(res, "error")) { stop_if_fatal(conditionMessage(res)); return(tibble(id = i, error = conditionMessage(res))) }
-    j = tryCatch(judge(m, key, con, row, res), error = function(e) e)
+    j = tryCatch(judge(m, key, db, row, res), error = function(e) e)
     if (inherits(j, "error")) j = list(verdict = NA_character_, unsupported_claims = NA_integer_, wrongly_said_missing = NA, reason = conditionMessage(j))
     message(sprintf("  answered %s (%s): %s", i, row$kind, j$verdict))
     ck = res$checks

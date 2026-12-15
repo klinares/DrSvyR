@@ -8,7 +8,7 @@
 #   an R pattern from the library's code (keyword search, no call), the checks a methodologist makes (one
 #   worker call per area, each check citing a passage given) and the searches to run.
 
-suppressPackageStartupMessages(source("app.R"))
+suppressPackageStartupMessages({ source("app.R"); library(DBI); library(duckdb) })   # app.R no longer attaches DBI and duckdb
 SKILL_DIR <- ".claude/skills"
 SKILL_MAX_LINES <- 149L   # topic skills stay under 150 lines
 SKILL_FORMULAS <- 6L
@@ -49,20 +49,21 @@ CHECKS_SCHEMA <- list(type = "object", additionalProperties = FALSE, required = 
   type = "array", items = list(type = "object", additionalProperties = FALSE, required = list("check", "passage"),
                                properties = list(check = list(type = "string"), passage = list(type = "string"))))))
 
-con <- store_connect(STORE_PATH)
+con <- store_con()                 # the searches, as the app makes them
+db <- store_connect(STORE_PATH)    # the SQL below
 # Public documents: manifest.csv lists the private ones too; their markdown file names start with private_.
 man <- utils::read.csv("data/catalog/manifest.csv", colClasses = "character", encoding = "UTF-8")
 pub <- man$id[!str_starts(basename(man$markdown), "private_")]
 private_ids <- setdiff(man$id, pub)
 vocab <- read_vocab() |> filter(facet == "topic")
 stopifnot("an area names a topic the vocabulary does not have" = all(unlist(SKILL_AREAS) %in% vocab$value))
-topic_of <- dbGetQuery(con, "SELECT passage_id, value FROM passage_tags WHERE facet = 'topic'")
-Fm <- dbGetQuery(con, "SELECT formula_id, group_id, doc_id, passage_id, name, latex, symbols, role, general FROM formulas") |>
+topic_of <- dbGetQuery(db, "SELECT passage_id, value FROM passage_tags WHERE facet = 'topic'")
+Fm <- dbGetQuery(db, "SELECT formula_id, group_id, doc_id, passage_id, name, latex, symbols, role, general FROM formulas") |>
   filter(doc_id %in% pub)
 best <- Fm |> group_by(group_id) |> mutate(docs = n_distinct(doc_id)) |> ungroup() |> arrange(formula_id) |>
   distinct(group_id, .keep_all = TRUE) |>
   filter(coalesce(general, FALSE), role != "other", nzchar(coalesce(name, "")), nzchar(coalesce(symbols, "")), docs >= SKILL_MIN_DOCS)
-r_code <- dbGetQuery(con, "SELECT code_id FROM code WHERE language = 'r' AND usable AND runnable")$code_id
+r_code <- dbGetQuery(db, "SELECT code_id FROM code WHERE language = 'r' AND usable AND runnable")$code_id
 worker <- profile_model(MODEL_PROFILE, "worker")
 key <- profile_key()
 calls <- 0L
@@ -127,8 +128,8 @@ topic_skill <- function(name, tp) {
               c(head, "## Key formulas", "", unlist(blocks[fit]), tail))
 }
 
-counts <- c(docs = length(pub), passages = sum(dbGetQuery(con, "SELECT doc_id FROM passages")$doc_id %in% pub),
-            formulas = nrow(Fm), code = sum(dbGetQuery(con, "SELECT doc_id FROM code WHERE usable")$doc_id %in% pub))
+counts <- c(docs = length(pub), passages = sum(dbGetQuery(db, "SELECT doc_id FROM passages")$doc_id %in% pub),
+            formulas = nrow(Fm), code = sum(dbGetQuery(db, "SELECT doc_id FROM code WHERE usable")$doc_id %in% pub))
 made <- bind_rows(
   write_skill("survey-library", paste("Search the SurvAI survey methodology library from a shell (build/ask.R search or ask) and cite",
                                       "its passages. Use before answering any survey sampling, weighting, variance, nonresponse or",
@@ -138,7 +139,7 @@ made <- bind_rows(
                                             "SurvAI's adviser follows (citations, formulas, R code in survey/srvyr, advice headings)."),
               fill("build/skills/survey-methodologist.md", c(answer = read_reflex("answer.md"), advise = read_reflex("advise.md")))),
   imap(SKILL_AREAS, function(tp, name) topic_skill(name, tp)) |> list_rbind())
-dbDisconnect(con, shutdown = TRUE)
+dbDisconnect(db, shutdown = TRUE)
 leaks <- keep(list.files(SKILL_DIR, "SKILL[.]md$", recursive = TRUE, full.names = TRUE), function(f)
   any(str_detect(paste(readLines(f, encoding = "UTF-8"), collapse = "\n"), fixed(paste0(private_ids, "#")))))
 if (length(leaks)) { unlink(leaks); stop("A private document reached these skills, now deleted: ", paste(leaks, collapse = ", "), call. = FALSE) }

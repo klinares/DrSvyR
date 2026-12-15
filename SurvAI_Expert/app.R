@@ -3,7 +3,8 @@
 #   Run:     shiny::runApp("SurvAI_Expert")
 #   Console: setwd("SurvAI_Expert"); source("app.R"); ask("How do I compute a design effect for a cluster sample?")
 #            ask("Only 12% answered our web survey. Can I use it?", mode = "advice")
-#   The store is data/store/survai.duckdb, built by build/store.R. README.md says how to set it up.
+#   The store is data/store/survai.duckdb, built by build/store.R, and its export data/store/mem/full/ (build/store.R
+#   export), which is all the app reads. README.md says how to set it up.
 #
 # On the DrSvyR engine (template/): three pages, Start here, Ask and Methodology, with the chat docked
 #   on the right. The chat interviews the analyst and fills the fields of APP_FIELDS
@@ -113,7 +114,8 @@ CALLS_WINDOW_HOURS <- 4
 # Model calls all sessions of this server may make in one day (UTC); NA for no limit.
 CALLS_PER_DAY <- NA_integer_
 
-STORE_PATH <- "data/store/survai.duckdb"
+STORE_PATH <- "data/store/survai.duckdb"     # the build and test scripts only: the app never opens it
+MEMORY_DIR <- "data/store/mem/full"          # what the app reads: build/store.R export
 VOCAB_CSV <- "data/catalog/vocabulary.csv"
 PIPELINE_DIR <- "www/pipeline"
 
@@ -131,6 +133,7 @@ if (PUBLIC) {
   APP_CLASSIFICATION <- ""
   APP_LOGO <- ""
   STORE_PATH <- "data/store/survai_public.duckdb"
+  MEMORY_DIR <- "data/store/mem/public"
   CALLS_PER_WINDOW <- 30L        # 10 questions per visitor session in CALLS_WINDOW_HOURS
   CALLS_PER_DAY <- 600L          # about 200 questions a day for everyone together
 }
@@ -148,8 +151,6 @@ library(dplyr)
 library(purrr)
 library(stringr)
 library(tibble)
-library(DBI)
-library(duckdb)
 
 # Called as pkg::fn() in R/ and never attached; a missing one stops here, by name.
 APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "rlang", "S7", "shinychat", "tidyr",
@@ -186,7 +187,7 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE,
               APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
-              VOCAB_CSV = VOCAB_CSV, PIPELINE_DIR = PIPELINE_DIR, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
+              MEMORY_DIR = MEMORY_DIR, VOCAB_CSV = VOCAB_CSV, PIPELINE_DIR = PIPELINE_DIR, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
               RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK, CALLS_PER_DAY = CALLS_PER_DAY, PUBLIC = PUBLIC,
               SERVER_KEY = SERVER_KEY, VOICE_REFLEX = VOICE_REFLEX), envir = globalenv())
 
@@ -203,17 +204,12 @@ local({
 # ---- 4. process settings ----------------------------------------------------
 
 options(bitmapType = "cairo", ellmer_timeout_s = LLM_TIMEOUT_S)
-# A host that gets the store gzipped (the GitHub deploy repo for Connect Cloud) unpacks it at startup.
-if (!file.exists(STORE_PATH) && file.exists(paste0(STORE_PATH, ".gz"))) {
-  STORE_PATH <- unpack_store(paste0(STORE_PATH, ".gz"))
-  assign("STORE_PATH", STORE_PATH, envir = globalenv())
-}
-if (!file.exists(STORE_PATH)) stop("The store ", STORE_PATH, " is missing: run build/store.R", if (PUBLIC) " public", " first.", call. = FALSE)
+# The store is loaded here, once for the whole process, and every session shares it (store_con(),
+#   R/pipeline.R). It stops with a plain message when the export is missing.
+invisible(store_con())
 if (PUBLIC) local({
-  con = store_connect(STORE_PATH)
-  on.exit(dbDisconnect(con))
-  n = length(store_private_docs(con))
-  if (n) stop("The public store ", STORE_PATH, " holds ", n, " private document(s): rebuild it with build/store.R public.", call. = FALSE)
+  n = length(store_private_docs(store_con()))
+  if (n) stop("The public store ", MEMORY_DIR, " holds ", n, " private document(s): rebuild it with build/store.R public export.", call. = FALSE)
 })
 
 
@@ -239,9 +235,9 @@ ui <- app_shell(
 # ---- 6. server --------------------------------------------------------------
 
 server <- function(input, output, session) {
-  # The store, opened read only once per session.
-  con <- store_connect(STORE_PATH)
-  session$onSessionEnded(function() { dbDisconnect(con); forget_calls(session$token) })
+  # The store is the one loaded at startup, shared by every session.
+  con <- store_con()
+  session$onSessionEnded(function() forget_calls(session$token))
   state <- new_state()
   mod_key_server("key", state, check = survai_key_check, server_key = SERVER_KEY)
   mod_fields_server("fields", state, APP_FIELDS)

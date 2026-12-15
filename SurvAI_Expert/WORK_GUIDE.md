@@ -22,8 +22,9 @@ An answer is made in five stages:
 
 1. **Plan** (1 call, worker model): reads the question, writes search strings and tags, and decides
    whether it is a lookup or a request for advice.
-2. **Hybrid search** (no chat call; 1 embedding request): BM25 keyword search in SQL and cosine
-   similarity over the stored embeddings, fused by reciprocal rank (`R/retrieve.R`).
+2. **Hybrid search** (no chat call; 1 embedding request): BM25 keyword search and cosine
+   similarity over the stored embeddings, both computed in R from the store's export held in memory,
+   fused by reciprocal rank (`R/retrieve.R`, `R/memory.R`).
 3. **Rerank** (1 call, worker model): the worker reads the top 40 passages and names the best 12; its
    order is fused with the search order. If the call fails, the search order stands.
 4. **Answer** (1 call, adviser model): written from the passages, formulas and code found, with
@@ -57,8 +58,14 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 - **Files, not folders.** Kevin uploads files one by one. The library is in two flat folders so that
   this works; never ask him to carry a folder tree.
 - **Linux build machine, Linux Connect.** The store (`data/store/survai.duckdb`) is built on the build
-  machine from the text and never copied between machines. No DuckDB extension is ever installed or
-  loaded (`allow_extensions = FALSE`); vector search uses `array_cosine_similarity`, which is built in.
+  machine from the text and never copied between machines. The build also writes its export, the folder
+  `data/store/mem/full/`, and the app reads only that folder. **DuckDB is needed on the build machine
+  only and never on Connect:** the app attaches neither `duckdb` nor `DBI`. The vectors must come from
+  the embedding model the work profile uses, so the store is still built on the work build machine.
+  No DuckDB extension is ever installed or loaded (`allow_extensions = FALSE`); the build's vector check
+  uses `array_cosine_similarity`, which is built in.
+- **Memory.** The app loads the export once per R process, in about 2 seconds, and all of that
+  process's sessions share it. The full store takes about 540 MB per R process.
 - **Private files.** Names starting with `private_` are the private side. They are never uploaded to a
   public place and never committed to the public repository (DrSvyR). They reach work through the
   private repository; the inbox commits new ones there (section 7).
@@ -82,9 +89,10 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 | --- | --- |
 | `app.R` | Settings (section 1: profiles, limits, classification), package checks, layout, server |
 | `R/_disable_autoload.R` | Empty; stops Shiny loading `R/` twice. Keep it |
-| `R/retrieve.R` | The search: `search_library()`, `store_connect()`, `library_counts()`; BM25, vectors, fusion, rerank |
+| `R/retrieve.R` | The search: `search_library()`, `store_connect()` (the build and tests only), `library_counts()`; BM25, vectors, fusion, rerank. It answers from a DuckDB connection or from a memory store |
+| `R/memory.R` | The memory store: `memory_store(dir)` loads an export folder; the BM25 and vector search in R, the same answers as DuckDB. The app uses only this |
 | `R/embed.R` | Embeddings through `httr2`: `embed_texts()`, `query_embedder()` |
-| `R/pipeline.R` | Model calls through ellmer; plan, gather, answer, `ask()` |
+| `R/pipeline.R` | Model calls through ellmer; plan, gather, answer, `ask()`; `store_con()` loads the export once per process |
 | `R/render.R` | Answer check and rendering (markdown, KaTeX) |
 | `R/report_reader.R` | The Report reader |
 | `R/fields_survai.R` | The fields (the question, the survey, the data's columns), the Start here text, what the chat is given (`tool_facts()`) |
@@ -106,9 +114,10 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 | `data/catalog/passages.csv`, `formulas.csv`, `code.csv`, `furniture.csv` | Passages with labels, formulas with symbols, code blocks, repeated page furniture |
 | `data/catalog/vocabulary.csv` | The label vocabulary: topics, error sources, roles |
 | `data/catalog/receipt.csv` | Row counts and checksums the store build compares against |
-| `data/store/survai.duckdb` | The store, built on the build machine (not in git) |
+| `data/store/survai.duckdb` | The store, built on the build machine (not in git). Needed by the build and the tests, never by the app |
+| `data/store/mem/full/` | The export of the store: `.rds` tables, raw float vector files, `meta.rds`. What the app reads and what is deployed (not in git; holds the private documents). `data/store/mem/public/` is the same for the public store |
 | `data/build/` | Caches: embeddings, converted pages, waiting private originals (not in git) |
-| `build/store.R` | Builds the store and its embeddings |
+| `build/store.R` | Builds the store and its embeddings, then writes the export. `build/store.R export` writes only the export of a store already built |
 | `build/inbox.R` | Adds files from `inbox/`: convert, catalog, label, manifest, store |
 | `build/ask.R` | The library from a shell: `search` and `ask` |
 | `build/skills.R` | Writes the skills bank in `.claude/skills/` |
@@ -116,8 +125,10 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 | `build/home/` | Home only (full-library conversion, `D:/` paths). Delete at work (step 11) |
 | `.claude/skills/*/SKILL.md` | The skills bank Claude Code loads (section 9) |
 | `inbox/` | Files waiting to be added; finished public files move to `inbox/done/` |
-| `tests/check_env.R` | Machine check: packages, V8, poppler, DuckDB |
+| `tests/check_env.R` | Machine check: packages, V8, poppler, DuckDB, the export. `tests/check_env.R app` checks only what the deployed app needs (no DuckDB) |
 | `tests/smoke.R` | No-call tests of the app, search and rendering; runs the contract test and compares the reference |
+| `tests/parity.R` | Compares the search on the memory store with the search on DuckDB, the reference. `vectors` and `save` make embedding calls: never run them without asking |
+| `tests/no_duckdb.R` | The app starts and answers in a library with neither DBI nor duckdb, under both profiles (no call, no key) |
 | `tests/reference.R`, `tests/reference_requests.rds` | Every request R assembles and what the search returns, saved before the engine; the smoke test rebuilds it and compares |
 | `tests/live_check.R` | Home only: the chat and one question with real calls, 12 or 8 at most (`LIVE_DRY=1` checks it with no call) |
 | `tests/eval.R` | Retrieval comparison (`compare`), accuracy (`answers`), advice (`advice`) |
@@ -155,7 +166,9 @@ the private side is absent. *Pass:* no missing file, or only `private_*` ones an
 
 **2. Environment check.** `Rscript --no-init-file tests/check_env.R`. It checks the packages, ellmer
 0.4.2 or later, KaTeX through V8, poppler for pdftools (optional: without it PDFs are skipped by the
-inbox and the Report reader), DuckDB with extensions off and `array_cosine_similarity`. Do not install
+inbox and the Report reader), DuckDB with extensions off and `array_cosine_similarity`, and whether the
+export exists, loads and is not older than the store (it will not exist before step 4). `tests/check_env.R app`
+checks only what the deployed app needs, with no DuckDB, KaTeX and the export. Do not install
 system libraries yourself; tell Kevin what is missing. *Pass:* the last line is "Environment ready."
 
 **3. Fill the work profile.** In `app.R`, section 1, `MODEL_PROFILES$work`: `base_url` (ending before
@@ -169,9 +182,12 @@ Kevin sets `SURVAI_PROFILE=work` and the key variable (`SURVAI_WORK_API_KEY`) in
 
 **4. Build the store with embeddings.** `Rscript --no-init-file build/store.R`. The keyword store is
 built first with no network; then every passage, formula group and code block is embedded and cached in
-`data/build/embed_cache/`, so an interrupted run carries on where it stopped. *Pass:* it ends
+`data/build/embed_cache/`, so an interrupted run carries on where it stopped. At its end it writes the
+export the app reads, `data/store/mem/full/`. To write only the export from a store already built, run
+`Rscript --no-init-file build/store.R export` (no build, no model call). *Pass:* it ends
 "Receipt: identical" (without the private side the `practools` and private `added` rows are missing,
-which is expected) and reports the vectors stored with the work embedding model.
+which is expected), reports the vectors stored with the work embedding model, and prints the
+"Export data/store/mem/full" line.
 
 **5. Smoke and search tests.** `Rscript --no-init-file tests/smoke.R`, then
 `Rscript --no-init-file build/ask.R search "design effect of cluster sampling"` and
@@ -200,9 +216,11 @@ with "Your survey" filled in, looks up a formula, and gives the Report reader on
 
 **10. Deploy.** `rsconnect::deployApp(appDir = ".", appFiles = c("app.R", list.files("R", full.names =
 TRUE), list.files("www", recursive = TRUE, full.names = TRUE), list.files("data/markdown", full.names =
-TRUE), list.files("data/catalog", full.names = TRUE), "data/store/survai.duckdb"), appName =
-"SurvAI_Expert")`. Listing the files keeps `build/`, `tests/`, `inbox/`, `data/build/` and the guides
-out (there is no `.rscignore`). *Pass:* the deployed app starts and answers one question.
+TRUE), list.files("data/catalog", full.names = TRUE), list.files("data/store/mem/full", full.names =
+TRUE)), appName = "SurvAI_Expert")`. Listing the files keeps `build/`, `tests/`, `inbox/`,
+`data/build/`, the DuckDB store and the guides out (there is no `.rscignore`). Connect needs neither
+`duckdb` nor `DBI`. Redeploy after every rebuild of the store: the export is part of the bundle.
+*Pass:* the deployed app starts and answers one question.
 
 **11. Clean-up.** Delete `build/home/` if it was uploaded. Delete the `test` and `public` entries of `MODEL_PROFILES` (`public` is the hosted copy on the open web, README "Deploy"; also `build/public_bundle.R` and `build/Dockerfile.public`)
 in `app.R`. Delete `tests/eval_report_test.md`. Then confirm nothing home-specific is left:
@@ -285,7 +303,7 @@ formulas, R patterns, checks and searches of an area.
 ## 11. What not to do
 
 - Do not run anything in `build/home/`: it names home folders and home models.
-- Do not copy or commit the store, `data/build/` or any `private_*` file.
+- Do not copy or commit the store, its export (`data/store/mem/`), `data/build/` or any `private_*` file.
 - Do not change retrieval weights, passage cutting or the store schema to fix one question; the weights
   were tuned on half of the gold questions and checked on the other half.
 - Do not let a model retype formulas; they are always inserted from the catalog.
@@ -298,6 +316,7 @@ formulas, R patterns, checks and searches of an area.
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
 | `check_env.R` FAIL on packages | Package missing | Tell Kevin which; he installs them |
+| `The store data/store/mem/full is missing` (or `has no meta.rds`, `is incomplete`) | The export was not written, or not deployed | `build/store.R export`, then redeploy with the export's files in `appFiles` |
 | `... is not filled in` | A `<placeholder>` left in the work profile | Step 3 |
 | `No key: set the variable ...` | `key_env` names an unset variable | Check `.Renviron` and `key_env` |
 | Search says "Mode: keyword" | Embedding call failed, no vectors, or vectors from another model | Read the message; rerun `build/store.R` after changing `embed` |

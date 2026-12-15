@@ -20,8 +20,14 @@ SOURCE_TEXT_CHARS <- 3000L
 
 .store <- new.env(parent = emptyenv())
 
+# The library store as the app reads it: the memory store of MEMORY_DIR (R/memory.R), loaded once per R
+#   process; every call after the first returns the same object. No database package is used.
 store_con <- function() {
-  if (is.null(.store$con) || !DBI::dbIsValid(.store$con)) .store$con = store_connect(STORE_PATH)
+  if (is.null(.store$con)) {
+    if (!file.exists(file.path(MEMORY_DIR, "meta.rds")))
+      stop("The store ", MEMORY_DIR, " is missing: run build/store.R", if (isTRUE(PUBLIC)) " public", " export first.", call. = FALSE)
+    .store$con = memory_store(MEMORY_DIR)
+  }
   .store$con
 }
 

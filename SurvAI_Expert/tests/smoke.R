@@ -14,7 +14,9 @@ html_of <- function(x) paste(as.character(if (is.list(x)) x$html else x), collap
 app <- shiny::shinyAppDir(".")   # loaded the way Connect loads it
 ok("app.R loads as a Shiny app directory", inherits(app, "shiny.appobj"))
 ok("the settings R/ reads are in the global environment",
-   all(c("APP_CLASSIFICATION", "MODEL_PROFILE", "APP_SOURCE_URL", "CALLS_PER_WINDOW", "STORE_PATH") %in% ls(globalenv())))
+   all(c("APP_CLASSIFICATION", "MODEL_PROFILE", "APP_SOURCE_URL", "CALLS_PER_WINDOW", "STORE_PATH", "MEMORY_DIR") %in% ls(globalenv())))
+ok("the app attaches neither DBI nor duckdb, and has already loaded its store once, at startup",
+   !any(c("package:DBI", "package:duckdb") %in% search()) && inherits(.store$con, "memory_store"))
 ok("profiles hold worker, adviser and embed on one endpoint; work stops with a plain message until filled in",
    all(map_lgl(MODEL_PROFILES, function(p) all(c("base_url", "key_env", "worker", "adviser", "embed") %in% names(p)))) &&
      all(map_lgl(c("worker", "adviser", "embed"), function(r) grepl("not filled in", tryCatch(profile_model("work", r), error = conditionMessage)))))
@@ -25,6 +27,8 @@ ok("the app's own code reads a key from the environment only through profile_key
            code = unlist(map(own, readLines, warn = FALSE))
            all(grepl("SURVAI_PROFILE|profile_key <-", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) &&
              identical(APP_LLM$key_var, MODEL_PROFILES[[MODEL_PROFILE]]$key_env) }))
+# The app needs neither package; the checks that run SQL, and the reference, use DuckDB, so they are attached here.
+suppressPackageStartupMessages({ library(DBI); library(duckdb) })
 con <- store_connect(STORE_PATH)
 # No calls here: keyword search and no rerank, unless a check stubs them.
 RETRIEVAL_MODE <- "keyword"
@@ -130,6 +134,63 @@ local({
      !bad$reranked && !fail$reranked && bad$calls == 1L && fail$calls == 1L && identical(bad$passages$passage_id, keyword) &&
        identical(fail$passages$passage_id, keyword) && grepl("HTTP 500", fail$rerank_note))
 })
+
+# The memory store is what the app reads (store_con(), R/pipeline.R); DuckDB stays the reference. Recorded
+#   replies only, no call. The same searches on both handles give the same lists.
+mem <- store_con()
+ok("store_con() loads the memory store once: the same object every time, the one the app loaded at startup",
+   inherits(mem, "memory_store") && identical(store_con(), mem) && identical(.store$con, mem) && identical(mem$dir, MEMORY_DIR))
+ok("the memory store answers the main search like DuckDB: the same passages, formulas and code, in the same order",
+   local({
+     a = search_library(con, "variance of the ratio estimator", mode = "keyword", rerank = FALSE)
+     b = search_library(mem, "variance of the ratio estimator", mode = "keyword", rerank = FALSE)
+     gm = gather(mem, plan)
+     identical(a$passages, b$passages) && identical(a$formulas, b$formulas) && identical(a$code, b$code) &&
+       identical(gm$sources$passage_id, g$sources$passage_id) && identical(gm$formulas$group_id, g$formulas$group_id) &&
+       identical(gm$code$code_id, g$code$code_id)
+   }))
+local({
+  both = function(reply) map(list(con, mem), function(h) suppressMessages(with_stub("call_model", stub_model(reply),
+    search_library(h, plan$queries, question = plan$question, rerank = TRUE, profile = "test", key = "k"))))
+  same = function(r) identical(r[[1]]$passages, r[[2]]$passages) && identical(r[[1]]$formulas, r[[2]]$formulas) && identical(r[[1]]$code, r[[2]]$code) &&
+    identical(r[[1]][c("reranked", "rerank_note", "calls", "usd")], r[[2]][c("reranked", "rerank_note", "calls", "usd")])
+  rec = both('{"best": ["P3", "P99", "P1", "P3"]}')
+  bad = both("no ids here")
+  fail = both(NULL)
+  ok("rerank with a recorded reply gives identical results on DuckDB and on the memory store",
+     same(rec) && all(map_lgl(rec, function(r) r$reranked && r$calls == 1L)))
+  ok("a reply that cannot be used, and a failed rerank, give identical results on both backends too",
+     same(bad) && same(fail) && !any(map_lgl(c(bad, fail), function(r) r$reranked)) && all(map_lgl(fail, function(r) grepl("HTTP 500", r$rerank_note))))
+})
+# The store the app holds is swapped for one test object at a time, and put back.
+with_store <- function(obj, code) {
+  real = .store$con
+  on.exit(assign("con", real, envir = .store))
+  assign("con", obj, envir = .store)
+  code
+}
+local({
+  guard = detect(as.list(parse("app.R", keep.source = FALSE)), function(x)
+    is.call(x) && identical(x[[1]], as.name("if")) && grepl("private document", paste(deparse(x), collapse = " "), fixed = TRUE))
+  clean = mem   # a small modified copy of the object in memory: no private document, then one
+  clean$t$docs$markdown = paste0("public_", basename(clean$t$docs$markdown))
+  dirty = clean
+  dirty$t$docs$markdown[1] = "private_x.md"
+  start = function(obj) with_stub("PUBLIC", TRUE, with_store(obj, tryCatch({ eval(guard, globalenv()); "started" }, error = conditionMessage)))
+  ok("public: the start is refused when the loaded store holds a private document, and goes on when it holds none",
+     !is.null(guard) && length(store_private_docs(clean)) == 0L && length(store_private_docs(dirty)) == 1L &&
+       identical(start(clean), "started") && grepl("holds 1 private document(s)", start(dirty), fixed = TRUE) && identical(store_con(), mem))
+})
+ok("a missing store folder gives a plain message naming the command, and loads nothing",
+   local({
+     nowhere = file.path(tempdir(), "no-such-store")
+     say = function(public) with_stub("PUBLIC", public, with_stub("MEMORY_DIR", nowhere, with_store(NULL, {
+       m = tryCatch(store_con(), error = conditionMessage)
+       paste(m, is.null(.store$con))
+     })))
+     grepl("is missing: run build/store.R export first. TRUE", say(FALSE), fixed = TRUE) &&
+       grepl("is missing: run build/store.R public export first. TRUE", say(TRUE), fixed = TRUE)
+   }))
 
 ok("a formula question also gathers R code, and a pinned formula comes first", local({
   pin = search_library(con, "design effect intraclass correlation", k = c(passages = 0, formulas = 1, code = 0), rerank = FALSE)$formulas
@@ -664,13 +725,6 @@ local({
     ok("public: the per-visit limit still applies, in words for a visitor", grepl("one visit allows", call_limit_note(4L, "day-test")))
   }))
 })
-ok("public: a gzipped store is unpacked once, byte for byte", local({
-  src = tempfile(); writeBin(as.raw(sample(0:255, 5e5, replace = TRUE)), src)
-  gz = paste0(tempfile(), ".duckdb.gz"); g = gzfile(gz, "wb"); writeBin(readBin(src, "raw", 5e5), g); close(g)
-  to = tempfile(fileext = ".duckdb")
-  identical(unpack_store(gz, to), to) && identical(unname(tools::md5sum(to)), unname(tools::md5sum(src))) &&
-    identical(unpack_store(gz, to), to)
-}))
 ok("public: answers add Kevin's voice and its AI rules last; other profiles have no voice",
    grepl("first person as Kevin", answer_reflex(plan, "voice.md"), fixed = TRUE) && grepl("not Kevin himself", answer_reflex(plan_a, "voice.md")) &&
      !grepl("Kevin", answer_reflex(plan)))

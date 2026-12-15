@@ -9,7 +9,7 @@
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 2L || !args[1] %in% c("search", "ask")) stop('Usage: Rscript --no-init-file build/ask.R search|ask "<text>"', call. = FALSE)
 suppressPackageStartupMessages(source("app.R"))
-con <- store_connect(STORE_PATH)
+con <- store_con()   # the memory store, as the app reads it
 text <- paste(args[-1], collapse = " ")
 
 if (args[1] == "search") {
@@ -44,4 +44,3 @@ if (args[1] == "ask") {
     sprintf("\nChecks: %d of %d sentences uncited; citations valid: %s; code parses: %s; functions not found: %s",
             ck$uncited, ck$units, ck$cites_valid, ck$code_parses, if (length(ck$unverified)) paste(ck$unverified, collapse = ", ") else "none")))
 }
-dbDisconnect(con, shutdown = TRUE)

@@ -24,7 +24,7 @@ Quick reference, from inside `SurvAI_Expert/`:
 
 ```
 Rscript --no-init-file tests/check_env.R           # is the machine ready?
-Rscript --no-init-file build/store.R               # build the store and its embeddings
+Rscript --no-init-file build/store.R               # build the store and its embeddings, then its export (what the app reads)
 Rscript --no-init-file tests/smoke.R               # no-call tests, the contract and the reference
 SURVAI_PROFILE=test Rscript --no-init-file tests/live_check.R   # home only: live chat and one question, 12 calls at most
 Rscript --no-init-file build/ask.R search "..."    # search the library, no chat call
@@ -50,8 +50,9 @@ The public copy is embedded in the chat panel on klinares.github.io (`SURVAI_URL
   `openai/text-embedding-3-large` at 1536 dimensions, the model the store was built with.
 - **Key:** the server's `OPENROUTER_API_KEY`, set as a secret of the host. Visitors never paste a key,
   and the page, the logs and the error messages never show it.
-- **Private sources:** the app opens `data/store/survai_public.duckdb`, a separate store built without
-  any `private_` document. It refuses to start if that store holds one.
+- **Private sources:** the app loads `data/store/mem/public/`, the export of a separate store built
+  without any `private_` document. It refuses to start if that export holds one. The app needs neither
+  `duckdb` nor `DBI`.
 - **Voice:** answers are written in Kevin's first person (`www/pipeline/voice.md`); the docked chat
   interviews and explains, as an AI assistant, never as Kevin. The "AI assistant… it can be wrong"
   label is the banner above every page and stays in view as the page scrolls. There is no
@@ -76,15 +77,17 @@ deploy repository. Docs checked 2026-12-10:
 - **Why a deploy repository:** the free plan publishes from public GitHub repositories, with a
   `manifest.json` from `rsconnect::writeManifest()`. DrSvyR is not the right source: it holds the
   `private_` side locally and much more than the app needs.
-- **Why the store is gzipped:** GitHub refuses files over 100 MB, and the store is 135 MB. Connect
-  Cloud's docs never mention Git LFS, so LFS is not relied on. Gzipped, the store is 64 MB. At startup
-  `app.R` unpacks `data/store/survai_public.duckdb.gz` into R's temporary folder, which takes about
-  2 s; this was tested byte for byte.
+- **Why no DuckDB file:** GitHub refuses files over 100 MB, and the public DuckDB store is 135 MB.
+  Connect Cloud's docs never mention Git LFS, so LFS is not relied on. The app reads the export folder
+  `data/store/mem/public/` instead: 23 files, 101 MB, the largest 54 MB (GitHub warns above 50 MB and
+  refuses above 100 MB; `build/public_bundle.R` stops on a file over 100 MB). The app loads it once per R
+  process, in about 2 s, and all of that process's sessions share it.
 - **R and system:** Connect Cloud runs R 4.0.0 to 4.6.0 on Ubuntu 22.04, so `build/public_bundle.R`
   writes R 4.6.0 into the manifest. Its image has poppler (for pdftools) and libnode (for V8).
 - **Free plan:** content is public, and that cannot be changed. Uploads are capped at 1 GiB, a cap
   that does not apply to GitHub publishing. The runtime disk is 24 GiB. The docs give no
-  memory figure for the free plan; the app needs well under 1 GB.
+  memory figure for the free plan; the app needs about 490 MB per R process (the public store; the full
+  store, at work, takes about 540 MB).
 - **Secrets:** variables are set under Advanced settings when publishing, or under content settings →
   Secrets later. They are encrypted and read with `Sys.getenv()`. `SURVAI_PROFILE=public` is set the
   same way: without it the app looks for the full store and stops with a plain message.
@@ -98,13 +101,16 @@ deploy repository. Docs checked 2026-12-10:
 
 ### Steps (you do these: the account, the repository, the push and the publish)
 
-**1. Build the public store and test** (no embedding calls: every vector comes from
+**1. Build the public store and its export, and test** (no embedding calls: every vector comes from
 `data/build/embed_cache/`):
 
 ```
-SURVAI_PROFILE=public Rscript --no-init-file build/store.R public    # data/store/survai_public.duckdb
+SURVAI_PROFILE=public Rscript --no-init-file build/store.R public    # data/store/survai_public.duckdb, then data/store/mem/public/
 Rscript --no-init-file tests/smoke.R                                 # ends "All checks passed."
 ```
+
+To write only the export from a public store already built:
+`SURVAI_PROFILE=public Rscript --no-init-file build/store.R public export`.
 
 **2. Create the deploy repository.** On GitHub, create a new **public**, empty repository, for example
 `klinares/survai-public`, with no README. Clone it next to DrSvyR:
@@ -117,9 +123,12 @@ Rscript --no-init-file build/public_bundle.R D:/repos/survai-public
 ```
 
 It copies only what the app reads at run time: `app.R`, `R/`, `www/`,
-`data/catalog/vocabulary.csv` and the store gzipped. It also writes `manifest.json`, a `.gitignore`
-that keeps `.Renviron` and the plain store out, `Dockerfile` and `README.md` (both unused by Connect
-Cloud). No markdown, no other catalog file, no full store and no `private_` file goes in.
+`data/catalog/vocabulary.csv` and the export folder `data/store/mem/public/`. It stops, staging
+nothing, if that export is missing, older than the public DuckDB store, not marked public, or holds a
+private document. It also writes `manifest.json` (and stops if it lists `DBI` or `duckdb`), a
+`.gitignore` that keeps `.Renviron` and any DuckDB file out, `Dockerfile` and `README.md` (both unused
+by Connect Cloud). No markdown, no other catalog file, no full export, no DuckDB file and no `private_`
+file goes in.
 
 **4. Commit and push the deploy repository.** First check `git status` there: no `.Renviron`, no
 `private_` file.
@@ -132,7 +141,7 @@ Cloud). No markdown, no other catalog file, no full store and no `private_` file
 4. Open **Advanced settings** and click **Add variable** twice:
    - `OPENROUTER_API_KEY`: your OpenRouter key.
    - `SURVAI_PROFILE`: `public`.
-5. Click **Publish**. The first build installs about 70 packages and takes several minutes.
+5. Click **Publish**. The first build installs about 64 packages and takes several minutes.
 6. Then, in the content's settings, optionally set a custom name (for example `survai`) for a readable
    URL, and leave auto-publish on push on.
 
@@ -151,7 +160,7 @@ the app restarts; the key limit does not.
 
 ### Other hosts
 
-The same staged folder works elsewhere; the app unpacks the gzipped store anywhere. For a Hugging
+The same staged folder works elsewhere; the app reads its export folder anywhere. For a Hugging
 Face Docker Space, add the secret `OPENROUTER_API_KEY` in the Space settings and upload the folder;
 `Dockerfile` (rocker/r-ver, port 7860) sets `SURVAI_PROFILE=public`. Embed it with the direct
 `https://<user>-<space>.hf.space` URL. For shinyapps.io, which takes no secrets at deploy time, stage
