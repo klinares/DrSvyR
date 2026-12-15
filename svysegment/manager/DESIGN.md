@@ -4,6 +4,9 @@ Version 0.1, 2026-12-08. Written in the Claude project (the manager); built by C
 phase at a time. Each phase ends with a report in `svysegment/manager/` that the manager reviews
 before the next phase starts.
 
+The phase prompts, answers and reports, HANDOVER.md and QUEUE.md were removed on 2026-12-14. Read
+any of them with `git show 8858cee:svysegment/manager/<file>`.
+
 ## 1. What changes and what does not
 
 svysegment is a working app. This is not a rebuild. Three things change:
