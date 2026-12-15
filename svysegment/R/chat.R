@@ -73,6 +73,12 @@ CHAT_FORMAT <- paste(
   "  For the analyst's own words, set only the words that answer the question; leave out words such as again, yes or correct.",
   "LEAD THE INTERVIEW",
   "  You are the expert; the analyst should not have to drive. When FIELDS or FACTS let you work out a value (from the file's name, its labels, the columns, or what the analyst said), propose it with a set reply and say why in one sentence, rather than asking an open question. Ask only for what you cannot work out, one short question at a time, offering your best guess for the analyst to confirm.",
+  "  Conduct it as a trained survey interviewer does: one question per turn, worded so a plain yes or no answers it; a short acknowledgement, never a restatement of what was just said; read back only a value the analyst should check.",
+  "  A yes, ok, sure or go ahead answers your last question or R's: act on it at once. An answer that answers it in other words (keep going, these work for me) is a yes too.",
+  "  When an answer in the analyst's own words is too vague to use (it does not say which group, which direction or compared with what), probe once with a neutral question that suggests no answer, then take what they say.",
+  "  Do not say how, where or when to approve: R's note under your reply says it. Do not repeat what R's note says.",
+  "  Where a reflex sends the analyst to a button on a card (to confirm a value, or to fit or run a step), it means the one Approve under R's summary in this chat: never name any other button or say on its card; leave that sentence out, since R's note says where Approve is, and keep the rest of the reflex (the alternative to rule out).",
+  "  An answer to the question in R's note on your last reply (shown in LAST as R's note) answers that question: a yes there is a yes to it.",
   '- {"type": "explain", "text": "..."}: a few sentences about the open card, from FACTS only.',
   '- {"type": "point", "text": "...", "card": "<card id>"}: send the analyst to a card.',
   '- {"type": "draft", "text": "...", "target": "<what it is for>", "value": "..."}: prose for the analyst to accept or edit.',
@@ -116,7 +122,7 @@ fields_block <- function(fields, state) {
                                      " waits for ", gate, ": ", format_value(s$value)),
                          confirmed = paste0(if (field_stale(f, state)) "stale, was " else "applied: ", format_value(s$value))),
            if (length(ch)) paste0(" | allowed values: ", paste(ch, collapse = ", ")),
-           if (field_verbatim(f)) " | the analyst's own words: set exactly what they typed",
+           if (field_verbatim(f)) " | the analyst's own words: set what they typed, leaving out filler, or your question's words when they answered it with a plain yes",
            if (!is.null(f$unknown)) paste0(" | accepts not known as: ", f$unknown)
            else " | cannot go on without an answer",
            if (field_own_box(f)) " | pasted in its box on the page: point to it",
@@ -134,13 +140,13 @@ fields_block <- function(fields, state) {
                             ". Ask for these, one at a time; do not tell the analyst to approve yet.")
       else "not yet: R will show its summary next."
     })
-  nx = field_next(fields, state)
+  nx = field_ask_next(fields, state)
   paste(c(purrr::map_chr(fields, one), "",
           purrr::map_chr(stages, approval),
           if (!is.null(state$change_pending))
             "CHANGE: the analyst pressed Change something; this message says which value to change. Ask for its new value, or set it from what they said, and leave every other field as it is.",
-          if (is.null(nx)) "NEXT FIELD: none; every required field is applied."
-          else paste0("NEXT FIELD: ", nx$id, " (ask: ", nx$ask, ")")), collapse = "\n")
+          if (is.null(nx)) (if (is.null(field_next(fields, state))) "NEXT FIELD: none; every required field is applied." else "NEXT FIELD: none until the analyst approves R's summary of the step in hand; do not ask about a later step.")
+          else paste0("NEXT FIELD: ", nx$id, " (ask: ", field_ask(nx, state), ")")), collapse = "\n")
 }
 
 # Four delimited blocks. Labels, typed context and the message are untrusted
@@ -389,8 +395,8 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
     observeEvent(state$chat_placeholder, shinychat::update_chat_user_input("chat", placeholder = state$chat_placeholder, session = session))
     # The chat opens the conversation itself, with the first field's question.
     observeEvent(TRUE, once = TRUE, {
-      nx = field_next(fields, state)
-      if (!is.null(nx)) say("chat", nx$ask)
+      nx = field_ask_next(fields, state)
+      if (!is.null(nx)) say("chat", field_ask(nx, state))
     })
     # When the analyst fills a box on the page (an own_box field), R says what it read and
     #   asks the next question at once, with no model call, so the interview goes on.
@@ -405,9 +411,9 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
                             !identical(field_slot(state, id)$by, "chat"))
       if (!length(given)) return()
       f = field_by_id(fields, utils::tail(given, 1L))
-      nx = field_next(fields, state)
+      nx = field_ask_next(fields, state)
       r_tell(c(paste0("R has ", f$label, ": ", approval_show(f, v[[f$id]]), "."),
-               if (!is.null(nx)) nx$ask))
+               if (!is.null(nx)) field_ask(nx, state)))
     })
     observeEvent(input$chat_user_input, {
       msg = trimws(input$chat_user_input %||% "")
@@ -428,14 +434,18 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         if (!is.null(mine)) return(if (length(unlist(mine$text)) || length(mine$suggestions)) tell(mine) else invisible())
       }
       if (needs_key && !isTRUE(state$key_ok)) {
-        nx = field_next(fields, state)
+        nx = field_ask_next(fields, state)
         return(say("chat", paste(CHAT_NEEDS_KEY_HAND,
-                                 if (!is.null(nx)) paste("Next:", nx$ask) else "")))
+                                 if (!is.null(nx)) paste("Next:", field_ask(nx, state)) else "")))
       }
       # LAST: the messages since the last start over (state$chat_from).
       log_all = state$chat_log
       log = utils::tail(log_all[seq_along(log_all) >= (state$chat_from %||% 1L)], 2L * max_exchanges + 1L)
-      last = paste(purrr::map_chr(log[-length(log)], function(m) paste0(m$who, ": ", m$text)), collapse = "\n")
+      #   R's note under a chat reply ("Applied to ... Next: ...?") is part of what the analyst
+      #   answers, so it goes with that reply.
+      last = paste(purrr::map_chr(log[-length(log)], function(m)
+        paste0(m$who, ": ", m$text, if (identical(m$who, "chat") && length(m$note) && nzchar(m$note[1])) paste0(" [R's note: ", m$note[1], "]"))),
+        collapse = "\n")
       ftxt = fields_block(fields, state)
       state$change_pending <- NULL
       ftext = facts(state)
@@ -461,8 +471,8 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         extra = chat_also(rep$also, fields, state)
         if (length(extra)) note = paste(note, paste0("Also applied: ", paste(extra, collapse = "; "), "."))
         # The interview goes on: when the reply asks nothing, R adds the next question.
-        nx = if (!length(p) && is.null(attr(p, "note"))) field_next(fields, state)
-        if (!is.null(nx) && !grepl("?", rep$text, fixed = TRUE)) note = paste(note, "Next:", nx$ask)
+        nx = if (!length(p) && is.null(attr(p, "note"))) field_ask_next(fields, state)
+        if (!is.null(nx) && !grepl("?", rep$text, fixed = TRUE)) note = paste(note, "Next:", field_ask(nx, state))
         return(say("chat", rep$text, note, "set"))
       }
       if (identical(rep$type, "point")) state$open_card <- as.character(rep$card)[1]
@@ -512,9 +522,9 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       if (!is.null(strip_stage())) return(r_tell(APPROVE_IS_BUTTON))
       b = blocked()
       if (is.null(b)) return(r_tell(APPROVE_NOTHING))
-      nx = field_next(fields, state)
+      nx = field_ask_next(fields, state)
       r_tell(c(paste0(APPROVE_NOT_YET, ": ", paste(b$missing, collapse = "; "), "."),
-               if (!is.null(nx)) paste("Next:", nx$ask)))
+               if (!is.null(nx)) paste("Next:", field_ask(nx, state))))
     }
     observe(tryCatch(post_summaries(), error = function(e)
       r_tell(paste0(CHAT_R_ERROR, strsplit(conditionMessage(e), "\n")[[1]][1] %||% ""))))
@@ -558,8 +568,8 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       #   ends the approval. A step that failed keeps nothing.
       if (!failed) approval_keep(state, fields, st)
       line = paste(as.character(unlist(line)), collapse = " ")
-      nx = field_next(fields, state)
-      r_tell(list(if (nzchar(line)) line else APPROVED_LINE, if (!is.null(nx)) nx$ask))
+      nx = field_ask_next(fields, state)
+      r_tell(list(if (nzchar(line)) line else APPROVED_LINE, if (!is.null(nx)) field_ask(nx, state)))
     })
     observeEvent(input$change, {
       st = strip_stage() %||% fields_stages(fields)[1]
@@ -577,8 +587,8 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       state$restart_asked <- FALSE
       state$change_pending <- NULL
       fields_restart(state, fields)
-      nx = field_next(fields, state)
-      r_tell(list(RESTARTED, if (!is.null(nx)) nx$ask))
+      nx = field_ask_next(fields, state)
+      r_tell(list(RESTARTED, if (!is.null(nx)) field_ask(nx, state)))
     })
   })
 }

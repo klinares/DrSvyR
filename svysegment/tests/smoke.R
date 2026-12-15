@@ -816,7 +816,7 @@ shiny::testServer(server, {
 
   # The survey stage: the file, the details, the design, the battery, the counts.
   ok_set("data", demo_name)
-  purrr::walk(c("survey", "population", "topic"), function(id) ok_set(id, SEG_NOT_GIVEN))
+  purrr::walk(c("survey", "population", "topic"), function(id) ok_set(id, SEG_NOT_GIVEN)); ok_set("question", SEG_NO_QUESTION)
   ok_set("design", doc_value); ok_set("battery", bat_value); ok_set("k_range", list(from = 2L, to = 3L))
   session$flushReact()
   s0 = last_summary()
@@ -837,6 +837,13 @@ shiny::testServer(server, {
             !approval_holds(state, APP_FIELDS, "survey"), state$chat_calls %||% 0L == 0L)
   cat("T8-1. the design has its own summary and Approve, R's, with no model call; then the battery, R's check,",
       "the counts and the time estimate; nothing is configured or searched before the survey's Approve\n")
+  g1 = seg_file_guess(state)
+  stopifnot(!startsWith(demo_name, "ECU_2023") ||
+              (identical(g1$country, "Ecuador") && identical(g1$year, "2023") &&
+                 grepl("is this the LAPOP AmericasBarometer 2023 survey, in Ecuador", ask_survey(state), fixed = TRUE)),
+            grepl(APP_CLASSIFICATION, field_ask(field_by_id(APP_FIELDS, "classification"), state), fixed = TRUE),
+            identical(seg_classification(state), APP_CLASSIFICATION))
+  cat("T8-1b. R's questions offer a guess: the survey, year and country from the file's name; the office's marking\n")
 
   # Approve: the search, with Fit's calls; and nothing after it.
   press()
@@ -920,6 +927,7 @@ shiny::testServer(server, {
   # The groups: the report waits for their Approve; a recode, approved, is the domain
   #   estimate_domain() gives, and the three fields are emptied for the next one.
   ok_set("names", rlang::set_names(as.list(c("Steady voters", "Beta", "Gamma")), 1:3))
+  ok_set("classification", "UNCLASSIFIED//TEST USE")
   session$flushReact()
   stopifnot(!seg_step_ok(state, "groups"), grepl("Segment names: 1. Steady voters; 2. Beta; 3. Gamma", last_summary(), fixed = TRUE))
   press()
@@ -991,6 +999,7 @@ shiny::testServer(server, {
             grepl("Earlier results, from before you started over", dl_html, fixed = TRUE),
             grepl("Every step in it had been approved when you started over.", dl_html, fixed = TRUE),
             grepl("estratosec", dl_html, fixed = TRUE), grepl("Steady voters", dl_html, fixed = TRUE),
+            grepl("UNCLASSIFIED//TEST USE", dl_html, fixed = TRUE),
             grepl("Earlier report", drawn("workspace-download_before"), fixed = TRUE))
   cat("T8-8. after a start over each card shows what it held, marked stale, and the earlier report, marked as",
       "earlier, is a download of its own", if (is.character(dl) && length(dl) == 1L) "(read through its download)" else "(read from its file)", "\n")
@@ -999,7 +1008,7 @@ shiny::testServer(server, {
   #   search identical to the first one in T8-2 (from an empty session), and each card's
   #   stale panel goes when its own result is back.
   ok_set("data", demo_name)
-  purrr::walk(c("survey", "population", "topic"), function(id) ok_set(id, SEG_NOT_GIVEN))
+  purrr::walk(c("survey", "population", "topic"), function(id) ok_set(id, SEG_NOT_GIVEN)); ok_set("question", SEG_NO_QUESTION)
   ok_set("design", doc_value); ok_set("battery", bat_value); ok_set("k_range", list(from = 2L, to = 3L))
   session$flushReact()
   press(); session$flushReact(); press()

@@ -816,6 +816,27 @@ isolate({
   s2 = reactiveValues(chat_log = list(list(who = "chat", text = "Is this the Example Survey?"), list(who = "you", text = "No.")))
   ok("a plain yes to the chat's question makes its words the analyst's; a no does not",
      verbatim_found("the Example Survey", s) && !verbatim_found("the Example Survey", s2))
+  s3 = reactiveValues(chat_log = list(list(who = "tool", text = "Is this the Example Survey?"), list(who = "you", text = "ok")))
+  s4 = reactiveValues(chat_log = list(list(who = "you", text = "Ecuador like I already said, adults."),
+                                      list(who = "you", text = "I do not expect higher trust in towns.")))
+  ok("a yes to R's own question counts too; the analyst's words in order may leave out filler, never a negation",
+     verbatim_found("the Example Survey", s3) && verbatim_found("Ecuador, adults", s4) && !verbatim_found("adults, Ecuador", s4) &&
+       verbatim_found("higher trust in towns", s4) && !verbatim_found("I do expect higher trust", s4))
+  s5 = reactiveValues(chat_log = list(list(who = "chat", text = "Noted.", note = "Applied. Next: Shall the search fit from two to six segments?"),
+                                      list(who = "you", text = "yes")))
+  ok("a yes to the question in R's note under the chat's reply makes the note's words the analyst's",
+     verbatim_found("from two to six segments", s5))
+  s6 = reactiveValues(fields = fields_init(T8F), log = list(), chat_log = list())
+  field_set(s6, T8F, "a", "a1"); field_confirm(s6, T8F, "a")
+  ok("a later stage's question is held back while an earlier stage waits for its Approve",
+     identical(field_next(T8F, s6)$id, "b") && is.null(field_ask_next(T8F, s6)) &&
+       grepl("NEXT FIELD: none until the analyst approves", fields_block(T8F, s6), fixed = TRUE))
+  fa = list(id = "q", label = "Q", ask = function(state) state$guess, ask_plain = "Plain?")
+  ok("a field's question may be built from the state, and falls back to ask_plain when it cannot be",
+     identical(field_ask(fa, reactiveValues(guess = "Built?")), "Built?") &&
+       identical(field_ask(fa, reactiveValues(guess = NULL)), "Plain?") &&
+       identical(field_ask(list(label = "L", ask = function(state) stop("x")), NULL), "L") &&
+       !length(fields_problems(list(modifyList(T8F[[1]], list(ask = function(state) "A?"))))))
 })
 show_and_approve = function(s, st, extra = NULL) { approval_shown(s, st, approval_rows(T8F, s, st, extra)); field_approve(s, T8F, st, extra) }
 isolate({

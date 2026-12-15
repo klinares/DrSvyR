@@ -241,7 +241,7 @@ seg_before_restart <- function(state) isolate({
   time = format(Sys.time(), "%Y-%m-%d %H:%M")
   report = if (!is.null(state$scored)) tryCatch({
     dest = wise_path("output", SEG_BEFORE_FILE)
-    fs::file_copy(build_report_html(state, state$report_summary, state$report_not_answered, APP_CLASSIFICATION),
+    fs::file_copy(build_report_html(state, state$report_summary, state$report_not_answered, seg_classification(state)),
                   dest, overwrite = TRUE)
     seg_mark_report(dest, paste0(
       "Earlier results, from before you started over (", time, "). They are no longer current: the analysis was ",

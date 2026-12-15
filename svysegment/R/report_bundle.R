@@ -244,7 +244,7 @@ dl_button <- function(key, label = "Download CSV")
 
 build_report_html <- function(state, summary_text = NULL,
                               not_answered = NULL,
-                              classification = APP_CLASSIFICATION) {
+                              classification = seg_classification(state)) {
   tabs = report_tables(state)
   dw = cfg_design_words(state)
 

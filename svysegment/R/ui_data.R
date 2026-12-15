@@ -115,7 +115,7 @@ mod_setup_server <- function(id, state) {
         app_card(SEG_CARDS[["context"]],
                  if (is.null(raw)) "Waits for the survey file." else "Who was asked, about what, and what you want to know.",
                  tagList(help_box("context"),
-                         purrr::map(c(names(SURVEY_FIELDS), "question"), function(id) field_ui(fns, fld(id), state))),
+                         purrr::map(c(names(SURVEY_FIELDS), "question", "classification"), function(id) field_ui(fns, fld(id), state))),
                  # Drawn before the file is read, so the route shows what it fills; a value
                  #   given then is refused until the file is chosen.
                  if (identical(k$state, "waiting")) "open" else k$state)

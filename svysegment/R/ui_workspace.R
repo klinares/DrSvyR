@@ -528,7 +528,7 @@ mod_workspace_server <- function(id, state) {
         req(state$scored, report_ok())
         save_prose()
         path = build_report_html(state, state$report_summary, state$report_not_answered,
-                                 APP_CLASSIFICATION)
+                                 seg_classification(state))
         if (!is.null(state$before_restart$report))
           seg_mark_report(path, paste0("An earlier report, from before you started over (", state$before_restart$time,
                                        "), is a separate download beside this one: Earlier report, on the strip."))

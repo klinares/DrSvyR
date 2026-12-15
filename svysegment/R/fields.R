@@ -46,7 +46,7 @@ fields_problems <- function(fields) {
     id = as.character(f$id %||% "?")[1]
     p = c(
       paste0("lacks ", setdiff(FIELD_PARTS, names(f)), recycle0 = TRUE),
-      if (!is.null(f$ask) && !(is.character(f$ask) && nzchar(f$ask[1]))) "has an empty ask",
+      if (!is.null(f$ask) && !is.function(f$ask) && !(is.character(f$ask) && nzchar(f$ask[1]))) "has an empty ask",
       if (!is.null(f$check) && !is.function(f$check)) "has a check that is not a function",
       if (!is.null(f$gated) && !(is.logical(f$gated) && length(f$gated) == 1L && !is.na(f$gated))) "has a gated that is not TRUE or FALSE",
       if (!is.null(f$type) && !f$type %in% FIELD_TYPES) paste0("has an unknown type '", f$type, "'"),
@@ -97,6 +97,15 @@ field_value <- function(state, id) {
   if (identical(a$basis %||% now, now)) a$value
 }
 
+# A field's question: its ask, or ask(state) when the question is built from what R
+#   knows (the file's name, a variable's categories), so the interviewer can offer a guess.
+#   A function that fails or returns nothing falls back to ask_plain, then to the label.
+field_ask <- function(f, state) {
+  if (!is.function(f$ask)) return(f$ask %||% f$label)
+  a = tryCatch(as.character(unlist(f$ask(state)))[1], error = function(e) NA_character_)
+  if (is.na(a %||% NA) || !nzchar(a)) f$ask_plain %||% f$label else a
+}
+
 field_choices <- function(f, state) if (is.function(f$choices)) as.character(unlist(f$choices(state))) else character(0)
 
 field_needs_met <- function(f, state)
@@ -118,23 +127,44 @@ words_squash <- function(x) trimws(gsub("\\s+", " ", tolower(paste(x, collapse =
 
 # What the analyst has typed in the chat this session, since the last start over
 #   (state$chat_from, set by fields_restart(); from the first message when unset).
-#   A plain yes (yes, correct, right, exactly) to the chat's question makes that question's
-#   words the analyst's too: the interviewer offers its best guess and the analyst confirms it.
+#   A plain yes (yes, correct, right, exactly) to the question just before it, the chat's or
+#   R's, makes that question's words the analyst's too: the interviewer offers its best guess
+#   and the analyst confirms it.
 analyst_words <- function(state) {
   log = state$chat_log %||% list()
   since = log[seq_along(log) >= (state$chat_from %||% 1L)]
   unlist(purrr::imap(since, function(m, i) {
     if (!identical(m$who, "you")) return(NULL)
-    c(m$text, if (i > 1L && identical(since[[i - 1L]]$who, "chat") && grepl(CONFIRM_WORDS, m$text, ignore.case = TRUE, perl = TRUE))
-      since[[i - 1L]]$text)
+    c(m$text, if (i > 1L && since[[i - 1L]]$who %in% c("chat", "tool") && grepl(CONFIRM_WORDS, m$text, ignore.case = TRUE, perl = TRUE))
+      c(since[[i - 1L]]$text, since[[i - 1L]]$note))
   })) %||% character(0)
 }
-CONFIRM_WORDS <- "^\\s*(yes|yeah|yep|correct|right|that's right|that is right|exactly|confirmed|sure)\\b"
+CONFIRM_WORDS <- "^\\s*(yes|yeah|yep|ok|okay|correct|right|that's right|that is right|exactly|confirmed|sure|that is correct|that's correct)\\b"
 
-# Whether a value is found word for word in something the analyst typed.
+# Whether a value is the analyst's words: every word of it, in order, in one thing the
+#   analyst typed. Filler between them may be left out ("Ecuador like I already said,
+#   adults" gives "Ecuador, adults"), but never a word that turns the meaning round.
+VERBATIM_NEGATIONS <- "^(not|no|never|nor|neither|none|nobody|nothing|without|cannot|.*n't)$"
+verbatim_words <- function(x) {
+  w = strsplit(gsub("[^[:alnum:]']+", " ", tolower(paste(x, collapse = " "))), " ", fixed = TRUE)[[1]]
+  w[nzchar(w)]
+}
+words_in_order <- function(v, m) {
+  if (!length(v) || length(v) > length(m)) return(FALSE)
+  pos = purrr::accumulate(v, function(at, w) {
+    hit = which(m == w & seq_along(m) > at)[1]
+    if (is.na(hit)) Inf else hit
+  }, .init = 0L)[-1L]
+  if (!all(is.finite(pos))) return(FALSE)
+  skipped = setdiff(seq(pos[1], utils::tail(pos, 1L)), pos)
+  !any(grepl(VERBATIM_NEGATIONS, m[skipped], perl = TRUE))
+}
 verbatim_found <- function(value, state) {
   v = words_squash(format_value(value))
-  nzchar(v) && any(purrr::map_lgl(analyst_words(state), function(m) grepl(v, words_squash(m), fixed = TRUE)))
+  if (!nzchar(v)) return(FALSE)
+  vw = verbatim_words(v)
+  any(purrr::map_lgl(analyst_words(state), function(m)
+    grepl(v, words_squash(m), fixed = TRUE) || words_in_order(vw, verbatim_words(m))))
 }
 
 # What R finds wrong with a value for a field: its type and allowed values
@@ -272,6 +302,16 @@ field_stale <- function(f, state)
 field_next <- function(fields, state)
   purrr::detect(fields, function(f) isTRUE(f$required) && field_applies(f, state) && field_needs_met(f, state) &&
                   is.null(field_value(state, f$id)) && !field_waiting(state, f$id))
+
+# The next field the interview asks about now: field_next(), held back while an earlier
+#   stage waits for its Approve, so a question of a later step is not asked before R's
+#   summary of the step in hand is approved.
+field_ask_next <- function(fields, state) {
+  nx = field_next(fields, state)
+  if (is.null(nx)) return(NULL)
+  before = stages_before(fields, field_stage(nx))
+  if (all(purrr::map_lgl(before, function(b) approval_holds(state, fields, b)))) nx
+}
 
 # A card's state from its fields: waiting, stale, proposed, confirmed or open.
 card_state <- function(card, fields, state) {

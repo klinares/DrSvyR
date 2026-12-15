@@ -326,9 +326,79 @@ example_recode <- function(state) {
 
 no_check <- function(value, state) NULL
 
-survey_field <- function(id, label, ask)
-  list(id = id, card = "context", label = label, ask = ask, type = "text", check = no_check,
-       gated = FALSE, needs = "data", required = TRUE, unknown = SEG_NOT_GIVEN, stage = "design")
+# The survey's details are facts the interviewer can read from the file and offer for a yes,
+#   not the analyst's opinion, so they are not held to the analyst's own words (verbatim);
+#   the analyst still checks them in R's summary before Approve.
+survey_field <- function(id, label, ask, ask_plain = NULL)
+  list(id = id, card = "context", label = label, ask = ask, ask_plain = ask_plain, type = "text", check = no_check,
+       verbatim = FALSE, gated = FALSE, needs = "data", required = TRUE, unknown = SEG_NOT_GIVEN, stage = "design")
+
+# What the file's name says: "ECU_2023_LAPOP_AmericasBarometer_v1.0_w.sav" gives the
+#   country Ecuador, the year 2023 and the name "LAPOP AmericasBarometer". A guess for the
+#   analyst's yes, never evidence; NULL parts when the name does not show them.
+SEG_COUNTRY_CODES <- c(
+  ARG = "Argentina", ATG = "Antigua and Barbuda", BHS = "the Bahamas", BLZ = "Belize", BOL = "Bolivia",
+  BRA = "Brazil", BRB = "Barbados", CAN = "Canada", CHL = "Chile", COL = "Colombia", CRI = "Costa Rica",
+  DMA = "Dominica", DOM = "the Dominican Republic", ECU = "Ecuador", GRD = "Grenada", GTM = "Guatemala",
+  GUY = "Guyana", HND = "Honduras", HTI = "Haiti", JAM = "Jamaica", KNA = "Saint Kitts and Nevis",
+  LCA = "Saint Lucia", MEX = "Mexico", NIC = "Nicaragua", PAN = "Panama", PER = "Peru", PRY = "Paraguay",
+  SLV = "El Salvador", SUR = "Suriname", TTO = "Trinidad and Tobago", URY = "Uruguay", USA = "the United States",
+  VCT = "Saint Vincent and the Grenadines", VEN = "Venezuela")
+seg_file_guess <- function(state) {
+  f = field_value(state, "data")
+  if (is.null(f)) return(list())
+  tok = strsplit(fs::path_ext_remove(as.character(f)[1]), "[_ .-]+")[[1]]
+  year = grep("^(19|20)[0-9]{2}$", tok, value = TRUE)[1]
+  code = utils::head(intersect(toupper(tok), names(SEG_COUNTRY_CODES)), 1L)
+  rest = tok[!grepl("^(19|20)[0-9]{2}$|^[vV][0-9]*$|^[0-9]+$|^.$", tok) & !toupper(tok) %in% code]
+  list(year = if (!is.na(year)) year, country = if (length(code)) unname(SEG_COUNTRY_CODES[code]),
+       name = if (length(rest)) paste(rest, collapse = " "))
+}
+ask_survey <- function(state) {
+  g = seg_file_guess(state)
+  if (is.null(g$name) && is.null(g$year)) return(NULL)
+  paste0("Going by the file name, is this the ", paste(c(g$name, g$year), collapse = " "), " survey",
+         if (!is.null(g$country)) paste0(", in ", g$country, ", representing its adults"),
+         "? Say yes, or correct whatever is wrong.")
+}
+ask_population <- function(state) {
+  g = seg_file_guess(state)
+  if (!is.null(g$country)) paste0("Does the survey represent the adults living in ", g$country, "? Say yes, or say which population it represents.")
+}
+
+# The report's classification marking: the office's (APP_CLASSIFICATION) unless the analyst
+#   gives another. The screen's banner stays the office's.
+seg_classification <- function(state)
+  as.character(isolate(field_value(state, "classification")) %||% APP_CLASSIFICATION)[1]
+check_classification <- function(value, state) {
+  v = trimws(paste(unlist(value), collapse = " "))
+  if (grepl("[\r\n]", v) || nchar(v) > 80L) "Give the marking on one line, at most eighty characters."
+}
+
+# The comparison's questions, built from the variable being compared (state$domain_draft).
+seg_domain_label <- function(state) {
+  d = state$domain_draft
+  v = field_value(state, "domain")
+  lab = d$label %||% dplyr::filter(state$codebook %||% seg_codebook(state), variable == !!(v %||% ""))$label[1]
+  if (!is.null(v)) paste0(v, if (!is.na(lab %||% NA) && nzchar(lab)) paste0(" (", lab, ")"))
+}
+ask_hypothesis <- function(state) {
+  lab = seg_domain_label(state)
+  if (!is.null(lab)) paste0("Before you see any result: when the segments are compared by ", lab,
+                            ", which segments do you expect to be more common in which groups? In your own words.")
+}
+ask_recode <- function(state) {
+  d = state$domain_draft
+  if (is.null(d)) {
+    lab = seg_domain_label(state)
+    return(if (!is.null(lab)) paste0("Shall we keep the categories of ", lab, " as coded, each its own group? Say yes, or say which to merge or leave out."))
+  }
+  vals = dplyr::filter(d$values, !nonresponse)$value
+  if (length(vals) > 8L)
+    return(paste0(d$variable, " has ", length(vals), " values, too many to compare one by one. Shall I propose a few groups of them? Say yes, or say how to group them."))
+  paste0("Shall we keep the categories of ", d$variable, " as coded, each its own group: ", paste(vals, collapse = ", "),
+         "? Say yes, or say which to merge or leave out.")
+}
 
 APP_FIELDS <- list(
   list(id = "data", card = "data", label = "Survey file",
@@ -339,15 +409,17 @@ APP_FIELDS <- list(
          if (inherits(r, "error")) paste("The file could not be read:", conditionMessage(r))
        },
        gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE, stage = "design"),
-  survey_field("survey", "Survey and year", "Which survey is this, and from what year?"),
-  survey_field("population", "Country and population", "Which country, and which population does the survey represent?"),
-  survey_field("topic", "What this battery asks about", "In a few words, what do the questions in the battery ask about?"),
+  survey_field("survey", "Survey and year", ask_survey, "Which survey is this, and from what year?"),
+  survey_field("population", "Country and population", ask_population, "Which country, and which population does the survey represent?"),
+  survey_field("topic", "What this battery asks about", "In a few words, what do the questions you want to segment ask about, for example trust in institutions?"),
   list(id = "notes", card = "context", label = "Anything else the names should reflect", ask = "Is there anything else the segment names should reflect, such as who reads the results?",
        type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NOT_GIVEN,
        stage = "design"),
+  # Asked, in the analyst's own words, before any result (the user's review of T8): it is what
+  #   the comparison's variable is chosen from. "None yet" is an answer.
   list(id = "question", card = "context", label = "Research question",
-       ask = "What do you want this analysis to answer? Write it before you see any result.",
-       type = "text", check = no_check, gated = FALSE, needs = "data", required = FALSE, unknown = SEG_NO_QUESTION,
+       ask = "In one sentence, what should this analysis answer? Write it before you see any result; say none yet if you have no question.",
+       type = "text", check = no_check, gated = FALSE, needs = "data", required = TRUE, unknown = SEG_NO_QUESTION,
        stage = "design"),
   list(id = "design", card = "design", label = "Sample design",
        ask = "Was this a probability sample, with no quotas or volunteers, and does whoever produced the data document its design?",
@@ -378,8 +450,14 @@ APP_FIELDS <- list(
        ask = "Shall I draft a name for segment one from its profile? Each draft goes in that segment's box on card 3, Names, where you edit the names and press Accept the names.",
        type = "map", check = check_names, gated = FALSE, needs = "keep_items", required = TRUE,
        own_box = TRUE, example = example_names, prepare = prepare_applied, stage = "groups"),
+  # The report's marking, asked before the report is unlocked (the user's review of T8).
+  list(id = "classification", card = "context", label = "Report classification",
+       ask = function(state) paste0("Before the report is made: it will be marked ", APP_CLASSIFICATION,
+                                    ", this office's setting. Is that the right classification for this report? Say yes, or give the marking it should carry."),
+       type = "text", verbatim = FALSE, check = check_classification, gated = FALSE, needs = "data", required = TRUE,
+       example = function(state) APP_CLASSIFICATION, stage = "groups"),
   list(id = "domain", card = "groups", label = "Variable to compare by",
-       ask = "Shall I suggest a variable to compare the segments by?",
+       ask = "Shall I suggest a variable to compare the segments by, from your research question?",
        type = "column", choices = function(state)
          setdiff((state$codebook %||% seg_codebook(state))$variable, c(names(state$scored), names(state$domains))),
        check = no_check, gated = FALSE, needs = "names", required = FALSE, prepare = prepare_applied,
@@ -388,11 +466,11 @@ APP_FIELDS <- list(
          if ("estratosec" %in% ch) "estratosec" else ch[1]
        }, stage = "groups"),
   list(id = "hypothesis", card = "groups", label = "Hypothesis",
-       ask = "Before you see the comparison: what do you expect to find, in your own words?",
+       ask = ask_hypothesis, ask_plain = "Before you see the comparison: what do you expect to find, in your own words?",
        type = "text", check = no_check, gated = FALSE, needs = "domain", required = TRUE,
        applies = function(state) !is.null(field_value(state, "domain")), stage = "groups"),
   list(id = "recode", card = "groups", label = "Recode",
-       ask = "How should the values of this variable be grouped for the comparison? Keeping every category as it is coded is a choice too.",
+       ask = ask_recode, ask_plain = "Shall we keep the categories of this variable as coded, each its own group? Say yes, or say which to merge or leave out.",
        # Required once a variable to compare by is given (T8): the comparison is computed
        #   from the recode, so the groups' Approve must not come before it.
        type = "map", check = check_recode, gated = TRUE, needs = c("domain", "hypothesis"), required = TRUE,
@@ -405,14 +483,31 @@ APP_FIELDS <- list(
 #   respondent row or a standard error. The open card is the one last clicked
 #   or pointed to; on the four working cards, card_facts() and the decisions so
 #   far (ui_workspace.R), as the Workspace chat had them.
+#   Once the search has a configuration, a setup card left open (the last one pointed to)
+#   gives way to the card the interview is on (the user's review of T8: the items step read
+#   the setup's facts and could not say which item separates the segments least).
 tool_facts <- function(state) {
   card = state$open_card %||% ""
-  if (is.null(state$cfg) || card %in% SEG_SETUP_CARDS) return(setup_facts(state))
+  nx = field_next(APP_FIELDS, state)
+  if (is.null(state$cfg) || (card %in% SEG_SETUP_CARDS && (is.null(state$search) || isTRUE(nx$card %in% SEG_SETUP_CARDS))))
+    return(setup_facts(state))
   ws = unname(WS_CARD_OF[card])
-  if (is.na(ws %||% NA)) ws = unname(WS_CARD_OF[field_next(APP_FIELDS, state)$card %||% "groups"])
+  if (is.na(ws %||% NA)) ws = unname(WS_CARD_OF[nx$card %||% "groups"])
   if (is.na(ws %||% NA)) ws = "c4"
   paste(c(paste0("OPEN CARD: ", names(WS_CARD_OF)[WS_CARD_OF == ws], " (", WS_CARDS[[ws]], ")"),
-          card_facts(state, ws, state$open_domain), "DECISIONS SO FAR", chat_decisions(state), SEG_INTERVIEW_PLAN), collapse = "\n")
+          card_facts(state, ws, state$open_domain), compare_by_facts(state), "DECISIONS SO FAR", chat_decisions(state),
+          SEG_INTERVIEW_PLAN), collapse = "\n")
+}
+
+# The variables the segments can be compared by, with their labels, while the next one is
+#   being chosen: the chat matches "age" or "region" to a column by its label, not its name.
+compare_by_facts <- function(state) {
+  f = field_by_id(APP_FIELDS, "domain")
+  if (is.null(state$scored) || !is.null(field_value(state, "domain"))) return(NULL)
+  ch = field_choices(f, state)
+  cb = dplyr::filter(state$codebook %||% seg_codebook(state), variable %in% ch)
+  c("VARIABLES THE SEGMENTS CAN BE COMPARED BY (variable: label)",
+    paste0("  ", cb$variable, ": ", dplyr::coalesce(cb$label, "")))
 }
 
 setup_facts <- function(state) {
@@ -462,7 +557,8 @@ design_guess_line <- function(nom) {
 #   Facts the chat reads beside the file's; the reflex files are Kevin's and are not changed.
 SEG_INTERVIEW_PLAN <- paste(sep = "\n",
   "HOW TO LEAD THIS INTERVIEW",
-  "  Survey details: read what you can from the file's name and labels and offer it as a yes-or-no question, for example the survey, producer, year and country the file name shows. When the analyst says yes, set those fields from your question's words; when one message gives several details, set them all at once with also.",
+  "  Survey details: read what you can from the file's name and labels and offer it as a yes-or-no question, for example the survey, producer, year and country the file name shows. When the analyst says yes, set those fields from the question's words (survey and year, and with also the country and population); when one message gives several details, set them all at once with also. Never ask again for a detail already given.",
+  "  Research question: ask it once, before any result, and record the analyst's words; if it is vague, probe once (compared with what, among whom). None yet is an answer.",
   "  Ask questions a plain yes or no can answer, with your best guess inside the question; never an either-or question.",
   "  Design: in one question, offer R's best guess above as a documented probability sample with no quotas, naming each column, and say these are matched by name only and should match the producer's documentation. If the analyst says yes, set the design map at once (kind documented, quota no, and those columns); do not ask again for each column or for the quota. If the analyst says no or names other columns, ask only what differs.",
   "  Battery: from the topic, offer the questions whose labels fit it and the answer codes labelled as nonresponse, fitted on respondents who answered every item (complete = yes), and ask whether to use that list. If the analyst says yes, set the battery map at once. complete is about which respondents are fitted, never about whether the list is the whole battery. Do not ask the analyst to name the questions first.",
@@ -470,5 +566,8 @@ SEG_INTERVIEW_PLAN <- paste(sep = "\n",
   "  Count to use: from the search's facts, name the count you would weigh most seriously and why (rank on BIC, the smallest segment, convergence), and the one alternative to rule out; ask whether to use it. If the analyst says yes, set it.",
   "  Items: say which item the facts show separating the segments least, and propose keeping every item unless one is flagged; ask whether to keep them all. If yes, set the items to the full list.",
   "  Names: without being asked, draft a name for segment one from its profile; after each accepted draft, draft the next. Tell the analyst the drafts go into the boxes on card 3, Names, where they edit them and press Accept the names.",
-  "  Comparison: offer one variable to compare the segments by that fits the research question or the topic, and ask whether to use it; then ask for the hypothesis in the analyst's own words before any result; then propose keeping its categories as coded.",
-  "  Each stage has an Approve under R's summary; once a stage's values are set, tell the analyst to check R's summary and press Approve there.")
+  "  Classification: before the report, R asks whether the report keeps this office's marking. A yes sets that marking; another marking is set as the analyst gives it.",
+  "  Comparison: offer one variable to compare the segments by that fits the research question or the topic, found by its label in the list of variables the segments can be compared by, and ask whether to use it. When the analyst names a concept (age, region), match it to a variable by its label and offer that one. One variable at a time; offer the others after.",
+  "  Hypothesis: ask, before any result, which segments the analyst expects to be more common in which groups. If the answer does not say which segments or which groups (for example higher trust), probe once, neutrally: which groups, and which segments? Then record their words.",
+  "  Recode: R asks whether to keep the categories as coded; a yes sets the map that keeps every category as its own group. For a variable with many values, such as age in years, do not ask how to group it: propose groups yourself (for age, about four bands that keep the ages the hypothesis is about together) and ask whether to use them.",
+  "  Each stage has an Approve under R's summary, and R's own note says so; do not repeat it.")
