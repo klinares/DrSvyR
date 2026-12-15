@@ -93,8 +93,17 @@ card_fields <- function(card) purrr::keep(APP_FIELDS, function(f) identical(f$ca
 # What asking a question costs, in words: beside a proposed question and in R's summary.
 QUESTION_FOLLOWUP <- "It follows up on the last answers; press New topic first for a fresh start."
 question_cost <- function()
-  paste0("Approve asks it: ", calls_per_question(), " model calls (",
-         if (isTRUE(RERANK)) "a plan, a ranking of what was found and an answer" else "a plan and an answer", ").")
+  paste0("Approve asks it: ", calls_words(), " (", question_steps(), ").")
+
+# The steps of a question, in words. In agent mode a manager model chooses each search (R/agent.R).
+question_steps <- function() {
+  if (identical(RETRIEVAL_MODE, "agent")) {
+    steps = c("a plan", paste0("up to ", AGENT_MAX_SEARCHES, " searches chosen by a manager model"),
+              if (isTRUE(RERANK)) "a ranking of what each passage search found", "an answer")
+    return(paste0(paste(head(steps, -1), collapse = ", "), " and ", tail(steps, 1)))
+  }
+  if (isTRUE(RERANK)) "a plan, a ranking of what was found and an answer" else "a plan and an answer"
+}
 
 # What R shows beside a proposed question on its card.
 question_evidence <- function(followup)
@@ -225,7 +234,7 @@ mod_ask_server <- function(id, state, con, asker = ask, reader = read_report) {
     output$topic = renderText(if (is.null(context())) "" else "Follow-up: the last questions and answers are kept.")
     output$calls = renderText({
       state$calls
-      paste0("Each question uses ", calls_per_question(), " model calls. ",
+      paste0("Each question uses ", calls_words(), ". ",
              sprintf("This session has used %d calls in the last %s hours.", calls_in_window(session$token), CALLS_WINDOW_HOURS),
              if (!is.na(CALLS_PER_WINDOW)) sprintf(" The limit of %d is %s.", CALLS_PER_WINDOW,
                                                     if (isTRUE(SERVER_KEY)) "per visit" else "per person, so your other sessions count too"))

@@ -4,8 +4,8 @@
 #   called through ellmer only; the key is passed to each call as credentials and never kept.
 #   Function definitions and constants only.
 
-LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L, report = 32000L, convert = 8000L, label = 8000L, skill = 8000L)   # thinking counts against these
-LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser", convert = "worker", label = "worker", skill = "worker")   # the profile entry each kind of call uses
+LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L, report = 32000L, convert = 8000L, label = 8000L, skill = 8000L, manager = 4000L)   # thinking counts against these
+LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser", convert = "worker", label = "worker", skill = "worker", manager = "manager")   # the profile entry each kind of call uses
 LLM_TIMEOUT_S <- 600
 INTENTS <- c("formula", "code", "advice", "concept")
 MODES <- c("lookup", "advice")   # lookup: the answer is in the library; advice: a situation to weigh (www/pipeline/advise.md)
@@ -31,7 +31,7 @@ store_con <- function() {
   .store$con
 }
 
-# One role of the profile ("worker", "adviser" or "embed") with the profile's base_url; a setting
+# One role of the profile ("worker", "adviser", "manager" or "embed") with the profile's base_url; a setting
 #   still holding a <placeholder> stops with a plain message.
 profile_model <- function(profile = MODEL_PROFILE, role = "adviser") {
   p = MODEL_PROFILES[[profile]]
@@ -91,7 +91,7 @@ call_error <- function(e, key) {
 call_model <- function(m, kind, system, user, key, schema = NULL) {
   chat = model_chat(m, kind, system, key, schema)
   t0 = Sys.time()
-  old = options(ellmer_timeout_s = LLM_TIMEOUT_S)
+  old = options(ellmer_timeout_s = getOption("survai_timeout_s", LLM_TIMEOUT_S))   # the agent loop shortens it (R/agent.R)
   on.exit(options(old), add = TRUE)
   txt = tryCatch(chat$chat(user), error = function(e) stop(call_error(e, key), call. = FALSE))
   structure(as.character(txt), usage = chat_usage(chat, m, t0))
@@ -204,7 +204,16 @@ gather <- function(con, plan, profile = MODEL_PROFILE, key = profile_key(profile
   want_c = any(c("code", "formula") %in% plan$intents) || !is.null(pin) || any(nzchar(map_chr(parts, function(p) p$code_query %||% "")))
   r = search_library(con, plan_queries(plan), question = plan$question, profile = profile, key = key,
                      k = c(passages = GATHER_PASSAGES[[if (advice) "advice" else "lookup"]], formulas = GATHER_FORMULAS, code = if (want_c) GATHER_CODE else 0L),
-                     tags = if (advice) c(plan$tags, list(kind = ADVICE_KINDS)) else plan$tags)
+                     tags = plan_tags(plan))
+  gathered_from(r, plan, pin)
+}
+
+# The tags a search boosts with: the plan's, and for advice the kinds of passage it raises.
+plan_tags <- function(plan) if (identical(plan$mode, "advice")) c(plan$tags, list(kind = ADVICE_KINDS)) else plan$tags
+
+# What gather() returns, from what search_library() returned (or the merge of several searches, R/agent.R):
+#   the sources labelled S1, ... with the pinned formula first among the formulas.
+gathered_from <- function(r, plan, pin = NULL) {
   Fm = bind_rows(pin, r$formulas)
   if (nrow(Fm)) Fm = Fm |> distinct(group_id, .keep_all = TRUE) |> mutate(fid = paste0("F", row_number()))
   Kc = r$code
@@ -309,14 +318,16 @@ answer_question <- function(question, gathered, profile = MODEL_PROFILE, key = p
 #   mode: "lookup" or "advice" to choose; NULL lets the plan decide.
 #   gathered: a gather() already made for this plan (the tests), so it is not paid for twice.
 #   on_stage("plan" | "search" | "answer") as each starts (the app's progress bar).
+#   on_search(text): in agent mode (RETRIEVAL_MODE, app.R), called just before each search with "Searching: <query>".
 ask <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), con = store_con(), plan = NULL, context = NULL,
-                my_data = NULL, pin = NULL, mode = NULL, gathered = NULL, open_input = NULL, on_stage = function(s) NULL) {
+                my_data = NULL, pin = NULL, mode = NULL, gathered = NULL, open_input = NULL, on_stage = function(s) NULL,
+                on_search = function(text) NULL) {
   t0 = Sys.time()
   on_stage("plan")
   plan = force_mode(plan %||% plan_question(question, profile, key, context, my_data), mode)
   t1 = Sys.time()
   on_stage("search")
-  g = gathered %||% gather(con, plan, profile, key, pin)
+  g = gathered %||% if (identical(RETRIEVAL_MODE, "agent")) agent_gather(con, plan, profile, key, pin, on_search) else gather(con, plan, profile, key, pin)
   t2 = Sys.time()
   on_stage("answer")
   a = answer_question(question, g, profile, key, context, my_data)

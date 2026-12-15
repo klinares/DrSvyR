@@ -9,6 +9,20 @@ by reciprocal rank), a rerank by the worker, the answer by the adviser model fro
 (formulas inserted from the catalog, R code built from the library's), and a check in R. Three chat
 calls a question, all through `ellmer`.
 
+A profile in `app.R` names four model roles: `worker` (plan, rerank, labels; it also runs the docked chat),
+`adviser` (answers and advice), `manager` (the search loop of agent mode, below) and `embed`. At work the
+planned models are Gemma 4, Opus 5 and Sonnet 5.5 for the first three, with ids copied exactly from the
+endpoint's own model list.
+
+**Agent mode** is off by default and has not yet been evaluated. Set `RETRIEVAL_MODE <- "agent"` in `app.R`
+and, after the plan, the manager model chooses the searches one at a time (passages, formulas or R code),
+reading what each found, until it says it has enough; the adviser then answers from everything found.
+Set `"hybrid"` to go back. Four limits end the loop, the answer being written from what was gathered:
+`AGENT_MAX_SEARCHES` (4 searches), `AGENT_MAX_SECONDS` (120 seconds for the loop), `AGENT_MAX_USD` (0.10, the
+known cost; it cannot work while the work profile's prices are NA) and `AGENT_MAX_TOKENS` (60,000 of the
+manager's own tokens). A question then makes up to 14 model calls instead of 3, and the interface says so.
+`WORK_GUIDE.md` has the detail.
+
 It is built on the DrSvyR engine (`template/`): Start here, Ask and Methodology, with a chat docked
 beside them. The question is one field: the chat interviews you, sharpens the question with you and
 sets it in your own words (or you type it under **Fill in by hand** on Ask, first when there is no key).
@@ -28,7 +42,7 @@ Rscript --no-init-file build/store.R               # build the store and its emb
 Rscript --no-init-file tests/smoke.R               # no-call tests, the contract and the reference
 SURVAI_PROFILE=test Rscript --no-init-file tests/live_check.R   # home only: live chat and one question, 12 calls at most
 Rscript --no-init-file build/ask.R search "..."    # search the library, no chat call
-Rscript --no-init-file build/ask.R ask "..."       # the full answer, 3 calls
+Rscript --no-init-file build/ask.R ask "..."       # the full answer, 3 calls (agent mode: up to 14)
 Rscript --no-init-file build/inbox.R               # add the files in inbox/
 Rscript --no-init-file build/skills.R              # rewrite the skills bank in .claude/skills/
 ```
@@ -42,7 +56,7 @@ see Deploy). Retrieval results:
 The public copy is embedded in the chat panel on klinares.github.io (`SURVAI_URL` in that site's
 `assets/site.js`). Under `SURVAI_PROFILE=public` (`app.R`, section "public"):
 
-- **Models:** Llama 4 Maverick on OpenRouter (`meta-llama/llama-4-maverick` for worker and adviser,
+- **Models:** Llama 4 Maverick on OpenRouter (`meta-llama/llama-4-maverick` for worker, adviser and manager,
   USD 0.35 / 1.00 per million tokens in / out, `json = "response_format"`, with OpenRouter's
   `provider = list(require_parameters = TRUE)` in the profile's `api_args`, so a call goes only to a
   provider that supports the schema; if that is refused, set `json = "prompt"`;

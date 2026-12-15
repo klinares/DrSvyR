@@ -10,6 +10,8 @@
 #   - runs the app with runApp on a free local port and gets HTTP 200 and the app's title
 #   - runs the server function with shiny::testServer, so that the Ask and Methodology modules start
 #   - asks one question through ask(), hybrid mode, with the plan, rerank and answer recorded
+#   - asks one question in agent mode (RETRIEVAL_MODE "agent"), with the manager's replies recorded: a passages search,
+#     a formulas search, then answer
 #   - confirms that neither DBI nor duckdb is among loadedNamespaces().
 # The parent deletes only the temporary folder it made. It prints ok / FAIL lines and exits 1 on a failure.
 # A key variable is a dummy string inside the child process only; the parent's key-like variables are hidden from it.
@@ -138,12 +140,24 @@ RECORDED <- list(
   rerank = '{"best": ["P3", "P1", "P2"]}',
   answer = paste0("The ratio estimator's variance is approximated by linearization [S1].\n\n",
                   "It is smaller when the study and auxiliary variables are correlated [S1, S2]."))
+# Agent mode: the manager's replies, in order (a passages search, a formulas search, then answer), and an answer that shows a formula.
+MANAGER_REPLIES <- c('{"action": "search", "kind": "passages", "query": "variance of the ratio estimator"}',
+                     '{"action": "search", "kind": "formulas", "query": "ratio estimator variance"}',
+                     '{"action": "answer"}')
+AGENT_ANSWER <- paste0("The ratio estimator's variance is approximated by linearization [S1].\n\n{{F:F1}}\n\n",
+                       "It is smaller when the study and auxiliary variables are correlated [S1, S2].")
 seen <- new.env()
 seen$kinds <- character()
+seen$managed <- 0L
 recorded_model <- function(m, kind, system, user, key, schema = NULL) {
-  if (is.null(RECORDED[[kind]])) stop("unrecorded model call: ", kind, call. = FALSE)
+  if (is.null(RECORDED[[kind]]) && !identical(kind, "manager")) stop("unrecorded model call: ", kind, call. = FALSE)
   seen$kinds = c(seen$kinds, kind)
-  structure(RECORDED[[kind]], usage = list(tokens = c(input = 1, output = 1, cached = 0), sec = 0, usd = 0))
+  reply = if (identical(kind, "manager")) {
+    seen$managed = seen$managed + 1L
+    if (seen$managed > length(MANAGER_REPLIES)) stop("unrecorded model call: a fourth manager turn", call. = FALSE)
+    MANAGER_REPLIES[[seen$managed]]
+  } else RECORDED[[kind]]
+  structure(reply, usage = list(tokens = c(input = 1, output = 1, cached = 0), sec = 0, usd = 0))
 }
 no_network <- function(what) function(...) stop("no network in this test: ", what, call. = FALSE)
 
@@ -208,6 +222,21 @@ check("ask(): plan, rerank and answer were the three recorded calls, and nothing
 check("ask(): the search was hybrid and reranked, on the memory store", identical(res$retrieval$mode, "hybrid") && isTRUE(res$retrieval$reranked))
 check("ask(): the reply has an answer and sources", nzchar(res$answer) && sum(res$gathered$sources$kind == "passage") >= 5L && nzchar(res$html))
 check("ask(): the citations pass: every one is a source given, and the answer cites", isTRUE(res$checks$cites_valid) && res$checks$cites >= 1L)
+
+# ---- one question in agent mode, every call recorded ---------------------------------------------------------------------------
+
+assign("RETRIEVAL_MODE", "agent", envir = globalenv())
+RECORDED$answer <- AGENT_ANSWER
+seen$kinds <- character()
+ag <- ask(QUESTION)
+check("agent mode: plan, a passages search with its rerank, a formulas search, answer: six recorded calls, three of them the manager's, and nothing else",
+      identical(seen$kinds, c("plan", "manager", "rerank", "manager", "manager", "answer")) && ag$calls == 6L && identical(ag$retrieval$agent$stop, "answered"))
+check("agent mode: the searches were hybrid, on the memory store, a passages search and a formulas search",
+      identical(ag$retrieval$mode, "agent") && identical(ag$retrieval$agent$searches$kind, c("passages", "formulas")) &&
+        identical(ag$retrieval$agent$searches$mode, c("hybrid", "hybrid")) && isTRUE(ag$retrieval$reranked))
+check("agent mode: the citations pass, the answer cites, and the formula token is the library's (a formula was gathered)",
+      isTRUE(ag$checks$cites_valid) && ag$checks$cites >= 1L && isTRUE(ag$checks$tokens_valid) && nrow(ag$gathered$formulas) > 0L && nzchar(ag$html))
+check("agent mode: neither DBI nor duckdb is loaded", !any(c("DBI", "duckdb") %in% loadedNamespaces()))
 
 # ---- the end ---------------------------------------------------------------------------------------------------------------
 

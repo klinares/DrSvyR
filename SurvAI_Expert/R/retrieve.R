@@ -267,12 +267,13 @@ rerank_ids <- function(con, question, ids, profile, key) tryCatch({
 
 # The search. queries: the strings to search (each with weight 1); question: searched too, with
 #   weight RAW_WEIGHT, and what the rerank judges against. k: passages, or c(passages =, formulas =,
-#   code =). mode: "hybrid", "keyword" or "vector" (the tests). Returns list(passages (with their
+#   code =). mode: "hybrid", "keyword" or "vector" (the tests); "agent" searches as "hybrid". Returns list(passages (with their
 #   text), formulas, code, cards (what each source shows, by passage id), mode, note, reranked,
 #   rerank_note, calls (model calls made: the rerank), usd (embedding and rerank), functions (every
 #   R function in the library's code, for the answer check)).
 search_library <- function(con, queries, k = SEARCH_K, question = queries[1], tags = list(), profile = MODEL_PROFILE,
                            key = profile_key(profile), mode = RETRIEVAL_MODE, rerank = RERANK) {
+  if (identical(mode, "agent")) mode = "hybrid"   # agent mode (R/agent.R) searches as hybrid, falling back to keywords
   k = as.list(replace(SEARCH_K, if (is.null(names(k))) "passages" else names(k), k))
   w = c(set_names(rep(1, length(queries)), queries), set_names(RAW_WEIGHT, question %||% ""))
   w = w[nzchar(str_squish(names(w))) & !duplicated(names(w))]

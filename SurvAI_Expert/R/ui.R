@@ -182,6 +182,14 @@ calls_in_window <- function(token = session_token())
 # Model calls a question makes: the plan, the rerank when it is on, and the answer.
 calls_per_question <- function() 2L + isTRUE(RERANK)
 
+# Agent mode (RETRIEVAL_MODE, R/agent.R) makes a number of calls that varies; this is the most it can make: the plan,
+#   for each search the manager's turn asked twice and one rerank, and the answer (14 with 4 searches and RERANK).
+agent_max_calls <- function() 2L + AGENT_MAX_SEARCHES * (2L + isTRUE(RERANK))
+
+# The calls a question uses, in words: "3 model calls", or in agent mode "up to 14 model calls".
+calls_words <- function()
+  if (identical(RETRIEVAL_MODE, "agent")) paste0("up to ", agent_max_calls(), " model calls") else paste0(calls_per_question(), " model calls")
+
 # NULL when n more calls are allowed, else the message to show.
 call_limit_note <- function(n, token = session_token(), limit = CALLS_PER_WINDOW, per_day = CALLS_PER_DAY) {
   if (!is.na(per_day) && calls_today() + n > per_day)
@@ -245,17 +253,40 @@ source_lines <- function(cited, open_input)
 # ask() for a session: checks the key and the call limit, counts the calls and shows the stages.
 #   The result, list(error =) when it failed, or NULL when it was not run (a note says why, through
 #   notify(note, type), a notification).
+#   Calls: by default the count of calls_per_question() is made before the question. In agent mode the number varies,
+#   so the limits are checked against agent_max_calls() and the calls really made (the result's calls) are counted
+#   after it; when the question ends in an error, or in anything but a result, the maximum is counted.
+#   In agent mode each search is shown in the progress bar, as plain text (Shiny sets a progress message as text).
 ask_in_session <- function(session, state, question, asker, ...,
                            notify = function(note, type) showNotification(note, type = type, duration = if (type == "error") NULL else 5)) {
   key = session_key(session$token)
   if (is.null(key)) { notify(no_key_note(), "warning"); return(NULL) }
-  note = call_limit_note(calls_per_question(), session$token)
+  agent = identical(RETRIEVAL_MODE, "agent")
+  most = if (agent) agent_max_calls() else calls_per_question()
+  note = call_limit_note(most, session$token)
   if (!is.null(note)) { notify(note, "error"); return(NULL) }
-  add_calls(calls_per_question(), session$token)
+  if (agent) {
+    paid = FALSE
+    on.exit(if (!paid) add_calls(most, session$token))
+  } else add_calls(most, session$token)
   state$calls = state$calls + 1L
-  withProgress(message = STAGE_NOTE[["plan"]], value = 0, tryCatch(
-    asker(question, MODEL_PROFILE, key, ..., on_stage = function(s) setProgress(c(plan = 0.1, search = 0.4, answer = 0.6)[[s]], STAGE_NOTE[[s]])),
-    error = function(e) list(error = gsub(key, "[key]", conditionMessage(e), fixed = TRUE))))
+  stage = function(s) setProgress(c(plan = 0.1, search = 0.4, answer = 0.6)[[s]], STAGE_NOTE[[s]])
+  searches = new.env()
+  searches$n = 0L
+  # Each search moves the bar a little, from 0.4 to below 0.6 (the answer's).
+  searching = function(text) {
+    searches$n = searches$n + 1L
+    setProgress(0.4 + 0.15 * min(searches$n, AGENT_MAX_SEARCHES) / (AGENT_MAX_SEARCHES + 1L), as.character(text))
+  }
+  failed = function(e) list(error = gsub(key, "[key]", conditionMessage(e), fixed = TRUE))
+  r = withProgress(message = STAGE_NOTE[["plan"]], value = 0, tryCatch(
+    if (agent) asker(question, MODEL_PROFILE, key, ..., on_stage = stage, on_search = searching) else asker(question, MODEL_PROFILE, key, ..., on_stage = stage),
+    error = failed))
+  if (agent) {
+    add_calls(if (is.null(r$error) && is.numeric(r$calls)) r$calls else most, session$token)
+    paid = TRUE
+  }
+  r
 }
 
 # An answer as shown: the text, what the check flagged, the mode line and the sources.
@@ -352,8 +383,8 @@ formulas_server <- function(id, state, con) {
               examples_box(library_lookup(con, r$name, c(code = FORMULA_EXAMPLES))$code),
               tags$div(class = "survai-how",
                        actionButton(ns("how_btn"), "Show me how in R"),
-                       tags$span(class = "small text-muted", sprintf(" Puts it to you as your question; your Approve in the chat asks it: %d model calls%s.",
-                                                                     calls_per_question(), if (isTRUE(SERVER_KEY)) "" else " and your key (Start here)"))))
+                       tags$span(class = "small text-muted", sprintf(" Puts it to you as your question; your Approve in the chat asks it: %s%s.",
+                                                                     calls_words(), if (isTRUE(SERVER_KEY)) "" else " and your key (Start here)"))))
     })
     observeEvent(input$how_btn, {
       r = row()

@@ -12,7 +12,7 @@
 #   the analyst's Approve under it asks it (R/tool_survai.R; the interview, phase T8).
 #     R/         shared, the same bytes in every tool (tests/contract.R): shell.R, fields.R, chat.R,
 #                llm.R, report.R. The tool's own: fields_survai.R, tool_survai.R, ui.R, pipeline.R
-#                (plan, search, answer), retrieve.R, embed.R, render.R, report_reader.R.
+#                (plan, search, answer), agent.R (agent mode, RETRIEVAL_MODE), retrieve.R, embed.R, render.R, report_reader.R.
 #     www/       drsvyr.css (shared), survai.css (the Ask tab), reflexes/ (the chat's: interviewer.md
 #                shared, survai.md), pipeline/ (what the planner, ranker, answer and report reader
 #                are told), the markdown pages and figures.
@@ -28,12 +28,14 @@ APP_OFFICE <- ""
 # The models per profile. All calls go to one OpenAI-compatible endpoint per profile, chat calls
 #   through ellmer::chat_openai_compatible only. A profile names its base_url, the environment
 #   variable that holds its key (key_env; in the app the key pasted on Start here is used instead),
-#   and three roles:
+#   and four roles:
 #   worker    the cheaper model: plans the search, reranks what it finds, labels and converts files
 #   adviser   the stronger model: answer, advice, report reader, and the tests' judge
+#   manager   runs the search loop of RETRIEVAL_MODE "agent" (R/agent.R): decides each search from
+#             what the earlier ones found; not called in the default mode
 #   embed     the embedding model, which turns a text into numbers so that passages can be found by
 #             meaning as well as by words (its /embeddings route is called with httr2)
-# worker and adviser:
+# worker, adviser and manager:
 #   id        what the endpoint names the model
 #   effort    reasoning effort per kind of call; NULL sends no such argument at all
 #   json      "response_format" (the reply held to a JSON schema by the endpoint) or "prompt" (asked
@@ -46,10 +48,12 @@ APP_OFFICE <- ""
 #   the variable, never the key; the contract needs a variable's name there, rule 17). The chat models start with the settings every such endpoint
 #   accepts (json "prompt", effort NULL); once the first question works, each can be turned up. If a
 #   call is refused, the error says which setting to change back.
-# Claude Sonnet 5.5 is the only chat model: worker and adviser in both profiles (the embed role is not a chat model).
-# test: Sonnet 5.5 on OpenRouter, used at home only, through exactly the code work uses. Delete it at work.
-# public: the hosted copy anyone may open. Llama 4 Maverick on OpenRouter, the server's own key (a host
-#   secret), the public store only, Kevin's voice; section "public" below. Maverick lists response_format
+# work: three chat models, the owner supplies each id: the worker is Gemma 4 (small calls), the manager Sonnet 5.5
+#   (the search loop) and the adviser Opus 5 (the answer). The embed role is not a chat model.
+# test: Sonnet 5.5 on OpenRouter for every chat role (the manager is the adviser's entry), used at home only,
+#   through exactly the code work uses. Delete it at work.
+# public: the hosted copy anyone may open (the manager is the adviser's entry). Llama 4 Maverick on
+#   OpenRouter, the server's own key (a host secret), the public store only, Kevin's voice; section "public" below. Maverick lists response_format
 #   and structured_outputs on OpenRouter (checked 2026-12-12); the smaller Llama 4 Scout
 #   (meta-llama/llama-4-scout, price c(input = 0.1, output = 0.3)) is the cheaper alternative. A model's
 #   listing covers all its providers, not each one, so api_args asks OpenRouter to route a call only to a
@@ -60,25 +64,36 @@ APP_OFFICE <- ""
 MODEL_PROFILES <- list(
   work = list(
     base_url = "<work base url, ending before /chat/completions>", key_env = "SURVAI_WORK_API_KEY",
-    worker = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
-    adviser = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
+    worker = list(id = "<Gemma 4 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
+    adviser = list(id = "<Opus 5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
+    manager = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
     embed = list(id = "<embedding model id>", dimensions = NA_integer_, batch = 64L, max_chars = 24000L, price = NA_real_)),
   test = list(
     base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
     worker = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
     adviser = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
+    manager = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
     embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
   public = list(
     base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
     api_args = list(provider = list(require_parameters = TRUE)),
     worker = list(id = "meta-llama/llama-4-maverick", effort = NULL, json = "response_format", price = c(input = 0.35, output = 1)),
     adviser = list(id = "meta-llama/llama-4-maverick", effort = NULL, json = "response_format", price = c(input = 0.35, output = 1)),
+    manager = list(id = "meta-llama/llama-4-maverick", effort = NULL, json = "response_format", price = c(input = 0.35, output = 1)),
     embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)))
 
 # How the library is searched: "hybrid" (by words and by meaning, which needs vectors in the store
 #   and the embed model) or "keyword" (words only). Hybrid falls back to keywords on its own when the
-#   vectors, the key or the call are not there.
+#   vectors, the key or the call are not there. The third value, "agent", has the manager model decide
+#   the searches one at a time (R/agent.R, the limits below); each search is a hybrid search.
 RETRIEVAL_MODE <- "hybrid"
+
+# Agent mode's limits for one question; the loop stops at the first one reached and the answer is
+#   written from what was found.
+AGENT_MAX_SEARCHES <- 4L     # searches
+AGENT_MAX_SECONDS <- 120     # seconds, for the whole loop
+AGENT_MAX_USD <- 0.10        # the known cost of the manager and the searches (not applied where a price is NA)
+AGENT_MAX_TOKENS <- 60000    # the manager's own tokens (input and output); it limits cost where a profile's price is NA, as at work
 
 # TRUE: after the search, one call to the profile's worker model puts the best passages first (a
 #   question then makes three chat calls). FALSE: the search order stands.
@@ -188,7 +203,8 @@ list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PR
               APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
               MEMORY_DIR = MEMORY_DIR, VOCAB_CSV = VOCAB_CSV, PIPELINE_DIR = PIPELINE_DIR, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
-              RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK, CALLS_PER_DAY = CALLS_PER_DAY, PUBLIC = PUBLIC,
+              RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK, AGENT_MAX_SEARCHES = AGENT_MAX_SEARCHES,
+              AGENT_MAX_SECONDS = AGENT_MAX_SECONDS, AGENT_MAX_USD = AGENT_MAX_USD, AGENT_MAX_TOKENS = AGENT_MAX_TOKENS, CALLS_PER_DAY = CALLS_PER_DAY, PUBLIC = PUBLIC,
               SERVER_KEY = SERVER_KEY, VOICE_REFLEX = VOICE_REFLEX), envir = globalenv())
 
 # The chat's model (APP_LLM, shared R/llm.R) is the profile's worker, on the profile's endpoint, with

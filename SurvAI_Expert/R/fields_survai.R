@@ -125,7 +125,9 @@ tool_facts <- function(state) {
   r = state$result
   rd = state$report_read
   paste(c(
-    paste0("Each question uses ", calls_per_question(), " model calls; each chat message uses one, or two when its reply must be asked for again.",
+    paste0("Each question uses ", calls_words(),
+           if (identical(RETRIEVAL_MODE, "agent")) paste0(" (the number varies: ", question_steps(), ")"),
+           "; each chat message uses one, or two when its reply must be asked for again.",
            if (!is.na(CALLS_PER_WINDOW)) paste0(" The limit is ", CALLS_PER_WINDOW, " calls in ", CALLS_WINDOW_HOURS, " hours.")),
     if (is.null(r)) "No question has been asked yet: the answer appears on Ask once the analyst presses Approve under R's summary of the question."
     else if (!is.null(r$error)) paste("The last question could not be answered:", r$error)

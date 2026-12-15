@@ -35,6 +35,29 @@ An answer is made in five stages:
 
 So a question costs 3 chat calls. What the pipeline's models are told lives in `www/pipeline/`.
 
+**Agent mode** (off by default, and not yet evaluated: `tests/eval.R` has not been run with it). With
+`RETRIEVAL_MODE <- "agent"` in `app.R`, stages 2 and 3 are replaced by a loop in `R/agent.R`: after the plan, the
+manager model (told by `www/pipeline/manager.md`) chooses the searches one at a time, each for passages,
+formulas or R code, reading what the earlier ones found, until it answers "enough". Each search is a hybrid
+search, and a passages search is reranked when `RERANK` is on. The adviser then answers from everything
+found, and the check is the same. Go back with `RETRIEVAL_MODE <- "hybrid"`. Four limits in `app.R` end the
+loop, and the answer is written from what was gathered so far:
+- `AGENT_MAX_SEARCHES` (4): no search after the fourth.
+- `AGENT_MAX_SECONDS` (120): no call or search starts after the loop's 120 seconds. Each call waits only
+  for the time left (at least 5 seconds) and is made once, not three times. A search that starts just
+  before the time is up can still run on for about 47 seconds (its embedding request, two tries of up to
+  20 seconds, and a rerank of at least 5).
+- `AGENT_MAX_USD` (0.10): no call after the known cost of the manager and the searches reaches it. It cannot
+  work while the work profile's prices are NA: no cost is known, so nothing is added up. There
+  `AGENT_MAX_TOKENS` is the limit that works.
+- `AGENT_MAX_TOKENS` (60,000): no call after the manager's own tokens reach it.
+
+The loop also ends, keeping what it has, when the manager's call or a search fails, or when its reply is not
+usable twice; if nothing was gathered, the usual search runs. A question makes at most 14 model calls (the
+plan 1, the manager 2 for each of 4 searches, one rerank for each, the answer 1) against 3 by default. The
+interface says "up to 14", checks the call limits against 14 before the question and counts the calls really
+made after it (14 when the question fails). The progress bar shows each search as it is made.
+
 The app is built on the DrSvyR engine (the repository's `template/`): three pages (Start here, Ask,
 Methodology) and a chat docked beside them. The chat interviews the analyst and sets the question in
 the analyst's own words (or the analyst types it under **Fill in by hand** on Ask); R shows it in the
@@ -49,11 +72,13 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 - **ellmer only.** Every chat call goes through `ellmer::chat_openai_compatible()` to one
   OpenAI-compatible endpoint; embeddings go to that endpoint's `/embeddings` route through `httr2`
   (`R/embed.R`; ellmer 0.4.2 has no embedding function). Add no provider and no other client.
-- **Three model roles** in `MODEL_PROFILES$work` (`app.R`): `worker` (Sonnet 5.5: plan, rerank,
-  labels, page conversion), `adviser` (Sonnet 5.5 as well, the only chat model: answers, advice, report reader, judge), `embed` (the
-  endpoint's embedding model).
+- **Four model roles** in `MODEL_PROFILES$work` (`app.R`): `worker` (plan, rerank, labels, page
+  conversion), `adviser` (answers, advice, report reader, judge), `manager` (the search loop of agent
+  mode, section 1; not called by default) and `embed` (the endpoint's embedding model). The planned
+  models at work are Gemma 4 (worker), Opus 5 (adviser) and Sonnet 5.5 (manager). Copy each id exactly
+  from the endpoint's own model list; never guess one. The worker model also runs the docked chat and the plan.
 - **Call limit: 300 chat calls per 4 hours.** Count before you spend and tell Kevin the number before
-  any step over 20 calls. Ask Kevin whether embedding requests count against the same limit; until he
+  any step over 20 calls. In agent mode a question counts up to 14 calls. Ask Kevin whether embedding requests count against the same limit; until he
   says, treat them as if they do. `EMBED_PER_MINUTE` (default 600) throttles embedding requests.
 - **Files, not folders.** Kevin uploads files one by one. The library is in two flat folders so that
   this works; never ask him to carry a folder tree.
@@ -92,6 +117,7 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 | `R/retrieve.R` | The search: `search_library()`, `store_connect()` (the build and tests only), `library_counts()`; BM25, vectors, fusion, rerank. It answers from a DuckDB connection or from a memory store |
 | `R/memory.R` | The memory store: `memory_store(dir)` loads an export folder; the BM25 and vector search in R, the same answers as DuckDB. The app uses only this |
 | `R/embed.R` | Embeddings through `httr2`: `embed_texts()`, `query_embedder()` |
+| `R/agent.R` | Agent mode (`RETRIEVAL_MODE <- "agent"`): the manager's search loop, its limits and the check of its replies (`agent_validate()`) |
 | `R/pipeline.R` | Model calls through ellmer; plan, gather, answer, `ask()`; `store_con()` loads the export once per process |
 | `R/render.R` | Answer check and rendering (markdown, KaTeX) |
 | `R/report_reader.R` | The Report reader |
@@ -105,6 +131,7 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 | `www/fw_tse.png`, `www/what_it_does.png` | The two figures on Start here |
 | `www/pipeline/plan.md` | What the worker is told when planning a search |
 | `www/pipeline/rerank.md` | What the worker is told when reranking |
+| `www/pipeline/manager.md` | What the manager is told in agent mode when it chooses the searches |
 | `www/pipeline/answer.md` | What the adviser is told for a lookup answer |
 | `www/pipeline/advise.md` | What the adviser is told for advice |
 | `www/pipeline/report.md` | What the adviser is told when reading a technical report |
@@ -128,7 +155,7 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 | `tests/check_env.R` | Machine check: packages, V8, poppler, DuckDB, the export. `tests/check_env.R app` checks only what the deployed app needs (no DuckDB) |
 | `tests/smoke.R` | No-call tests of the app, search and rendering; runs the contract test and compares the reference |
 | `tests/parity.R` | Compares the search on the memory store with the search on DuckDB, the reference. `vectors` and `save` make embedding calls: never run them without asking |
-| `tests/no_duckdb.R` | The app starts and answers in a library with neither DBI nor duckdb, under both profiles (no call, no key) |
+| `tests/no_duckdb.R` | The app starts and answers, in the default mode and in agent mode, in a library with neither DBI nor duckdb, under both profiles (no call, no key) |
 | `tests/reference.R`, `tests/reference_requests.rds` | Every request R assembles and what the search returns, saved before the engine; the smoke test rebuilds it and compares |
 | `tests/live_check.R` | Home only: the chat and one question with real calls, 12 or 8 at most (`LIVE_DRY=1` checks it with no call) |
 | `tests/eval.R` | Retrieval comparison (`compare`), accuracy (`answers`), advice (`advice`) |
@@ -174,8 +201,8 @@ system libraries yourself; tell Kevin what is missing. *Pass:* the last line is 
 **3. Fill the work profile.** In `app.R`, section 1, `MODEL_PROFILES$work`: `base_url` (ending before
 `/chat/completions`), `key_env` (the name of the variable holding the key: already
 `SURVAI_WORK_API_KEY`; change it only if the key is kept under another name), `worker$id` (the endpoint's
-name for Sonnet 5.5), `adviser$id` (Sonnet 5.5 too), `embed$id` and `embed$dimensions` (the embedding model and
-its vector size). Leave `json = "prompt"` and `effort = NULL` for now. Set `CALLS_PER_WINDOW <- 300`,
+name for Gemma 4), `adviser$id` (Opus 5), `manager$id` (Sonnet 5.5), each copied exactly from the endpoint's own
+model list, `embed$id` and `embed$dimensions` (the embedding model and its vector size). Leave `json = "prompt"` and `effort = NULL` for now. Set `CALLS_PER_WINDOW <- 300`,
 `APP_CLASSIFICATION`, `APP_OFFICE`, the logo named by `APP_LOGO` in `www/logo/`, and `APP_SOURCE_URL`.
 Kevin sets `SURVAI_PROFILE=work` and the key variable (`SURVAI_WORK_API_KEY`) in `.Renviron`. Never print, log or write the key.
 *Pass:* `grep -n "<" app.R` shows no angle-bracket placeholder left in the work profile.
@@ -212,7 +239,7 @@ first). *Pass:* `tests/eval_report.md` is written; give Kevin its top lines next
 **9. Try the app.** `shiny::runApp()` from inside `SurvAI_Expert/`. Kevin pastes the key on Start here,
 asks a question (told to the chat, or typed under Fill in by hand, then Approve under R's summary in the chat), asks for advice
 with "Your survey" filled in, looks up a formula, and gives the Report reader one real technical report.
-*Pass:* each works, the call counter moves by 3 per question and by 1 per chat reply.
+*Pass:* each works, the call counter moves by 3 per question and by 1 per chat reply (in agent mode, by the calls made, up to 14).
 
 **10. Deploy.** `rsconnect::deployApp(appDir = ".", appFiles = c("app.R", list.files("R", full.names =
 TRUE), list.files("www", recursive = TRUE, full.names = TRUE), list.files("data/markdown", full.names =
@@ -297,6 +324,8 @@ formulas, R patterns, checks and searches of an area.
 | The models, endpoint, call limit | `app.R`, section 1 |
 | Whether citations show to users | `SHOW_SOURCES` in `app.R` (keep `FALSE` unless Kevin asks) |
 | Keyword search only, or no rerank | `RETRIEVAL_MODE <- "keyword"`, `RERANK <- FALSE` in `app.R` |
+| Agent mode on or off, and its limits | `RETRIEVAL_MODE <- "agent"` or `"hybrid"`, `AGENT_MAX_SEARCHES`, `AGENT_MAX_SECONDS`, `AGENT_MAX_USD`, `AGENT_MAX_TOKENS` in `app.R` |
+| What the manager is told | `www/pipeline/manager.md` |
 | The topic skills' areas | `SKILL_AREAS` in `build/skills.R` |
 
 
@@ -308,6 +337,7 @@ formulas, R patterns, checks and searches of an area.
   were tuned on half of the gold questions and checked on the other half.
 - Do not let a model retype formulas; they are always inserted from the catalog.
 - Do not spend more than 20 calls without telling Kevin first.
+- Do not change the checks on the manager's replies in `agent_validate()` (`R/agent.R`) without the smoke tests.
 - Do not install a DuckDB extension or a package that is not in `tests/check_env.R`.
 
 
