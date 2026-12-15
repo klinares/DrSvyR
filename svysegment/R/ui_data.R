@@ -1,10 +1,13 @@
 # ui_data.R for DrSvyR
-# The setup cards on the Segments tab: the survey, the sample design and the
-#   battery. Each decision is a field (R/fields_svysegment.R): the analyst's
-#   own selectors and the chat both hand a value to field_set(), R checks it,
-#   and the design and the battery wait for Confirm on their card. What the
-#   Project, Design, Items and Review screens did once a value was chosen
-#   (read the file, build the design, summarise the battery, write the
+# The setup cards on the Segments tab: the survey file, the survey details, the
+#   sample design, the battery and the counts to fit. Each decision is a field
+#   (R/fields_svysegment.R): the analyst's own selectors and the chat both hand
+#   a value to field_set(), R checks it, and the design and the battery wait
+#   for the analyst's Approve under R's summary in the chat (phase T8). The
+#   file is the analyst's own choice, in a box that stays on the tab; the other
+#   cards are behind Fill in by hand (hand_route()), since the chat fills them.
+#   What the Project, Design, Items and Review screens did once a value was
+#   chosen (read the file, build the design, summarise the battery, write the
 #   configuration once both are confirmed) is in R/apply_svysegment.R.
 
 # The card's own selectors are in this module's namespace; the field buttons
@@ -12,11 +15,11 @@
 SETUP_FIELDS_NS <- "fields"
 
 # Shown on the design and battery cards once a value is confirmed.
-SEG_WITHDRAW_NOTE <- "Proposing a new one clears the intervals until you confirm."
+SEG_WITHDRAW_NOTE <- "Proposing a new one clears the intervals until you approve it."
 
 mod_setup_ui <- function(id) {
   ns <- NS(id)
-  purrr::map(c("data", "design", "battery"), function(k) seg_card_div(k, uiOutput(ns(paste0("card_", k)))))
+  tagList(seg_card_div("data", uiOutput(ns("card_data"))), uiOutput(ns("hand")))
 }
 
 # Every card on Segments sits in one of these, so a click names it (the chat's
@@ -85,17 +88,37 @@ mod_setup_server <- function(id, state) {
             tags$p(class = "small text-muted", "No file of your own to hand? The demonstration survey that ships ",
                    "with this tool, ", tags$code(fs::path_file(demo)), ", is in the list below."),
           field_ui(fns, fld("data"), state),
-          if (!is.null(raw)) tagList(
+          if (!is.null(raw))
             tags$p(format(nrow(raw), big.mark = ","), " respondents, ", format(ncol(raw), big.mark = ","),
                    " variables. Nothing is written back to this file; everything is deleted when you close ",
-                   "the session."),
-            tags$hr(),
-            tags$h6("Your survey and research question"),
-            help_box("context"),
-            purrr::map(c(names(SURVEY_FIELDS), "question"), function(id) field_ui(fns, fld(id), state))))
+                   "the session."))
         app_card(SEG_CARDS[["data"]],
                  if (is.null(raw)) "Choose a file." else paste0("Read: ", field_value(state, "data"), "."),
                  body, k$state)
+      })
+    })
+
+    # ---- the hand route ------------------------------------------------------------
+    # Every other setup card, behind Fill in by hand: the chat fills these fields, and
+    #   filling them by hand ends in the same summary and the same Approve, in the chat.
+    #   Redrawn only when the route opens or closes, or the key changes.
+    output$hand <- renderUI(hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = tagList(
+      purrr::map(c("context", "design", "battery", "counts"), function(k) seg_card_div(k, uiOutput(ns(paste0("card_", k))))))))
+
+    # ---- the survey details ------------------------------------------------------------
+
+    context_key <- settled(function() card_key(state, "context"))
+    output$card_context <- renderUI({
+      k <- context_key()
+      isolate({
+        raw <- seg_raw(state)
+        app_card(SEG_CARDS[["context"]],
+                 if (is.null(raw)) "Waits for the survey file." else "Who was asked, about what, and what you want to know.",
+                 tagList(help_box("context"),
+                         purrr::map(c(names(SURVEY_FIELDS), "question", "classification"), function(id) field_ui(fns, fld(id), state))),
+                 # Drawn before the file is read, so the route shows what it fills; a value
+                 #   given then is refused until the file is chosen.
+                 if (identical(k$state, "waiting")) "open" else k$state)
       })
     })
 
@@ -305,6 +328,51 @@ mod_setup_server <- function(id, state) {
       })
     })
 
+    # ---- the counts to fit -----------------------------------------------------------
+    # k_range: the counts the search fits. Card 1's Fit set it and ran the search; now
+    #   the search starts on the survey's Approve, in the chat (Kevin's decision, T8),
+    #   so this card only sets the range, and says roughly how long the search takes.
+
+    counts_key <- settled(function() card_key(state, "counts"))
+    output$card_counts <- renderUI({
+      k <- counts_key()
+      isolate({
+        if (identical(k$state, "waiting"))
+          return(app_card(SEG_CARDS[["counts"]], "Waits for the survey file.", NULL, "waiting"))
+        s <- field_slot(state, "k_range")
+        kr <- if (!is.null(s$value)) k_range_parts(s$value)
+        app_card(SEG_CARDS[["counts"]],
+                 if (is.null(kr)) "How many segments the search fits." else paste0("From ", kr$from, " to ", kr$to, " segments."),
+                 field_ui(fns, fld("k_range"), state, control = tagList(
+                   help_box("search"),
+                   sliderInput(ns("k_range"), "Counts to fit", min = 2, max = WISE_MAX_K,
+                               value = if (!is.null(kr$range)) c(kr$from, kr$to) else range(WISE_FIXED$K_range),
+                               step = 1, width = "100%"),
+                   textOutput(ns("eta")),
+                   actionButton(ns("use_range"), "Use these counts", class = "btn-sm mt-2"))),
+                 k$state)
+      })
+    })
+
+    # The estimate card 1 showed, from the battery shown (in use or waiting for Approve).
+    output$eta <- renderText({
+      req(input$k_range)
+      bv <- field_slot(state, "battery")$value
+      b <- if (!is.null(bv) && !is.null(seg_raw(state))) seg_battery(state, bv)
+      if (is.null(b) || inherits(b, "error")) return("Choose the battery for a time estimate.")
+      s <- fit_seconds(seq(input$k_range[1], input$k_range[2]), sum(b$frame$in_analysis), length(b$frame$items))
+      paste0("Roughly ", seg_eta_words(s), ". The search starts when you press Approve under R's summary in the chat; ",
+             "the page does not respond while it runs.")
+    })
+
+    observeEvent(input$use_range, {
+      req(input$k_range)
+      p <- field_set(state, APP_FIELDS, "k_range", list(from = as.integer(input$k_range[1]),
+                                                       to = as.integer(input$k_range[2])), by = "analyst")
+      if (length(p)) showNotification(paste(p, collapse = " "), type = "warning", duration = 12)
+      else if (!is.null(attr(p, "note"))) showNotification(attr(p, "note"))
+    })
+
     # ---- applying what is applied -------------------------------------------------
     # apply_fields() (R/apply_svysegment.R) writes every slot the computing
     #   code reads, from the applied fields, in the order the screens ran. The
@@ -313,5 +381,10 @@ mod_setup_server <- function(id, state) {
       fields_now(state)
       apply_fields(state)
     })
+
+    # A start over (the shared engine's, state$restarts): before the observer above runs,
+    #   what followed from the fields is emptied through the same path and each card says
+    #   why (seg_restarted(), R/interview_svysegment.R).
+    observeEvent(state$restarts, seg_restarted(state), priority = 10)
   })
 }

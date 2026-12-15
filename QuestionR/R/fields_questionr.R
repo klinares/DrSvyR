@@ -1,8 +1,10 @@
 # fields_questionr.R: QuestionR's fields, its Start here text, and the form the prompts are built
 #   from. The fields are the analyst's inputs of the two task pages before T3, one each, plus two:
 #   job (which page it was) and message (the box "What the model is told", now a field the analyst
-#   confirms). Every check calls a part of clean_form() (R/reflexes.R), so a field and the whole
-#   form cannot disagree. Function definitions and constants only.
+#   confirms with Approve, under R's summary in the chat: phase T8). The questionnaire is the
+#   analyst's own material, pasted in its box on the Questions tab (own_box). Every check calls a
+#   part of clean_form() (R/reflexes.R), so a field and the whole form cannot disagree. One stage.
+#   Function definitions and constants only.
 
 # The tool's folder name: www/questionr.css and the class of its own tab.
 APP_TOOL <- "questionr"
@@ -17,8 +19,8 @@ START_WHAT <- paste(
   "wrong answers, why, and how to reword them. Write: it drafts new questions from a short brief and edits",
   "them against the same rules. You decide what to keep. It is not a pretest.")
 START_STEPS_TEXT <- c(
-  "Paste a key above for the chat, or fill every field by hand on the Questions tab.",
-  "Say whether to evaluate or write, give the brief, and confirm what the model is told.",
+  "Paste a key above for the chat, or choose Fill in by hand on the Questions tab.",
+  "Answer the chat's questions, then press Approve under R's summary, which ends with what the model is told.",
   "Press Run, read the result, edit it, and copy it into Word.")
 
 # The two jobs, as the cards and the interview name them.
@@ -97,7 +99,7 @@ APP_FIELDS <- list(
   list(id = "questionnaire", card = "questionnaire", label = "Questions with their response options",
        ask = "Please paste the questions, with their response options, on the questionnaire card.",
        type = "text", check = check_questionnaire, chat_check = function(value, state) QUESTIONNAIRE_CHAT,
-       gated = FALSE, needs = character(0), required = TRUE, applies = job_is("evaluate")),
+       gated = FALSE, needs = character(0), required = TRUE, applies = job_is("evaluate"), own_box = TRUE),
   list(id = "kind", card = "brief", label = "Kind of item",
        ask = "Which kind of item: attitudinal, behavioral or sensitive?",
        type = "choice", choices = function(state) DRAFT_TASKS, check = no_check,
@@ -115,7 +117,7 @@ APP_FIELDS <- list(
        type = "text", check = no_check,
        gated = FALSE, needs = character(0), required = FALSE, applies = is_behavioral),
   list(id = "message", card = "message", label = "What the model is told",
-       ask = "R assembles what the model is told once the brief is whole; read it on its card, edit it if you wish, and confirm it.",
+       ask = "R assembles what the model is told once the brief is whole and shows it last in its summary in the chat; read it, and press Approve, or edit it under Fill in by hand.",
        type = "text", check = check_message, chat_check = function(value, state) MESSAGE_CHAT, verbatim = FALSE,
        gated = TRUE, holds = FALSE, needs = c("job", "research_question"), required = TRUE, prepare = prepare_message))
 

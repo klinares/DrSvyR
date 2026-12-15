@@ -236,7 +236,8 @@ new_state <- function() reactiveValues(fields = fields_init(APP_FIELDS), log = l
 
 # ---- 6. layout --------------------------------------------------------------
 
-# The shared shell: Start here, Charts, Methodology, with the shared chat docked on the right (R/shell.R, R/chat.R).
+# The shared shell: Start here, Charts, Methodology, with the shared chat docked on the right (R/shell.R, R/chat.R). The chat
+#   interviews (T8): R shows the fields in one summary in the chat, and the analyst's Approve under it unlocks the charts.
 ui <- app_shell(
   name = "chaRt",
   tagline = "Publishable charts from a data file, drawn to written visualization rules.",
@@ -256,7 +257,8 @@ server <- function(input, output, session) {
   session$onSessionEnded(function() llm_clear_counters(session$token))
   mod_key_server("key", state)
   mod_fields_server("fields", state, APP_FIELDS)
-  mod_chat_server("chat", state, APP_FIELDS, tool_facts, own = chart_own, evidence = chart_chat_evidence)
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts, own = chart_own, evidence = chart_chat_evidence,
+                  approved = chart_approved_line, summary_extra = chart_summary)
   mod_setup_server("setup", state)
   mod_data_server("data", state)
   mod_codebook_server("codebook", state)

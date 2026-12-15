@@ -108,10 +108,18 @@ chart_page <- function(classification, logo, office, source_url)
             pages = list(bslib::nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, chart_start_key())),
                          bslib::nav_panel(APP_TAB, chart_tab_ui()),
                          bslib::nav_panel("Methodology", method_page())))
-# T5: the analyst's Confirm on a proposed field, as its card's button does (mod_fields_server), then a flush, so that the Charts tab's reader
-#   (mod_data_server, run beside the module under test) reads the file again with the applied value or writes the applied row unit.
+# T8: the analyst's Approve, as the chat's strip gives it (R/chat.R): R's summary of the stage shown (approval_shown()), then
+#   field_approve(), which confirms every proposal shown and records the approval. Returns the problems; none means approved.
+t8_approve_now <- function(state) shiny::isolate({
+  shiny::isolate(approval_shown(state, "all", approval_rows(APP_FIELDS, state, "all", chart_summary)))
+  field_approve(state, APP_FIELDS, "all", chart_summary)
+})
+# T5: the analyst's Confirm on a proposed field, then a flush, so that the Charts tab's reader (mod_data_server, run beside the module
+#   under test) reads the file again with the applied value or writes the approved row unit. T8: Approve is the Confirm, so once the
+#   stage is ready (what one row is given) this presses Approve; before that, when the interview cannot yet show a summary, it
+#   confirms the one field as before (the reader's own step, which these checks drive).
 t5_confirm <- function(state, session, id) {
-  p = shiny::isolate(field_confirm(state, APP_FIELDS, id))
+  p = shiny::isolate(if (approval_ready(APP_FIELDS, state, "all")) t8_approve_now(state) else field_confirm(state, APP_FIELDS, id))
   session$flushReact()
   invisible(p)
 }
@@ -2131,7 +2139,7 @@ c6_cb_ready <- utils::modifyList(c6_cb, list(row_is = "one order"))
 # T5: the file field is set and confirmed, as the upload does (mod_data_server), so that row_unit, which needs it, can be proposed.
 t5_fields <- function(name) {
   f = fields_init(APP_FIELDS)
-  f$file = list(value = name, status = "confirmed", by = "analyst", basis = NULL)
+  f$file = list(value = name, status = "confirmed", by = "analyst", basis = rlang::set_names(list(), character(0)))   # T8: the basis field_set() writes
   f
 }
 c6_state <- function(cb = c6_cb_ready, read = c6_read)
@@ -2190,7 +2198,7 @@ shiny::testServer(mod_explore_server, args = list(state = a_state, ask = a_si$as
   #   (mod_data_server, T5-7) then reads the file again with the applied value; here that read is put in the state as it does.
   chart_says(state, session, "Treat 'N/A' as missing", who = "suggestion")
   a_out$proposed <- identical(field_slot(a_state, "missing_codes")$status, "proposed") && identical(field_slot(a_state, "missing_codes")$value, "N/A") &&
-    identical(a_state$data, data_before) && !length(applied_missing(a_state)) && grepl("Press Confirm on The file card", made$log[[3]]$content, fixed = TRUE)
+    identical(a_state$data, data_before) && !length(applied_missing(a_state)) && grepl("It waits for your Approve, under R's summary in the chat", made$log[[3]]$content, fixed = TRUE)
   field_confirm(a_state, APP_FIELDS, "missing_codes")
   a_reread <- reread_data(c6_path, "sales.csv", applied_missing(a_state), old = a_state$codebook, encoding = a_state$codebook$encoding)
   a_state$data <- a_reread$read$data; a_state$problems <- a_reread$read$problems; a_state$profile <- a_reread$profile; a_state$codebook <- a_reread$codebook
@@ -2205,13 +2213,13 @@ shiny::testServer(mod_explore_server, args = list(state = a_state, ask = a_si$as
   a_out$label <- length(a_si$sent) == 1L && nrow(a_state$calls) == 1L && identical(a_state$calls$call, "label") &&
     identical(a_state$codebook$columns[[1]]$label, "Label of region") && identical(a_state$codebook$columns[[1]]$label_source, "ai_guess") &&
     grepl("5 labels were proposed, 1 of them marked 'check this'.", lab, fixed = TRUE) && grepl("in the data dictionary on the Charts tab", lab, fixed = TRUE) &&
-    grepl("write your own on the What one row is card", lab, fixed = TRUE) && identical(made$log[[length(made$log)]]$suggestions, "A row is one order") &&
+    grepl("or say in the chat what one row is", lab, fixed = TRUE) && identical(made$log[[length(made$log)]]$suggestions, "A row is one order") &&
     identical(chart_offers(a_state)$row, "one order") && identical(a_state$codebook$row_is, "") && !isTRUE(ready())
   # T5: the row guess pressed is proposed on row_unit; the dictionary says it once confirmed (mod_data_server writes the applied value
   #   to it, T5-8; here that write is done as it does).
   chart_says(state, session, "A row is one order", who = "suggestion")
   a_row_proposed <- identical(field_slot(a_state, "row_unit")$status, "proposed") && !isTRUE(ready()) &&
-    grepl("Press Confirm on the What one row is card", made$log[[length(made$log)]]$content, fixed = TRUE)
+    grepl("It waits for your Approve, under R's summary in the chat", made$log[[length(made$log)]]$content, fixed = TRUE)
   field_confirm(a_state, APP_FIELDS, "row_unit")
   a_cb <- a_state$codebook; a_cb$row_is <- field_value(a_state, "row_unit"); a_state$codebook <- a_cb
   session$flushReact()
@@ -2520,7 +2528,7 @@ shiny::testServer(mod_explore_server, args = list(state = n_state, ask = n_si$as
   session$flushReact()
   gate_row <- as.character(output$gate$html)
   said_row <- chart_says(state, session, "How many orders in each region?")
-  n_out$ok <- grepl("Choose a data file on The file card above first", gate_none, fixed = TRUE) && is.null(said_none) &&
+  n_out$ok <- grepl("Choose a data file in the Data file box above first", gate_none, fixed = TRUE) && is.null(said_none) &&
     grepl("does not say what one row represents", gate_row, fixed = TRUE) && is.null(said_row) &&
     length(n_si$sent) == 0L && length(n_state$canvas) == 0L && !any(grepl("_card", as.character(output$cards$html), fixed = TRUE))
 })
@@ -4374,16 +4382,16 @@ local({
     ready = function() codebook_ready(st$codebook) && !is.null(st$data)
     upload = function(f) session$setInputs(file = data.frame(name = basename(f), size = file.size(f), type = "text/csv", datapath = f))
     upload(f1)
-    field_set(st, APP_FIELDS, "row_unit", "one sale", by = "analyst"); field_confirm(st, APP_FIELDS, "row_unit"); session$flushReact()
+    field_set(st, APP_FIELDS, "row_unit", "one sale", by = "analyst"); t8_approve_now(st); session$flushReact()   # T8: Approve, not Confirm
     e7_srv$first = ready() && identical(st$codebook$row_is, "one sale")
     upload(f2); session$flushReact()
     e7_srv$new_box = is.null(field_value(st, "row_unit")) && !ready() && identical(st$codebook$file, "two.csv")
     e7_srv$old_box_ignored = !identical(st$codebook$row_is, "one sale")
-    field_set(st, APP_FIELDS, "row_unit", "one shipment", by = "analyst"); field_confirm(st, APP_FIELDS, "row_unit"); session$flushReact()
+    field_set(st, APP_FIELDS, "row_unit", "one shipment", by = "analyst"); t8_approve_now(st); session$flushReact()
     e7_srv$second = ready() && identical(st$codebook$row_is, "one shipment") && identical(st$codebook$file, "two.csv")
   })
 })
-check("7b-12: file one, row confirmed, ready; file two: the upload clears what one row is (the field is open again) and the canvas is not ready; the first file's row is not carried over; the row confirmed for the new file makes it ready",
+check("7b-12: file one, row approved, ready; file two: the upload clears what one row is (the field is open again) and the canvas is not ready; the first file's row is not carried over; the row approved for the new file makes it ready",
       isTRUE(e7_srv$first) && isTRUE(e7_srv$new_box) && isTRUE(e7_srv$old_box_ignored) && isTRUE(e7_srv$second))
 
 
@@ -4559,7 +4567,7 @@ shiny::testServer(mod_explore_server, args = list(state = p8_state, ask = p8_si$
   session$flushReact()
   m1 <- made$log[[1]]$shown
   p8_out7$offer <- identical(d6_sugg(m1), treat_text(c("-99", "9999"))) && identical(d6_shown(m1), treat_text(c("-99", "9999"))) &&
-    grepl("If one of these stands for missing, press it to propose it, then confirm it on The file card:", made$log[[1]]$content, fixed = TRUE) && setequal(treat(), c("-99", "9999")) &&
+    grepl("If one of these stands for missing, press it to propose it, then approve it under R's summary in the chat:", made$log[[1]]$content, fixed = TRUE) && setequal(treat(), c("-99", "9999")) &&
     sum(p8_state$data$income == -99) == 9L && sum(is.na(p8_state$data$income)) == 0L && identical(p8_state$data, p8_d) &&
     length(p8_si$sent) == 0L && is.null(p8_state$calls) && identical(missing_codes(p8_state$codebook), character(0))
   chart_says(state, session, treat_text("-99"), who = "suggestion")
@@ -11609,9 +11617,9 @@ if (run_fast) {
   t5_ct <- new.env()
   sys.source(file.path("tests", "contract.R"), envir = t5_ct)
   t5_contract <- tryCatch(t5_ct$contract_check("."), error = function(e) NULL)
-  check(paste0("T5-1: the DrSvyR contract test passes on chaRt, all thirteen rules",
+  check(paste0("T5-1: the DrSvyR contract test passes on chaRt, all seventeen rules (T8)",
                if (!is.null(t5_contract) && !all(t5_contract$ok)) paste0(" (failing: ", paste(t5_contract$rule[!t5_contract$ok], collapse = ", "), ")")),
-        !is.null(t5_contract) && nrow(t5_contract) == 13L && all(t5_contract$ok))
+        !is.null(t5_contract) && nrow(t5_contract) == 17L && all(t5_contract$ok))
 
   t5_ref <- new.env()
   sys.source(file.path("tests", "reference.R"), envir = t5_ref)
@@ -11695,14 +11703,18 @@ if (run_fast) {
     t5_read$row_proposed <- t5_rs$codebook$row_is
     field_confirm(t5_rs, APP_FIELDS, "row_unit")
     session$flushReact()
+    t5_read$row_unapproved <- t5_rs$codebook$row_is   # T8: confirmed but not approved: not in the dictionary
+    field_set(t5_rs, APP_FIELDS, "row_unit", "one order, approved", by = "analyst")
+    t8_approve_now(t5_rs)
+    session$flushReact()
     t5_read$row_confirmed <- t5_rs$codebook$row_is
   })
-  check("T5-4: the reader: the upload sets and confirms the file field as the analyst's; a proposed missing code changes nothing read; confirmed, the file is read again with it, the same data as reread_data() with it; a value proposed over a confirmed one changes nothing read until confirmed; the dictionary's row sentence is the applied row unit only (one written to it directly, or only proposed, is not used)",
+  check("T5-4: the reader: the upload sets and confirms the file field as the analyst's; a proposed missing code changes nothing read; confirmed, the file is read again with it, the same data as reread_data() with it; a value proposed over a confirmed one changes nothing read until confirmed; the dictionary's row sentence is the approved row unit only (one written to it directly, only proposed, or confirmed without the analyst's Approve, T8, is not used)",
         identical(t5_read$file$status, "confirmed") && identical(t5_read$file$by, "analyst") &&
           identical(t5_read$file$value, paste0("orders.csv (", substr(unname(tools::md5sum(t5_orders)), 1, 8), ")")) &&
           isTRUE(all.equal(t5_read$first, reread_data(t5_orders, "orders.csv", character(0))$read$data)) && isTRUE(t5_read$proposed) &&
           isTRUE(all.equal(t5_read$confirmed, reread_data(t5_orders, "orders.csv", "-99")$read$data)) && identical(t5_read$codes, "-99") && isTRUE(t5_read$over) && isTRUE(t5_read$back) &&
-          identical(t5_read$row0, "") && identical(t5_read$row_unapplied, "") && identical(t5_read$row_proposed, "") && identical(t5_read$row_confirmed, "one order"))
+          identical(t5_read$row0, "") && identical(t5_read$row_unapplied, "") && identical(t5_read$row_proposed, "") && identical(t5_read$row_unapproved, "") && identical(t5_read$row_confirmed, "one order, approved"))
 
   # T5 answers, ruling 2: a saved dictionary whose values that mean missing the field refuses is not applied, and the file is not read again.
   # T5 answers, ruling 3: values confirmed for one file are out of date, and not applied, once another file is read; one press applies them again.
@@ -11729,7 +11741,7 @@ if (run_fast) {
       field_stale(field_by_id(APP_FIELDS, "missing_codes"), t5_ds) && identical(missing_codes(t5_ds$codebook), character(0)) &&
       isTRUE(all.equal(t5_ds$data, reread_data(t5_other, "orders.csv", character(0))$read$data)) &&
       identical(card_state("file", APP_FIELDS, t5_ds), "stale")
-    t5_dict$card <- paste(as.character(chart_card_file(t5_ds, NS("fields"), APP_FIELDS, NS("setup"))), collapse = "")
+    t5_dict$card <- paste(as.character(chart_reapply(t5_ds, NS("setup"))), collapse = "")   # T8: on the tab, outside Fill in by hand
     # the same file read again: its values stay applied
     t5_dict$same_kept <- local({
       st = t5_state(); st$upload = list(name = "orders.csv", path = t5_orders, md5 = unname(tools::md5sum(t5_orders)))
@@ -11741,11 +11753,16 @@ if (run_fast) {
   })
   shiny::testServer(mod_setup_server, args = list(state = t5_ds), {
     session$setInputs(reapply_codes = 1)
-    t5_dict$reapplied <- identical(field_value(t5_ds, "missing_codes"), "-99") && identical(field_slot(t5_ds, "missing_codes")$by, "analyst")
+    # T8: the press proposes them for this file; the analyst's Approve applies them (what one row is given, so R's summary is due)
+    t5_dict$waits <- identical(field_slot(t5_ds, "missing_codes")$status, "proposed") && is.null(field_value(t5_ds, "missing_codes"))
+    field_set(t5_ds, APP_FIELDS, "row_unit", "one order", by = "analyst")
+    t5_dict$approve <- t8_approve_now(t5_ds)
+    t5_dict$reapplied <- isTRUE(t5_dict$waits) && !length(t5_dict$approve) && identical(field_value(t5_ds, "missing_codes"), "-99") &&
+      identical(field_slot(t5_ds, "missing_codes")$by, "analyst")
   })
   check("T5-8: a saved data dictionary whose values that mean missing the field refuses (a value over 40 characters) is not applied and the file is not read again: the data, the dictionary and the fields are as before, and the Data file card and the chat say why (T5 answers, ruling 2)",
         isTRUE(t5_dict$refused))
-  check("T5-9: values that mean missing confirmed for one file are out of date once another is read (missing_codes needs file; the file field holds the name and the start of the MD5, so a file of the same name counts): not applied, the file read without them, the card stale with 'Apply them to this file', and one press applies them again as the analyst's; the same file read again keeps them (T5 answers, ruling 3)",
+  check("T5-9: values that mean missing confirmed for one file are out of date once another is read (missing_codes needs file; the file field holds the name and the start of the MD5, so a file of the same name counts): not applied, the file read without them, the tab shows 'Apply them to this file' outside Fill in by hand, and one press proposes them again as the analyst's, applied on Approve (T8); the same file read again keeps them (T5 answers, ruling 3)",
         isTRUE(t5_dict$applied) && isTRUE(t5_dict$stale) && grepl("Apply them to this file", t5_dict$card, fixed = TRUE) &&
           grepl("are not applied to this one: -99.", t5_dict$card, fixed = TRUE) && isTRUE(t5_dict$reapplied) && isTRUE(t5_dict$same_kept))
 
@@ -11790,7 +11807,7 @@ if (run_fast) {
   check("T6-2: a row unit proposed over a confirmed one leaves the confirmed one applied, and the report's field table counts it as confirmed and names the proposal",
         identical(t6_rep$row, "one order") &&
           identical(unlist(t6_rep$tab[t6_rep$tab$Field == "What one row is", c("Value", "Status", "Set by")], use.names = FALSE),
-                    c("one order", "confirmed; a proposal waits for Confirm: one customer", "the analyst")))
+                    c("one order", "confirmed; a proposal waits for Approve: one customer", "the analyst")))
 
   # T7 (Kevin's ruling, "Yours, not R's facts"): a number in the interviewer's reply must be a field value in use, one waiting for
   #   Confirm or one the analyst typed; app.R passes chart_chat_evidence to the shared chat. The chat is driven as app.R wires it,
@@ -11840,6 +11857,124 @@ if (run_fast) {
   check("T7-4: a reply naming a value waiting for Confirm passes",
         t7_wait$calls == 1L && identical(t7_wait$last$type, "explain") &&
           identical(shiny::isolate(field_slot(t7_wait$state, "missing_codes")$status), "proposed"))
+
+  # T8: the interview. The whole app's server is driven (app.R's, as shinyAppDir() loaded it), with no model: R's summary needs
+  #   none. The hand route first, with no key; then the chat route, with a stand-in for the model, reaches the same summary.
+  t8 <- new.env()
+  t8_upload <- function(path, name = "orders.csv") data.frame(name = name, size = file.size(path), type = "text/csv", datapath = path)
+  t8_server <- app$serverFuncSource()
+  t8_ask <- "Show revenue by region"   # a question, not a setup button: chaRt's own only once the charts are open
+  tryCatch(shiny::testServer(t8_server, {
+    html = function(id) paste(as.character(output[[id]]$html), collapse = "")
+    said = function() purrr::map_chr(state$chat_log, function(m) m$text %||% "")
+    summaries = function() purrr::keep(said(), function(x) startsWith(x, SUMMARY_HEAD))
+    session$flushReact()
+    session$setInputs(`data-file` = t8_upload(t5_orders))
+    t8$read <- state$data
+    t8$file <- field_slot(state, "file")
+    t8$before <- !length(summaries()) && identical(state$codebook$row_is, "") && is.null(chart_own(t8_ask, state, "you")) &&
+      grepl("does not say what one row represents", html("explore-gate"), fixed = TRUE)
+    t8$closed <- html("setup-hand")
+    t8$static <- paste(as.character(chart_tab_ui()), collapse = "")
+    session$setInputs(`fields-hand_open` = 1)
+    t8$opened <- html("setup-hand")
+    session$setInputs(`fields-in_row_unit` = "one order", `fields-use_row_unit` = 1)
+    t8$hand_summary <- summaries()
+    session$setInputs(`fields-in_missing_codes` = "-99", `fields-use_missing_codes` = 1)
+    t8$summary2 <- utils::tail(summaries(), 1L)
+    t8$waiting <- identical(state$codebook$row_is, "") && is.null(chart_own(t8_ask, state, "you")) && is.null(field_value(state, "row_unit")) &&
+      identical(state$data, t8$read) && !chart_approved(state)
+    session$setInputs(`chat-approve` = 1)
+    t8$approved <- chart_approved(state) && identical(state$codebook$row_is, "one order") && identical(field_value(state, "missing_codes"), "-99") &&
+      identical(missing_codes(state$codebook), "-99") && !identical(state$data, t8$read) &&
+      CHART_APPROVED %in% said() && !is.null(chart_own("animate it", state, "you")) &&
+      any(purrr::map_lgl(state$log, function(x) identical(x$event, "confirmed by Approve") && identical(x$field, "row_unit")))
+    # a proposal over a value in use (a field that holds) leaves the approval in force, and R shows it waiting
+    n0 = length(summaries())
+    field_set(state, APP_FIELDS, "row_unit", "one order line", by = "analyst")
+    session$flushReact()
+    t8$holds <- chart_approved(state) && identical(state$codebook$row_is, "one order") && length(summaries()) == n0 + 1L &&
+      grepl("What one row is: one order is in use; waiting for your Approve: one order line", utils::tail(summaries(), 1L), fixed = TRUE)
+    field_set(state, APP_FIELDS, "row_unit", "one order", by = "analyst")   # withdrawn: the value in use stays
+    # charts on the canvas (a stand-in chart), then an applied change: another file of the same name, which ends the approval
+    state$charts = list(c1 = list(id = "c1", spec = list(title = "Revenue by region"))); state$canvas = "c1"
+    session$flushReact()
+    session$setInputs(`data-file` = t8_upload(t5_other))
+    t8$ended <- !chart_approved(state) && identical(state$codebook$row_is, "") && is.null(chart_own(t8_ask, state, "you")) &&
+      identical(state$canvas, "c1") && grepl("Your Approve no longer holds", html("explore-gate"), fixed = TRUE) &&
+      grepl("Apply them to this file", html("setup-reapply"), fixed = TRUE)
+    session$setInputs(`setup-reapply_codes` = 1)
+    session$setInputs(`fields-in_row_unit` = "one order", `fields-use_row_unit` = 2)
+    t8$again_summary <- utils::tail(summaries(), 1L)
+    session$setInputs(`chat-approve` = 2)
+    t8$reapproved <- chart_approved(state) && identical(state$codebook$row_is, "one order") && identical(missing_codes(state$codebook), "-99")
+    # start over: the header's button, then the strip's
+    cb = state$codebook; cb$columns[[1]]$label = "The order's number"; state$codebook = cb   # a label of the analyst's
+    session$flushReact()
+    cb0 = state$codebook; data0 = state$data; charts0 = state$charts; canvas0 = state$canvas
+    session$setInputs(`chat-restart` = 1)
+    t8$asked <- identical(utils::tail(said(), 1L), RESTART_ASK) && chart_approved(state)
+    session$setInputs(`chat-restart_yes` = 1)
+    t8$restarted <- all(purrr::map_lgl(state$fields, function(s) identical(s$status, "empty"))) && is.null(state$approvals) &&
+      identical(state$restarts, 1L) && identical(utils::tail(said(), 1L), paste(RESTARTED, APP_FIELDS[[1]]$ask)) &&
+      identical(state$codebook, cb0) && identical(state$data, data0) && identical(state$charts, charts0) && identical(state$canvas, canvas0) &&
+      grepl("Your Approve no longer holds", html("explore-gate"), fixed = TRUE) && is.null(chart_own(t8_ask, state, "you")) &&
+      grepl("Use orders.csv again", html("data-again"), fixed = TRUE)
+    t8$report <- tempfile(fileext = ".html")
+    chart_report(t8$report, shiny::isolate(shiny::reactiveValuesToList(state)), function(id) list(text = "West leads", by = "model"))
+    session$setInputs(`data-use_again` = 1)
+    t8$use_again <- identical(field_slot(state, "file")$status, "confirmed") && identical(field_slot(state, "file")$by, "analyst") &&
+      !chart_approved(state) && identical(state$codebook$row_is, "") && identical(missing_codes(state$codebook), character(0)) &&
+      !identical(state$data, data0) && identical(state$codebook$columns[[1]]$label, "The order's number")
+  }), error = function(e) t8$error <- conditionMessage(e))
+  if (!is.null(t8$error)) cat("T8 drive stopped:", t8$error, "\n")
+  t8_rep_text <- gsub("[ \n]+", " ", gsub("<[^>]+>", " ", paste(readLines(t8$report, encoding = "UTF-8", warn = FALSE), collapse = "\n")))
+  check("T8-1: the charts and the data dictionary are locked until Approve: after the upload, with no key, R shows no summary until what one row is is given; while the row and the missing value wait, the dictionary has no row sentence, the file is read as before, a message is not chaRt's (the interviewer answers it) and the canvas says what is missing; Approve on the strip confirms both, the dictionary says what one row is, the file is read with -99 as missing, R says its line and the chat is chaRt's",
+        identical(t8$file$status, "confirmed") && identical(t8$file$by, "analyst") && isTRUE(t8$before) && isTRUE(t8$waiting) && isTRUE(t8$approved))
+  check("T8-2: after Approve, a proposal on a field that holds leaves the approval in force and R shows it waiting; an applied change (another file of the same name) ends it: the dictionary loses its row sentence, the chat is not chaRt's, the charts on the canvas stay, marked as no longer approved, and the tab offers the old values that mean missing again, outside Fill in by hand; R's next summary says what changed, and a new Approve opens the charts again",
+        isTRUE(t8$holds) && isTRUE(t8$ended) && grepl("What changed since your last Approve: Data file: was ", t8$again_summary, fixed = TRUE) &&
+          grepl("Values that mean missing: waiting for your Approve: -99", t8$again_summary, fixed = TRUE) && isTRUE(t8$reapproved))
+  check("T8-3: interview first: the file box (the analyst's own material) is on the tab, and the cards of the other fields are not: with the hand route closed the tab draws no field input, says the chat needs a key before its Fill in by hand link; opened, it draws the values that mean missing and what one row is",
+        grepl("id=\"data-file\"", t8$static, fixed = TRUE) && !grepl("data-field=", t8$closed, fixed = TRUE) &&
+          regexpr(HAND_NO_KEY, t8$closed, fixed = TRUE) > 0 && regexpr(HAND_NO_KEY, t8$closed, fixed = TRUE) < regexpr("Fill in by hand", t8$closed, fixed = TRUE) &&
+          grepl("data-field=\"missing_codes\"", t8$opened, fixed = TRUE) && grepl("data-field=\"row_unit\"", t8$opened, fixed = TRUE) &&
+          grepl("Back to the interview", t8$opened, fixed = TRUE) && !grepl("confirm_", t8$opened, fixed = TRUE))
+  check("T8-4: R's summary, from the hand route: the file as R read it (rows and columns), what one row is waiting; then the value that means missing waiting, with how many cells R would read differently",
+        length(t8$hand_summary) == 1L && grepl("Data file: orders.csv: R read 3,000 rows and 22 columns (set by you)", t8$hand_summary, fixed = TRUE) &&
+          grepl("What one row is: waiting for your Approve: one order (set by you)", t8$hand_summary, fixed = TRUE) &&
+          grepl("Values that mean missing: waiting for your Approve: -99 (set by you)", t8$summary2, fixed = TRUE) &&
+          grepl(paste0("R found: with '-99' as missing, R would read ", format_num(chart_cells_of(t8$read, "-99")), " cells as missing that it reads as values now"), t8$summary2, fixed = TRUE) &&
+          chart_cells_of(t8$read, "-99") > 0L)
+  check("T8-5: start over (the header's button, then the strip's): every field and the approval are cleared and restarts is raised; the data, the dictionary (keyed to the file, which the start over clears) and the charts on the canvas stay as they were, marked as no longer approved, and stay in the report; the tab offers the file again, and choosing it reads it with what is applied now (no value that means missing), the dictionary keeping its labels",
+        isTRUE(t8$asked) && isTRUE(t8$restarted) && grepl("Revenue by region West leads", t8_rep_text, fixed = TRUE) &&
+          grepl("(start over)", t8_rep_text, fixed = TRUE) && isTRUE(t8$use_again))
+
+  # The chat route, with a key and a stand-in for the model in place of llm_json(): the interviewer proposes what one row is from the
+  #   analyst's words, R's summary is the hand route's, word for word but who set it, and the strip's Approve opens the charts.
+  t8c <- new.env()
+  t8_llm <- get("llm_json", envir = globalenv())
+  t8c$calls <- 0L
+  assign("llm_json", function(prompt, system_prompt, key, ...) {
+    t8c$calls <- t8c$calls + 1L
+    list(type = "set", text = "Then one row is one order.", field = "row_unit", value = "one order")
+  }, envir = globalenv())
+  tryCatch(shiny::testServer(t8_server, {
+    said = function() purrr::map_chr(state$chat_log, function(m) m$text %||% "")
+    session$flushReact()
+    state$key_ok <- TRUE
+    session$setInputs(`data-file` = t8_upload(t5_orders))
+    session$setInputs(`chat-chat_user_input` = "One row of the file is one order.")
+    t8c$summary <- purrr::keep(said(), function(x) startsWith(x, SUMMARY_HEAD))
+    t8c$proposed <- identical(field_slot(state, "row_unit")$status, "proposed") && identical(field_slot(state, "row_unit")$by, "chat")
+    session$setInputs(`chat-approve` = 1)
+    t8c$approved <- chart_approved(state) && identical(state$codebook$row_is, "one order")
+    t8c$hand <- paste(as.character(output[["setup-hand"]]$html), collapse = "")
+  }), error = function(e) t8c$error <- conditionMessage(e), finally = assign("llm_json", t8_llm, envir = globalenv()))
+  if (!is.null(t8c$error)) cat("T8 chat drive stopped:", t8c$error, "\n")
+  check("T8-6: the chat route reaches the same summary as the hand route (word for word, but 'set by the chat') and the same Approve, with one model call; with a key the tab has the Fill in by hand link and no line about a key",
+        t8c$calls == 1L && isTRUE(t8c$proposed) && length(t8c$summary) == 1L &&
+          identical(sub("(set by the chat)", "(set by you)", t8c$summary, fixed = TRUE), t8$hand_summary) && isTRUE(t8c$approved) &&
+          grepl("Fill in by hand", t8c$hand, fixed = TRUE) && !grepl(HAND_NO_KEY, t8c$hand, fixed = TRUE) && identical(get("llm_json", envir = globalenv()), t8_llm))
 
   # T5 Part C: the report. The function on a state with a chart on the canvas, calls and a pressed button; then the canvas's download,
   #   with a key pasted for the session that a logged text carries, scrubbed from the file.
@@ -11897,7 +12032,7 @@ if (run_fast) {
   check("T5-5: chaRt's own turn is registered by the canvas's server (state$chart_turn) and reached through chart_own(), the hook app.R gives the shared chat; once the dictionary is ready a message is chaRt's (here R answers 'animate it' with no call); before, a message that is no setup button is not (NULL: the interviewer answers it)",
         isTRUE(t5_turn$registered) && !is.null(t5_turn$own) && identical(t5_turn$said, ANIMATE_NONE) && is.null(t5_turn$not_ready) &&
           is.null(chart_own("x", shiny::reactiveValues(chart_turn = NULL), "you")) &&
-          grepl("mod_chat_server(\"chat\", state, APP_FIELDS, tool_facts, own = chart_own, evidence = chart_chat_evidence)", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE))
+          grepl("mod_chat_server(\"chat\", state, APP_FIELDS, tool_facts, own = chart_own, evidence = chart_chat_evidence,\n                  approved = chart_approved_line, summary_extra = chart_summary)", paste(readLines("app.R", warn = FALSE), collapse = "\n"), fixed = TRUE))
 
   # The interviewer's facts: no row of the file, R's offers, and no weight or design applied.
   t5_facts_st <- t5_state()

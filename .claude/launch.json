@@ -1,0 +1,84 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "svysegment",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "-e",
+        "shiny::runApp('svysegment', port = 8765, launch.browser = FALSE)"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "template",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "-e",
+        "shiny::runApp('template', port = 8766, launch.browser = FALSE)"
+      ],
+      "port": 8766
+    },
+    {
+      "name": "QuestionR",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "-e",
+        "shiny::runApp('QuestionR', port = 8767, launch.browser = FALSE)"
+      ],
+      "port": 8767
+    },
+    {
+      "name": "SurvAI_Expert",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "-e",
+        "shiny::runApp('SurvAI_Expert', port = 8768, launch.browser = FALSE)"
+      ],
+      "port": 8768
+    },
+    {
+      "name": "SurvAI_public",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "-e",
+        "Sys.setenv(SURVAI_PROFILE = 'public', OPENROUTER_API_KEY = ''); shiny::runApp('SurvAI_Expert', port = 8770, launch.browser = FALSE)"
+      ],
+      "port": 8770
+    },
+    {
+      "name": "SurvAI_bundle",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "-e",
+        "Sys.setenv(SURVAI_PROFILE = 'public', OPENROUTER_API_KEY = ''); shiny::runApp('C:/Users/keval/AppData/Local/Temp/claude/s/960498105677/scratchpad/t4/survai_public_bundle', port = 8771, launch.browser = FALSE)"
+      ],
+      "port": 8771
+    },
+    {
+      "name": "chaRt",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "-e",
+        "shiny::runApp('chaRt', port = 8769, launch.browser = FALSE)"
+      ],
+      "port": 8769
+    },
+    {
+      "name": "chaRt_standin",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "C:/Users/keval/AppData/Local/Temp/claude/s/960498105677/scratchpad/t5/standin_app.R"
+      ],
+      "port": 8772
+    }
+  ]
+}

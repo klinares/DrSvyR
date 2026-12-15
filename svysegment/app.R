@@ -149,7 +149,10 @@ new_state <- function() {
 
 # The shell is the shared R/shell.R: banner, one bar with the logo, the three
 #   pages and Source code, and the chat docked on the right of every page.
-#   Segments holds the cards: the survey, the design and the battery
+#   The chat interviews the analyst (phase T8): it fills the fields, R shows each
+#   of the five stages in the chat for the analyst's Approve (R/interview_svysegment.R).
+#   Segments holds the cards: the survey file, with the survey details, the
+#   design, the battery and the counts to fit behind Fill in by hand
 #   (R/ui_data.R), then the Workspace's four (R/ui_workspace.R).
 ui <- app_shell(
   name = "svysegment",
@@ -170,7 +173,8 @@ server <- function(input, output, session) {
   state <- new_state()
   mod_key_server("key", state)
   mod_fields_server(SETUP_FIELDS_NS, state, APP_FIELDS)
-  mod_chat_server("chat", state, APP_FIELDS, tool_facts)
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts, stages = SEG_STAGES,
+                  approved = seg_approved, summary_extra = seg_summary)
   mod_setup_server("setup", state)
   mod_workspace_server("workspace", state)
 }

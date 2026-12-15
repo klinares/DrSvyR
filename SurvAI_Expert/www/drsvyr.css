@@ -249,6 +249,23 @@ img[src$=".svg"] { background: #fff; border-radius: var(--radius-md); padding: 0
 .bslib-sidebar-layout > .collapse-toggle { color: var(--cobalt-muted); }
 .ws-chat-title { font-size: 0.95rem; color: var(--cobalt-bright); }
 .ws-mark { outline: 2px solid var(--cobalt-yellow); background: var(--bs-warning-bg-subtle); }
+/* The interview (mod_chat_ui(interview = TRUE)): Start over in the header, and the strip under
+   the conversation where R draws Approve and Change something, or Start over and Keep going. */
+.app-chat-head .app-restart { font-size: 0.75rem; padding: 0.15rem 0.6rem; }
+.app-strip:not(:empty) { margin-top: var(--space-2); }
+.app-strip-row {
+  display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
+  padding: 0.5rem 0.6rem; border-radius: var(--radius-sm);
+  background: var(--cobalt-card); border: 1px solid var(--bs-border-color);
+}
+.app-strip-row .app-approve { min-width: 6rem; }
+
+/* The hand route on a tool's tab (hand_route() in fields.R): one link, or the cards under it. */
+.app-hand { margin: var(--space-3) 0 var(--space-4); font-size: 0.85rem; }
+.app-hand-nokey { margin-bottom: var(--space-2); color: var(--cobalt-yellow); }
+.app-hand-link { color: var(--cobalt-accent-2); font-weight: 550; cursor: pointer; }
+.app-hand-back { margin-bottom: var(--space-3); }
+.app-proposal-waits { margin-top: var(--space-2); color: var(--cobalt-yellow); }
 
 /* ---- 8. the analysis page: strip and cards ------------------------------------ */
 

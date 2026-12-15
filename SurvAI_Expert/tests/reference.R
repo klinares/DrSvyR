@@ -60,7 +60,10 @@ ref_recorder <- function(replies = list()) {
   rec = new.env()
   rec$calls = list()
   list(rec = rec, fn = function(m, kind, system, user, key, schema = NULL) {
-    rec$calls = c(rec$calls, list(list(model = m$id, json = m$json, kind = kind, system = system, user = ref_h(user), user_chars = nchar(user), schema = schema)))
+    # api_args: what the profile adds to the request body (the public profile's routing preference,
+    #   phase T8); left out for a profile that adds nothing, as before.
+    rec$calls = c(rec$calls, list(c(list(model = m$id, json = m$json, kind = kind, system = system, user = ref_h(user), user_chars = nchar(user), schema = schema),
+                                    if (!is.null(m$api_args)) list(api_args = m$api_args))))
     structure(replies[[kind]] %||% "{}", usage = list(tokens = c(input = 0, output = 0, cached = 0), sec = 0, usd = 0))
   })
 }
@@ -79,8 +82,9 @@ ref_question <- function(con, plan, profile, survey = NULL, context = NULL, voic
   g_rr = ref_stub("call_model", r$fn, ref_stub("RERANK", TRUE, gather(con, plan, profile, "k")))
   list(plan_request = list(system = pr$system, user = pr$user, schema = pr$schema),
        gathered = ref_gathered(g_kw), gathered_reranked = ref_gathered(g_rr), rerank_calls = r$rec$calls,
-       answer = list(system = answer_reflex(g_kw$plan, voice), user = ref_h(answer_user(plan$question, g_kw, context, survey)),
-                     user_chars = nchar(answer_user(plan$question, g_kw, context, survey)), model = call_model_for(profile, "answer")$id))
+       answer = c(list(system = answer_reflex(g_kw$plan, voice), user = ref_h(answer_user(plan$question, g_kw, context, survey)),
+                       user_chars = nchar(answer_user(plan$question, g_kw, context, survey)), model = call_model_for(profile, "answer")$id),
+                  if (!is.null(call_model_for(profile, "answer")$api_args)) list(api_args = call_model_for(profile, "answer")$api_args)))
 }
 
 reference_requests <- function(con, public_con = NULL, pdf = NULL) {

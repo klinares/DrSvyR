@@ -7,8 +7,8 @@
 #
 # On the DrSvyR engine (template/): three pages, Start here, Ask and Methodology, with the chat docked
 #   on the right. The chat interviews the analyst and fills the fields of APP_FIELDS
-#   (R/fields_survai.R); it never answers a question itself. Confirming the question on its card
-#   asks it (R/tool_survai.R).
+#   (R/fields_survai.R); it never answers a question itself. R shows the question in the chat, and
+#   the analyst's Approve under it asks it (R/tool_survai.R; the interview, phase T8).
 #     R/         shared, the same bytes in every tool (tests/contract.R): shell.R, fields.R, chat.R,
 #                llm.R, report.R. The tool's own: fields_survai.R, tool_survai.R, ui.R, pipeline.R
 #                (plan, search, answer), retrieve.R, embed.R, render.R, report_reader.R.
@@ -41,19 +41,24 @@ APP_OFFICE <- ""
 # embed:
 #   dimensions length of the vectors to ask for; NA asks for none and takes the model's own
 #   batch      texts per call; max_chars: longer texts are cut here; price: USD per million tokens
-# work: fill in the angle brackets. The chat models start with the settings every such endpoint
+# work: fill in the angle brackets, and put the key in .Renviron as SURVAI_WORK_API_KEY (key_env names
+#   the variable, never the key; the contract needs a variable's name there, rule 17). The chat models start with the settings every such endpoint
 #   accepts (json "prompt", effort NULL); once the first question works, each can be turned up. If a
 #   call is refused, the error says which setting to change back.
 # Claude Sonnet 5.5 is the only chat model: worker and adviser in both profiles (the embed role is not a chat model).
 # test: Sonnet 5.5 on OpenRouter, used at home only, through exactly the code work uses. Delete it at work.
-# public: the hosted copy anyone may open (embedded on klinares.github.io). Gemma 4 on OpenRouter, the
-#   server's own key (a host secret), the public store only, Kevin's voice; section "public" below.
-#   Both Gemma 4 models list response_format and structured_outputs on OpenRouter (checked
-#   2026-12-10). The 31B model is used; the cheaper 26B one (google/gemma-4-26b-a4b-it, price c(input = 0.033,
-#   output = 0.121)) answered more repetitively. The embed model must stay the one the store was built with.
+# public: the hosted copy anyone may open. Llama 4 Maverick on OpenRouter, the server's own key (a host
+#   secret), the public store only, Kevin's voice; section "public" below. Maverick lists response_format
+#   and structured_outputs on OpenRouter (checked 2026-12-12); the smaller Llama 4 Scout
+#   (meta-llama/llama-4-scout, price c(input = 0.1, output = 0.3)) is the cheaper alternative. A model's
+#   listing covers all its providers, not each one, so api_args asks OpenRouter to route a call only to a
+#   provider that supports every parameter sent (provider require_parameters); if that is refused, set
+#   json = "prompt". The embed model must stay the one the store was built with.
+# api_args, optional for a profile: extra fields put into the body of every pipeline request (plan,
+#   rerank, answer, report reader), not the chat's.
 MODEL_PROFILES <- list(
   work = list(
-    base_url = "<work base url, ending before /chat/completions>", key_env = "<work key variable>",
+    base_url = "<work base url, ending before /chat/completions>", key_env = "SURVAI_WORK_API_KEY",
     worker = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
     adviser = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
     embed = list(id = "<embedding model id>", dimensions = NA_integer_, batch = 64L, max_chars = 24000L, price = NA_real_)),
@@ -64,8 +69,9 @@ MODEL_PROFILES <- list(
     embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
   public = list(
     base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
-    worker = list(id = "google/gemma-4-31b-it", effort = NULL, json = "response_format", price = c(input = 0.2, output = 0.4)),
-    adviser = list(id = "google/gemma-4-31b-it", effort = NULL, json = "response_format", price = c(input = 0.2, output = 0.4)),
+    api_args = list(provider = list(require_parameters = TRUE)),
+    worker = list(id = "meta-llama/llama-4-maverick", effort = NULL, json = "response_format", price = c(input = 0.35, output = 1)),
+    adviser = list(id = "meta-llama/llama-4-maverick", effort = NULL, json = "response_format", price = c(input = 0.35, output = 1)),
     embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)))
 
 # How the library is searched: "hybrid" (by words and by meaning, which needs vectors in the store
@@ -80,10 +86,12 @@ RERANK <- TRUE
 # Embedding calls allowed per minute (a call holds up to `batch` texts).
 EMBED_PER_MINUTE <- 600
 
-# The profile: the environment variable SURVAI_PROFILE, or "work" when it is not set.
+# The profile: the environment variable SURVAI_PROFILE. When it is not set: "work" once the work
+#   profile is filled in, and until then "test" (OpenRouter), so a home copy runs with an
+#   OpenRouter key and no setting.
 MODEL_PROFILE <- local({
   p = tolower(trimws(Sys.getenv("SURVAI_PROFILE")))
-  if (nzchar(p)) p else "work"
+  if (nzchar(p)) p else if (grepl("^<", MODEL_PROFILES$work$base_url)) "test" else "work"
 })
 
 # Where a source's markdown file opens: the full base, branch included, to which its path under
@@ -235,9 +243,11 @@ server <- function(input, output, session) {
   con <- store_connect(STORE_PATH)
   session$onSessionEnded(function() { dbDisconnect(con); forget_calls(session$token) })
   state <- new_state()
-  mod_key_server("key", state, server_key = SERVER_KEY)
+  mod_key_server("key", state, check = survai_key_check, server_key = SERVER_KEY)
   mod_fields_server("fields", state, APP_FIELDS)
-  mod_chat_server("chat", state, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, state))
+  # The interview: R's summary of the question in the chat, and the analyst's Approve asks it.
+  mod_chat_server("chat", state, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, state),
+                  approved = survai_approved, summary_extra = survai_summary)
   mod_ask_server("ask", state, con)
   methodology_server("methodology", con)
 }

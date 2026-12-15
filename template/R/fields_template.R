@@ -3,7 +3,9 @@
 #   it. Function definitions and constants only.
 #   The template is a small runnable tool so the whole loop can be seen: a data
 #   file and a survey context (not gated), a weight column (gated, with a check
-#   that can fail), and one result R computes from the applied fields.
+#   that can fail), and one result R computes from the applied fields once the
+#   analyst has pressed Approve under R's summary (the interview, phase T8). The
+#   data file is the analyst's own choice, in a box on the tab (own_box).
 
 # The tool's folder name: www/<tool>.css and the class of its own tab.
 APP_TOOL <- "template"
@@ -14,15 +16,15 @@ APP_TAB <- "Weighted count"
 # Start here, the tool's two cards: at most 70 words, then three sentences.
 START_WHAT <- paste(
   "A small working example of a DrSvyR tool. The chat asks which data file to use, what the survey is",
-  "and which column is the survey weight; R checks each answer, and the weight waits for your Confirm",
-  "before R computes the weighted count. Replace this text, the fields and the result with the tool's own.")
+  "and which column is the survey weight; R checks each answer and shows them for your Approve",
+  "before it computes the weighted count. Replace this text, the fields and the result with the tool's own.")
 START_STEPS_TEXT <- c(
-  "Paste a key above, or fill every field by hand on the Weighted count tab.",
-  "Answer the chat's questions and confirm the weight on its card.",
+  "Paste a key above, or choose Fill in by hand on the Weighted count tab.",
+  "Answer the chat's questions, then press Approve under R's summary in the chat.",
   "Read the weighted count and download the report.")
 
 # The cards of the tool's own tab, in order: id = title.
-APP_CARDS <- c(data = "The data", weight = "The weight", result = "The weighted count")
+APP_CARDS <- c(data = "The data", context = "The survey", weight = "The weight", result = "The weighted count")
 
 # A made-up file, so the template runs with nothing uploaded and no survey data
 #   is ever sent. Deterministic: the same rows every time.
@@ -52,14 +54,14 @@ weight_checks <- function(x) {
 
 APP_FIELDS <- list(
   list(id = "data", card = "data", label = "Data file",
-       ask = "Which file should we work with? You can upload a CSV on the Weighted count tab, or use the made-up example file.",
+       ask = "Which file should we work with? Choose it in the data box on the Weighted count tab: upload a CSV there, or use the made-up example file.",
        type = "choice", choices = function(state) names(state$files),
        check = function(value, state) {
          d = state$files[[value]]
          if (is.null(d) || !nrow(d) || !ncol(d)) "The file has no rows or no columns."
        },
-       gated = FALSE, needs = character(0), required = TRUE),
-  list(id = "context", card = "data", label = "Survey context",
+       gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE),
+  list(id = "context", card = "context", label = "Survey context",
        ask = "In a sentence or two, what is this survey: who was asked, when, and how were they selected?",
        type = "text", choices = NULL,
        check = function(value, state) {

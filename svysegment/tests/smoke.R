@@ -564,6 +564,15 @@ shiny::testServer(mod_setup_server, args = list(state = shiny::isolate(new_state
   # The chat may not set a design until the analyst has said how respondents were chosen.
   stopifnot(identical(field_set(state, APP_FIELDS, "design", doc_value, by = "chat"), QUOTA_REASON),
             identical(field_slot(state, "design")$status, "empty"))
+  # A plain "No" to the chat's quota question counts as the analyst saying it (T8); a "No" to
+  #   some other question does not.
+  log0 = state$chat_log
+  state$chat_log <- c(log0, list(list(who = "chat", text = "Was the sample drawn as a random sample?"), list(who = "you", text = "No.")))
+  stopifnot(!quota_said(state))
+  state$chat_log <- c(log0, list(list(who = "chat", text = "Were respondents chosen by quota?"), list(who = "you", text = "No.")))
+  stopifnot(quota_said(state))
+  state$chat_log <- log0
+  cat("T8-10. an answer to the chat's quota question counts; an answer to another question does not\n")
   state$chat_log <- c(state$chat_log, list(list(who = "you", text = "It was a Probability sample: no quota.")))
   stopifnot(!length(field_set(state, APP_FIELDS, "design", doc_value, by = "chat")))
   session$flushReact()
@@ -611,24 +620,7 @@ shiny::testServer(mod_setup_server, args = list(state = shiny::isolate(new_state
             identical(state$cfg$items, old$items))
   cat("T2a-4. survey details are the analyst's words; not known leaves the question empty, as before\n")
 
-  # P4c-2, through the field: another kind clears the intervals and the
-  #   domains and keeps the search, and the configuration is written again.
-  state$measure <- list(x = 1); state$domains <- list(d = 1); state$search <- list(kept = TRUE)
-  int_value = list(kind = "interviewer", quota = "no", id = "idnum", interviewer = "upm", weight = "wt")
-  stopifnot(!length(field_set(state, APP_FIELDS, "design", int_value)))
-  session$flushReact()
-  # Proposed: the old design is no longer used, so the intervals go now, as on
-  #   today's Check design; the search stays; nothing runs on the new one yet.
-  stopifnot(is.null(state$measure), is.null(state$cfg), is.null(state$design_dat),
-            identical(state$search, list(kept = TRUE)), identical(state$ws_cleared$c1, "the design changed on its card"))
-  stopifnot(!length(field_confirm(state, APP_FIELDS, "design")))
-  session$flushReact()
-  stopifnot(is.null(state$measure), is.null(state$domains), identical(state$search, list(kept = TRUE)),
-            state$design_kind == "interviewer", identical(state$cfg$design_kind, "interviewer"),
-            state$design_checks$value[state$design_checks$check == "Degrees of freedom"] == "83",
-            identical(state$ws_cleared$c1, "the design changed on its card"))
-  cat("P4c-2. a design of another kind, once proposed, clears the intervals and the domains and keeps the",
-      "search; once confirmed, the configuration is written again\n")
+  # (P4c-2, a design of another kind, is driven through the strip's Approve in T8 below.)
 
   # Another file makes the design and the battery stale: nothing is used.
   state$files <- list(other.sav = path)
@@ -648,8 +640,10 @@ stopifnot(grepl("respondents", facts_t2), grepl("QUESTIONS THAT CAN BE IN A BATT
           grepl("estratopri", facts_t2), !grepl("NA, NA", facts_t2))
 source("tests/contract.R")
 contract_res = contract_check(".")
-stopifnot(nrow(contract_res) == 13L, all(contract_res$ok))
-cat("T2a-6. the setup facts hold names and counts; the contract test passes, all thirteen rules\n")
+# The contract has seventeen rules; rules 6 and 13 press the strip's Approve.
+stopifnot(nrow(contract_res) == 17L, all(contract_res$ok))
+cat("T2a-6. the setup facts hold names and counts; the contract test passes, all seventeen rules,",
+    "pressing the strip's Approve where Confirm was\n")
 
 # ---- T2 Part B: the four working cards as fields ----------------------------------
 # Each card's decision is a field; R/apply_svysegment.R writes the slots from
@@ -666,10 +660,12 @@ shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate(new_s
   seg_apply(state)
   stopifnot(!is.null(state$cfg), identical(state$cfg$K_range, WISE_FIXED$K_range), is.null(state$search))
 
-  # Card 1: the range is checked, Fit sets it and runs the search; k must be a
-  #   count the search fitted, and waits for Confirm.
-  stopifnot(grepl("from two up to", field_set(state, APP_FIELDS, "k_range", list(from = 1, to = 3))))
-  session$setInputs(k_range = c(2, 3)); session$setInputs(fit = 1)
+  # Card 1: the range is checked and set (the counts card, T8); the survey's
+  #   Approve runs Fit's calls (approved_survey()); k must be a count the search
+  #   fitted, and waits for Confirm.
+  stopifnot(grepl("from two up to", field_set(state, APP_FIELDS, "k_range", list(from = 1, to = 3))),
+            !length(field_set(state, APP_FIELDS, "k_range", list(from = 2L, to = 3L))))
+  approved_survey(state)
   seg_apply(state)
   dat_b = analysis_dat(state)
   stopifnot(identical(state$cfg$K_range, 2:3), identical(field_value(state, "k_range"), list(from = 2L, to = 3L)),
@@ -684,7 +680,7 @@ shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate(new_s
   u_b = use_count(state$cfg, state$design_dat, state$item_frame, state$search, state$search_key, 3L)
   stopifnot(identical(state$model, u_b$model), identical(state$measure, u_b$measure),
             identical(state$model_key, u_b$key), state$dimension == 3L)
-  cat("T2b-1. Fit sets the range and runs the search; k is a fitted count, held until Confirm;",
+  cat("T2b-1. the range is set and the survey's Approve runs the search; k is a fitted count, held until Confirm;",
       "the model and intervals are use_count()'s\n")
 
   # Card 2: a refit through keep_items gives the item frame the old Refit built.
@@ -706,7 +702,7 @@ shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate(new_s
   cat("T2b-2. a refit through keep_items gives the old Refit's item frame, logs the round,",
       "empties the search, and the battery is logged as set by R\n")
 
-  session$setInputs(fit = 2); seg_apply(state)
+  approved_survey(state); seg_apply(state)
   session$setInputs(k = 3); session$setInputs(use = 2)
   stopifnot(!length(field_confirm(state, APP_FIELDS, "k"))); seg_apply(state)
   stopifnot(grepl("one round of removal has been used",
@@ -802,6 +798,231 @@ writers_b = purrr::map(slots_b, function(s) {
 })
 stopifnot(all(purrr::map_lgl(writers_b, function(w) identical(w, "apply_svysegment.R"))))
 cat("T2b-6. every slot the computing code reads is assigned only in R/apply_svysegment.R\n")
+
+# ---- T8: the interview, four stages, each pressed on the strip's Approve -------------
+# The whole app's server, as Connect runs it, with no key and no model call: the
+#   fields are set as the chat or the hand route sets them, and every step runs
+#   from the Approve under R's summary in the chat (chat-approve). Each Approve
+#   must start its own step and no other, and give what the old button gave.
+holds_all = function(state) purrr::map_lgl(names(SEG_STAGES), function(s) approval_holds(state, APP_FIELDS, s))
+shiny::testServer(server, {
+  session$flushReact()
+  press = function() session$setInputs(`chat-approve` = stats::runif(1))
+  summaries = function() purrr::keep(state$chat_log, function(m) identical(m$who, "tool") && startsWith(m$text %||% "", SUMMARY_HEAD))
+  last_summary = function() utils::tail(summaries(), 1L)[[1]]$text
+  said = function() utils::tail(state$chat_log, 1L)[[1]]$text
+  ok_set = function(id, v, by = "analyst") stopifnot(!length(field_set(state, APP_FIELDS, id, v, by = by)))
+  dat_now = function() analysis_dat(state)
+
+  # The survey stage: the file, the details, the design, the battery, the counts.
+  ok_set("data", demo_name)
+  purrr::walk(c("survey", "population", "topic"), function(id) ok_set(id, SEG_NOT_GIVEN)); ok_set("question", SEG_NO_QUESTION)
+  ok_set("design", doc_value); ok_set("battery", bat_value); ok_set("k_range", list(from = 2L, to = 3L))
+  session$flushReact()
+  s0 = last_summary()
+  stopifnot(length(summaries()) == 1L, is.null(state$cfg), is.null(state$search), state$chat_calls %||% 0L == 0L,
+            grepl("the survey and its design", s0, fixed = TRUE),
+            grepl("a stratified jackknife over 84 sampling units in 3 strata", s0, fixed = TRUE),
+            grepl("as the file documents it", s0, fixed = TRUE),
+            grepl("Sample design: waiting for your Approve", s0, fixed = TRUE),
+            !grepl("respondents qualify", s0, fixed = TRUE), !approval_holds(state, APP_FIELDS, "design"))
+  # The design's own Approve: the design in use, nothing configured or searched.
+  press(); session$flushReact()
+  s1 = last_summary()
+  stopifnot(approval_holds(state, APP_FIELDS, "design"), identical(field_slot(state, "design")$status, "confirmed"),
+            identical(state$design_dat, dd), length(summaries()) == 2L, is.null(state$cfg), is.null(state$search),
+            grepl("the battery and the search", s1, fixed = TRUE),
+            grepl("1,516 of 1,604 respondents qualify", s1, fixed = TRUE),
+            grepl("it fits from 2 to 3 segments, roughly", s1, fixed = TRUE),
+            !approval_holds(state, APP_FIELDS, "survey"), state$chat_calls %||% 0L == 0L)
+  cat("T8-1. the design has its own summary and Approve, R's, with no model call; then the battery, R's check,",
+      "the counts and the time estimate; nothing is configured or searched before the survey's Approve\n")
+  g1 = seg_file_guess(state)
+  stopifnot(!startsWith(demo_name, "ECU_2023") ||
+              (identical(g1$country, "Ecuador") && identical(g1$year, "2023") &&
+                 grepl("is this the LAPOP AmericasBarometer 2023 survey, in Ecuador", ask_survey(state), fixed = TRUE)),
+            grepl(APP_CLASSIFICATION, field_ask(field_by_id(APP_FIELDS, "classification"), state), fixed = TRUE),
+            identical(seg_classification(state), APP_CLASSIFICATION))
+  cat("T8-1b. R's questions offer a guess: the survey, year and country from the file's name; the office's marking\n")
+
+  # Approve: the search, with Fit's calls; and nothing after it.
+  press()
+  old_cfg = shiny::isolate({ cf = build_cfg(state); cf$K_range = 2:3; cf })
+  keep_names = setdiff(names(old_cfg), "out_dir")
+  srch = search_sizes(state$cfg, dat_now())
+  stopifnot(approval_holds(state, APP_FIELDS, "survey"), identical(field_slot(state, "design")$status, "confirmed"),
+            identical(state$design_dat, dd), identical(state$item_frame, fr),
+            identical(state$cfg[keep_names], old_cfg[keep_names]),
+            identical(state$search$stats, srch$stats), identical(state$search$fits, srch$fits),
+            identical(state$search_key, model_key(state$cfg, state$cfg$items, 0L, dat_now())),
+            is.null(state$model), is.null(field_value(state, "k")),
+            startsWith(said(), "Approved. The search fitted 2 to 3 segments"), grepl("recommend the number of segments", said(), fixed = TRUE))
+  cat("T8-2. the survey's Approve confirms the design and the battery and runs the search, with the",
+      "configuration the old Fit wrote and the search search_sizes() gives; nothing after it runs\n")
+
+  # The count: Approve uses the fit (use_count()), and nothing after it.
+  stopifnot(grepl("from 2 to 3", field_set(state, APP_FIELDS, "k", 5)))
+  ok_set("k", 3, by = "chat")
+  session$flushReact()
+  stopifnot(is.null(state$model), grepl("Count to use: waiting for your Approve: 3", last_summary(), fixed = TRUE),
+            grepl("At 3 segments: rank", last_summary(), fixed = TRUE))
+  press()
+  u8 = use_count(state$cfg, state$design_dat, state$item_frame, state$search, state$search_key, 3L)
+  stopifnot(approval_holds(state, APP_FIELDS, "count"), identical(state$model, u8$model), identical(state$measure, u8$measure),
+            state$dimension == 3L, is.null(state$items_decided), is.null(field_value(state, "keep_items")))
+  cat("T8-3. the count's Approve applies k: the model and intervals are use_count()'s; the items wait\n")
+
+  # P4c-2 through Approve: a design of another kind, once proposed, clears the intervals
+  #   and keeps the search and ends the approvals; once approved, the configuration is
+  #   written again and the search, unchanged by a design, is kept and not run again.
+  search_before = state$search
+  int_value = list(kind = "interviewer", quota = "no", id = "idnum", interviewer = "upm", weight = "wt")
+  ok_set("design", int_value)
+  session$flushReact()
+  stopifnot(is.null(state$measure), is.null(state$cfg), is.null(state$design_dat), identical(state$search, search_before),
+            identical(state$ws_cleared$c1, "the design changed on its card"), !any(holds_all(state)),
+            grepl("delete-one-interviewer jackknife over 84 interviewers", last_summary(), fixed = TRUE))
+  press()
+  stopifnot(approval_holds(state, APP_FIELDS, "survey"), state$design_kind == "interviewer",
+            identical(state$cfg$design_kind, "interviewer"), is.null(state$measure), is.null(field_value(state, "k")),
+            state$design_checks$value[state$design_checks$check == "Degrees of freedom"] == "83",
+            identical(state$search, search_before), grepl("was not run again", said(), fixed = TRUE))
+  cat("P4c-2. through Approve: a design of another kind, once proposed, clears the intervals, keeps the search and",
+      "ends the approvals; once approved, the configuration is written again and the search is kept, not rerun\n")
+  ok_set("design", doc_value); session$flushReact(); press()
+  stopifnot(identical(state$design_dat, dd), identical(state$search, search_before))
+  ok_set("k", 3); session$flushReact(); press()
+  stopifnot(identical(state$measure, u8$measure))
+
+  # The items: a refit, through Approve, gives the old Refit's item frame, empties the
+  #   search, and the survey waits for its Approve again, which runs the search on the
+  #   items kept.
+  drop8 = state$cfg$items[1]
+  ok_set("drop_reason", "A test removal.")
+  ok_set("keep_items", setdiff(state$cfg$items, drop8))
+  session$flushReact()
+  stopifnot(grepl(paste0("Dropped: ", drop8, ", because: A test removal."), last_summary(), fixed = TRUE),
+            identical(state$cfg$items, fr$items))
+  press()
+  session$flushReact()
+  old_fr8 = build_item_frame(raw, rlang::set_names(setdiff(fr$items, drop8), setdiff(fr$items, drop8)),
+                             na_codes = na, complete_cases = TRUE)
+  stopifnot(identical(state$item_frame, old_fr8), identical(state$cfg$items, setdiff(fr$items, drop8)),
+            is.null(state$search), is.null(state$model), NROW(state$item_drops) == 1L,
+            identical(field_slot(state, "battery")$by, "R"), !approval_holds(state, APP_FIELDS, "survey"),
+            grepl("Battery: was ", last_summary(), fixed = TRUE))
+  press()
+  srch5 = search_sizes(state$cfg, dat_now())
+  stopifnot(approval_holds(state, APP_FIELDS, "survey"), identical(state$search$stats, srch5$stats))
+  ok_set("k", 3); session$flushReact(); press()
+  stopifnot(grepl("The one round of removal has been used", field_set(state, APP_FIELDS, "keep_items", state$cfg$items[-1])))
+  ok_set("keep_items", state$cfg$items); session$flushReact()
+  stopifnot(is.null(state$items_decided))
+  press()
+  stopifnot(approval_holds(state, APP_FIELDS, "items"), isTRUE(state$items_decided), isTRUE(state$model_accepted),
+            is.null(field_value(state, "names")))
+  cat("T8-4. the items' Approve: a refit gives the old Refit's item frame and empties the search, the survey's",
+      "Approve then runs it on the items kept; keeping every item accepts the model; the names wait\n")
+
+  # The groups: the report waits for their Approve; a recode, approved, is the domain
+  #   estimate_domain() gives, and the three fields are emptied for the next one.
+  ok_set("names", rlang::set_names(as.list(c("Steady voters", "Beta", "Gamma")), 1:3))
+  ok_set("classification", "UNCLASSIFIED//TEST USE")
+  session$flushReact()
+  stopifnot(!seg_step_ok(state, "groups"), grepl("Segment names: 1. Steady voters; 2. Beta; 3. Gamma", last_summary(), fixed = TRUE))
+  press()
+  stopifnot(seg_step_ok(state, "groups"), all(holds_all(state)), is.null(state$domains))
+  ok_set("domain", "estratosec"); ok_set("hypothesis", "Towns differ.")
+  session$flushReact()
+  d8 = state$domain_draft
+  sub8 = d8$values$value[!d8$values$nonresponse]
+  ok_set("recode", rlang::set_names(as.list(sub8), sub8))
+  session$flushReact()
+  stopifnot(is.null(state$domains), !seg_step_ok(state, "groups"),
+            grepl("Hypothesis: Towns differ.", last_summary(), fixed = TRUE),
+            grepl("Recode: waiting for your Approve", last_summary(), fixed = TRUE))
+  n_sum8 = length(summaries())
+  press()
+  session$flushReact()
+  x8 = build_demo_frame(raw, list(estratosec = list(source = "estratosec", kind = "map", map = rlang::set_names(sub8, sub8))), na)$estratosec
+  e8 = estimate_domain(state$scored, state$score_design, x8, "estratosec", 3L, state$cfg$weight)
+  # The recode's own step emptied the three fields; that is part of the analyst's Approve (T8 fix):
+  #   the report is available at once, with no second Approve and no new summary, and the estimates
+  #   are estimate_domain()'s.
+  dom8 = state$domains
+  stopifnot(names(state$domains) == "estratosec", identical(state$domains$estratosec$dom, e8$dom),
+            identical(state$domains$estratosec$wald, e8$wald), is.null(field_value(state, "domain")),
+            is.null(field_value(state, "recode")), is.null(field_value(state, "hypothesis")),
+            seg_step_ok(state, "groups"), all(holds_all(state)), isTRUE(state$seg_report_ok),
+            length(summaries()) == n_sum8, startsWith(said(), "Approved. The comparison by"))
+  # A later change still ends the approval; set back, it holds again, and the estimates are as they were.
+  ok_set("domain", "estratopri")
+  session$flushReact()
+  changed8 = !seg_step_ok(state, "groups") && !isTRUE(state$seg_report_ok)
+  field_clear(state, APP_FIELDS, "domain", "a test")
+  session$flushReact()
+  stopifnot(changed8, seg_step_ok(state, "groups"), all(holds_all(state)), identical(state$domains, dom8))
+  cat("T8-5. the groups' Approve unlocks the report; with a recode it adds estimate_domain()'s estimates and empties",
+      "the three fields, and the report is available with no second Approve; a later change still ends the approval\n")
+
+  # A change in an early stage ends every later approval; approved again, the search is kept.
+  ok_set("notes", "For the board.")
+  session$flushReact()
+  stopifnot(!any(holds_all(state)), !seg_step_ok(state, "groups"), grepl("Anything else the names should reflect: was not given", last_summary(), fixed = TRUE))
+  search_before = state$search
+  press()
+  stopifnot(all(holds_all(state)), identical(state$search, search_before), names(state$domains) == "estratosec")
+  cat("T8-6. a change in the survey ends every later approval; its Approve brings them back and does not rerun the search\n")
+
+  # Start over: R's question, then the strip's Start over; every field and approval empty,
+  #   the results emptied through svysegment's own path, each card saying why.
+  session$setInputs(`chat-restart` = 1)
+  stopifnot(identical(said(), RESTART_ASK), !is.null(state$measure))
+  session$setInputs(`chat-restart_yes` = 1)
+  stopifnot(all(purrr::map_lgl(state$fields, function(s) identical(s$status, "empty"))), !any(holds_all(state)),
+            identical(state$restarts, 1L), is.null(state$cfg), is.null(state$measure), is.null(state$scored), is.null(state$domains),
+            identical(state$ws_cleared$c4, "you started over"), identical(state$ws_cleared$c1, "you started over"),
+            is.null(state$domain_reads), is.null(state$prose_reviewed))
+  cat("T8-7. start over: every field and approval empty; the results emptied through the existing path, each card saying",
+      "it was cleared because you started over\n")
+
+  # T8-8. What was on the page stays, as display text only: under each card, marked stale,
+  #   and as the earlier report, marked as earlier, offered beside the new one.
+  bf = state$before_restart
+  drawn = function(id) paste(as.character(output[[id]]$html), collapse = "")
+  dl = tryCatch(output$`workspace-report_before`, error = function(e) NULL)
+  dl_html = paste(readLines(if (is.character(dl) && length(dl) == 1L && file.exists(dl)) dl else bf$report, warn = FALSE), collapse = "\n")
+  stopifnot(identical(names(bf$cards), c("c1", "c2", "c3", "c4")), file.exists(bf$report),
+            all(purrr::map_lgl(paste0("workspace-before_", names(bf$cards)), function(id)
+              grepl("Stale.", drawn(id), fixed = TRUE) && grepl(SEG_BEFORE_LINE, drawn(id), fixed = TRUE))),
+            grepl("data:image/png;base64,", bf$cards$c1, fixed = TRUE), grepl("Steady voters", bf$cards$c3, fixed = TRUE),
+            grepl("Earlier results, from before you started over", dl_html, fixed = TRUE),
+            grepl("Every step in it had been approved when you started over.", dl_html, fixed = TRUE),
+            grepl("estratosec", dl_html, fixed = TRUE), grepl("Steady voters", dl_html, fixed = TRUE),
+            grepl("UNCLASSIFIED//TEST USE", dl_html, fixed = TRUE),
+            grepl("Earlier report", drawn("workspace-download_before"), fixed = TRUE))
+  cat("T8-8. after a start over each card shows what it held, marked stale, and the earlier report, marked as",
+      "earlier, is a download of its own", if (is.character(dl) && length(dl) == 1L) "(read through its download)" else "(read from its file)", "\n")
+
+  # T8-9. Nothing computes from the stored copy: the same survey approved again runs a new
+  #   search identical to the first one in T8-2 (from an empty session), and each card's
+  #   stale panel goes when its own result is back.
+  ok_set("data", demo_name)
+  purrr::walk(c("survey", "population", "topic"), function(id) ok_set(id, SEG_NOT_GIVEN)); ok_set("question", SEG_NO_QUESTION)
+  ok_set("design", doc_value); ok_set("battery", bat_value); ok_set("k_range", list(from = 2L, to = 3L))
+  session$flushReact()
+  press(); session$flushReact(); press()
+  stopifnot(identical(state$search$stats, srch$stats), identical(state$search$fits, srch$fits),
+            !nzchar(drawn("workspace-before_c1")), grepl("Stale.", drawn("workspace-before_c2"), fixed = TRUE))
+  ok_set("k", 3); session$flushReact(); press()
+  stopifnot(identical(state$measure, u8$measure), identical(state$model, u8$model), !nzchar(drawn("workspace-before_c2")),
+            grepl("Stale.", drawn("workspace-before_c4"), fixed = TRUE))
+  readers = purrr::keep(c(list.files("R", "[.]R$", full.names = TRUE), "app.R"), function(f)
+    any(grepl("before_restart", readLines(f, warn = FALSE), fixed = TRUE)))
+  stopifnot(setequal(basename(readers), c("interview_svysegment.R", "ui_workspace.R")))
+  cat("T8-9. after the start over a new search and count are identical to a fresh run's; each stale panel goes when",
+      "its card has a result again; only the start over and the cards' display read the stored copy\n")
+})
 
 # 8. The app object builds the way Connect loads it. Last of the quick checks:
 #   it re-runs app.R, which resets the work folder.

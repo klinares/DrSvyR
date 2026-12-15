@@ -10,9 +10,13 @@ by reciprocal rank), a rerank by the worker, the answer by the adviser model fro
 calls a question, all through `ellmer`.
 
 It is built on the DrSvyR engine (`template/`): Start here, Ask and Methodology, with a chat docked
-beside them. The question is one field, typed on Ask or given to the chat in your own words; **Confirm**
-on its card asks it. The chat interviews and explains the answer from what R found; it never answers a
-methodology question itself, and each of its replies is one call against the same limits.
+beside them. The question is one field: the chat interviews you, sharpens the question with you and
+sets it in your own words (or you type it under **Fill in by hand** on Ask, first when there is no key).
+R shows it in the chat, and **Approve**, under the conversation, asks it; a follow-up is a new question
+and a new Approve. **Start over**, in the chat's header, clears the question and the survey fields; an
+answer already shown stays, marked, and stays in the report. The chat explains the answer from what R
+found; it never answers a methodology question itself, and each of its replies is one call against the
+same limits.
 
 **Setting it up, adding documents, the skills bank, troubleshooting: see [WORK_GUIDE.md](WORK_GUIDE.md).**
 
@@ -38,8 +42,11 @@ see Deploy). Retrieval results:
 The public copy is embedded in the chat panel on klinares.github.io (`SURVAI_URL` in that site's
 `assets/site.js`). Under `SURVAI_PROFILE=public` (`app.R`, section "public"):
 
-- **Models:** Gemma 4 on OpenRouter (`google/gemma-4-31b-it` for worker and adviser,
-  `json = "response_format"`; `google/gemma-4-26b-a4b-it` is the cheaper alternative). Embeddings stay
+- **Models:** Llama 4 Maverick on OpenRouter (`meta-llama/llama-4-maverick` for worker and adviser,
+  USD 0.35 / 1.00 per million tokens in / out, `json = "response_format"`, with OpenRouter's
+  `provider = list(require_parameters = TRUE)` in the profile's `api_args`, so a call goes only to a
+  provider that supports the schema; if that is refused, set `json = "prompt"`;
+  `meta-llama/llama-4-scout` is the cheaper alternative). Embeddings stay
   `openai/text-embedding-3-large` at 1536 dimensions, the model the store was built with.
 - **Key:** the server's `OPENROUTER_API_KEY`, set as a secret of the host. Visitors never paste a key,
   and the page, the logs and the error messages never show it.
@@ -129,8 +136,8 @@ Cloud). No markdown, no other catalog file, no full store and no `private_` file
 6. Then, in the content's settings, optionally set a custom name (for example `survai`) for a readable
    URL, and leave auto-publish on push on.
 
-**6. Check it.** Open the share URL: the AI label is on top. Type one question on Ask and press
-Confirm on its card (3 calls, about $0.004).
+**6. Check it.** Open the share URL: the AI label is on top. Give the chat one question and press
+Approve under R's summary (3 calls for the answer, about $0.004, plus one call for each chat reply).
 
 **7. Wire it into the website.** Put the share URL in `SURVAI_URL` in
 `D:\repos\klinares.github.io\assets\site.js`. Open the chat panel there and ask once from inside the

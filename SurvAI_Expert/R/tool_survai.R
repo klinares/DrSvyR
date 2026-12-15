@@ -1,8 +1,10 @@
 # tool_survai.R: the Ask tab, on the DrSvyR engine. Three parts: the question and its answer (the
-#   question's card, the survey's and the data's cards), Formulas, and the Report reader (not on the
-#   public profile). Confirming the question is asking it: the pipeline (ask(), R/pipeline.R) runs
-#   on Confirm, with the applied survey and data. The chat's calls go to the profile's endpoint with
-#   the session's key and count against the call limits. Function definitions and constants only.
+#   question's card, the survey's and the data's cards, behind the hand route), Formulas, and the
+#   Report reader (not on the public profile). The interview (phase T8): the chat fills the fields, R
+#   shows them in the chat, and the analyst's Approve under that summary is asking the question: the
+#   pipeline (ask(), R/pipeline.R) runs on Approve (survai_approved()), with the applied survey and
+#   data. The chat's calls go to the profile's endpoint with the session's key and count against the
+#   call limits. Function definitions and constants only.
 
 # One state object, passed to every module: the fields and the decision log (R/fields.R), the chat's
 #   record, the last answer (result) and report read, and a formula waiting to be pinned first.
@@ -18,8 +20,47 @@ profile_chat_llm <- function(profile = MODEL_PROFILE) {
        max_tokens = 4000, timeout = 120, cache = "none")
 }
 
+# The key box's check: an Anthropic key is refused in words, because the library search needs
+#   an OpenAI-compatible endpoint with embeddings (OpenRouter at home); any other key goes to
+#   check_connection() on the profile's endpoint.
+SURVAI_ANTHROPIC_KEY <- paste0("This is an Anthropic key. SurvAI needs an OpenRouter key (it starts with sk-or-): ",
+                               "the library search uses OpenRouter's embeddings, which Anthropic does not offer.")
+survai_key_check <- function(key, cfg = APP_LLM, get = survai_get) {
+  if (grepl("^sk-ant-", key)) return(list(ok = FALSE, message = SURVAI_ANTHROPIC_KEY))
+  if (grepl("openrouter[.]ai", cfg$base_url %||% "")) return(openrouter_key_check(key, cfg, get))
+  r = check_connection(key, cfg)
+  if (!isTRUE(r$ok) && grepl("^<", cfg$base_url %||% ""))
+    r$message = paste0("The '", MODEL_PROFILE, "' profile has no endpoint yet (app.R, MODEL_PROFILES). ",
+                       "At home, set SURVAI_PROFILE=test in .Renviron, or leave it unset, and use an OpenRouter key.")
+  r
+}
+
+# OpenRouter: ellmer's model list cannot read OpenRouter's reply, so the key is checked on
+#   OpenRouter's own key endpoint (GET /key: 200 for a working key, 401 for a wrong one) and
+#   the model on its model list. Neither sends a prompt or costs anything. get(url, key)
+#   returns list(status, body); a test passes its own.
+survai_get <- function(url, key = NULL) {
+  req = httr2::req_error(httr2::req_timeout(httr2::request(url), 30), is_error = function(r) FALSE)
+  if (!is.null(key)) req = httr2::req_auth_bearer_token(req, key)
+  r = tryCatch(httr2::req_perform(req), error = function(e) e)
+  if (inherits(r, "error")) return(list(status = NA_integer_, body = NULL, error = conditionMessage(r)))
+  list(status = httr2::resp_status(r), body = tryCatch(httr2::resp_body_json(r), error = function(e) NULL))
+}
+openrouter_key_check <- function(key, cfg, get = survai_get) {
+  k = get(paste0(cfg$base_url, "/key"), key)
+  if (is.na(k$status))
+    return(list(ok = FALSE, message = paste0("OpenRouter could not be reached: ", substr(gsub(key, "[key]", k$error %||% "", fixed = TRUE), 1, 200))))
+  if (k$status == 401L) return(list(ok = FALSE, message = "OpenRouter does not know this key: check that it was copied whole."))
+  if (k$status != 200L) return(list(ok = FALSE, message = paste0("OpenRouter answered ", k$status, " for this key.")))
+  m = get(paste0(cfg$base_url, "/models"))
+  ids = purrr::map_chr(m$body$data %||% list(), function(x) x$id %||% "")
+  if (!cfg$model %in% ids)
+    return(list(ok = FALSE, message = paste0("The key works, but OpenRouter does not list ", cfg$model, ", the model this tool is set to use.")))
+  list(ok = TRUE, message = paste0("Connected to OpenRouter. ", cfg$model, " is available."))
+}
+
 # A draft would be prose written by the chat; here answers come only from the library.
-DRAFT_REFUSED <- "The chat writes no text of its own here: an answer comes from the library when you confirm the question on its card."
+DRAFT_REFUSED <- "The chat writes no text of its own here: an answer comes from the library when you press Approve under R's summary of your question."
 
 # The chat's call. Every attempt is one model call: the call limits are checked before it and it
 #   is counted, so at the limit the chat says so and nothing is sent. complete is llm_complete().
@@ -49,21 +90,24 @@ CARD_TITLES <- c(question = "Your question", survey = "Your survey (optional)", 
 
 card_fields <- function(card) purrr::keep(APP_FIELDS, function(f) identical(f$card, card))
 
-# What R shows beside a proposed question, above Confirm.
+# What asking a question costs, in words: beside a proposed question and in R's summary.
+QUESTION_FOLLOWUP <- "It follows up on the last answers; press New topic first for a fresh start."
+question_cost <- function()
+  paste0("Approve asks it: ", calls_per_question(), " model calls (",
+         if (isTRUE(RERANK)) "a plan, a ranking of what was found and an answer" else "a plan and an answer", ").")
+
+# What R shows beside a proposed question on its card.
 question_evidence <- function(followup)
-  tags$div(class = "small",
-           paste0("Confirming asks it: ", calls_per_question(), " model calls (",
-                  if (isTRUE(RERANK)) "a plan, a ranking of what was found and an answer" else "a plan and an answer", ")."),
-           if (followup) " It follows up on the last answers; press New topic first for a fresh start.")
+  tags$div(class = "small", question_cost(), if (followup) paste0(" ", QUESTION_FOLLOWUP))
 
 question_card <- function(state, followup) {
   f = field_by_id(APP_FIELDS, "question")
   st = card_state("question", APP_FIELDS, state)
   q = format_value(field_slot(state, "question")$value)
   app_card(CARD_TITLES[["question"]],
-           switch(st, confirmed = paste0("Asked: ", stringr::str_trunc(q, 160), " To ask a follow-up, open Show and change it."),
-                  proposed = "Proposed. Read it, then press Confirm to ask it.",
-                  "Type it here, or tell the chat. A question is asked when you confirm it."),
+           switch(st, confirmed = paste0("Asked: ", stringr::str_trunc(q, 160), " To ask a follow-up, change it and press Approve in the chat."),
+                  proposed = "Proposed. R shows it in the chat: press Approve there to ask it.",
+                  "Type it here, or tell the chat. A question is asked when you press Approve in the chat."),
            field_ui(NS("fields"), f, state, evidence = question_evidence(followup)), st)
 }
 
@@ -71,6 +115,37 @@ question_card <- function(state, followup) {
 optional_card <- function(card, state)
   app_card(CARD_TITLES[[card]], if (identical(card, "survey")) MY_SURVEY_HELP else MY_DATA_HELP,
            purrr::map(card_fields(card), function(f) field_ui(NS("fields"), f, state)), "open")
+
+# Whether the chat can be used: the key pasted and checked, or (public) the server's key is there.
+survai_has_key <- function(state, token)
+  isTRUE(state$key_ok) || (isTRUE(SERVER_KEY) && !is.null(session_key(token)))
+
+# The fields behind the hand route (fields.R): every field here is filled by the interview, and by
+#   hand only when the analyst opens it. Under the public profile there is no key box, so with no
+#   server key the hand route's no-key line is that the assistant is not available (no_key_note()).
+survai_hand <- function(state, token, followup)
+  hand_route(NS("fields"), state, has_key = survai_has_key(state, token),
+             no_key = if (isTRUE(SERVER_KEY)) no_key_note() else HAND_NO_KEY,
+             cards = tagList(question_card(state, followup),
+                             tags$div(class = "survai-optional", optional_card("survey", state), optional_card("data", state))))
+
+# ---- the interview (phase T8) -----------------------------------------------------------------------
+# What R adds to its summary of the question (mod_chat_server(summary_extra =)): what Approve will do,
+#   whether it follows up on the last answers, and how it is answered (the Ask tab's mode).
+survai_summary <- function(state, stage) {
+  mode = state$answer_mode %||% "auto"
+  c(question_cost(), if (isTRUE(state$followup)) QUESTION_FOLLOWUP,
+    paste0("How it is answered: ", names(MODE_CHOICES)[match(mode, MODE_CHOICES)] %|NA% names(MODE_CHOICES)[1], "."))
+}
+
+# The analyst's Approve (mod_chat_server(approved =)): the question is asked, as Confirm asked it
+#   before, by the Ask tab's run_question(), which state$ask_now wakes. R's line in the chat.
+APPROVED_ASKS <- "Approved. The question is being answered on Ask."
+ANSWER_BEFORE_RESTART <- "Asked before you started over: kept here and in the report."
+survai_approved <- function(stage, state) {
+  state$ask_now <- (shiny::isolate(state$ask_now) %||% 0L) + 1L
+  APPROVED_ASKS
+}
 
 # ---- the Ask tab ------------------------------------------------------------------------------------
 
@@ -80,7 +155,9 @@ mod_ask_ui <- function(id) {
     tags$script(HTML(APP_JS)),
     bslib::navset_underline(id = ns("part"),
       bslib::nav_panel("Question and answer", value = "qa",
-        uiOutput(ns("question_card")),
+        tags$p(class = "small text-muted",
+               "Tell the chat what you want to know, or describe your situation for advice. R shows your question in the chat; it is asked when you press Approve there."),
+        uiOutput(ns("hand")),
         tags$div(class = "survai-mode",
                  radioButtons(ns("answer_mode"), NULL, choices = MODE_CHOICES, selected = "auto", inline = TRUE),
                  tags$p(class = "small text-muted", MODE_HELP)),
@@ -89,10 +166,7 @@ mod_ask_ui <- function(id) {
                  textOutput(ns("topic"), inline = TRUE)),
         tags$p(class = "small text-muted", textOutput(ns("calls"), inline = TRUE)),
         uiOutput(ns("answer")),
-        tags$p(downloadButton(ns("report"), "Download the report", class = "btn-sm btn-outline-secondary")),
-        bslib::accordion(open = FALSE, class = "survai-optional",
-          bslib::accordion_panel("Your survey and your data (optional)",
-                                 uiOutput(ns("survey_card")), uiOutput(ns("data_card"))))),
+        tags$p(downloadButton(ns("report"), "Download the report", class = "btn-sm btn-outline-secondary"))),
       bslib::nav_panel("Formulas", value = "formulas", formulas_ui(ns("formulas"))),
       if (!isTRUE(PUBLIC)) bslib::nav_panel("Report reader", value = "report", report_ui(ns("report")))))
 }
@@ -102,26 +176,34 @@ mod_ask_server <- function(id, state, con, asker = ask, reader = read_report) {
   moduleServer(id, function(input, output, session) {
     ns = session$ns
     context = reactiveVal(NULL)
-    seen = reactiveVal(0L)
+    # The follow-up is kept in state too, for R's summary (survai_summary()).
+    set_context = function(x) {
+      context(x)
+      state$followup <- !is.null(x)
+    }
+    # An answer shown before a start over stays, marked as such, and stays in the report.
+    before_restart = reactiveVal(FALSE)
 
-    output$question_card = renderUI(question_card(state, !is.null(context())))
-    output$survey_card = renderUI(optional_card("survey", state))
-    output$data_card = renderUI(optional_card("data", state))
+    output$hand = renderUI(survai_hand(state, session$token, !is.null(context())))
+    observeEvent(input$answer_mode, state$answer_mode <- input$answer_mode)
 
-    # A question runs when the log shows it confirmed: by the analyst's Confirm, or by "Show me how
-    #   in R" on Formulas, which sets and confirms it in one act with a formula pinned first.
-    observeEvent(state$log, {
-      log = state$log
-      new = utils::tail(log, length(log) - seen())
-      seen(length(log))
-      if (any(purrr::map_lgl(new, function(e) identical(e$field, "question") && startsWith(e$event %||% "", "confirmed"))))
-        run_question()
+    # A question runs on the analyst's Approve under R's summary in the chat (survai_approved()
+    #   raises state$ask_now), and only while that approval holds. "Show me how in R" on Formulas
+    #   proposes it with a formula pinned first, and the same Approve asks it.
+    observeEvent(state$ask_now, run_question())
+    # Start over (the chat's): the follow-up goes; the answer on the page stays, marked.
+    observeEvent(state$restarts, {
+      set_context(NULL)
+      state$pending_pin <- NULL
+      before_restart(!is.null(state$result))
     })
     run_question = function() {
       q = field_value(state, "question")
-      if (is.null(q)) return()
+      if (is.null(q) || !approval_holds(state, APP_FIELDS, "all")) return()
       pin = isolate(state$pending_pin)
       state$pending_pin <- NULL
+      # A pin is for the question "Show me how in R" proposed, not for one put in its place since.
+      if (!is.null(pin) && !identical(q, formula_question(pin$name))) pin = NULL
       bslib::nav_select("part", "qa", session = session)
       # A pinned formula ("Show me how in R") is asked as before: no follow-up and no forced mode.
       r = ask_in_session(session, state, str_squish(q), asker, con = con, open_input = ns("open"),
@@ -129,13 +211,15 @@ mod_ask_server <- function(id, state, con, asker = ask, reader = read_report) {
                          mode = if (is.null(pin) && isTRUE(input$answer_mode %in% MODES)) input$answer_mode)
       if (is.null(r)) return()
       state$result <- r
+      before_restart(FALSE)
       results_shown(state)
-      if (is.null(r$error) && is.null(pin)) context(add_turn(context(), r$question, r$answer))
+      if (is.null(r$error) && is.null(pin)) set_context(add_turn(context(), r$question, r$answer))
     }
     # New topic: the follow-up is dropped and the question emptied.
     observeEvent(input$new_topic, {
-      context(NULL)
+      set_context(NULL)
       state$result <- NULL
+      before_restart(FALSE)
       field_clear(state, APP_FIELDS, "question", "New topic")
     })
     output$topic = renderText(if (is.null(context())) "" else "Follow-up: the last questions and answers are kept.")
@@ -149,7 +233,9 @@ mod_ask_server <- function(id, state, con, asker = ask, reader = read_report) {
     output$answer = renderUI({
       r = state$result
       if (is.null(r)) return(NULL)
-      bslib::card(class = "survai-answer", bslib::card_header(r$question), answer_view(r, ns("open")))
+      bslib::card(class = "survai-answer", bslib::card_header(r$question),
+                  if (before_restart()) tags$p(class = "small text-muted survai-stale", ANSWER_BEFORE_RESTART),
+                  answer_view(r, ns("open")))
     })
     observeEvent(input$open, open_source(state$result, input$open))
     # The report, the one download. It runs outside the session's reactive domain: the key is looked up by its token.

@@ -1,6 +1,9 @@
 # tool_questionr.R: the Questions tab (the cards of the fields, Run, the review and the written
 #   items), the facts the chat is given, and the Methodology page. A run is built from applied
 #   fields only: fields_form() for the brief and field_value(state, "message") for the text sent.
+#   Since phase T8 the questionnaire box stays on the tab, the job, brief and
+#   message cards are behind hand_route(), R's summary in the chat ends with what the model is
+#   told, and Run waits for the analyst's Approve there (approval_holds()).
 #   Function definitions and constants only.
 
 
@@ -13,7 +16,7 @@ MESSAGE_WHY_RUN <- "the text sent in the last run of this job, from the same bri
 #   "Write the items" did before T3: once per brief (state$message_key), so an edit the analyst
 #   proposes is kept until a field of the brief changes. When the job's last run was from the same
 #   brief, the text it sent is put back, so going to the other job and back loses no edit. It is
-#   proposed, set by R with its reason, and waits for the analyst's Confirm.
+#   proposed, set by R with its reason, and waits for the analyst's Approve.
 assemble_message_field <- function(state) {
   job = field_value(state, "job")
   form = tryCatch(fields_form(state), error = function(e) NULL)
@@ -27,6 +30,32 @@ assemble_message_field <- function(state) {
                     by = "R", why = if (same) MESSAGE_WHY_RUN else MESSAGE_WHY))
   invisible(TRUE)
 }
+
+# ---- R's summary and Approve (the interview, phase T8) -------------------------------------
+
+# How much of the first question R's summary shows.
+SUMMARY_FIRST_CHARS <- 80L
+
+# What QuestionR adds to R's summary (mod_chat_server(summary_extra =)): the questionnaire as
+#   "N questions; the first: ...", in place of its text. Every other brief field is shown as it
+#   is, and what the model is told, waiting for Approve, comes last and in full (approval_rows()).
+questionr_summary <- function(state, stage) {
+  q = field_value(state, "questionnaire")
+  if (is.null(q) || !field_applies(field_by_id(APP_FIELDS, "questionnaire"), state)) return(character(0))
+  qs = tryCatch(split_questions(q), error = function(e) character(0))
+  if (!length(qs)) return(character(0))
+  first = trimws(gsub("\\s+", " ", qs[[1]]))
+  if (nchar(first) > SUMMARY_FIRST_CHARS) first = paste0(substr(first, 1L, SUMMARY_FIRST_CHARS), "...")
+  c(questionnaire = paste0(length(qs), if (length(qs) == 1L) " question" else " questions", "; the first: ", first))
+}
+
+# R's line after the analyst's Approve (mod_chat_server(approved =)). Approve confirms what the
+#   model is told; Run stays the analyst's.
+QUESTIONR_APPROVED <- "Approved. Run is ready on the Questions tab: it sends what the model is told, as you approved it."
+questionr_approved <- function(stage, state) QUESTIONR_APPROVED
+
+# What Run says when the approval does not hold.
+RUN_WAITS <- "Press Approve under R's summary in the chat first: Run sends only what you approved."
 
 # ---- the runs, kept in the state --------------------------------------------------------
 
@@ -109,8 +138,9 @@ questionr_facts <- function(state) {
 mod_questions_ui <- function(id) {
   ns <- NS(id)
   tool_tab(APP_TOOL,
-    tags$p(class = "qr-lead", "The chat fills the fields; you can fill any of them by hand. What the model is told waits ",
-           "for your Confirm, and Run is yours."),
+    tags$p(class = "qr-lead", "The chat interviews you and fills the brief; paste the questions to review in their box here. ",
+           "R shows every value, and last what the model is told, in its summary in the chat: Run waits for your Approve there, ",
+           "and Run is yours."),
     uiOutput(ns("cards")),
     uiOutput(ns("run_ui")),
     uiOutput(ns("ev_card")),
@@ -137,6 +167,9 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
     session$onSessionEnded(function() llm_clear_counters(session$token))
 
     observe(assemble_message_field(state))
+    # After a start over the same brief, typed again, is assembled again (state$restarts is NULL
+    #   until the first one).
+    observeEvent(state$restarts, state$message_key <- NULL)
 
     # The ticks: a set, or, when nothing is ticked, the field emptied (none chosen means none).
     purrr::walk(c("modes", "kinds"), function(id)
@@ -157,23 +190,7 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
       q = val("questionnaire")
       found = if (!is.null(q)) tryCatch(length(split_questions(q)), error = function(e) NULL)
       tagList(
-        app_card(APP_CARDS[["job"]], "Evaluate questions you have, or write new ones.",
-                 ui("job", control = control(radioButtons(fns("in_job"), NULL, inline = TRUE, selected = job %||% character(0),
-                                                          choices = rlang::set_names(names(JOBS), unname(JOBS))), "job")),
-                 card_state("job", APP_FIELDS, state)),
-        app_card(APP_CARDS[["brief"]], "What the questions are for, and who will answer them.",
-                 tagList(
-                   ui("research_question"), ui("population"), ui("country"),
-                   ui("modes", control = ticks(ns, "modes", "Survey mode", rlang::set_names(names(MODE_LABELS), unname(MODE_LABELS)), val("modes"))),
-                   ui("kinds", control = ticks(ns, "kinds", "Kinds of question in the questionnaire", rlang::set_names(KINDS, KINDS),
-                                               val("kinds"), "None chosen means all three, as before.")),
-                   ui("kind", control = control(radioButtons(fns("in_kind"), "Kind of item", inline = TRUE, selected = val("kind") %||% character(0),
-                                                             choices = rlang::set_names(DRAFT_TASKS, purrr::map_chr(TASKS[DRAFT_TASKS], "label"))), "kind")),
-                   ui("construct"), if (applies("construct")) help_line("In a sentence, and its domains if it has several."),
-                   ui("n_items", control = control(numericInput(fns("in_n_items"), "Number of items (1 to 10)", value = val("n_items") %||% 3,
-                                                                min = 1, max = MAX_ITEMS_PER_RUN, step = 1), "n_items")),
-                   ui("reference_period"), if (applies("reference_period")) help_line("For example: the past 7 days.")),
-                 card_state("brief", APP_FIELDS, state)),
+        # The questionnaire is the analyst's own material: its box stays on the tab (own_box).
         if (applies("questionnaire"))
           app_card(APP_CARDS[["questionnaire"]], "The questions to review, pasted here.",
                    tagList(
@@ -184,21 +201,42 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
                      if (!is.null(found)) advice_box(paste0("R found ", found, if (found == 1L) " question." else " questions."),
                                                      " If that is wrong, put a blank line between questions and use them again.")),
                    card_state("questionnaire", APP_FIELDS, state)),
-        app_card(APP_CARDS[["message"]], "R assembles it from the brief; you may edit it, and you confirm it.",
-                 ui("message", control = tagList(
-                   textAreaInput(fns("in_message"), "What the model is told (you can edit it)", value = val("message") %||% "",
-                                 rows = 10, width = "100%", resize = "vertical"),
-                   actionButton(fns("use_message"), "Propose this text", class = "btn-sm"))),
-                 card_state("message", APP_FIELDS, state)))
+        # Every other field is the interview's, and behind the one "Fill in by hand" link.
+        hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = tagList(
+          app_card(APP_CARDS[["job"]], "Evaluate questions you have, or write new ones.",
+                   ui("job", control = control(radioButtons(fns("in_job"), NULL, inline = TRUE, selected = job %||% character(0),
+                                                            choices = rlang::set_names(names(JOBS), unname(JOBS))), "job")),
+                   card_state("job", APP_FIELDS, state)),
+          app_card(APP_CARDS[["brief"]], "What the questions are for, and who will answer them.",
+                   tagList(
+                     ui("research_question"), ui("population"), ui("country"),
+                     ui("modes", control = ticks(ns, "modes", "Survey mode", rlang::set_names(names(MODE_LABELS), unname(MODE_LABELS)), val("modes"))),
+                     ui("kinds", control = ticks(ns, "kinds", "Kinds of question in the questionnaire", rlang::set_names(KINDS, KINDS),
+                                                 val("kinds"), "None chosen means all three, as before.")),
+                     ui("kind", control = control(radioButtons(fns("in_kind"), "Kind of item", inline = TRUE, selected = val("kind") %||% character(0),
+                                                               choices = rlang::set_names(DRAFT_TASKS, purrr::map_chr(TASKS[DRAFT_TASKS], "label"))), "kind")),
+                     ui("construct"), if (applies("construct")) help_line("In a sentence, and its domains if it has several."),
+                     ui("n_items", control = control(numericInput(fns("in_n_items"), "Number of items (1 to 10)", value = val("n_items") %||% 3,
+                                                                  min = 1, max = MAX_ITEMS_PER_RUN, step = 1), "n_items")),
+                     ui("reference_period"), if (applies("reference_period")) help_line("For example: the past 7 days.")),
+                   card_state("brief", APP_FIELDS, state)),
+          app_card(APP_CARDS[["message"]], "R assembles it from the brief and shows it last in its summary in the chat; you may edit it here, and Approve confirms it.",
+                   ui("message", control = tagList(
+                     textAreaInput(fns("in_message"), "What the model is told (you can edit it)", value = val("message") %||% "",
+                                   rows = 10, width = "100%", resize = "vertical"),
+                     actionButton(fns("use_message"), "Propose this text", class = "btn-sm"))),
+                   card_state("message", APP_FIELDS, state)))))
     }))
 
     output$run_ui <- renderUI({
-      ready = !is.null(field_value(state, "message"))
+      # Run needs the analyst's Approve, still holding: any later change to a value ends it.
+      ready = approval_holds(state, APP_FIELDS, "all") && !is.null(field_value(state, "message"))
       tagList(
         tags$p(class = "qr-run",
                tagAppendAttributes(actionButton(ns("run"), "Run", class = "btn-primary"), disabled = if (!ready) NA),
                tags$span(class = "small text-muted ms-2",
-                         if (ready) "Sends what the model is told, as confirmed." else "Waits for what the model is told to be confirmed.")),
+                         if (ready) "Sends what the model is told, as you approved it."
+                         else "Waits for your Approve, under R's summary in the chat.")),
         if (!is.null(problem())) warn_box(problem()),
         if (!is.null(state$ev) || !is.null(state$wr))
           tags$p(downloadButton(ns("report"), "Download the report", class = "btn-sm btn-outline-secondary"),
@@ -208,8 +246,9 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
 
     observeEvent(input$run, {
       problem(NULL)
+      if (!approval_holds(state, APP_FIELDS, "all")) return(problem(RUN_WAITS))
       msg = field_value(state, "message")
-      if (is.null(msg)) return(problem("Confirm what the model is told first."))
+      if (is.null(msg)) return(problem(RUN_WAITS))
       msg = gsub("\r\n?", "\n", msg)
       if (!nzchar(trimws(msg))) return(problem("The box is empty: there is nothing to send."))
       job = field_value(state, "job")
@@ -394,7 +433,7 @@ run_sections <- function(state, job) {
            tags$ul(purrr::map(c(paste("Run:", format(run$time %||% Sys.time(), "%Y-%m-%d %H:%M")), run_from(run)), tags$li)))),
     list(title = paste0(name, ": what the model was told"),
          body = tagList(tags$p(if (edited) "As sent, edited by the analyst from the text R assembled."
-                               else "As sent: the text R assembled, confirmed by the analyst."),
+                               else "As sent: the text R assembled, approved by the analyst."),
                         tags$pre(style = "white-space: pre-wrap; font-size: 13px; background:#f6f6f6; padding:8px;", run$prompt$sent))),
     list(title = paste0(name, ": the result"), body = result),
     list(title = paste0(name, ": the calls"),

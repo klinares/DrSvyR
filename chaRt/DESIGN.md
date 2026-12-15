@@ -484,12 +484,12 @@ The contract is `template/manager/DESIGN.md`, sections 4 to 6 and 15; the ruling
   is the name and the first eight characters of the file's MD5, so another file of the same name is
   another value. `missing_codes` needs `file`: codes confirmed for one file are out of date for the
   next, are not applied to it, and the file card offers "Apply them to this file" (one press sets and
-  confirms them again as the analyst's). `as_numbers` applies only to a sheet. `row_unit` gates the
+  confirms them again as the analyst's; since T8 it proposes them, and Approve applies them, section 22). `as_numbers` applies only to a sheet. `row_unit` gates the
   charts. The chat may propose a code only when R flagged it or the analyst typed it, and a row only
   when R offered it or the analyst typed it. The reader reads the file with applied values only, and
   waits while a value is proposed. A saved `data_dictionary.yaml` whose codes the field refuses is
   not applied, and the card and the chat say why.
-- **One chat**: the shared interviewer until what one row is is confirmed, then chaRt's own turn
+- **One chat**: the shared interviewer until what one row is is confirmed (since T8, approved), then chaRt's own turn
   (`chart_own()`, registered as `state$chart_turn`). Its subject is `www/reflexes/chart.md`.
 - **`R/report_chart.R`**: the report, `chart_report()`, on the shared `report_html()`: the file and
   its shape, the fields and who set them, the charts on the canvas by title with who wrote each
@@ -500,3 +500,24 @@ The contract is `template/manager/DESIGN.md`, sections 4 to 6 and 15; the ruling
   scrubbed. "Download the report" is on the canvas's bar and is itself logged.
 - **`tests/reference.R`**: every number R computed before the conversion (`tests/reference.rds`),
   rebuilt and compared at each run (T5-2).
+
+## 22. T8: the interview and one Approve (2026-12-13)
+
+The contract for every tool is `template/manager/DESIGN.md`, section 18. What it means here:
+
+- **The Charts tab** shows the file chooser (the analyst's own material), the line that offers
+  values confirmed for the file before ("Apply them to this file"), the data dictionary, the summary
+  statistics and the canvas. The two cards of fields are behind **Fill in by hand**.
+- **`file` stays gated and is confirmed by the analyst's own upload**, as before T8. It is the one
+  gated `own_box` field that another field of its stage needs, so contract rules 6 and 13 do not
+  drive it through Approve.
+- **The interview** fills `missing_codes`, `as_numbers` and `row_unit`. R's summary (`chart_summary()`)
+  shows the file as read and, for values that mean missing waiting, how many cells R would read
+  differently. **Approve** confirms every proposal shown; what one row is reaches the dictionary only
+  while the approval holds (`chart_approved()`), so Approve makes the dictionary ready and opens the
+  charts. The label editor can be used before Approve.
+- **Start over** clears the fields and the approval. The data, the dictionary and the charts drawn are
+  set aside as they were (`chart_set_aside()`), and a **"Use <file> again"** button chooses the same
+  upload again, as the analyst's act, without reading it again.
+- The T7 evidence rule is unchanged; `chart_chat_evidence()` reads `analyst_words()` from the last
+  start over on.

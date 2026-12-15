@@ -1,16 +1,18 @@
 # tool_template.R: the template's own tab, what R computes, the facts the chat
 #   is given, and the text of the Methodology page. A tool owns this file:
-#   replace it with its own. Its layout may differ; a gated field's Confirm is
-#   always field_ui()'s (fields.R). Function definitions and constants only.
+#   replace it with its own. Its layout may differ; the analyst's own material
+#   (an own_box field) stays on the tab, every other field is behind
+#   hand_route(), and Approve is always the shared chat's (chat.R). Function
+#   definitions and constants only.
 
 # ---- what R computes ----------------------------------------------------------------
 
 # The weighted count, from applied fields only (field_value()). NULL until the
-#   weight is confirmed.
+#   weight is confirmed and the analyst's Approve holds (approval_holds()).
 weighted_count <- function(state) {
   d = chosen_data(state)
   w = field_value(state, "weight")
-  if (is.null(d) || is.null(w)) return(NULL)
+  if (is.null(d) || is.null(w) || !approval_holds(state, APP_FIELDS, "all")) return(NULL)
   list(file = field_value(state, "data"), rows = nrow(d), weight = w, total = sum(d[[w]]))
 }
 
@@ -40,7 +42,7 @@ mod_tool_ui <- function(id) {
   ns <- NS(id)
   tool_tab(APP_TOOL,
     div(class = "ws-strip",
-        tags$span("The chat fills the fields; you can fill any of them by hand. The weight waits for your Confirm."),
+        tags$span("The chat interviews you and fills the fields; R shows them in the chat for your Approve."),
         div(class = "ms-auto", downloadButton(ns("report"), "Download report", class = "btn-sm btn-success"))),
     uiOutput(ns("cards")))
 }
@@ -60,17 +62,22 @@ mod_tool_server <- function(id, state) {
       r = weighted_count(state)
       if (!is.null(r)) results_shown(state)
       tagList(
-        app_card(APP_CARDS[["data"]], "Which file, and what the survey is.",
+        # The data file is the analyst's own choice: its box stays on the tab.
+        app_card(APP_CARDS[["data"]], "Which file to work with.",
                  tagList(fileInput(session$ns("upload"), "Upload a CSV (optional)", accept = ".csv", width = "100%"),
                          purrr::map(card_fields("data"), field_ui, ns = fns, state = state)),
                  card_state("data", APP_FIELDS, state)),
-        app_card(APP_CARDS[["weight"]],
-                 if (is.null(field_value(state, "data"))) "Waits for the data file." else "Which column is the survey weight.",
-                 purrr::map(card_fields("weight"), function(f)
-                   field_ui(fns, f, state, evidence = weight_evidence(field_slot(state, "weight")$value, state))),
-                 card_state("weight", APP_FIELDS, state)),
+        hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = tagList(
+          app_card(APP_CARDS[["context"]], "What the survey is.",
+                   purrr::map(card_fields("context"), field_ui, ns = fns, state = state),
+                   card_state("context", APP_FIELDS, state)),
+          app_card(APP_CARDS[["weight"]],
+                   if (is.null(field_value(state, "data"))) "Waits for the data file." else "Which column is the survey weight.",
+                   purrr::map(card_fields("weight"), function(f)
+                     field_ui(fns, f, state, evidence = weight_evidence(field_slot(state, "weight")$value, state))),
+                   card_state("weight", APP_FIELDS, state)))),
         app_card(APP_CARDS[["result"]],
-                 if (is.null(r)) "Waits for a confirmed weight." else paste0("Weighted count: ", format(round(r$total, 1), nsmall = 1)),
+                 if (is.null(r)) "Waits for your Approve, in the chat." else paste0("Weighted count: ", format(round(r$total, 1), nsmall = 1)),
                  if (!is.null(r)) result_body(r),
                  if (is.null(r)) "waiting" else "open"))
     })
@@ -80,7 +87,7 @@ mod_tool_server <- function(id, state) {
         r = weighted_count(state)
         report_html(file, APP_CLASSIFICATION, paste(APP_TAB, "report"),
                     list(list(title = APP_CARDS[["result"]],
-                              body = if (is.null(r)) tags$p("Not computed: the weight was not confirmed.") else result_body(r))),
+                              body = if (is.null(r)) tags$p("Not computed: the values were not approved.") else result_body(r))),
                     state$log, METHOD_LIMITS)
       })
   })
@@ -90,7 +97,25 @@ result_body <- function(r)
   tags$p(class = "template-result", "The weights in ", tags$code(r$weight), " of ", r$file, " sum to ",
          tags$strong(format(round(r$total, 1), nsmall = 1)), " over ", r$rows, " rows.")
 
-# R's checks beside a proposed weight, so the analyst confirms with them in view.
+# What the template adds to R's summary (mod_chat_server(summary_extra =)): what R
+#   found in the data box, in place of the file's name, and R's checks of the
+#   weight, as words.
+template_summary <- function(state, stage) {
+  d = chosen_data(state)
+  w = field_slot(state, "weight")$value
+  x = if (!is.null(d) && !is.null(w)) d[[w]]
+  c(if (!is.null(d)) c(data = paste0(field_value(state, "data"), ", ", nrow(d), " rows and ", ncol(d), " columns")),
+    if (!is.null(x)) local({
+      ck = weight_checks(x)
+      paste0("the weight ", w, " is ", if (ck$numeric) "numeric" else "not numeric", ", with ", ck$missing, " missing and ",
+             ck$not_positive, " zero or negative values. Another column could be the weight: check the codebook.")
+    }))
+}
+
+# The template's step after the analyst's Approve (mod_chat_server(approved =)): R's line.
+template_approved <- function(stage, state) "Approved. The weighted count is on the Weighted count tab."
+
+# R's checks beside a proposed weight, so the analyst approves with them in view.
 weight_evidence <- function(value, state) {
   x = chosen_data(state)[[value %||% ""]]
   if (is.null(x)) return(NULL)
@@ -99,7 +124,7 @@ weight_evidence <- function(value, state) {
           tags$li("Numeric: ", if (ck$numeric) "yes" else "no"),
           tags$li("Missing values: ", ck$missing),
           tags$li("Zero or negative: ", ck$not_positive),
-          tags$li("Another column could be the weight: check the codebook before you confirm."))
+          tags$li("Another column could be the weight: check the codebook before you approve."))
 }
 
 # ---- Methodology ------------------------------------------------------------------------

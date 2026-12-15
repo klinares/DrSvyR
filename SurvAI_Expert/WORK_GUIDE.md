@@ -35,9 +35,9 @@ An answer is made in five stages:
 So a question costs 3 chat calls. What the pipeline's models are told lives in `www/pipeline/`.
 
 The app is built on the DrSvyR engine (the repository's `template/`): three pages (Start here, Ask,
-Methodology) and a chat docked beside them. The analyst types the question on Ask, or tells the chat,
-which puts it on the question's card in the analyst's own words; pressing **Confirm** on the card runs
-the pipeline. The chat never answers a methodology question itself: it interviews, and it explains an
+Methodology) and a chat docked beside them. The chat interviews the analyst and sets the question in
+the analyst's own words (or the analyst types it under **Fill in by hand** on Ask); R shows it in the
+chat, and pressing **Approve** under that summary runs the pipeline. The chat never answers a methodology question itself: it interviews, and it explains an
 answer only from what R gives it (the answer as shown, R's check, the sources when shown). It uses the
 profile's endpoint, key and worker model, and each chat reply is one call, counted against the same limits.
 What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexes/survai.md`.
@@ -159,11 +159,12 @@ inbox and the Report reader), DuckDB with extensions off and `array_cosine_simil
 system libraries yourself; tell Kevin what is missing. *Pass:* the last line is "Environment ready."
 
 **3. Fill the work profile.** In `app.R`, section 1, `MODEL_PROFILES$work`: `base_url` (ending before
-`/chat/completions`), `key_env` (the name of the variable holding the key), `worker$id` (the endpoint's
+`/chat/completions`), `key_env` (the name of the variable holding the key: already
+`SURVAI_WORK_API_KEY`; change it only if the key is kept under another name), `worker$id` (the endpoint's
 name for Sonnet 5.5), `adviser$id` (Sonnet 5.5 too), `embed$id` and `embed$dimensions` (the embedding model and
 its vector size). Leave `json = "prompt"` and `effort = NULL` for now. Set `CALLS_PER_WINDOW <- 300`,
 `APP_CLASSIFICATION`, `APP_OFFICE`, the logo named by `APP_LOGO` in `www/logo/`, and `APP_SOURCE_URL`.
-Kevin sets `SURVAI_PROFILE=work` and the key variable in `.Renviron`. Never print, log or write the key.
+Kevin sets `SURVAI_PROFILE=work` and the key variable (`SURVAI_WORK_API_KEY`) in `.Renviron`. Never print, log or write the key.
 *Pass:* `grep -n "<" app.R` shows no angle-bracket placeholder left in the work profile.
 
 **4. Build the store with embeddings.** `Rscript --no-init-file build/store.R`. The keyword store is
@@ -193,7 +194,7 @@ side by side with `tests/eval_report_home.md`.
 first). *Pass:* `tests/eval_report.md` is written; give Kevin its top lines next to the home report.
 
 **9. Try the app.** `shiny::runApp()` from inside `SurvAI_Expert/`. Kevin pastes the key on Start here,
-asks a question (typed on Ask, or told to the chat, then Confirm on the question's card), asks for advice
+asks a question (told to the chat, or typed under Fill in by hand, then Approve under R's summary in the chat), asks for advice
 with "Your survey" filled in, looks up a formula, and gives the Report reader one real technical report.
 *Pass:* each works, the call counter moves by 3 per question and by 1 per chat reply.
 

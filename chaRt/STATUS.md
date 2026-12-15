@@ -1,6 +1,6 @@
 # chaRt: status
 
-On the DrSvyR engine (phases T5 to T7, branch `template-engine`, 2026-12-12), after version 1.0 (tag
+On the DrSvyR engine (phases T5 to T8, branch `template-engine`, 2026-12-13), after version 1.0 (tag
 `chart-v1.0`, 2026-11-27). Not pushed. Built and tested at home on R 4.6.1 under Windows 11. No smoke
 test makes a model call.
 
@@ -15,10 +15,17 @@ before the move onto the engine is rebuilt identically at each run (`tests/refer
 - **Four gated fields** (`R/fields_chart.R`): the file (set by the upload only; its value is the
   name and the start of the file's MD5), the values that mean missing, the text columns of a sheet
   read as numbers, and what one row is. The chat may propose a value; nothing is applied until the
-  analyst presses Confirm on its card. The file is read with applied values only.
+  analyst presses Approve under R's summary in the chat (phase T8). The file stays gated and is
+  confirmed by the analyst's own upload, in its box on the tab; the other fields' cards are behind
+  Fill in by hand. The file is read with applied values only.
+- **The interview** (phase T8): the chat interviews for the read options and what one row is; R's
+  summary shows the file as read and what the values waiting would change. Approve makes the
+  dictionary ready and opens the charts; the label editor can be used before it. Start over clears
+  the fields and the approval; the charts already drawn stay, and "Use <file> again" chooses the same
+  upload again.
 - **Codes follow the file.** Values that mean missing confirmed for one file are out of date when
-  another is read (a file of the same name counts), are not applied to it, and the card offers
-  "Apply them to this file", one press.
+  another is read (a file of the same name counts), are not applied to it, and the tab offers
+  "Apply them to this file", one press, which proposes them for Approve.
 - **A saved data dictionary whose codes the field refuses** (one over 40 characters, say) is not
   applied, and the file is not read again; the card and the chat say why.
 - **Survey data**: values that look like codes for missing are named until the analyst enters them
@@ -28,7 +35,7 @@ before the move onto the engine is rebuilt identically at each run (`tests/refer
   shared `report_html()`. No row, no skill text; the key scrubbed. The export zip is the product.
 
 **A proposal over a confirmed value** (phase T6, Kevin's ruling "Yes, keep it applied"): the
-confirmed value stays applied until Confirm replaces it. Read again, another sheet and another
+confirmed value stays applied until Confirm (since T8, Approve) replaces it. Read again, another sheet and another
 upload during a pending proposal on the missing values, the numeric columns or the row unit use the
 confirmed value (T6-1, T6-2); another file still puts the old missing values out of date until
 "Apply them to this file". The reader's own wait for a pending proposal (T5's gap) is removed.
@@ -43,7 +50,11 @@ chaRt's own turn keeps its own checks.
 
 ## Test counts
 
-- Phase T7 (this branch): `[fast] 695 of 695 checks passed.` `[heavy] 35 of 35 checks passed.`
+- Phase T8 (this branch): `[fast] 701 of 701 checks passed.` `[heavy] 35 of 35 checks passed.`
+  `tests/reference.rds` rebuilt identically. A first fast run after T8 step 7 was 700 of 701:
+  the timing check 11C-6 saw compose take 51.6 s while other programs were loading the machine;
+  the re-run passed with compose 1.9 s. The cause was not confirmed.
+- Phase T7: `[fast] 695 of 695 checks passed.` `[heavy] 35 of 35 checks passed.`
 - Phase T6: `[fast] 691 of 691 checks passed.` `[heavy] 35 of 35 checks passed.`
 - Phase T5 Part C: `[fast] 689 of 689 checks passed.` `[heavy] 35 of 35 checks passed.`
 - Part B (commit 129832d): `[fast] 685 of 685` `[heavy] 35 of 35`. Version 1.0: 678 and 35; its
@@ -66,6 +77,8 @@ chaRt's own turn keeps its own checks.
 
 - **The pages since T5 by anyone but Claude**, and Part C's additions by eye: the "Apply them to
   this file" sentence and button, the refused-dictionary note, the report as a page.
+- **The T8 interview by anyone**: R's summary, Approve, Fill in by hand, Start over and "Use <file>
+  again" were driven only by the smoke test, with a stub model; no browser and no live model.
 - **The work server**: the probe (`probe/`) and the app are not published there. Unknown: the
   graphics device, the fonts, ggiraph's system libraries, the time of an animated chart's frames.
 - **Firefox and Safari**; **a real file of Kevin's**: every run used invented data.

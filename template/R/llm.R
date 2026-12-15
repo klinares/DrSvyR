@@ -25,8 +25,13 @@ APP_LLM <- list(
 # Calls made in this R process, for the tests and the live run's ceiling.
 .app_llm <- new.env(parent = emptyenv())
 
-# The key in force for a session: the one pasted, else the server's, else "".
-key_in_force <- function(token) .app_keys[[token]] %||% Sys.getenv(APP_LLM$key_var)
+# The key in force for a session: the one pasted, else "". A key in the environment
+#   (.Renviron) is used only by a copy that runs on the server's own key, with no key box:
+#   app.R assigns SERVER_KEY <- TRUE to globalenv() (SurvAI's public copy). Otherwise the
+#   tool has no key until the analyst pastes one.
+key_in_force <- function(token)
+  .app_keys[[token]] %||%
+    (if (isTRUE(get0("SERVER_KEY", envir = globalenv(), inherits = FALSE))) Sys.getenv(APP_LLM$key_var) else "")
 
 root_cause <- function(e) if (inherits(e$parent, "condition")) root_cause(e$parent) else e
 

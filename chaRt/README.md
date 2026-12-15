@@ -16,16 +16,22 @@ every page (the DrSvyR engine, `template/manager/DESIGN.md`).
 
 1. **Start here.** Paste an API key into the key box and press "Use this key and check it". The
    check asks the endpoint for its list of models; no prompt is sent.
-2. **Charts: the file.** Choose the file on the Data file card. chaRt reads it and shows what it
-   read. Three values decide how the file is read and what a chart describes, and each is proposed
-   first and applied only when you press Confirm on its card: the values that mean missing (R
-   names those that look like codes, such as `-99`; the chat may propose one only when R flagged it
-   or you typed it), the text columns of an Excel sheet to read as numbers, and what one row is
-   ("one order"; "not known" is an answer). Values confirmed for one file are shown as out of date
-   when another file is read, and are applied to it only when you press "Apply them to this file".
-   The chat asks for each in turn; you can also fill them in on the cards. The "Summary statistics"
-   section under the dictionary needs no key and no model.
-3. **Ask.** Once what one row is is confirmed, the same chat is chaRt's: press "Label the columns"
+2. **Charts: the file.** Choose the file on the Data file card, which stays on the tab: your
+   upload is what confirms it. chaRt reads it and shows what it read. Three values decide how the
+   file is read and what a chart describes, and the chat interviews you for each in turn: the
+   values that mean missing (R names those that look like codes, such as `-99`; the chat may
+   propose one only when R flagged it or you typed it), the text columns of an Excel sheet to read
+   as numbers, and what one row is ("one order"; "not known" is an answer). Each is proposed
+   first. When they are filled, R posts its summary in the chat (the file as read, and what the
+   values waiting would change), and they are applied only when you press **Approve** under the
+   conversation. You can also fill them in by hand: the two cards are behind **Fill in by hand**
+   (first, with no key), and that route ends in the same summary and Approve. Values confirmed for
+   one file are shown as out of date when another file is read, and are proposed for it only when
+   you press "Apply them to this file". **Start over**, in the chat's header, clears the values and
+   the approval; the charts already drawn stay, and a "Use <file> again" button chooses the same
+   upload again. The data dictionary's labels can be edited before Approve. The "Summary
+   statistics" section under the dictionary needs no key and no model.
+3. **Ask.** Once you have approved the values, the same chat is chaRt's: press "Label the columns"
    (one model call that writes a label for every column, marked "AI guess"), type a question ("How
    has revenue changed by region?"), or press "Suggest charts" on the canvas's bar. A chart is drawn
    for each answer and added to the canvas.

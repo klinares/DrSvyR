@@ -6,21 +6,30 @@ A Shiny app that puts a language model in the role of an expert reviewer and ite
 public opinion analyst. It works on one part of Total Survey Error: measurement error that comes
 from the questionnaire itself (wording, response options, order). It is one of the DrSvyR tools
 and runs on their shared engine (`template/`): three pages, a chat docked on the right that
-interviews the analyst and fills the fields, cards where the analyst confirms, and one report.
+interviews the analyst and fills the fields, R's summary in the chat with one **Approve**, and
+one report.
 **It is not a pretest.**
 
 ## The pages
 
 - **Start here.** What the tool does, three steps, and the key box.
-- **Questions.** Both jobs, in cards:
+- **Questions.** Both jobs. The chat interviews for the brief; only the questionnaire box is on
+  the tab, and the other cards are behind **Fill in by hand** (first, with no key):
   1. *What you want to do*: evaluate questions you have, or write new ones.
   2. *The brief*: the research question, population, country, survey mode; for Evaluate, the
      kinds of question in the questionnaire; for Write, the kind of item, the construct, the
      number of items (1 to 10) and, for behavioral items, the reference period.
-  3. *The questionnaire* (Evaluate only): pasted here by the analyst. R says how many questions
-     it found.
+  3. *The questionnaire* (Evaluate only): pasted in its box on the tab by the analyst. R says
+     how many questions it found.
   4. *What the model is told*: R assembles it from the brief once the brief is whole. The
-     analyst may edit it and must confirm it. **Run** is enabled only then.
+     analyst may edit it on its card.
+
+  When the brief is whole, R posts its summary in the chat: each value, who set it, the
+  questionnaire as "N questions; the first: ...", and last what the model is told, in full.
+  **Approve**, under the conversation, confirms it, and **Run** is enabled only while that
+  approval holds: any later change ends it and R shows a new summary. **Start over**, in the
+  chat's header, clears every field and approval; results already shown stay, marked stale, and
+  stay in the report.
 
   Below the cards: the review (a bottom line, then one row per question with a chip: Fix,
   Consider, None found) and the written items (the final questions, editable, with what the
@@ -30,10 +39,11 @@ interviews the analyst and fills the fields, cards where the analyst confirms, a
 - **Methodology.** What the tool is, the error it addresses, how it was tested, the frameworks,
   an example, the limits, the reflexes in force and the sources.
 
-The chat asks for the fields, explains the review and points to the cards. It does not review,
+The chat asks for the fields, explains the review and points to the questionnaire box. It does not review,
 rewrite or write a question, never sets the questionnaire or what the model is told, sets the
 research question and the construct only in the analyst's own words, and never calls a question
-fine or the tool a pretest. Every field can also be filled by hand.
+fine or the tool a pretest. Every field can also be filled by hand, and that route ends in the
+same summary and the same Approve.
 
 ## What is in this folder
 
