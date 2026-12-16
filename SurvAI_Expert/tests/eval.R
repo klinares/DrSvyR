@@ -3,6 +3,10 @@
 #                                                       (embedding calls only)
 #   Rscript --no-init-file tests/eval.R compare rerank  the same and hybrid + rerank, one worker call a question.
 #                                                       Both write tests/retrieval_compare.md
+#   Rscript --no-init-file tests/eval.R rerankers [n]   the RERANKERS models side by side on the first n questions
+#                                                       (all by default, in random order), one call a question for each;
+#                                                       stops at RERANKERS_MAX_USD; run again, it goes on where it
+#                                                       stopped. Writes tests/reranker_compare.md and .csv
 #   Rscript --no-init-file tests/eval.R answers  planned retrieval, answers, checks and a judge: tests/eval_report.md
 #                                                and tests/eval_answers.csv
 #   Rscript --no-init-file tests/eval.R advice   the advice scenarios of tests/advice.csv: tests/advice_report.md
@@ -137,6 +141,109 @@ main_compare <- function(with_rerank = FALSE) {
   writeLines(out, COMPARE_MD, useBytes = TRUE)
   message("Wrote ", COMPARE_MD)
   invisible(list(ranks = R, metrics = m))
+}
+
+# ---- part 1b: which model reranks ---------------------------------------------------------------------------
+# The app's hybrid search, the question text alone, reranked by each model in turn. Every model gets the same
+#   passages (a question is embedded once) and the same instructions, with json = "prompt", the setting of the
+#   work profile. The models are OpenRouter's, so the profile must be test.
+
+RERANKERS <- list(
+  sonnet = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "prompt", price = c(input = 2, output = 10)),
+  gemma31 = list(id = "google/gemma-4-31b-it", effort = NULL, json = "prompt", price = c(input = 0.2, output = 0.4)),
+  gemma26 = list(id = "google/gemma-4-26b-a4b-it", effort = NULL, json = "prompt", price = c(input = 0.0765, output = 0.2295)))
+RERANKERS_MAX_USD <- 2.3     # no question is started once the known cost, earlier runs in RERANKERS_CSV included, could pass this
+RERANKERS_FAILED_USD <- 0.03 # counted for a call that failed, whose cost is not known
+RERANKERS_MD <- "tests/reranker_compare.md"
+RERANKERS_CSV <- "tests/reranker_compare.csv"
+# Set before the run. A model holds up against the first of RERANKERS when hit@5, hit@10 and MRR are each at most
+#   HOLD_FALL lower, its replies can be used in at least HOLD_USED of the calls, and it beats no rerank on MRR.
+HOLD_FALL <- 0.02
+HOLD_USED <- 0.98
+
+# The gain in MRR of b over a on the same questions, with a 95% bootstrap interval.
+paired_mrr <- function(a, b) {
+  d = coalesce(1 / b, 0) - coalesce(1 / a, 0)
+  set.seed(SEED)
+  q = quantile(map_dbl(1:5000, function(i) mean(sample(d, replace = TRUE))), c(0.025, 0.975), names = FALSE)
+  c(diff = mean(d), low = q[1], high = q[2])
+}
+
+main_rerankers <- function(n = NA) {
+  if (!identical(MODEL_PROFILE, "test")) stop("Run this with SURVAI_PROFILE=test.", call. = FALSE)
+  g = gold_halves() |> mutate(question = as.character(question))
+  set.seed(SEED)
+  g = g[sample(nrow(g)), ]   # a run stopped at the limit is then a random sample of the questions
+  total = nrow(g)
+  old = if (file.exists(RERANKERS_CSV)) read_csv(RERANKERS_CSV, col_types = cols(id = "c", kind = "c", arm = "c", rank = "i", used = "l", note = "c", reply = "c", .default = "d"), progress = FALSE)
+  g = filter(g, !id %in% old$id)
+  if (!is.na(n)) g = head(g, n)
+  db = store_connect(STORE_PATH)
+  on.exit(dbDisconnect(db, shutdown = TRUE), add = TRUE)
+  con = store_con()
+  docs_of = passage_docs(db)
+  profiles = MODEL_PROFILES
+  calls = new.env()
+  calls$usd = sum(old$usd)
+  real_model = call_model
+  real_embed = embed_texts
+  kept = new.env()
+  on.exit({ MODEL_PROFILES <<- profiles; call_model <<- real_model; embed_texts <<- real_embed }, add = TRUE)
+  call_model <<- function(...) { r = real_model(...); calls$last = attr(r, "usage"); calls$reply = as.character(r); r }
+  embed_texts <<- function(texts, ...) {
+    k = paste(texts, collapse = "\r")
+    if (is.null(kept[[k]])) kept[[k]] = real_embed(texts, ...)
+    kept[[k]]
+  }
+  message(sprintf("%d questions, %d models: at most %d model calls, stopping at $%.2f.", nrow(g), length(RERANKERS), nrow(g) * length(RERANKERS), RERANKERS_MAX_USD))
+  one = function(i, arm) {
+    if (arm != "none") MODEL_PROFILES$test$worker <<- RERANKERS[[arm]]
+    calls$last = calls$reply = NULL
+    r = search_library(con, g$question[i], k = DEPTH, mode = "hybrid", rerank = arm != "none")
+    if (r$mode != "hybrid") stop("A search fell back to keywords: ", r$note, call. = FALSE)
+    if (!is.null(r$rerank_note)) stop_if_fatal(r$rerank_note)
+    u = calls$last
+    usd = if (arm == "none") 0 else u$usd %||% RERANKERS_FAILED_USD
+    calls$usd = calls$usd + usd
+    tibble(id = g$id[i], kind = g$kind[i], arm = arm, rank = gold_rank(r$passages$passage_id, g$doc_id[i], docs_of), used = r$reranked,
+           input = unname(u$tokens["input"] %||% NA), output = unname(u$tokens["output"] %||% NA), sec = u$sec %||% NA_real_, usd = usd, note = r$rerank_note %||% "",
+           reply = if (arm != "none" && !r$reranked) str_trunc(str_squish(calls$reply %||% ""), 400) else "")
+  }
+  R = map(seq_len(nrow(g)), function(i) {
+    if (calls$usd + RERANKERS_FAILED_USD * 1.2 > RERANKERS_MAX_USD) return(NULL)
+    x = map(c("none", names(RERANKERS)), function(a) one(i, a)) |> list_rbind()
+    write_csv(x, RERANKERS_CSV, append = file.exists(RERANKERS_CSV), na = "")   # saved as it goes: the calls are paid
+    if (i %% 10 == 0) message(sprintf("  %d/%d, $%.2f", i, nrow(g), calls$usd))
+    x
+  }) |> list_rbind()
+  R = bind_rows(old, R)
+  done = n_distinct(R$id)
+  arms = c("none", names(RERANKERS))
+  names_of = c(none = "no rerank", map_chr(RERANKERS, "id"))
+  M = map(arms, function(a) { x = filter(R, arm == a); metrics(x) |> mutate(arm = a, used = mean(x$used), sec = median(x$sec, na.rm = TRUE), usd = sum(x$usd) / nrow(x)) }) |> list_rbind()
+  ref = M[2, ]
+  holds = map_lgl(arms, function(a) { m = M[M$arm == a, ]
+    all(c(m$hit5 - ref$hit5, m$hit10 - ref$hit10, m$mrr - ref$mrr) >= -HOLD_FALL - 1e-9) && m$used >= HOLD_USED && m$mrr > M$mrr[1] })
+  rank_of = function(a) R$rank[R$arm == a][match(unique(R$id), R$id[R$arm == a])]
+  pairs = map(setdiff(arms, arms[2]), function(a) { x = rank_of(arms[2]); y = rank_of(a); d = paired_mrr(x, y)
+    tibble(model = names_of[[a]], `gained top 5` = sum(y %in% 1:5 & !x %in% 1:5), `lost top 5` = sum(!y %in% 1:5 & x %in% 1:5),
+           `MRR difference` = sprintf("%.3f (%.3f to %.3f)", d["diff"], d["low"], d["high"])) }) |> list_rbind()
+  tab = M |> transmute(model = unname(names_of[arm]), hit1, hit5, hit10, mrr, `replies used` = if_else(arm == "none", "", sprintf("%.0f%%", 100 * used)),
+                       `median s` = if_else(arm == "none", "", sprintf("%.1f", sec)), `$ per 100` = if_else(arm == "none", "", sprintf("%.2f", 100 * usd)),
+                       `holds up` = case_when(arm == "none" ~ "", arm == arms[2] ~ "reference", holds ~ "yes", TRUE ~ "NO"))
+  kinds = R |> group_by(type = kind, arm) |> group_modify(function(x, k) metrics(x)) |> ungroup() |> mutate(value = sprintf("%.3f / %.3f", hit5, mrr), arm = factor(arm, arms)) |>
+    arrange(arm) |> select(type, n, arm, value) |> pivot_wider(names_from = arm, values_from = value)
+  names(kinds)[-(1:2)] = names_of[names(kinds)[-(1:2)]]
+  writeLines(c(paste0("# Which model reranks, ", format(Sys.Date())), "",
+    sprintf("%d of %d gold questions, the question text alone, through the app's hybrid search. Each model ranked the same %d passages. Hit@k and MRR as in `retrieval_compare.md`.", done, total, RERANK_CANDIDATES), "",
+    md_table(tab), "",
+    sprintf("Holds up (set before the run): hit@5, hit@10 and MRR at most %.2f below `%s`, at least %.0f%% of replies usable, and a higher MRR than no rerank.", HOLD_FALL, names_of[[2]], 100 * HOLD_USED), "",
+    sprintf("## Against `%s`, the same questions", names_of[[2]]), "", "MRR difference with a 95% bootstrap interval.", "", md_table(pairs), "",
+    "## By question type: hit@5 / MRR", "", md_table(kinds), "",
+    sprintf("%d model calls, about $%.2f from token counts at list prices%s.", sum(R$arm != "none"), calls$usd, if (done < total) "; a random part of the questions, stopped at the spending limit" else "")),
+    RERANKERS_MD, useBytes = TRUE)
+  message(sprintf("Wrote %s; %d questions, $%.3f", RERANKERS_MD, done, calls$usd))
+  invisible(R)
 }
 
 # ==== part 2: planned retrieval, answers, checks and a judge (model calls) ====
@@ -431,7 +538,7 @@ main_advice <- function() {
 
 if (sys.nframe() == 0L) {
   args = commandArgs(trailingOnly = TRUE)
-  mode = match.arg(head(args, 1), c("compare", "answers", "advice"))
+  mode = match.arg(head(args, 1), c("compare", "rerankers", "answers", "advice"))
   source("app.R")
-  switch(mode, answers = main_answers(), advice = main_advice(), compare = invisible(main_compare("rerank" %in% args)))
+  switch(mode, rerankers = main_rerankers(as.integer(args[2])), answers = main_answers(), advice = main_advice(), compare = invisible(main_compare("rerank" %in% args)))
 }
