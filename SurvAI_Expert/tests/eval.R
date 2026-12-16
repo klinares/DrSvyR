@@ -7,6 +7,11 @@
 #                                                       (all by default, in random order), one call a question for each;
 #                                                       stops at RERANKERS_MAX_USD; run again, it goes on where it
 #                                                       stopped. Writes tests/reranker_compare.md and .csv
+#   Rscript --no-init-file tests/eval.R modes [n]  the default search against agent mode (R/agent.R) on the same
+#                                                  questions and plans, MODES_ANSWER of them answered and judged in
+#                                                  both; stops at MODES_MAX_CALLS or MODES_MAX_USD and goes on when
+#                                                  run again. With SURVAI_PROFILE=work: the work models. Writes
+#                                                  tests/mode_compare.md and .csv (the answers: MODES_ANSWERS_CSV)
 #   Rscript --no-init-file tests/eval.R answers  planned retrieval, answers, checks and a judge: tests/eval_report.md
 #                                                and tests/eval_answers.csv
 #   Rscript --no-init-file tests/eval.R advice   the advice scenarios of tests/advice.csv: tests/advice_report.md
@@ -448,6 +453,158 @@ main_answers <- function() {
   invisible(list(ret = ret, answers = A))
 }
 
+# ---- part 2b: the default search against agent mode -----------------------------------------------------------
+# Each question is planned once; both searches start from that plan, and the adviser answers from each. Under the
+#   work profile the models are its own and the manager's model judges; under test they are MODES_MODELS, OpenRouter's
+#   versions of the planned work ones. The judge is not told which search an answer came from.
+
+MODES_MODELS <- list(
+  worker = RERANKERS$gemma31,
+  manager = RERANKERS$sonnet,
+  adviser = list(id = "anthropic/claude-opus-5", effort = NULL, json = "prompt", price = c(input = 5, output = 25)))
+MODES_JUDGE <- list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10))
+MODES_N <- 100L          # questions searched in both modes
+MODES_ANSWER <- 40L      # of them, answered in both; these are run first
+MODES_MAX_USD <- 13      # earlier runs in MODES_CSV included; it cannot work where the profile's prices are NA, as at work
+MODES_MAX_CALLS <- 270L  # chat calls in one run, below the work limit of 300 in 4 hours: run it again 4 hours later
+MODES_ROOM_CALLS <- 32L  # no question is started without this many left (the most one can make in both modes)
+MODES_ROOM_USD <- c(answered = 0.45, searched = 0.12)   # no question is started without this much left
+MODES_FAILED_USD <- 0.05 # counted for a call that failed, whose cost is not known
+MODES_CSV <- "tests/mode_compare.csv"
+MODES_MD <- "tests/mode_compare.md"
+MODES_ANSWERS_CSV <- "data/build/mode_compare_answers.csv"   # git-ignored: the answers may draw on private documents
+VERDICTS <- c("incorrect", "partly correct", "correct")
+
+main_modes <- function(n = NA) {
+  if (!MODEL_PROFILE %in% c("work", "test")) stop("Run this with SURVAI_PROFILE=work or test.", call. = FALSE)
+  at_work = MODEL_PROFILE == "work"
+  walk(c("worker", "adviser", "manager", "embed"), function(r) profile_model(MODEL_PROFILE, r))   # stops on a placeholder
+  key = profile_key()
+  g = gold_halves() |> mutate(question = as.character(question))
+  set.seed(ANSWER_SEED)
+  g = g[sample(nrow(g), min(MODES_N, nrow(g))), ]
+  kinds = sort(table(g$kind), decreasing = TRUE)
+  per = floor(MODES_ANSWER / length(kinds)) + (seq_along(kinds) <= MODES_ANSWER %% length(kinds))
+  ans = unlist(map2(names(kinds), per, function(k, m) head(g$id[g$kind == k], m)))
+  g = g |> mutate(answered = id %in% ans) |> arrange(!answered)   # within each part the order stays random
+  old = if (file.exists(MODES_CSV)) read_csv(MODES_CSV, show_col_types = FALSE, progress = FALSE) |> mutate(id = as.character(id), across(any_of(c("note", "verdict", "error", "stop")), as.character))
+  todo = filter(g, !id %in% old$id)
+  if (!is.na(n)) todo = head(todo, n)
+  db = store_connect(STORE_PATH)
+  con = store_con()
+  al = alias_docs(db)
+  profiles = MODEL_PROFILES
+  real_model = call_model
+  spent = new.env()
+  spent$usd = sum(old$usd_plan / 2, old$usd_search, old$usd_answer, old$usd_judge, na.rm = TRUE)
+  spent$calls = 0L
+  on.exit({ dbDisconnect(db, shutdown = TRUE); MODEL_PROFILES <<- profiles; call_model <<- real_model }, add = TRUE)
+  MODEL_PROFILES$modes <<- if (at_work) profiles$work else c(profiles$test[c("base_url", "key_env", "embed")], MODES_MODELS)
+  call_model <<- function(...) {
+    spent$calls = spent$calls + 1L
+    r = tryCatch(real_model(...), error = function(e) { spent$usd = spent$usd + MODES_FAILED_USD; stop(e) })
+    spent$usd = sum(spent$usd, attr(r, "usage")$usd, na.rm = TRUE)
+    r
+  }
+  judge_m = if (at_work) profile_model("work", "manager") else c(MODES_JUDGE, list(base_url = profiles$test$base_url))
+  models = c(map_chr(MODEL_PROFILES$modes[c("worker", "manager", "adviser")], "id"), judge = judge_m$id)
+  message(sprintf("%d questions to run in both modes, %d of them answered; this run stops at %d chat calls or $%.2f.", nrow(todo), sum(todo$answered), MODES_MAX_CALLS, MODES_MAX_USD))
+
+  one = function(row, plan, sec_plan, mode) {
+    t0 = Sys.time()
+    gg = if (mode == "agent") agent_gather(con, plan, "modes", key) else gather(con, plan, "modes", key)
+    sec = as.numeric(difftime(Sys.time(), t0, units = "secs"))
+    h = planned_hits(db, gg, row$doc_id, al)
+    v = gg$retrieval
+    x = tibble(id = row$id, kind = row$kind, answered = row$answered, mode = mode, rank = h$rank, formula_hit = h$formula_hit,
+               passages = sum(gg$sources$kind == "passage"), formulas = nrow(gg$formulas), code = nrow(gg$code), chars = nchar(sources_text(gg)),
+               calls = 1 + v$calls + row$answered, searches = if (mode == "agent") nrow(v$agent$searches) else 1L, stop = v$agent$stop %||% "",
+               search_mode = v$mode, note = v$note %||% "", sec_plan = sec_plan, sec_search = sec, usd_plan = attr(plan, "usage")$usd, usd_search = v$usd)
+    if (!row$answered) return(list(x = x))
+    res = tryCatch(ask(row$question, "modes", key, con, plan = plan, gathered = gg), error = function(e) e)
+    if (inherits(res, "error")) { stop_if_fatal(conditionMessage(res)); return(list(x = mutate(x, error = conditionMessage(res)))) }
+    j = tryCatch(judge(judge_m, key, db, row, res), error = function(e) e)
+    if (inherits(j, "error")) { stop_if_fatal(conditionMessage(j)); j = list(verdict = NA_character_, reason = conditionMessage(j)) }
+    ck = res$checks
+    list(x = mutate(x, verdict = j$verdict, unsupported = as.integer(j$unsupported_claims %||% NA), wrongly_missing = as.logical(j$wrongly_said_missing %||% NA),
+                    cites_valid = ck$cites_valid, tokens_valid = ck$tokens_valid, words = ck$words, sec_answer = res$sec[["answer"]],
+                    usd_answer = res$usd - usd_plan - usd_search, usd_judge = attr(j, "usage")$usd %||% MODES_FAILED_USD),
+         a = tibble(id = row$id, kind = row$kind, mode = mode, question = row$question, verdict = j$verdict, reason = j$reason, answer = res$answer,
+                    searches = paste(sprintf("%s: %s", v$agent$searches$kind, v$agent$searches$query), collapse = " | ")))
+  }
+  template = c("id", "kind", "answered", "mode", "rank", "formula_hit", "passages", "formulas", "code", "chars", "calls", "searches", "stop", "search_mode", "note",
+               "sec_plan", "sec_search", "usd_plan", "usd_search", "error", "verdict", "unsupported", "wrongly_missing", "cites_valid", "tokens_valid", "words",
+               "sec_answer", "usd_answer", "usd_judge")
+  dir.create(dirname(MODES_ANSWERS_CSV), showWarnings = FALSE, recursive = TRUE)
+  new = map(seq_len(nrow(todo)), function(i) {
+    row = todo[i, ]
+    if (spent$usd + MODES_ROOM_USD[[if (row$answered) "answered" else "searched"]] > MODES_MAX_USD || spent$calls + MODES_ROOM_CALLS > MODES_MAX_CALLS) return(NULL)
+    t0 = Sys.time()
+    plan = tryCatch(plan_question(row$question, "modes", key), error = function(e) e)
+    if (inherits(plan, "error")) { stop_if_fatal(conditionMessage(plan)); message("  plan failed for ", row$id, ": ", conditionMessage(plan)); return(NULL) }
+    sec_plan = as.numeric(difftime(Sys.time(), t0, units = "secs"))
+    both = map(if (i %% 2) c("hybrid", "agent") else c("agent", "hybrid"), function(m) one(row, plan, sec_plan, m))
+    x = list_rbind(map(both, "x"))
+    if (any(x$search_mode[x$mode == "hybrid"] != "hybrid") || any(str_detect(x$note, "by keywords"))) stop("A search fell back to keywords: ", paste(x$note, collapse = "; "), call. = FALSE)
+    x[setdiff(template, names(x))] = NA
+    x = x[template]
+    write_csv(x, MODES_CSV, append = file.exists(MODES_CSV), na = "")   # saved as it goes: the calls are paid
+    a = list_rbind(compact(map(both, "a")))
+    if (nrow(a)) write_csv(a, MODES_ANSWERS_CSV, append = file.exists(MODES_ANSWERS_CSV), na = "")
+    if (i %% 5 == 0) message(sprintf("  %d/%d, %d calls, $%.2f", i, nrow(todo), spent$calls, spent$usd))
+    x
+  })
+  if (!file.exists(MODES_CSV)) stop("No question was run, so there is nothing to report.", call. = FALSE)
+  modes_report(read_csv(MODES_CSV, show_col_types = FALSE, progress = FALSE), nrow(g), spent$usd, models)
+}
+
+modes_report <- function(R, total, usd, models) {
+  H = R |> filter(mode == "hybrid") |> arrange(id)
+  A = R |> filter(mode == "agent") |> arrange(id)
+  stopifnot(identical(H$id, A$id))
+  pair = function(d) list(hybrid = filter(d, mode == "hybrid"), agent = filter(d, mode == "agent"))
+  num = function(f, d = R, fmt = "%.2f") map_chr(pair(d), function(x) sprintf(fmt, f(x)))
+  row = function(what, v) tibble(measure = what, `default search` = v[[1]], `agent mode` = v[[2]])
+  J = filter(R, answered)
+  ok = J |> group_by(id) |> filter(all(!is.na(verdict))) |> ungroup()
+  search = bind_rows(
+    row("document among the sources given", num(function(x) mean(!is.na(x$rank)))), row("hit@5", num(function(x) mean(x$rank %in% 1:5))),
+    row("hit@10", num(function(x) mean(x$rank %in% 1:10))), row("MRR", num(function(x) mean(coalesce(1 / x$rank, 0)), fmt = "%.3f")),
+    row("equation questions: a formula of the document found", num(function(x) mean(x$formula_hit), filter(R, kind == "equation"))),
+    row("passages given", num(function(x) mean(x$passages), fmt = "%.1f")), row("formulas given", num(function(x) mean(x$formulas), fmt = "%.1f")),
+    row("characters of sources given", num(function(x) mean(x$chars), fmt = "%.0f")))
+  graded = function(v) num(function(x) sum(x$verdict == v), ok, "%d")
+  answers = bind_rows(
+    row("correct", graded("correct")), row("partly correct", graded("partly correct")), row("incorrect", graded("incorrect")),
+    row("unsupported claims, in all", num(function(x) sum(x$unsupported, na.rm = TRUE), ok, "%d")),
+    row("answers that wrongly said material is missing", num(function(x) sum(x$wrongly_missing, na.rm = TRUE), ok, "%d")),
+    row("answers with all citations valid", num(function(x) sum(x$cites_valid), ok, "%d")), row("median words", num(function(x) median(x$words), ok, "%.0f")))
+  cost = bind_rows(
+    row("model calls", num(function(x) mean(x$calls), J, "%.1f")), row("median seconds, search", num(function(x) median(x$sec_search), J, "%.1f")),
+    row("median seconds, whole question", num(function(x) median(x$sec_plan + x$sec_search + x$sec_answer, na.rm = TRUE), J, "%.1f")),
+    row("longest question, seconds", num(function(x) max(x$sec_plan + x$sec_search + x$sec_answer, na.rm = TRUE), J, "%.0f")),
+    row("cost of search, $", num(function(x) mean(x$usd_search), J, "%.4f")), row("cost of answer, $", num(function(x) mean(x$usd_answer, na.rm = TRUE), J, "%.4f")),
+    row("cost of a question, $", num(function(x) mean(x$usd_plan + x$usd_search + x$usd_answer, na.rm = TRUE), J, "%.4f")))
+  a = pair(ok)
+  va = match(arrange(a$agent, id)$verdict, VERDICTS)
+  vh = match(arrange(a$hybrid, id)$verdict, VERDICTS)
+  g5 = c(sum(A$rank %in% 1:5 & !H$rank %in% 1:5), sum(!A$rank %in% 1:5 & H$rank %in% 1:5))
+  d = paired_mrr(H$rank, A$rank)
+  p = function(x) if (sum(x)) sprintf("%.2f", binom.test(x)$p.value) else "1"
+  writeLines(c(paste0("# The default search against agent mode, ", format(Sys.Date())), "",
+    sprintf("%d of %d gold questions searched both ways from one plan, %d of them answered and judged both ways. Plan and rerank `%s`, manager `%s`, answers `%s`, judge `%s`.",
+            nrow(H), total, nrow(a$agent), models[["worker"]], models[["manager"]], models[["adviser"]], models[["judge"]]), "",
+    "## Search, all questions", "", md_table(search), "",
+    sprintf("Agent mode against the default: %d questions gained a place in the first 5 and %d lost it (p = %s); MRR difference %.3f (95%% interval %.3f to %.3f).", g5[1], g5[2], p(g5), d["diff"], d["low"], d["high"]), "",
+    "## Answers", "", md_table(answers), "",
+    sprintf("The same question: agent mode graded higher on %d, lower on %d, the same on %d (p = %s).", sum(va > vh), sum(va < vh), sum(va == vh), p(c(sum(va > vh), sum(va < vh)))), "",
+    "## Calls, time and cost, a question (the answered ones)", "", md_table(cost), "",
+    "## How the loop ended", "", md_table(A |> count(stop, searches, name = "questions")), "",
+    sprintf("Known cost: $%.2f from token counts at the profile's prices, the judge included (0 where no prices are set)%s.", usd, if (nrow(H) < total) "; not all questions were run" else "")), MODES_MD, useBytes = TRUE)
+  message(sprintf("Wrote %s; %d questions, $%.2f", MODES_MD, nrow(H), usd))
+  invisible(R)
+}
+
 # ---- part 3: advice ------------------------------------------------------------------------------------------
 # tests/advice.csv: situations an analyst brings, each with the points a survey methodologist should
 #   raise (must, separated by " | ") and the advice that would be wrong (must_not). Each scenario is
@@ -538,7 +695,7 @@ main_advice <- function() {
 
 if (sys.nframe() == 0L) {
   args = commandArgs(trailingOnly = TRUE)
-  mode = match.arg(head(args, 1), c("compare", "rerankers", "answers", "advice"))
+  mode = match.arg(head(args, 1), c("compare", "rerankers", "modes", "answers", "advice"))
   source("app.R")
-  switch(mode, rerankers = main_rerankers(as.integer(args[2])), answers = main_answers(), advice = main_advice(), compare = invisible(main_compare("rerank" %in% args)))
+  switch(mode, rerankers = main_rerankers(as.integer(args[2])), modes = main_modes(as.integer(args[2])), answers = main_answers(), advice = main_advice(), compare = invisible(main_compare("rerank" %in% args)))
 }

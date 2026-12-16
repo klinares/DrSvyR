@@ -179,6 +179,7 @@ error. Log each step's outcome in `WORK_STATUS.md` in this folder, one dated lin
 | 6 two console questions | 6 | 2 |
 | 7 advice test | 48 | 12 |
 | 8 accuracy test | 280 | about 140 |
+| 8b agent mode against the default (optional) | about 480, in two windows | about 200 |
 | 9 try the app | 3 per question | 1 per question |
 | 10 deploy | 0 | 0 |
 | 11 clean-up | 0 | 0 |
@@ -236,25 +237,50 @@ side by side with `tests/eval_report_home.md`.
 **8. Accuracy test.** `Rscript --no-init-file tests/eval.R answers` (280 calls, a whole window; ask
 first). *Pass:* `tests/eval_report.md` is written; give Kevin its top lines next to the home report.
 
+**8b. Agent mode against the default search (optional).** `Rscript --no-init-file tests/eval.R modes 40` with
+`SURVAI_PROFILE=work` (ask first). It plans each question once, searches both ways, answers from each, and has the
+manager's model grade both answers. A run stops by itself before 270 chat calls; run the same command again
+4 hours later and it goes on from `tests/mode_compare.csv`. Stop when the report, `tests/mode_compare.md`, says 40
+are answered and judged. The answers themselves go to `data/build/mode_compare_answers.csv`, which is not in git.
+Delete `tests/mode_compare.csv` to start afresh, for instance after changing a model. *Pass:* give Kevin the report.
+Agent mode is worth switching on only if its answers are graded better by more than chance (the p value), and the
+extra calls and seconds are acceptable. 40 questions show large differences only.
+
 **9. Try the app.** `shiny::runApp()` from inside `SurvAI_Expert/`. Kevin pastes the key on Start here,
 asks a question (told to the chat, or typed under Fill in by hand, then Approve under R's summary in the chat), asks for advice
 with "Your survey" filled in, looks up a formula, and gives the Report reader one real technical report.
 *Pass:* each works, the call counter moves by 3 per question and by 1 per chat reply (in agent mode, by the calls made, up to 14).
 
-**10. Deploy.** `rsconnect::deployApp(appDir = ".", appFiles = c("app.R", list.files("R", full.names =
-TRUE), list.files("www", recursive = TRUE, full.names = TRUE), list.files("data/markdown", full.names =
-TRUE), list.files("data/catalog", full.names = TRUE), list.files("data/store/mem/full", full.names =
-TRUE)), appName = "SurvAI_Expert")`. Listing the files keeps `build/`, `tests/`, `inbox/`,
-`data/build/`, the DuckDB store and the guides out (there is no `.rscignore`). Connect needs neither
-`duckdb` nor `DBI`. Redeploy after every rebuild of the store: the export is part of the bundle.
+**10. Deploy.** Kevin does this. From inside `SurvAI_Expert/`:
+
+```r
+rsconnect::deployApp(appDir = ".", appName = "SurvAI_Expert",
+  appFiles = c("app.R", list.files("R", full.names = TRUE), list.files("www", recursive = TRUE, full.names = TRUE),
+               "data/catalog/vocabulary.csv", list.files("data/store/mem/full", full.names = TRUE)))
+```
+
+- **The files:** about 117 MB, nearly all of it the export in `data/store/mem/full/`. The app reads nothing else:
+  `data/markdown/`, the other catalog files, the DuckDB store, `build/`, `tests/`, `inbox/`, `manager/` and the guides
+  stay out (there is no `.rscignore`). Connect needs neither `duckdb` nor `DBI`. The export holds the private
+  documents, so the app's access list must be no wider than the people who may read them.
+- **Variables:** in the content's Vars, set `SURVAI_PROFILE` to `work`. Each user pastes their key on Start here.
+- **Runtime settings:** Max connections per process = 1. A question blocks its R process until it is answered, so a
+  second person on the same process would wait. Set Max processes to the number of people served at once that the
+  memory allows: a process used about 530 MB on Windows at home; allow 1 GB each until it is measured on Connect.
+  Min processes = 1 spares the first visitor the start-up (2 to 6 seconds at home).
+- **Time of an answer:** not measured with the work models. At home with Sonnet 5.5 the plan took a median of 2.5
+  seconds and the answer about 7; the rerank adds about 1. In agent mode the searching can take up to 120 seconds, and
+  about 47 more when a search is running at the limit. Steps 8 and 8b report the real times.
+- **Redeploy** after every rebuild of the store: the export is part of the bundle.
+
 *Pass:* the deployed app starts and answers one question.
 
 **11. Clean-up.** Delete `build/home/` if it was uploaded. Delete the `test` and `public` entries of `MODEL_PROFILES` (`public` is the hosted copy on the open web, README "Deploy"; also `build/public_bundle.R` and `build/Dockerfile.public`)
 in `app.R`. Delete `tests/eval_report_test.md`. Then confirm nothing home-specific is left:
-`grep -rIn -i -E "D:/|openrouter" --exclude-dir=data . | grep -v -E "WORK_GUIDE.md|README.md"` prints nothing (this
+`grep -rIn -i -E "D:/|openrouter" --exclude-dir=data . | grep -v -E "WORK_GUIDE.md|README.md|^./tests/|^./manager/"` prints only comments and the key check in `R/tool_survai.R` (this
 guide names them only to tell you to remove them; `data/` is left out because it holds the binary store
 and course text). Rerun `tests/smoke.R`. *Pass:* the grep
-is empty and smoke ends "All checks passed."
+prints only those and smoke ends "All checks passed."
 
 
 ## 6. Day to day
