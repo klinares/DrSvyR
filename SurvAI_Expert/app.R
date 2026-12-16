@@ -6,16 +6,15 @@
 #   The store is data/store/survai.duckdb, built by build/store.R, and its export data/store/mem/full/ (build/store.R
 #   export), which is all the app reads. README.md says how to set it up.
 #
-# On the DrSvyR engine (template/): three pages, Start here, Ask and Methodology, with the chat docked
-#   on the right. The chat interviews the analyst and fills the fields of APP_FIELDS
-#   (R/fields_survai.R); it never answers a question itself. R shows the question in the chat, and
-#   the analyst's Approve under it asks it (R/tool_survai.R; the interview, phase T8).
-#     R/         shared, the same bytes in every tool (tests/contract.R): shell.R, fields.R, chat.R,
-#                llm.R, report.R. The tool's own: fields_survai.R, tool_survai.R, ui.R, pipeline.R
-#                (plan, search, answer), agent.R (agent mode, RETRIEVAL_MODE), retrieve.R, embed.R, render.R, report_reader.R.
-#     www/       drsvyr.css (shared), survai.css (the Ask tab), reflexes/ (the chat's: interviewer.md
-#                shared, survai.md), pipeline/ (what the planner, ranker, answer and report reader
-#                are told), the markdown pages and figures.
+# On the DrSvyR engine (template/): three pages, Start here, Ask and Methodology. Ask is a chat of
+#   SurvAI's own (R/tool_survai.R): a message is planned, the plan decides whether it is a quick
+#   answer or advice, the library is searched and the answer is written. There are no fields to fill.
+#   The upload under the chat takes a technical report, whose summary joins the conversation.
+#     R/         shared, the same bytes in every tool (tests/contract.R): shell.R, llm.R. The tool's
+#                own: tool_survai.R (the chat), ui.R, pipeline.R (plan, search, answer), agent.R
+#                (agent mode, RETRIEVAL_MODE), retrieve.R, memory.R, embed.R, render.R, report_reader.R.
+#     www/       drsvyr.css (shared), survai.css (the Ask page), pipeline/ (what the models are told;
+#                persona.md is who the chat is), the markdown pages and figures.
 
 
 # ---- 1. settings an administrator may change -------------------------------
@@ -118,8 +117,7 @@ APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/blob/main/SurvAI_Expert/"
 NOT_IN_REPO_PREFIX <- "private_"
 
 # Whether answers show their sources: citation numbers, the "Sources (n)" line, the source link
-#   under each formula, the dotted underline of uncited text, and, on the Formulas tab, the course,
-#   document and places of a formula. FALSE hides them; citations are still requested and checked.
+#   under each formula, and the dotted underline of uncited text. FALSE hides them; citations are still requested and checked.
 SHOW_SOURCES <- FALSE
 
 # Model calls one session may make in the last CALLS_WINDOW_HOURS; NA for no limit.
@@ -139,8 +137,7 @@ PIPELINE_DIR <- "www/pipeline"
 #   reaches the page. The store is the public one, built by `build/store.R public` without any
 #   private_ document (the app refuses to start on a store that holds one). Answers are in Kevin's
 #   voice (www/pipeline/voice.md); the banner is the AI label (PUBLIC_LABEL, R/ui.R) on every page.
-#   No office logo, no Report reader (uploads from anyone). Calls are capped per session and per day,
-#   the chat's included.
+#   No office logo, and no upload (files from anyone). Calls are capped per session and per day.
 PUBLIC <- identical(MODEL_PROFILE, "public")
 SERVER_KEY <- PUBLIC
 VOICE_REFLEX <- if (PUBLIC) "voice.md" else NULL
@@ -207,14 +204,9 @@ list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PR
               AGENT_MAX_SECONDS = AGENT_MAX_SECONDS, AGENT_MAX_USD = AGENT_MAX_USD, AGENT_MAX_TOKENS = AGENT_MAX_TOKENS, CALLS_PER_DAY = CALLS_PER_DAY, PUBLIC = PUBLIC,
               SERVER_KEY = SERVER_KEY, VOICE_REFLEX = VOICE_REFLEX), envir = globalenv())
 
-# The chat's model (APP_LLM, shared R/llm.R) is the profile's worker, on the profile's endpoint, with
+# The key box's check (APP_LLM, shared R/llm.R) is the profile's worker, on the profile's endpoint, with
 #   the key the profile names: the shared file's own default is replaced here.
 assign("APP_LLM", profile_chat_llm(MODEL_PROFILE), envir = globalenv())
-
-local({
-  p = fields_problems(APP_FIELDS)
-  if (length(p)) stop("APP_FIELDS is not right: ", paste(p, collapse = "; "), call. = FALSE)
-})
 
 
 # ---- 4. process settings ----------------------------------------------------
@@ -241,7 +233,6 @@ ui <- app_shell(
   tagline = "Survey methodology answers from the course materials, with sources.",
   classification = if (PUBLIC) PUBLIC_LABEL else APP_CLASSIFICATION, banner_kind = if (PUBLIC) "ai",
   logo = APP_LOGO, office = APP_OFFICE, source_url = APP_SOURCE_URL, tool = APP_TOOL,
-  chat = mod_chat_ui("chat"),
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key", server_key = SERVER_KEY))),
     nav_panel(APP_TAB, mod_ask_ui("ask")),
@@ -256,10 +247,8 @@ server <- function(input, output, session) {
   session$onSessionEnded(function() forget_calls(session$token))
   state <- new_state()
   mod_key_server("key", state, check = survai_key_check, server_key = SERVER_KEY)
-  mod_fields_server("fields", state, APP_FIELDS)
-  # The interview: R's summary of the question in the chat, and the analyst's Approve asks it.
-  mod_chat_server("chat", state, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, state),
-                  approved = survai_approved, summary_extra = survai_summary)
+  # The chat is where the work happens: it opens once a key works (under the public profile, at once).
+  observeEvent(state$key_ok, if (isTRUE(state$key_ok)) bslib::nav_select("stage", APP_TAB, session = session))
   mod_ask_server("ask", state, con)
   methodology_server("methodology", con)
 }

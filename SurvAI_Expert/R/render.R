@@ -51,7 +51,7 @@ missing_headings <- function(answer) {
 # "Not from the library:" labels outside knowledge; "Not from the store:" is the older wording.
 NFS_RX <- "^(?i)[*_\\s]*not from the (library|store):"
 CHECK_RX <- "^(?i)[*_\\s]*check:"
-# Advice (www/reflexes/advise.md): the adviser's own reasoning is labelled, and needs no citation.
+# Advice (www/pipeline/advise.md): the adviser's own reasoning is labelled, and needs no citation.
 ASSESS_RX <- "^(?i)[*_\\s]*my assessment:"
 ADVICE_REQUIRED <- c("What I understand", "Options", "What I would do", "What to check")
 # Sections whose lines are not statements of fact: instructions to the user, the adviser's

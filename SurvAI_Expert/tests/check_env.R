@@ -7,7 +7,7 @@
 #   Rscript --no-init-file tests/check_env.R app
 # Pass: the last line is "Environment ready." Each line starts "ok", "--" (optional, explained) or "FAIL".
 
-stopifnot("Run from inside SurvAI_Expert/" = file.exists("app.R") && dir.exists("www/reflexes"))
+stopifnot("Run from inside SurvAI_Expert/" = file.exists("app.R") && dir.exists("www/pipeline"))
 app_only <- "app" %in% commandArgs(trailingOnly = TRUE)
 need_app <- c("shiny", "bslib", "dplyr", "purrr", "stringr", "tibble", "tidyr", "commonmark",
               "ellmer", "htmltools", "httr2", "jsonlite", "katex", "V8", "rlang", "xml2", "shinychat", "S7")   # shinychat, S7: the docked chat

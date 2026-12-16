@@ -23,14 +23,16 @@ known cost; it cannot work while the work profile's prices are NA) and `AGENT_MA
 manager's own tokens). A question then makes up to 14 model calls instead of 3, and the interface says so.
 `WORK_GUIDE.md` has the detail.
 
-It is built on the DrSvyR engine (`template/`): Start here, Ask and Methodology, with a chat docked
-beside them. The question is one field: the chat interviews you, sharpens the question with you and
-sets it in your own words (or you type it under **Fill in by hand** on Ask, first when there is no key).
-R shows it in the chat, and **Approve**, under the conversation, asks it; a follow-up is a new question
-and a new Approve. **Start over**, in the chat's header, clears the question and the survey fields; an
-answer already shown stays, marked, and stays in the report. The chat explains the answer from what R
-found; it never answers a methodology question itself, and each of its replies is one call against the
-same limits.
+It is built on the DrSvyR engine (`template/`): Start here, Ask and Methodology. **Ask is a chat**, and
+the chat is the whole tool. A message is a question: the tool decides by itself whether it wants a quick
+answer or advice, searches the library and answers, with formulas, R code and its own check underneath.
+There are no fields, no mode to choose and nothing to approve. The conversation is remembered (the last
+three exchanges), so a follow-up can be short. Under the chat, **Upload a report** takes a survey's
+technical report (PDF or Word): its summary, with a section on how to read the design written from the
+library, joins the conversation, and questions about the report can follow. **New conversation** clears
+it, and **Download** saves it as one HTML file. A greeting or a question about the tool costs one call; a
+question costs three. Who the chat is, an AI with the training of the Maryland and Michigan survey and
+data science programs, is `www/pipeline/persona.md`.
 
 **Setting it up, adding documents, the skills bank, troubleshooting: see [WORK_GUIDE.md](WORK_GUIDE.md).**
 
@@ -40,7 +42,7 @@ Quick reference, from inside `SurvAI_Expert/`:
 Rscript --no-init-file tests/check_env.R           # is the machine ready?
 Rscript --no-init-file build/store.R               # build the store and its embeddings, then its export (what the app reads)
 Rscript --no-init-file tests/smoke.R               # no-call tests, the contract and the reference
-SURVAI_PROFILE=test Rscript --no-init-file tests/live_check.R   # home only: live chat and one question, 12 calls at most
+SURVAI_PROFILE=test Rscript --no-init-file tests/live_check.R   # home only, paid: a short conversation, 16 calls at most
 Rscript --no-init-file build/ask.R search "..."    # search the library, no chat call
 Rscript --no-init-file build/ask.R ask "..."       # the full answer, 3 calls (agent mode: up to 14)
 Rscript --no-init-file build/inbox.R               # add the files in inbox/
@@ -67,10 +69,10 @@ The public copy is embedded in the chat panel on klinares.github.io (`SURVAI_URL
 - **Private sources:** the app loads `data/store/mem/public/`, the export of a separate store built
   without any `private_` document. It refuses to start if that export holds one. The app needs neither
   `duckdb` nor `DBI`.
-- **Voice:** answers are written in Kevin's first person (`www/pipeline/voice.md`); the docked chat
-  interviews and explains, as an AI assistant, never as Kevin. The "AI assistant… it can be wrong"
+- **Voice:** answers are written in Kevin's first person (`www/pipeline/voice.md`), which
+  also says it is an AI, never Kevin. The "AI assistant… it can be wrong"
   label is the banner above every page and stays in view as the page scrolls. There is no
-  classification banner, office logo or Report reader.
+  classification banner, office logo or upload.
 - **Cost guards:** 30 model calls (10 questions) per visit in 4 hours, and 600 calls (about 200
   questions) a day for everyone together. The daily count is kept in `/tmp`, so it is shared by the
   app's R processes on one machine and starts again after a restart. Also set a credit limit on the
@@ -159,8 +161,8 @@ file goes in.
 6. Then, in the content's settings, optionally set a custom name (for example `survai`) for a readable
    URL, and leave auto-publish on push on.
 
-**6. Check it.** Open the share URL: the AI label is on top. Give the chat one question and press
-Approve under R's summary (3 calls for the answer, about $0.004, plus one call for each chat reply).
+**6. Check it.** Open the share URL: the AI label is on top. Type one question in the chat
+(3 calls, about $0.004).
 
 **7. Wire it into the website.** Put the share URL in `SURVAI_URL` in
 `D:\repos\klinares.github.io\assets\site.js`. Open the chat panel there and ask once from inside the

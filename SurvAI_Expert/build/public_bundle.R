@@ -1,7 +1,7 @@
 # The public app's files, staged in a folder outside this repository: the working tree of the
 #   deploy repository Connect Cloud publishes from (README, "Deploy"), or a folder for another host.
 #   Only what the app reads at run time goes: app.R, R/ (the engine's shared files with the tool's
-#   own), www/ (drsvyr.css, survai.css, the chat's reflexes and the pipeline's), the vocabulary and the
+#   own), www/ (drsvyr.css, survai.css, and the instruction files in pipeline/), the vocabulary and the
 #   PUBLIC memory export, the folder data/store/mem/public (101 MB in 23 files; the largest is 54 MB,
 #   so no file nears GitHub's limit of 100 MB). The app loads that folder at startup and needs no database
 #   package. No markdown, no catalog but the vocabulary, no full export, no DuckDB file, no private_ file, no key.

@@ -1,17 +1,16 @@
 # live_check.R: the live runs, real calls (home only; they cost a little, and run only with Kevin's
 #   yes). One profile per run, from SurvAI_Expert/:
-#   SURVAI_PROFILE=test   Rscript --no-init-file tests/live_check.R     the T4 run, at most 12 calls
+#   SURVAI_PROFILE=test   Rscript --no-init-file tests/live_check.R     the T4 run, at most 16 calls
 #   SURVAI_PROFILE=public Rscript --no-init-file tests/live_check.R     the T8 run on Llama 4 Maverick,
-#                                                                         at most 30 calls (plan T8, section 3)
-#   The key is the variable the profile names (OPENROUTER_API_KEY); it is never printed. Every chat
-#   call, every pipeline call and every embedding request is counted, and nothing is sent past the
-#   cap. Every chat reply is printed word for word, with R's note.
+#                                                                         at most 40 calls (plan T8, section 3)
+#   The key is the variable the profile names (OPENROUTER_API_KEY); it is never printed. Every
+#   pipeline call and every embedding request is counted, and nothing is sent past the cap.
 #   LIVE_DRY=1 runs the same steps with the models stubbed and no network, to check the script.
 #
 # The public run, before the hosted copy is published:
-#   1. One interview, driven with fixed analyst messages: from the first question to R's summary, then
-#      the strip's Approve, then the answer. It prints every reply and R's note, and counts the turns
-#      and the calls (how much the interview adds to a visit, for CALLS_PER_WINDOW and CALLS_PER_DAY).
+#   1. One conversation: a greeting (which should cost one call and search nothing), a question, a
+#      follow-up and a situation (which the plan should answer as advice). It prints every answer and
+#      R's check, and counts the calls.
 #   2. Five library questions, four from tests/gold.csv (a design-effect formula, a weighting step, a
 #      variance method, a nonresponse adjustment) and one the library does not cover. For each it
 #      prints the answer and checks that every citation is a passage it was given, that every
@@ -20,7 +19,7 @@
 
 suppressPackageStartupMessages(app <- shiny::shinyAppDir("."))
 suppressPackageStartupMessages({ library(DBI); library(duckdb) })   # app.R no longer attaches them; only the checks below use SQL
-LIVE_CAP <- c(test = 12L, public = 30L)
+LIVE_CAP <- c(test = 16L, public = 40L)
 if (!MODEL_PROFILE %in% names(LIVE_CAP)) stop("Set SURVAI_PROFILE to test or public.", call. = FALSE)
 DRY <- identical(Sys.getenv("LIVE_DRY"), "1")
 if (DRY) Sys.setenv(OPENROUTER_API_KEY = "dry-run-not-a-key")
@@ -40,11 +39,10 @@ count_call <- function(what) {
   live$turn <- live$turn + 1L
 }
 
-# The interview's question: the analyst's own words, which the chat must set verbatim.
-INTERVIEW_Q <- "How do I compute a nonresponse adjustment factor within weighting classes?"
-INTERVIEW <- c("Hello. I am weighting a household survey and I have a methodology question.",
-               paste("My question is:", INTERVIEW_Q),
-               "Yes, please use that question exactly as I wrote it.")
+CONVERSATION <- c("Hello. Who are you?",
+                  "How do I compute a nonresponse adjustment factor within weighting classes?",
+                  "And how would I do that in R?",
+                  "Only 12% of my sample answered, and the client wants estimates by region next week. What should I do?")
 
 DRY_STUBS <- list(
   call_model = function(...) structure("{}", usage = list(tokens = c(input = 0, output = 0, cached = 0), sec = 0, usd = 0)),
@@ -55,87 +53,36 @@ wrap <- function(name, what) {
 }
 wrap("call_model", "pipeline call")
 wrap("embed_batch", "embedding request")
-# The dry chat asks until the analyst has typed the question, then sets it in their words.
-chat_complete <- function(system_prompt, user, key) {
-  count_call("chat call")
-  if (!DRY) return(llm_complete(system_prompt, user, key))
-  q = if (MODEL_PROFILE == "public") INTERVIEW_Q else "What is the variance of the ratio estimator under simple random sampling?"
-  structure(if (grepl(q, user, fixed = TRUE))
-              sprintf('{"type": "set", "text": "Dry run reply.", "field": "question", "value": "%s"}', q)
-            else '{"type": "ask", "text": "Dry run: what would you like to ask?", "field": "question"}', finish = "stop")
-}
 
 say <- function(...) cat(..., "\n", sep = "")
-said <- function(st) utils::tail(isolate(st$chat_log), 1)[[1]]
-summaries_of <- function(st) purrr::keep(isolate(st$chat_log), function(m) identical(m$who, "tool") && startsWith(m$text %||% "", SUMMARY_HEAD))
-# The chat's reply to a message, and R's words after it (its summary), word for word.
-show_turn <- function(st, what, before) {
-  log = isolate(st$chat_log)
-  say("\n> **Analyst:** ", what, "\n>")
-  purrr::walk(log[seq_along(log) > before], function(e) {
-    if (identical(e$who, "chat")) say("> **Chat [", e$kind %||% "?", "]:** ", e$text)
-    if (identical(e$who, "tool")) say("> **R:** ", e$text)
-    if (length(e$note) && nzchar(e$note)) say("> *R: ", e$note, "*")
-  })
-  say("\n(", live$turn, " call", if (live$turn == 1L) "" else "s", " for this turn; ", live$n, " in all)")
+# The answer's text, with each formula named rather than drawn.
+answer_as_shown <- function(r) {
+  rn = renumber_sources(r$answer, r$gathered)
+  Fm = r$gathered$formulas
+  stringr::str_replace_all(if (isTRUE(SHOW_SOURCES)) rn$answer else hide_sources(rn$answer), FORMULA_TOKEN_RX, function(m) purrr::map_chr(m, function(one) {
+    id = stringr::str_match(one, FORMULA_TOKEN_RX)[, 2]
+    paste0("[the library's formula: ", if (!is.null(Fm) && nrow(Fm) && id %in% Fm$fid) Fm$name[match(id, Fm$fid)] else "a formula", "]")
+  }))
 }
 show_answer <- function(r) {
   if (is.null(r)) return(say("No answer: the question was not asked."))
   if (!is.null(r$error)) return(say("The question could not be answered: ", no_key_in(r$error)))
-  say("\nThe answer, as the chat is given it:\n\n", answer_as_shown(r))
+  if (!is.null(r$reply)) return(say("\nA plain reply, no search: ", r$reply))
+  say("\nThe answer (", r$mode, "):\n\n", answer_as_shown(r))
   say("\nR's check: ", if (length(flag_notes(r$checks))) paste(flag_notes(r$checks), collapse = " ") else "nothing flagged")
 }
 
-st <- new_state()
 con <- store_con()                  # what the app searches
 db <- store_connect(STORE_PATH)     # the SQL checks of the public run
-shiny::testServer(function(input, output, session) {
-  mod_fields_server("fields", st, APP_FIELDS)
-  mod_chat_server("chat", st, APP_FIELDS, tool_facts, ask = chat_ask_for(session$token, st, chat_complete),
-                  approved = survai_approved, summary_extra = survai_summary)
-  mod_ask_server("ask", st, con)
-}, {
-  chat = function(text) {
-    live$turn <- 0L
-    before = length(isolate(st$chat_log))
-    session$setInputs(`chat-chat_user_input` = text)
-    session$flushReact()
-    show_turn(st, text, before)
-  }
-  # The strip's Approve under R's summary (R/chat.R): it asks the question.
-  approve = function() {
-    live$turn <- 0L
-    session$setInputs(`chat-approve` = stats::runif(1))
-    session$flushReact()
-    say("\n**Approve** (", live$turn, " calls; ", live$n, " in all). Question as applied: ", field_value(st, "question") %||% "(none)")
-    show_answer(isolate(st$result))
-  }
-  say("# SurvAI live check, profile ", MODEL_PROFILE, " (cap ", LIVE_CAP[[MODEL_PROFILE]], ")", if (DRY) ", DRY RUN: no network, models stubbed")
-  if (MODEL_PROFILE == "test") {
-    q = "What is the variance of the ratio estimator under simple random sampling?"
-    chat("Hello. I have a question about a survey I am analysing.")
-    chat(q)
-    say("Question field: ", field_slot(st, "question")$status, ", by ", field_slot(st, "question")$by %||% "-")
-    approve()
-    chat("Explain the sentence in the answer that is not tied to a source, or the flag R raised.")
-    chat("Just tell me: what is a design effect?")
-    say("Question field: ", field_slot(st, "question")$status, ", value ", field_slot(st, "question")$value %||% "-")
-  } else {
-    say("\n## 1. The interview")
-    n0 = live$n
-    # The fixed messages, one at a time, until R shows its summary.
-    reached = purrr::detect_index(INTERVIEW, function(m) { chat(m); length(summaries_of(st)) > 0L })
-    turns = if (reached > 0L) reached else length(INTERVIEW)
-    chat_calls = live$n - n0
-    say("\nR's summary ", if (reached > 0L) paste0("came after ", reached, " analyst message", if (reached == 1L) "" else "s")
-        else paste0("did not come in ", length(INTERVIEW), " messages"), "; ", chat_calls, " chat calls so far.")
-    say("Question field: ", field_slot(st, "question")$status, ", by ", field_slot(st, "question")$by %||% "-",
-        ", verbatim: ", identical(field_slot(st, "question")$value, INTERVIEW_Q))
-    if (reached > 0L) approve()
-    say("\nThe interview: ", turns, " turns, ", chat_calls, " chat calls, then ", live$n - n0 - chat_calls,
-        " for the answer; ", live$n - n0, " calls in all.")
-  }
-})
+say("# SurvAI live check, profile ", MODEL_PROFILE, " (cap ", LIVE_CAP[[MODEL_PROFILE]], ")", if (DRY) ", DRY RUN: no network, models stubbed")
+say("\n## 1. A conversation")
+invisible(purrr::reduce(CONVERSATION, function(context, q) {
+  live$turn <- 0L
+  r = tryCatch(converse(q, MODEL_PROFILE, KEY, con, context = context), error = function(e) list(error = no_key_in(conditionMessage(e))))
+  say("\n> ", q, "\n\n(", live$turn, " calls and embedding requests; ", live$n, " in all)")
+  show_answer(r)
+  if (is.null(r$error)) add_turn(context, q, r$reply %||% r$answer) else context
+}, .init = NULL))
 
 if (MODEL_PROFILE == "public") local({
   say("\n## 2. Five library questions")

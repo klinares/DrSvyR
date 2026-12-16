@@ -104,7 +104,8 @@ Two kinds of statement appear in advice, and they are kept apart:
   about your survey. They are not from the library. Treat them as a colleague's opinion.
 
 The tool recommends; you decide. If it lacks a fact that would change its advice, it gives the
-advice for each case and asks. Fill in "My survey" on the Ask tab and it will not need to.
+advice for each case and asks. Describe your survey in your message and it will
+not need to.
 
 ## How it was tested
 
@@ -147,5 +148,6 @@ advice for each case and asks. Fill in "My survey" on the Ask tab and it will no
   a point, it says so.
 - It can be wrong. Check what matters against a textbook or a methodologist,
   especially before a decision that carries weight.
-- The Report reader reads the report you upload; it does not search the
-  library, and a scanned report with no text layer cannot be read.
+- The summary of an uploaded report takes its facts from the report only; its
+  last section, on how to read the design, uses the library. A scanned report
+  with no text layer cannot be read.

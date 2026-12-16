@@ -69,7 +69,7 @@ run_child <- function(profile, script, vectors, app_dir, lib, work) {
 }
 
 parent_main <- function(work) {
-  stopifnot("Run from inside SurvAI_Expert/" = file.exists("app.R") && dir.exists("www/reflexes"))
+  stopifnot("Run from inside SurvAI_Expert/" = file.exists("app.R") && dir.exists("www/pipeline"))
   script = normalizePath("tests/no_duckdb.R", winslash = "/")
   vectors = normalizePath("tests/parity_vectors.f32", winslash = "/")
   lib = file.path(work, "lib")
@@ -211,7 +211,7 @@ shiny::testServer(app, {
   shown <- function(id) paste(as.character(tryCatch(output[[id]]$html, error = function(e) "")), collapse = "")
   check("the server starts: the Methodology page is drawn from the memory store (its library table has counts)",
         grepl("Code examples", paste(shown("methodology-what"), shown("methodology-addresses"), shown("methodology-tested"), shown("methodology-more"))))
-  check("the server starts: the Ask module is up and draws its hand route", grepl("app-hand-link", shown("ask-hand"), fixed = TRUE))
+  check("the server starts: the Ask module is up and shows its call count", grepl("model calls used", output[["ask-calls"]], fixed = TRUE))
 })
 
 # ---- one question through ask(), hybrid, every call recorded ---------------------------------------------------------------

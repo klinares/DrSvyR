@@ -59,12 +59,23 @@ interface says "up to 14", checks the call limits against 14 before the question
 made after it (14 when the question fails). The progress bar shows each search as it is made.
 
 The app is built on the DrSvyR engine (the repository's `template/`): three pages (Start here, Ask,
-Methodology) and a chat docked beside them. The chat interviews the analyst and sets the question in
-the analyst's own words (or the analyst types it under **Fill in by hand** on Ask); R shows it in the
-chat, and pressing **Approve** under that summary runs the pipeline. The chat never answers a methodology question itself: it interviews, and it explains an
-answer only from what R gives it (the answer as shown, R's check, the sources when shown). It uses the
-profile's endpoint, key and worker model, and each chat reply is one call, counted against the same limits.
-What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexes/survai.md`.
+Methodology). Ask is a chat, SurvAI's own (`R/tool_survai.R`), not the interview chat of the other tools:
+it has no fields, no mode to choose and no Approve. Each message goes to `converse()` (`R/pipeline.R`):
+
+1. The plan (worker) decides whether the message is a lookup or asks for advice. It may instead write a
+   short reply when a search could not help: a greeting, "who are you?", something off the subject or too
+   vague. R shows that reply only if it is short and holds no number, formula, code or citation; it costs
+   the one call. Otherwise the message goes on.
+2. The library is searched and the adviser answers, as `ask()` always has. 3 calls in all.
+
+The last three exchanges go with each message. **Upload a report** (PDF or Word) reads the file at once:
+one call, or one per part and one to combine for a long report. R picks what to look up from the report's
+own words (`REPORT_TOPICS`, `R/report_reader.R`), and the summary's last section, how to read the design,
+is written from those passages. The summary then goes with every later message until **New conversation**.
+Who the chat is: `www/pipeline/persona.md`, put before the answer, advice, report and reply instructions.
+**The persona and the chat's reply were written after the answers were last graded, so run step 8 again
+before relying on the published scores.**
+
 
 
 ## 2. The work limits
@@ -76,7 +87,7 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
   conversion), `adviser` (answers, advice, report reader, judge), `manager` (the search loop of agent
   mode, section 1; not called by default) and `embed` (the endpoint's embedding model). The planned
   models at work are Gemma 4 (worker), Opus 5 (adviser) and Sonnet 5.5 (manager). Copy each id exactly
-  from the endpoint's own model list; never guess one. The worker model also runs the docked chat and the plan.
+  from the endpoint's own model list; never guess one. The worker model also writes the plan and the chat's short replies.
 - **Call limit: 300 chat calls per 4 hours.** Count before you spend and tell Kevin the number before
   any step over 20 calls. In agent mode a question counts up to 14 calls. Ask Kevin whether embedding requests count against the same limit; until he
   says, treat them as if they do. `EMBED_PER_MINUTE` (default 600) throttles embedding requests.
@@ -120,13 +131,14 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 | `R/agent.R` | Agent mode (`RETRIEVAL_MODE <- "agent"`): the manager's search loop, its limits and the check of its replies (`agent_validate()`) |
 | `R/pipeline.R` | Model calls through ellmer; plan, gather, answer, `ask()`; `store_con()` loads the export once per process |
 | `R/render.R` | Answer check and rendering (markdown, KaTeX) |
-| `R/report_reader.R` | The Report reader |
-| `R/fields_survai.R` | The fields (the question, the survey, the data's columns), the Start here text, what the chat is given (`tool_facts()`) |
-| `R/tool_survai.R` | The Ask tab: the question's card, the answer, New topic, the report download; the chat's model and its call count |
-| `R/ui.R` | Methodology, Formulas, the Report reader's tab, the source window, the call counter |
-| `R/shell.R`, `R/fields.R`, `R/chat.R`, `R/llm.R`, `R/report.R`, `www/drsvyr.css`, `www/reflexes/interviewer.md`, `tests/contract.R` | The engine's shared files: the same bytes as in `template/`. Never edit them here; change `template/` first (root `CLAUDE.md`) |
+| `R/report_reader.R` | The report's text, what to look up for it, and its summary |
+| `R/tool_survai.R` | The Ask page: the chat, the upload, New conversation, Download; the Start here text; the key box's check |
+| `R/ui.R` | The answer as shown, Methodology, the source window, the call counter |
+| `R/shell.R`, `R/llm.R`, `www/drsvyr.css`, `tests/contract.R` | The engine's shared files: the same bytes as in `template/`. Never edit them here; change `template/` first (root `CLAUDE.md`) |
 | `www/survai.css` | This tool's own styles |
-| `www/reflexes/survai.md` | What the chat is told about this tool (with the shared `interviewer.md`) |
+| `www/pipeline/persona.md` | Who the chat is: the persona, before every answer |
+| `www/pipeline/chat.md` | When the plan may write a short reply instead of searching |
+| `www/pipeline/report_library.md` | How the report's summary uses the library's passages |
 | `www/start_here.md`, `www/methodology.md` | The Start here and Methodology pages |
 | `www/fw_tse.png`, `www/what_it_does.png` | The two figures on Start here |
 | `www/pipeline/plan.md` | What the worker is told when planning a search |
@@ -157,7 +169,7 @@ What the chat is told is `www/reflexes/interviewer.md` (shared) and `www/reflexe
 | `tests/parity.R` | Compares the search on the memory store with the search on DuckDB, the reference. `vectors` and `save` make embedding calls: never run them without asking |
 | `tests/no_duckdb.R` | The app starts and answers, in the default mode and in agent mode, in a library with neither DBI nor duckdb, under both profiles (no call, no key) |
 | `tests/reference.R`, `tests/reference_requests.rds` | Every request R assembles and what the search returns, saved before the engine; the smoke test rebuilds it and compares |
-| `tests/live_check.R` | Home only: the chat and one question with real calls, 12 or 8 at most (`LIVE_DRY=1` checks it with no call) |
+| `tests/live_check.R` | Home only: the chat and one question with real calls, 16 at most on the test profile (`LIVE_DRY=1` checks it with no call) |
 | `tests/eval.R` | Retrieval comparison (`compare`), accuracy (`answers`), advice (`advice`) |
 | `tests/gold.csv`, `tests/advice.csv` | The gold questions and the 12 advice situations |
 | `tests/retrieval_compare.md` | Home comparison: keyword, vector, hybrid, hybrid + rerank |
@@ -194,7 +206,7 @@ the private side is absent. *Pass:* no missing file, or only `private_*` ones an
 
 **2. Environment check.** `Rscript --no-init-file tests/check_env.R`. It checks the packages, ellmer
 0.4.2 or later, KaTeX through V8, poppler for pdftools (optional: without it PDFs are skipped by the
-inbox and the Report reader), DuckDB with extensions off and `array_cosine_similarity`, and whether the
+inbox and the report upload), DuckDB with extensions off and `array_cosine_similarity`, and whether the
 export exists, loads and is not older than the store (it will not exist before step 4). `tests/check_env.R app`
 checks only what the deployed app needs, with no DuckDB, KaTeX and the export. Do not install
 system libraries yourself; tell Kevin what is missing. *Pass:* the last line is "Environment ready."
@@ -247,9 +259,9 @@ Agent mode is worth switching on only if its answers are graded better by more t
 extra calls and seconds are acceptable. 40 questions show large differences only.
 
 **9. Try the app.** `shiny::runApp()` from inside `SurvAI_Expert/`. Kevin pastes the key on Start here,
-asks a question (told to the chat, or typed under Fill in by hand, then Approve under R's summary in the chat), asks for advice
-with "Your survey" filled in, looks up a formula, and gives the Report reader one real technical report.
-*Pass:* each works, the call counter moves by 3 per question and by 1 per chat reply (in agent mode, by the calls made, up to 14).
+asks a question in the chat and then a follow-up, describes a survey and asks what to do (the answer should
+come as advice, unasked), asks for a formula and for R code, says hello, and uploads one real technical
+report and asks about it. *Pass:* each works, and the call counter moves by 3 per question and by 1 for a greeting (in agent mode, by the calls made, up to 14).
 
 **10. Deploy.** Kevin does this. From inside `SurvAI_Expert/`:
 
@@ -345,7 +357,8 @@ formulas, R patterns, checks and searches of an area.
 | To change | Edit |
 | --- | --- |
 | What the pipeline's models are told | `www/pipeline/*.md` (then rerun `build/skills.R`) |
-| What the chat is told about this tool | `www/reflexes/survai.md` (the shared `interviewer.md` only in `template/`) |
+| Who the chat is, and when it replies without searching | `www/pipeline/persona.md`, `www/pipeline/chat.md` |
+| What is looked up for an uploaded report | `REPORT_TOPICS` in `R/report_reader.R` |
 | Start here and Methodology text | `www/start_here.md`, `www/methodology.md` (Start here speaks to a lay audience) |
 | The models, endpoint, call limit | `app.R`, section 1 |
 | Whether citations show to users | `SHOW_SOURCES` in `app.R` (keep `FALSE` unless Kevin asks) |

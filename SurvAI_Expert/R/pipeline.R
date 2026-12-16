@@ -49,7 +49,7 @@ profile_key <- function(profile = MODEL_PROFILE) Sys.getenv(MODEL_PROFILES[[prof
 # The model a kind of call uses.
 call_model_for <- function(profile, kind) profile_model(profile, LLM_ROLE[[kind]])
 
-# The pipeline's reflex files are in PIPELINE_DIR (www/pipeline/), apart from the chat's (www/reflexes/).
+# The instruction files are in PIPELINE_DIR (www/pipeline/).
 read_reflex <- function(name) paste(readLines(file.path(PIPELINE_DIR, name), warn = FALSE, encoding = "UTF-8"), collapse = "
 ")
 read_vocab <- function() utils::read.csv(VOCAB_CSV, colClasses = "character", encoding = "UTF-8")
@@ -158,8 +158,10 @@ plan_request <- function(question, context = NULL, my_data = NULL) {
 # A reply that is not valid JSON (possible when the profile's json is "prompt") is asked for once more.
 JSON_AGAIN <- "\n\nYour last reply was not one valid JSON object. Reply again with the JSON object only: no words before or after it, no code fence."
 
-# Usage of two calls made for one purpose, added up.
-add_usage <- function(a, b) if (is.null(a)) b else list(tokens = a$tokens + b$tokens, sec = a$sec + b$sec, usd = a$usd + b$usd)
+# Usage of two calls made for one purpose, added up; $calls is how many they were (a usage without it is one call).
+add_usage <- function(a, b) if (is.null(a)) b else list(calls = usage_calls(a) + usage_calls(b), tokens = a$tokens + b$tokens, sec = a$sec + b$sec, usd = a$usd + b$usd)
+
+usage_calls <- function(u) if (is.null(u)) 0L else u$calls %||% 1L
 
 # One call whose reply must be a JSON object (the plan, the judges): the parsed reply with attribute
 #   usage, asked for once more when the reply is not valid JSON; the usage counts both calls.
@@ -177,10 +179,44 @@ plan_question <- function(question, profile = MODEL_PROFILE, key = profile_key(p
   structure(clean_plan(j, req$v, question), usage = attr(j, "usage"))
 }
 
-# The mode the person chose on the Ask tab ("lookup" or "advice") replaces the plan's; anything else leaves it.
+# A mode given by the caller (the tests, the console) replaces the plan's; in the app the plan decides.
 force_mode <- function(plan, mode = NULL) {
   if (!is.null(mode) && mode %in% MODES) plan$mode = mode
   plan
+}
+
+# ---- the chat's turn ----------------------------------------------------------------------------------------
+# One message: the plan decides whether it is a lookup or advice, and may instead hold a short reply to a
+#   message no search could help with (a greeting, "who are you?", something too vague): www/pipeline/chat.md.
+#   Such a reply makes no search and no other call. R shows it only when it is short and holds no formula,
+#   number, code or citation; otherwise the message is searched and answered as any other.
+REPLY_MAX_CHARS <- 600L
+chat_reply_text <- function(x) {
+  x = str_trim(as.character(unlist(x) %||% "")[1])
+  if (is.na(x) || !nzchar(x) || nchar(x) > REPLY_MAX_CHARS || str_detect(x, "[0-9`$=<>]|\\[S|\\{\\{")) return(NULL)
+  x
+}
+chat_plan <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), context = NULL) {
+  req = plan_request(question, context)
+  req$schema$properties$reply = list(type = "string")
+  req$schema$required = c(req$schema$required, "reply")
+  system = paste(c(req$system, read_reflex("chat.md"), read_reflex("persona.md"), if (!is.null(VOICE_REFLEX)) read_reflex(VOICE_REFLEX),
+                   "Reply with the JSON object only."), collapse = "\n\n")
+  j = call_json(call_model_for(profile, "plan"), "plan", system, req$user, key, req$schema)
+  plan = structure(clean_plan(j, req$v, question), usage = attr(j, "usage"))
+  plan$reply = chat_reply_text(j$reply)
+  plan
+}
+# ask() for the chat: list(reply, calls, usd) for a plain reply, else ask()'s result.
+converse <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), con = store_con(), context = NULL, ...,
+                     on_stage = function(s) NULL) {
+  on_stage("plan")
+  plan = chat_plan(question, profile, key, context)
+  u = attr(plan, "usage")
+  if (!is.null(plan$reply)) return(list(question = question, reply = plan$reply, calls = usage_calls(u), usd = u$usd))
+  r = ask(question, profile, key, con, plan = plan, context = context, ..., on_stage = function(s) if (s != "plan") on_stage(s))
+  r$sec[["plan"]] = u$sec
+  r
 }
 
 # ---- gather -------------------------------------------------------------------------------------------------
@@ -197,7 +233,7 @@ plan_queries <- function(plan) {
 
 # What the answer is given: the search of a plan's strings (advice raises guidance, worked examples
 #   and definitions; tags boost, never filter), with labels S1, S2, ... for the sources, F1, ... for
-#   the formulas and C1, ... for the code. pin: a formula group given first, as F1 (the Formulas tab).
+#   the formulas and C1, ... for the code. pin: a formula group given first, as F1.
 gather <- function(con, plan, profile = MODEL_PROFILE, key = profile_key(profile), pin = NULL) {
   advice = identical(plan$mode, "advice")
   parts = plan_parts(plan)
@@ -258,19 +294,36 @@ context_turns <- function(context) {
   if (!is.null(context$turns)) return(tail(context$turns, CONTEXT_TURNS))
   if (nzchar(context$question %||% "")) list(context[c("question", "answer")]) else list()
 }
-add_turn <- function(context, question, answer) list(turns = tail(c(context_turns(context), list(list(question = question, answer = answer))), CONTEXT_TURNS))
+add_turn <- function(context, question, answer)
+  compact(list(turns = tail(c(context_turns(context), list(list(question = question, answer = answer))), CONTEXT_TURNS), report = context$report))
+# context$report, list(name, text), is the summary of the report uploaded last: kept for the whole conversation.
+CONTEXT_REPORT_CHARS <- 12000L
+report_context <- function(context) {
+  r = context$report
+  if (is.null(r)) return("")
+  paste0("The person uploaded a survey's technical report, ", r$name, ". Its summary:\n", str_trunc(r$text, CONTEXT_REPORT_CHARS),
+         "\n\nWhen the question is about that report, take facts about it from this summary only, begin the sentence with \"The report\", ",
+         "and give its page instead of a citation.\n\n")
+}
 context_text <- function(context) {
   t = context_turns(context)
-  if (!length(t)) return("")
-  paste0(paste(map_chr(t, function(x) paste0("Earlier question:\n", x$question, "\n\nEarlier answer:\n", str_trunc(x$answer %||% "", CONTEXT_ANSWER_CHARS))),
+  if (!length(t)) return(if (is.null(context$report)) "" else paste0(report_context(context), "Question:\n"))
+  paste0(report_context(context), paste(map_chr(t, function(x) paste0("Earlier question:\n", x$question, "\n\nEarlier answer:\n", str_trunc(x$answer %||% "", CONTEXT_ANSWER_CHARS))),
                collapse = "\n\n"),
          "\n\nThe new question follows up on that exchange.\n\nQuestion:\n")
 }
 
-# My survey on the Ask page: the survey in the person's words (SURVEY_KEYS), then the columns of their
+# my_data: the survey in the person's words (SURVEY_KEYS), then the columns of their
 #   data file, for the R code. Empty fields are left out.
-# DATA_FIELDS and SURVEY_KEYS, the labels and the survey's keys, are in R/fields_survai.R: the fields are
-#   built from them, and that file is sourced first.
+#   The chat passes none (what the person says there is in the question); the console can.
+DATA_FIELDS <- c(population = "Who the survey is about", selection = "How people were chosen",
+                 collection = "How they answered", counts = "How many were selected and how many answered",
+                 estimates = "What must be estimated, and for which groups", limits = "Limits (budget, time, what cannot change)",
+                 design = "About the design",
+                 weight = "Weight variable", strata = "Strata variable", cluster = "Cluster (PSU) variable",
+                 fpc = "Population size (finite population correction) variable", replicates = "Replicate weight variables",
+                 outcomes = "Outcome variables")
+SURVEY_KEYS <- c("population", "selection", "collection", "counts", "estimates", "limits", "design")
 survey_block <- function(my_data, keys, head) {
   x = keep(my_data %||% list(), function(v) is.character(v) && nzchar(str_squish(v)))
   x = x[intersect(keys, names(x))]
@@ -288,10 +341,10 @@ advice_text <- function(plan) {
          if (length(plan$error_sources)) paste0("\nSources of error at stake: ", paste(plan$error_sources, collapse = ", ")) else "")
 }
 
-# What the answering model is told: advise.md for advice, answer.md for a lookup; then, under the public
+# What the answering model is told: who it is (persona.md); advise.md for advice, answer.md for a lookup; then, under the public
 #   profile, the voice it speaks in (VOICE_REFLEX, app.R), which comes last so that it wins.
 answer_reflex <- function(plan, voice = VOICE_REFLEX)
-  paste0(read_reflex(if (identical(plan$mode, "advice")) "advise.md" else "answer.md"),
+  paste0(read_reflex("persona.md"), "\n\n", read_reflex(if (identical(plan$mode, "advice")) "advise.md" else "answer.md"),
          if (!is.null(voice)) paste0("\n\n", read_reflex(voice)) else "")
 
 # A message of several parts: the parts to answer, each under its own heading.
@@ -314,7 +367,7 @@ answer_user <- function(question, gathered, context = NULL, my_data = NULL) {
 answer_question <- function(question, gathered, profile = MODEL_PROFILE, key = profile_key(profile), context = NULL, my_data = NULL)
   call_model(call_model_for(profile, "answer"), "answer", answer_reflex(gathered$plan), answer_user(question, gathered, context, my_data), key)
 
-# pin: a formula group to give first (the Formulas tab's "Show me how in R").
+# pin: a formula group to give first.
 #   mode: "lookup" or "advice" to choose; NULL lets the plan decide.
 #   gathered: a gather() already made for this plan (the tests), so it is not paid for twice.
 #   on_stage("plan" | "search" | "answer") as each starts (the app's progress bar).
@@ -343,5 +396,5 @@ ask_result <- function(question, plan, g, a, sec, open_input = NULL) {
   use = compact(list(plan = attr(plan, "usage"), answer = attr(a, "usage")))
   list(question = question, plan = plan, mode = plan$mode %||% "lookup", gathered = g, answer = as.character(a), checks = check_answer(a, g),
        html = r$html, cited = rn$cited, retrieval = g$retrieval, sec = c(sec, answer = attr(a, "usage")$sec %||% NA_real_),
-       usd = sum(map_dbl(use, "usd"), g$retrieval$usd, na.rm = TRUE), calls = length(use) + (g$retrieval$calls %||% 0L))
+       usd = sum(map_dbl(use, "usd"), g$retrieval$usd, na.rm = TRUE), calls = sum(map_int(use, usage_calls)) + (g$retrieval$calls %||% 0L))
 }
