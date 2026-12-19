@@ -40,7 +40,7 @@ LOCK <- "D:/repos/heavy.lock"
 PLAIN_CSV <- "tests/plain.csv"
 OUT_CSV <- "tests/model_compare.csv"
 OUT_MD <- "tests/model_compare.md"
-ANSWERS_CSV <- "data/build/model_compare_answers.csv"
+MODEL_ANSWERS_CSV <- "data/build/model_compare_answers.csv"
 DRY_CSV <- "data/build/model_compare_dry.csv"
 QCACHE <- "data/build/query_embed_cache"
 FAILED_USD <- 0.02   # counted for a paid call that fails, whose cost is unknown
@@ -113,6 +113,7 @@ run_one <- function(name, row, con, db, al, key, spent, dry) {
   base = tibble(model = name, id = row$id, kind = row$kind, wording = row$wording, sec = sec)
   if (inherits(res, "error")) { stop_if_fatal(conditionMessage(res)); return(list(x = mutate(base, error = str_trunc(conditionMessage(res), 300)))) }
   h = planned_hits(db, res$gathered, row$doc_id, al)
+  code_hit = nrow(res$gathered$code %||% tibble()) > 0 && "doc_id" %in% names(res$gathered$code) && row$doc_id %in% res$gathered$code$doc_id
   v = res$retrieval
   jr = list(question = row$question, doc_id = row$doc_id)
   j = if (dry) list(verdict = "correct", unsupported_claims = 0L, wrongly_said_missing = FALSE, reason = "dry run") else
@@ -120,7 +121,7 @@ run_one <- function(name, row, con, db, al, key, spent, dry) {
              error = function(e) e)
   if (inherits(j, "error")) { stop_if_fatal(conditionMessage(j)); j = list(verdict = NA_character_, reason = conditionMessage(j)) }
   ck = res$checks
-  x = mutate(base, mode = res$mode, rank = h$rank, formula_hit = h$formula_hit, passages = sum(res$gathered$sources$kind == "passage"),
+  x = mutate(base, mode = res$mode, rank = h$rank, formula_hit = h$formula_hit, code_hit = code_hit, passages = sum(res$gathered$sources$kind == "passage"),
              searches = nrow(v$agent$searches %||% tibble()), stop = v$agent$stop %||% "", search_mode = v$mode %||% "", calls = res$calls,
              verdict = j$verdict, unsupported = as.integer(j$unsupported_claims %||% NA), cites_valid = ck$cites_valid, tokens_valid = ck$tokens_valid,
              code_ok = ck$code_parses, words = ck$words, usd = res$usd, usd_judge = attr(j, "usage")$usd %||% 0, error = NA_character_)
@@ -129,10 +130,10 @@ run_one <- function(name, row, con, db, al, key, spent, dry) {
   list(x = x, a = a)
 }
 
-COLS <- c("model", "id", "kind", "wording", "sec", "mode", "rank", "formula_hit", "passages", "searches", "stop", "search_mode", "calls",
+COLS <- c("model", "id", "kind", "wording", "sec", "mode", "rank", "formula_hit", "code_hit", "passages", "searches", "stop", "search_mode", "calls",
           "verdict", "unsupported", "cites_valid", "tokens_valid", "code_ok", "words", "usd", "usd_judge", "error")
 
-read_out <- function(f) if (file.exists(f)) read_csv(f, col_types = cols(id = "c", error = "c", stop = "c", verdict = "c", mode = "c", search_mode = "c"), progress = FALSE)
+read_out <- function(f) if (file.exists(f)) read_csv(f, col_types = cols(id = "c", error = "c", stop = "c", verdict = "c", mode = "c", search_mode = "c", code_hit = "l"), progress = FALSE)
 
 main_run <- function(names, dry = FALSE, n = NA) {
   key = Sys.getenv("OPENROUTER_API_KEY")
@@ -178,7 +179,7 @@ main_run <- function(names, dry = FALSE, n = NA) {
       x = r$x
       x[setdiff(COLS, names(x))] = NA
       write_csv(x[COLS], out, append = file.exists(out), na = "")
-      if (!dry && !is.null(r$a)) { dir.create(dirname(ANSWERS_CSV), showWarnings = FALSE, recursive = TRUE); write_csv(r$a, ANSWERS_CSV, append = file.exists(ANSWERS_CSV), na = "") }
+      if (!dry && !is.null(r$a)) { dir.create(dirname(MODEL_ANSWERS_CSV), showWarnings = FALSE, recursive = TRUE); write_csv(r$a, MODEL_ANSWERS_CSV, append = file.exists(MODEL_ANSWERS_CSV), na = "") }
       if (i %% 8 == 0) message(sprintf("  %d/%d, $%.2f", i, nrow(todo), spent$usd))
     })
     if (local && !dry) { unlink(LOCK, recursive = TRUE); system2("ollama", c("stop", MODEL_SET[[name]]$id), stdout = FALSE, stderr = FALSE) }
@@ -210,30 +211,41 @@ main_cost <- function() {
   cat(sprintf("\nTotal: $%.2f, of which the judge $%.2f. Embeddings: under $0.01.\n", sum(est$usd), sum(est$usd_judge)))
 }
 
-pct <- function(x) sprintf("%.0f%%", 100 * mean(x, na.rm = TRUE))
+# Source found: the question's source document among what was gathered: a passage, a formula from it, or (in
+#   runs since the column was added) an R example from it. A model that searched only formulas or code is not
+#   counted as missing the source.
 main_report <- function() {
   d = read_out(OUT_CSV)
   if (is.null(d)) stop("Nothing has been run yet.", call. = FALSE)
-  s = d |> group_by(model, wording) |> summarise(n = n(), failed = sum(!is.na(error)), found = mean(!is.na(rank) & rank <= 10), mrr = mean(coalesce(1 / rank, 0)),
-          correct = mean(verdict %in% "correct"), partly = mean(verdict %in% "partly correct"), cites = mean(cites_valid %in% TRUE),
+  if (!"code_hit" %in% names(d)) d$code_hit = NA
+  d = d |> mutate(found = (!is.na(rank) & rank <= 10) | formula_hit %in% TRUE | code_hit %in% TRUE, ok = verdict %in% "correct")
+  lab = function(m) map_chr(m, function(x) MODEL_SET[[x]]$label)
+  order = names(MODEL_SET)
+  s = d |> group_by(model) |> summarise(n = n(), failed = sum(!is.na(error)),
+          course = mean(ok[wording == "course"]), plain = mean(ok[wording == "plain"]), partly = mean(verdict %in% "partly correct"),
+          incorrect = sum(verdict %in% "incorrect"), found = mean(found), cites = mean(cites_valid %in% TRUE), advice = sum(mode %in% "advice"),
           sec = median(sec), searches = mean(searches, na.rm = TRUE), usd = sum(usd, na.rm = TRUE) / n(), .groups = "drop") |>
-    mutate(label = map_chr(model, function(m) MODEL_SET[[m]]$label), .before = 1)
-  b = d |> filter(model == BASELINE) |> select(id, wording, b_ok = verdict)
-  vs = d |> left_join(b, by = c("id", "wording")) |> filter(model != BASELINE) |> group_by(model) |>
-    summarise(same_or_better = mean((verdict %in% "correct") >= (b_ok %in% "correct")), worse = sum((b_ok %in% "correct") & !(verdict %in% "correct")), .groups = "drop")
-  tab = s |> transmute(Model = label, Wording = wording, n, Failed = failed, `Source found (top 10)` = sprintf("%.0f%%", 100 * found), MRR = sprintf("%.2f", mrr),
-                       Correct = sprintf("%.0f%%", 100 * correct), `Partly` = sprintf("%.0f%%", 100 * partly), `Valid citations` = sprintf("%.0f%%", 100 * cites),
+    arrange(match(model, order))
+  b = d |> filter(model == BASELINE) |> select(id, wording, b_ok = ok)
+  vs = d |> filter(model != BASELINE) |> left_join(b, by = c("id", "wording")) |> group_by(model) |>
+    summarise(lost = sum(b_ok & !ok), gained = sum(!b_ok & ok), .groups = "drop")
+  s = s |> left_join(vs, by = "model")
+  f = function(x) sprintf("%.0f%%", 100 * x)
+  tab = s |> transmute(Model = lab(model), `Correct, course words` = f(course), `Correct, plain words` = f(plain), `Partly correct` = f(partly),
+                       Incorrect = incorrect, `Right where the baseline was wrong / wrong where it was right` = if_else(model == BASELINE, "baseline", sprintf("%d / %d", gained, lost)),
+                       `Source found` = f(found), `Valid citations` = f(cites), `Answered as advice` = advice, Failed = failed,
                        `Median seconds` = round(sec), Searches = round(searches, 1), `USD a question` = sprintf("%.4f", usd))
+  total = sum(d$usd, d$usd_judge, na.rm = TRUE)
   md = c(paste0("# Models for agent mode, ", format(Sys.Date())), "",
-         "Each model runs the whole question alone (plan, manager, rerank, answer) on 24 gold questions in the course's words and in plain words",
-         "(tests/plain.csv). Source found: the question's source document among the passages gathered. Correct: Sonnet 5.5's grade against the course",
-         "passage (tests/eval.R's judge). The baseline is Sonnet 5.5.", "",
+         sprintf("Each model ran the whole question alone (the plan, the manager's searches, the rerank and the answer) on 24 gold questions, each asked in the course's words and in plain words (tests/plain.csv): %d runs, all of them live, $%.2f in all with the judge.", nrow(d), total),
+         "Correct is Sonnet 5.5's grade against a passage of the question's source document (tests/eval.R's judge). Source found: that document among what was gathered (a passage, a formula from it, or an R example from it).", "",
          paste("|", paste(names(tab), collapse = " | "), "|"), paste("|", paste(rep("---", ncol(tab)), collapse = " | "), "|"),
          pmap_chr(tab, function(...) paste("|", paste(c(...), collapse = " | "), "|")), "",
-         "## Against the baseline, question by question", "",
-         map_chr(seq_len(nrow(vs)), function(i) sprintf("- %s: as good or better on %s of the questions; %d answers the baseline got right and it did not.",
-                                                         MODEL_SET[[vs$model[i]]]$label, pct(vs$same_or_better[i] == 1) |> (function(z) sprintf("%.0f%%", 100 * vs$same_or_better[i]))(), vs$worse[i])),
-         "", "Not tested here: the advice cases (tests/advice.csv), and answers longer than the judge reads.")
+         "## How far to trust this", "",
+         "- 24 questions per wording: a difference of one question is 4 points, and differences under about 15 points between two models may be chance.",
+         "- The judge is Sonnet 5.5, the baseline, which may favour answers written like its own.",
+         "- Local models ran 4-bit in Ollama on a laptop GPU (RTX 4070, 8 GB) with a context of 32,768 tokens; their seconds are this machine's, and the hosted Gemmas ran on OpenRouter's providers.",
+         "- Not tested: the advice cases (tests/advice.csv), the chat's short replies, and the default (non-agent) search.")
   writeLines(md, OUT_MD)
   cat(md, sep = "\n")
 }
