@@ -1127,6 +1127,16 @@ local({
   gate()
   ok("password: nothing starts before the password; a wrong one is refused in words; the right one starts the app, once",
      identical(started$r, c(0L, 0L, 1L)) && identical(started$said, "That is not the password."))
+  shut = function(pw, key) {
+    Sys.setenv(SURVAI_PASSWORD = pw)
+    started$n = 0L
+    with_stub("key_in_force", function(token) key, shiny::testServer(function(input, output, session)
+      password_gate(input, output, session, function() started$n = 1L, required = TRUE), session$flushReact()))
+    started$n
+  }
+  ok("password: a copy that requires one stays shut, starting nothing, while the password or the key is unset, and asks for the password once both are",
+     shut("", "k") == 0L && shut("test-password-only", "") == 0L && shut("", "") == 0L && shut("test-password-only", "k") == 0L &&
+       local({ src = readLines("app.R"); any(grepl("^PASSWORD_REQUIRED <- SERVER_KEY && !PUBLIC$", src)) }))
   ok("password: an empty or missing password is never accepted", !password_ok("", "") && !password_ok(NULL, "x") && !password_ok(c("x", "x"), "x"))
 })
 

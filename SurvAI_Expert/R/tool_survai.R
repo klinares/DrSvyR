@@ -49,7 +49,9 @@ status_line <- local({
 # A copy whose variable PASSWORD_VAR is set (in the content's Vars on Connect) asks for that password first, and
 #   the modules that read the store, search and answer start only once it is given: the page behind the box holds
 #   nothing from the library. The password is in no file, only in the variable. After PASSWORD_TRIES wrong tries
-#   each further try waits PASSWORD_WAIT_S seconds. With the variable unset there is no box.
+#   each further try waits PASSWORD_WAIT_S seconds. With the variable unset there is no box, except on a copy that
+#   runs on the server's key with the full library (PASSWORD_REQUIRED, app.R): that copy stays shut, saying so,
+#   until both the password and the key are set, so it is never open before it is set up.
 PASSWORD_VAR <- "SURVAI_PASSWORD"
 PASSWORD_TRIES <- 5L
 PASSWORD_WAIT_S <- 5
@@ -59,7 +61,12 @@ password_ok <- function(given, want = app_password())
 PASSWORD_JS <- paste(
   "$(document).on('keyup', '#app_password', function(e) { if (e.key === 'Enter') $('#app_password_go').click(); });",
   "$(document).on('shown.bs.modal', function() { $('#app_password').trigger('focus'); });")
-password_gate <- function(input, output, session, start) {
+PASSWORD_UNSET <- "This copy is not set up yet: its password or its key is not set. Nothing runs until both are."
+password_gate <- function(input, output, session, start, required = isTRUE(get0("PASSWORD_REQUIRED", envir = globalenv()))) {
+  if (required && (!nzchar(app_password()) || !nzchar(key_in_force(session$token) %||% ""))) {
+    showModal(modalDialog(title = "SurvAI Expert", tags$p(PASSWORD_UNSET), footer = NULL, easyClose = FALSE, size = "s"))
+    return(invisible(NULL))
+  }
   if (!nzchar(app_password())) return(start())
   tries = 0L
   note = reactiveVal("")

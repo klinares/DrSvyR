@@ -151,6 +151,8 @@ PIPELINE_DIR <- "www/pipeline"
 #   No office logo, and no upload (files from anyone). Calls are capped per session and per day.
 PUBLIC <- identical(MODEL_PROFILE, "public")
 SERVER_KEY <- PUBLIC || isTRUE(MODEL_PROFILES[[MODEL_PROFILE]]$server_key)
+# A copy on the server's key with the full library (the haiku profile) opens only behind SURVAI_PASSWORD (R/tool_survai.R).
+PASSWORD_REQUIRED <- SERVER_KEY && !PUBLIC
 VOICE_REFLEX <- if (PUBLIC) "voice.md" else NULL
 if (PUBLIC) {
   APP_CLASSIFICATION <- ""
@@ -213,7 +215,7 @@ list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PR
               MEMORY_DIR = MEMORY_DIR, VOCAB_CSV = VOCAB_CSV, PIPELINE_DIR = PIPELINE_DIR, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
               RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK, AGENT_MAX_SEARCHES = AGENT_MAX_SEARCHES,
               AGENT_MAX_SECONDS = AGENT_MAX_SECONDS, AGENT_MAX_USD = AGENT_MAX_USD, AGENT_MAX_TOKENS = AGENT_MAX_TOKENS, CALLS_PER_DAY = CALLS_PER_DAY, PUBLIC = PUBLIC,
-              SERVER_KEY = SERVER_KEY, VOICE_REFLEX = VOICE_REFLEX), envir = globalenv())
+              SERVER_KEY = SERVER_KEY, PASSWORD_REQUIRED = PASSWORD_REQUIRED, VOICE_REFLEX = VOICE_REFLEX), envir = globalenv())
 
 # The key box's check (APP_LLM, shared R/llm.R) is the profile's worker, on the profile's endpoint, with
 #   the key the profile names: the shared file's own default is replaced here.
