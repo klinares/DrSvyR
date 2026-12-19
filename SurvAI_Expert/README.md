@@ -43,6 +43,7 @@ Rscript --no-init-file tests/check_env.R           # is the machine ready?
 Rscript --no-init-file build/store.R               # build the store and its embeddings, then its export (what the app reads)
 Rscript --no-init-file tests/smoke.R               # no-call tests, the contract and the reference
 SURVAI_PROFILE=test Rscript --no-init-file tests/live_check.R   # home only, paid: a short conversation, 16 calls at most
+Rscript --no-init-file tests/models.R dry         # the model comparison with recorded replies (cost, run, report: see the file)
 Rscript --no-init-file build/ask.R search "..."    # search the library, no chat call
 Rscript --no-init-file build/ask.R ask "..."       # the full answer, 3 calls (agent mode: up to 14)
 Rscript --no-init-file build/inbox.R               # add the files in inbox/
