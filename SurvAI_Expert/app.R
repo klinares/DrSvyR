@@ -178,7 +178,7 @@ library(stringr)
 library(tibble)
 
 # Called as pkg::fn() in R/ and never attached; a missing one stops here, by name.
-APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "rlang", "S7", "shinychat", "tidyr",
+APP_PACKAGES <- c("commonmark", "ellmer", "htmltools", "httr2", "jsonlite", "katex", "rlang", "S7", "shinychat",
                   "xml2")   # pdftools is optional (the Report reader reads PDFs with it)
 local({
   missing = discard(APP_PACKAGES, requireNamespace, quietly = TRUE)

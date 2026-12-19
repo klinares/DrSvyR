@@ -1140,6 +1140,13 @@ local({
   ok("password: an empty or missing password is never accepted", !password_ok("", "") && !password_ok(NULL, "x") && !password_ok(c("x", "x"), "x"))
 })
 
+# Connect installs only the packages the code calls, so each package the start-up check requires is called as pkg::.
+ok("every package the start-up check requires (APP_PACKAGES) is called somewhere as pkg::, so a deploy installs it",
+   local({ code = paste(unlist(map(c("app.R", list.files("R", full.names = TRUE)), readLines, warn = FALSE)), collapse = "\n")
+     src = readLines("app.R"); at = grep("^APP_PACKAGES <- ", src)
+     need = eval(parse(text = paste(src[at:(at + 1)], collapse = "\n"))[[1]][[3]])
+     length(need) > 5 && all(map_lgl(need, function(p) grepl(paste0("\\b", p, "::"), code))) }))
+
 # The key box at home (T8): an Anthropic key is refused in words, with no network call; any
 #   other key goes to check_connection() on the profile's endpoint; with SURVAI_PROFILE unset
 #   and the work profile not filled in, the profile is test (OpenRouter).
