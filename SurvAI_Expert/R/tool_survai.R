@@ -23,6 +23,10 @@ START_STEPS_WORK <- c(
   "Paste your API key here, and the chat on Ask opens.",
   "Type a question, or describe your survey and what you must decide, and keep going: the chat remembers the conversation.",
   "To have a technical report summarized, upload the PDF or Word file under the chat, then ask about it.")
+START_STEPS_SERVER <- c(
+  "Open Ask and type a question, or describe your survey and what you must decide: this copy has its own key, so you need none.",
+  "Keep going: the chat remembers the conversation.",
+  "To have a technical report summarized, upload the PDF or Word file under the chat, then ask about it.")
 START_STEPS_PUBLIC <- c(
   "Type a question on Ask, or describe your survey and what you must decide: you need no key.",
   "Keep going: the chat remembers the conversation.",
@@ -40,6 +44,44 @@ status_line <- local({
   shared = status_line
   function(kind, ...) if (grepl("^No key yet", paste0(..., collapse = ""))) shared(kind, "No key yet. Paste one to use the chat.") else shared(kind, ...)
 })
+
+# ---- the password ----------------------------------------------------------------------------------
+# A copy whose variable PASSWORD_VAR is set (in the content's Vars on Connect) asks for that password first, and
+#   the modules that read the store, search and answer start only once it is given: the page behind the box holds
+#   nothing from the library. The password is in no file, only in the variable. After PASSWORD_TRIES wrong tries
+#   each further try waits PASSWORD_WAIT_S seconds. With the variable unset there is no box.
+PASSWORD_VAR <- "SURVAI_PASSWORD"
+PASSWORD_TRIES <- 5L
+PASSWORD_WAIT_S <- 5
+app_password <- function() Sys.getenv(PASSWORD_VAR)
+password_ok <- function(given, want = app_password())
+  nzchar(want) && is.character(given) && length(given) == 1L && identical(enc2utf8(given), enc2utf8(want))
+PASSWORD_JS <- paste(
+  "$(document).on('keyup', '#app_password', function(e) { if (e.key === 'Enter') $('#app_password_go').click(); });",
+  "$(document).on('shown.bs.modal', function() { $('#app_password').trigger('focus'); });")
+password_gate <- function(input, output, session, start) {
+  if (!nzchar(app_password())) return(start())
+  tries = 0L
+  note = reactiveVal("")
+  output$app_password_note = renderText(note())
+  showModal(modalDialog(title = "SurvAI Expert", tags$script(HTML(PASSWORD_JS)),
+                        passwordInput("app_password", "Password", width = "100%"),
+                        tags$div(class = "small text-danger", textOutput("app_password_note", inline = TRUE)),
+                        footer = actionButton("app_password_go", "Open", class = "btn-primary"), easyClose = FALSE, size = "s"))
+  go = observeEvent(input$app_password_go, {
+    if (tries >= PASSWORD_TRIES) Sys.sleep(PASSWORD_WAIT_S)
+    if (password_ok(input$app_password)) {
+      go$destroy()
+      removeModal()
+      start()
+    } else {
+      tries <<- tries + 1L
+      updateTextInput(session, "app_password", value = "")
+      note("That is not the password.")
+    }
+  })
+  invisible(NULL)
+}
 
 # One state object for a session: the key box writes key_ok (R/llm.R), the pipeline's count calls.
 new_state <- function() reactiveValues(key_ok = FALSE, calls = 0L)

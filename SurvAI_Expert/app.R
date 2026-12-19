@@ -58,6 +58,11 @@ APP_OFFICE <- ""
 #   listing covers all its providers, not each one, so api_args asks OpenRouter to route a call only to a
 #   provider that supports every parameter sent (provider require_parameters); if that is refused, set
 #   json = "prompt". The embed model must stay the one the store was built with.
+# haiku: Claude Haiku 5.5 on OpenRouter for every chat role, the full store, and the server's key (server_key = TRUE):
+#   OPENROUTER_API_KEY is set in the content's Vars on Connect, every session uses it and none is asked for. In
+#   tests/model_compare.md it answered as well as Sonnet 5.5 at about a fifteenth of the cost. No call limit
+#   (CALLS_PER_WINDOW and CALLS_PER_DAY stay NA); a password (SURVAI_PASSWORD, R/tool_survai.R) keeps it closed.
+# server_key, optional for a profile: TRUE to use the server's key instead of the key box (the public profile too).
 # api_args, optional for a profile: extra fields put into the body of every pipeline request (plan,
 #   rerank, answer, report reader), not the chat's.
 MODEL_PROFILES <- list(
@@ -72,6 +77,12 @@ MODEL_PROFILES <- list(
     worker = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
     adviser = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
     manager = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
+    embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
+  haiku = list(
+    base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY", server_key = TRUE,
+    worker = list(id = "anthropic/claude-haiku-5.5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
+    adviser = list(id = "anthropic/claude-haiku-5.5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
+    manager = list(id = "anthropic/claude-haiku-5.5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
     embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
   public = list(
     base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
@@ -139,7 +150,7 @@ PIPELINE_DIR <- "www/pipeline"
 #   voice (www/pipeline/voice.md); the banner is the AI label (PUBLIC_LABEL, R/ui.R) on every page.
 #   No office logo, and no upload (files from anyone). Calls are capped per session and per day.
 PUBLIC <- identical(MODEL_PROFILE, "public")
-SERVER_KEY <- PUBLIC
+SERVER_KEY <- PUBLIC || isTRUE(MODEL_PROFILES[[MODEL_PROFILE]]$server_key)
 VOICE_REFLEX <- if (PUBLIC) "voice.md" else NULL
 if (PUBLIC) {
   APP_CLASSIFICATION <- ""
@@ -225,7 +236,7 @@ if (PUBLIC) local({
 
 # One state object per session, passed to every module: new_state(), R/tool_survai.R.
 START_WHAT <- if (PUBLIC) START_WHAT_PUBLIC else START_WHAT_WORK
-START_STEPS_TEXT <- if (PUBLIC) START_STEPS_PUBLIC else START_STEPS_WORK
+START_STEPS_TEXT <- if (PUBLIC) START_STEPS_PUBLIC else if (SERVER_KEY) START_STEPS_SERVER else START_STEPS_WORK
 
 # The shared shell (R/shell.R, www/drsvyr.css). Under the public profile the banner is the AI label.
 ui <- app_shell(
@@ -246,11 +257,14 @@ server <- function(input, output, session) {
   con <- store_con()
   session$onSessionEnded(function() forget_calls(session$token))
   state <- new_state()
-  mod_key_server("key", state, check = survai_key_check, server_key = SERVER_KEY)
-  # The chat is where the work happens: it opens once a key works (under the public profile, at once).
-  observeEvent(state$key_ok, if (isTRUE(state$key_ok)) bslib::nav_select("stage", APP_TAB, session = session))
-  mod_ask_server("ask", state, con)
-  methodology_server("methodology", con)
+  # Nothing that searches, answers or reads the store starts before the password, when one is set (R/tool_survai.R).
+  password_gate(input, output, session, function() {
+    mod_key_server("key", state, check = survai_key_check, server_key = SERVER_KEY)
+    # The chat is where the work happens: it opens once a key works (with the server's key, at once).
+    observeEvent(state$key_ok, if (isTRUE(state$key_ok)) bslib::nav_select("stage", APP_TAB, session = session))
+    mod_ask_server("ask", state, con)
+    methodology_server("methodology", con)
+  })
 }
 
 

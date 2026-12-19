@@ -22,10 +22,10 @@ ok("profiles hold worker, adviser and embed on one endpoint; work stops with a p
      all(map_lgl(c("worker", "adviser", "embed"), function(r) grepl("not filled in", tryCatch(profile_model("work", r), error = conditionMessage)))))
 ok("plan and rerank calls use the worker; answer, judge and report the adviser",
    identical(unname(LLM_ROLE[c("plan", "rerank", "answer", "judge", "report")]), c("worker", "worker", "adviser", "adviser", "adviser")))
-ok("the app's own code reads a key from the environment only through profile_key(); the shared key box reads the variable the profile names",
+ok("the app's own code reads a key from the environment only through profile_key(), and the password only through app_password(); the shared key box reads the variable the profile names",
    local({ own = setdiff(c("app.R", list.files("R", full.names = TRUE)), file.path("R", c("shell.R", "llm.R")))
            code = unlist(map(own, readLines, warn = FALSE))
-           all(grepl("SURVAI_PROFILE|profile_key <-", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) &&
+           all(grepl("SURVAI_PROFILE|profile_key <-|app_password <-", grep("Sys.getenv(", code, fixed = TRUE, value = TRUE))) &&
              identical(APP_LLM$key_var, MODEL_PROFILES[[MODEL_PROFILE]]$key_env) }))
 # The app needs neither package; the checks that run SQL, and the reference, use DuckDB, so they are attached here.
 suppressPackageStartupMessages({ library(DBI); library(duckdb) })
@@ -1088,6 +1088,46 @@ local({
   on.exit(if (is.na(old)) Sys.unsetenv("SURVAI_PROFILE") else Sys.setenv(SURVAI_PROFILE = old))
   Sys.setenv(SURVAI_PROFILE = "public")
   ok("contract: they pass under the public profile too", own_contract())
+})
+
+# The Haiku copy: the server's key, no limit, and the password before anything runs.
+ok("haiku: Claude Haiku 5.5 on OpenRouter for every chat role, the store's embed model, the server's key, no call limit",
+   local({ p = MODEL_PROFILES$haiku
+     isTRUE(p$server_key) && p$base_url == "https://openrouter.ai/api/v1" && p$key_env == "OPENROUTER_API_KEY" &&
+       all(map_chr(p[c("worker", "adviser", "manager")], "id") == "anthropic/claude-haiku-5.5") && identical(p$embed, MODEL_PROFILES$test$embed) &&
+       local({ l = readLines("app.R"); lim = grep("^\\s*CALLS_PER_(WINDOW|DAY) <- ", l, value = TRUE)
+         # unlimited at the top level; only the public profile's block (indented) sets a limit
+         all(grepl("NA_integer_", lim[!grepl("^\\s", lim)])) && all(grepl("^\\s", lim[!grepl("NA_integer_", lim)])) }) }))
+local({
+  e = new.env()
+  e$MODEL_PROFILES = MODEL_PROFILES
+  src = readLines("app.R")
+  e$MODEL_PROFILE = "haiku"
+  eval(parse(text = src[grep("^PUBLIC <- ", src) + 0:1]), envir = e)
+  ok("haiku: the profile uses the server's key and is not the public copy", isTRUE(e$SERVER_KEY) && !isTRUE(e$PUBLIC))
+})
+local({
+  old = Sys.getenv(PASSWORD_VAR, unset = NA)
+  on.exit(if (is.na(old)) Sys.unsetenv(PASSWORD_VAR) else Sys.setenv(SURVAI_PASSWORD = old))
+  started = new.env()
+  gate = function() shiny::testServer(function(input, output, session) password_gate(input, output, session, function() started$n = (started$n %||% 0L) + 1L), {
+    started$n = 0L
+    session$flushReact()
+    n0 = started$n
+    session$setInputs(app_password = "not it", app_password_go = 1)
+    n1 = started$n; said1 = output$app_password_note
+    session$setInputs(app_password = "test-password-only", app_password_go = 2)
+    started$r = c(n0, n1, started$n); started$said = said1
+  })
+  Sys.unsetenv(PASSWORD_VAR)
+  started$n = 0L
+  shiny::testServer(function(input, output, session) password_gate(input, output, session, function() started$n = 1L), session$flushReact())
+  ok("password: with no password set, the app starts at once", started$n == 1L)
+  Sys.setenv(SURVAI_PASSWORD = "test-password-only")
+  gate()
+  ok("password: nothing starts before the password; a wrong one is refused in words; the right one starts the app, once",
+     identical(started$r, c(0L, 0L, 1L)) && identical(started$said, "That is not the password."))
+  ok("password: an empty or missing password is never accepted", !password_ok("", "") && !password_ok(NULL, "x") && !password_ok(c("x", "x"), "x"))
 })
 
 # The key box at home (T8): an Anthropic key is refused in words, with no network call; any

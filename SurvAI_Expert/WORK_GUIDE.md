@@ -276,6 +276,11 @@ rsconnect::deployApp(appDir = ".", appName = "SurvAI_Expert",
   stay out (there is no `.rscignore`). Connect needs neither `duckdb` nor `DBI`. The export holds the private
   documents, so the app's access list must be no wider than the people who may read them.
 - **Variables:** in the content's Vars, set `SURVAI_PROFILE` to `work`. Each user pastes their key on Start here.
+  Or, for the copy on the server's key (Claude Haiku 5.5 on OpenRouter, `tests/model_compare.md`): set `SURVAI_PROFILE`
+  to `haiku`, `OPENROUTER_API_KEY` to the key and `SURVAI_PASSWORD` to the password, typed into Vars yourself. Connect
+  keeps them encrypted and out of the bundle; neither is ever written in a file. Every visitor then uses that key with
+  no call limit, after giving the password. Questions and the passages found, private ones included, go to OpenRouter
+  and Anthropic.
 - **Runtime settings:** Max connections per process = 1. A question blocks its R process until it is answered, so a
   second person on the same process would wait. Set Max processes to the number of people served at once that the
   memory allows: a process used about 530 MB on Windows at home; allow 1 GB each until it is measured on Connect.
