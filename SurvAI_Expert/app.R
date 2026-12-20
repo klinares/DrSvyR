@@ -62,12 +62,15 @@ APP_OFFICE <- ""
 #   OPENROUTER_API_KEY is set in the content's Vars on Connect, every session uses it and none is asked for. In
 #   tests/model_compare.md it answered as well as Sonnet 5.5 at about a fifteenth of the cost. No call limit
 #   (CALLS_PER_WINDOW and CALLS_PER_DAY stay NA); a password (SURVAI_PASSWORD, R/tool_survai.R) keeps it closed.
+# retrieval, optional for a profile: its RETRIEVAL_MODE (below), in place of the default. work and haiku use
+#   "agent": the manager model plans the searches (tests/model_compare.md: Haiku 96% correct in course words,
+#   92% in plain words, about $0.006 a question; up to AGENT_MAX_SECONDS of searching).
 # server_key, optional for a profile: TRUE to use the server's key instead of the key box (the public profile too).
 # api_args, optional for a profile: extra fields put into the body of every pipeline request (plan,
 #   rerank, answer, report reader), not the chat's.
 MODEL_PROFILES <- list(
   work = list(
-    base_url = "<work base url, ending before /chat/completions>", key_env = "SURVAI_WORK_API_KEY",
+    base_url = "<work base url, ending before /chat/completions>", key_env = "SURVAI_WORK_API_KEY", retrieval = "agent",
     worker = list(id = "<Gemma 4 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
     adviser = list(id = "<Opus 5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
     manager = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
@@ -79,7 +82,7 @@ MODEL_PROFILES <- list(
     manager = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
     embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
   haiku = list(
-    base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY", server_key = TRUE,
+    base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY", server_key = TRUE, retrieval = "agent",
     worker = list(id = "anthropic/claude-haiku-5.5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
     adviser = list(id = "anthropic/claude-haiku-5.5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
     manager = list(id = "anthropic/claude-haiku-5.5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
@@ -166,6 +169,8 @@ if (PUBLIC) {
 if (!MODEL_PROFILE %in% names(MODEL_PROFILES))
   stop("The profile is '", MODEL_PROFILE, "' (SURVAI_PROFILE); it must be one of: ",
        paste(names(MODEL_PROFILES), collapse = ", "), call. = FALSE)
+# A profile's own search mode (its retrieval entry) replaces the default.
+RETRIEVAL_MODE <- MODEL_PROFILES[[MODEL_PROFILE]]$retrieval %||% RETRIEVAL_MODE
 
 
 # ---- 2. packages ------------------------------------------------------------

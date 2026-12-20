@@ -1147,6 +1147,12 @@ ok("every package the start-up check requires (APP_PACKAGES) is called somewhere
      need = eval(parse(text = paste(src[at:(at + 1)], collapse = "\n"))[[1]][[3]])
      length(need) > 5 && all(map_lgl(need, function(p) grepl(paste0("\\b", p, "::"), code))) }))
 
+ok("agent mode: the work and haiku profiles search in agent mode, the others keep the default, and app.R applies a profile's own mode",
+   identical(MODEL_PROFILES$work$retrieval, "agent") && identical(MODEL_PROFILES$haiku$retrieval, "agent") &&
+     all(map_lgl(MODEL_PROFILES[c("test", "public")], function(p) is.null(p$retrieval))) &&
+     any(grepl("^RETRIEVAL_MODE <- MODEL_PROFILES\\[\\[MODEL_PROFILE\\]\\]\\$retrieval %\\|\\|% RETRIEVAL_MODE$", readLines("app.R"))) &&
+     local({ src = readLines("app.R"); which(grepl("^RETRIEVAL_MODE <- \"hybrid\"", src)) < which(grepl("^RETRIEVAL_MODE <- MODEL_PROFILES", src)) }))
+
 # The key box at home (T8): an Anthropic key is refused in words, with no network call; any
 #   other key goes to check_connection() on the profile's endpoint; with SURVAI_PROFILE unset
 #   and the work profile not filled in, the profile is test (OpenRouter).
