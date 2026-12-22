@@ -235,7 +235,7 @@ edits_from_inputs <- function(items, get)
 final_items <- function(items, edits)
   purrr::map(items, function(it) c(apply_edits(it, edits[[it$uid]]), list(edited = !is.null(edits[[it$uid]]))))
 
-WRITE_NOTICE <- "Drafted by one AI model and edited by a second against written criteria. Not a pretest."
+WRITE_NOTICE <- "Drafted by an AI model, then edited by the same model in a second pass against written criteria. Not a pretest."
 
 # What an open question collects, in plain words; a part's lead ("If Yes:").
 answer_line <- function(open_format) paste("Answer:", open_format)
@@ -434,7 +434,7 @@ item_details <- function(it, checks = character(0)) {
                  tags$ul(class = "small text-muted mb-1", purrr::map(lines, tags$li)))
 }
 
-# "How these were written", closed: the two models, and what the items leave out.
+# "How these were written", closed: the model behind each pass, and what the items leave out.
 written_panel <- function(w) {
   edited = identical(w$refine$status, "ok")
   not_covered = unlist(final_reply(w)$not_covered)

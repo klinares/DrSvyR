@@ -462,7 +462,7 @@ review_result <- function(batches) {
 }
 
 
-# ---- Write questions: a draft, then an edit by a second model -------------------------------
+# ---- Write questions: a draft, then an edit in a second pass --------------------------------
 
 # One call of Write questions, by `ask`, as a record with its model, prompt hash and user text.
 #   step is "draft" (message is the analyst's) or "refine" (draft is the parsed draft).

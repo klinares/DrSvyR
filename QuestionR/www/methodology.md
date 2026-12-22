@@ -14,7 +14,7 @@ QuestionR uses an AI model as an **expert reviewer** of survey questions and as 
 ![How QuestionR works: the analyst pastes questions or describes a construct; the AI reviewer applies the reflexes; the analyst reads the bottom line and fixes; the analyst copies into Word.](how_it_works.svg)
 
 1. You paste questions, or describe what you want to measure.
-2. The AI model applies the reflexes. For new questions one model writes a draft and a second, stronger model edits it into the final version.
+2. The AI model applies the reflexes. For new questions the model writes a draft and then, in a separate request, edits it into the final version.
 3. You read the result, change anything that is not right, and copy it into Word.
 
 ## The sources of error it addresses
@@ -68,7 +68,7 @@ To answer a question a respondent has to understand it, retrieve the relevant in
 - **Judgment or estimation.** Respondents often have no ready attitude or count, so they build one on the spot and lean on whatever the context suggests.
 - **Reporting.** Answers are sometimes edited before they are given, and the order, labels and layout of the options affect which one is picked.
 
-Every flag QuestionR raises names the step it affects, and the bottom line of a review counts problems by step.
+Every flag QuestionR raises names the step it affects, and the bottom line of a review counts the questions that need a fix and names the most common faults.
 
 *Tourangeau, Rips and Rasinski (2000), as presented in Yan, IASS/WSS Session 1*
 
@@ -114,7 +114,7 @@ Each change removes one source of measurement error:
 - **Every flag must point at words.** A flag has to quote the words in your question that cause the problem. The program checks that the quote is really there and marks any flag where it is not.
 - **Restraint is a rule.** The model is told to report only problems specific to the question and likely to change answers, and is warned about what AI reviewers over-report (sensitivity, burden) and what they miss (assumptions that do not hold for everyone, terms read differently by part of the population).
 - **No facts about your country.** Local terms, dates and thresholds are left as [placeholders] for you.
-- **New questions are edited, not just generated.** One model writes a draft and a second model checks it against the rules and repairs what fails before you see it.
+- **New questions are edited, not just generated.** The model writes a draft and then, in a separate request, checks it against the rules and repairs what fails before you see it. One model does both, so the edit is a second pass and not an independent review.
 - **Everything is recorded.** Each result can be downloaded with the model, the date, the reflex versions and the instructions sent.
 
 ## Limits
