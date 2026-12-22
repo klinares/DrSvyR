@@ -12,8 +12,8 @@
 
 # ---- 1. settings an administrator may change -------------------------------
 
-# The marking shown above every screen and written into the report. Edit it
-#   here; it is one line on purpose.
+# The default for the chat's "Report classification" question (R/fields_svysegment.R).
+#   No banner is drawn on the screen or in the report.
 APP_CLASSIFICATION <- "UNCLASSIFIED"
 
 # Largest survey file the Project screen accepts. Shiny's default is 5 MB,
@@ -158,7 +158,7 @@ ui <- app_shell(
   name = "svysegment",
   tagline = paste("Respondent types in a survey battery, compared across groups,",
                   "with intervals built from the design the file records."),
-  classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
+  logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL, tool = APP_TOOL,
   chat = mod_chat_ui("chat"),
   pages = list(

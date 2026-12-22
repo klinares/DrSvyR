@@ -12,7 +12,7 @@ advice_box <- function(...) tags$div(class = "survai-advice", ...)
 warn_box <- function(...) tags$div(class = "survai-warn", ...)
 
 # ---- the public profile -------------------------------------------------------------------------------------
-# The label above every page (the shell's banner, app_shell(banner_kind = "ai")) and the line under
+# The label above every page (the shell's AI label, app_shell(ai_label = ...)) and the line under
 #   every answer.
 PUBLIC_LABEL <- paste("AI assistant. It answers in Kevin Linares's voice, but Kevin is not typing:",
                       "an AI model writes each answer from his survey methodology coursework. It can be wrong;",

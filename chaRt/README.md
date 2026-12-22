@@ -47,7 +47,7 @@ every page (the DrSvyR engine, `template/manager/DESIGN.md`).
    dashboard" switch and Move up and Move down on each card choose what goes in the dashboard and in
    what order. "Add a summary table" puts a table of descriptive statistics on the canvas.
 5. **Export.** "Export dashboard" asks for a title, subtitle, author, date and introduction, a
-   classification marking (it starts as the marking shown above every screen, `APP_CLASSIFICATION` in
+   classification marking (it starts as `APP_CLASSIFICATION` in
    `app.R`; it cannot be blank and is at most 80 characters), up to three key numbers (a strip of at most six at the top of the page: each a small-capital label over its value, with the file's
    rows, columns and period), and for each
    chart a picture, an interactive chart or an animated chart, each drawn for the size of its card (a card with a row to itself, on a wide screen, has the chart on the left and the text on the right; an animated chart's frames are written into the page, it plays once when it scrolls into view and stops on the finished chart, with a Replay button; with less motion asked for, without script and in print it is the finished chart). "Build the dashboard" makes
@@ -170,7 +170,7 @@ key on Start here, and go on to Data.
 The model is chosen by a profile in `app.R` (section 1): `home` is `claude-sonnet-5-5` on
 Anthropic's API; `work` is an OpenAI-style endpoint whose base URL and model id are placeholders to
 fill in at work; there it is Sonnet 5.5 as well, the only model the app uses. The environment variable `CHART_PROFILE` picks one; without it `APP_DEFAULT_PROFILE`
-(`home`) is used. The banner, logo, upload limit and Source code link are in the same section.
+(`home`) is used. The default export marking, logo, upload limit and Source code link are in the same section.
 
 ## Using your office's ggplot theme
 

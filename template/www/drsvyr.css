@@ -71,13 +71,9 @@ hr { border-color: var(--cobalt-line); opacity: 0.6; }
 * { scrollbar-color: var(--cobalt-line) transparent; scrollbar-width: thin; }
 :focus-visible { outline: 2px solid var(--cobalt-accent) !important; outline-offset: 2px; }
 
-/* ---- 2. classification banner and the bar --------------------------------- */
+/* ---- 2. the AI label and the bar ------------------------------------------- */
 
-.app-banner {
-  background: #b40404; color: #fff; text-align: center; font-weight: 700;
-  letter-spacing: 0.09em; padding: 3px 0; font-size: 11px; text-transform: uppercase;
-}
-/* A copy open to anyone: the banner is the AI label (app_shell(banner_kind = "ai")). */
+/* A copy open to anyone: the AI label above the bar (app_shell(ai_label = ...)). */
 .app-banner.ai {
   background: #1d3a4a; color: #e6eef3; border-bottom: 2px solid #fac863; text-align: left;
   font-weight: 400; letter-spacing: normal; text-transform: none; font-size: 12.5px;

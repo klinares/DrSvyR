@@ -23,9 +23,6 @@
 
 # ---- 1. settings an administrator may change -------------------------------
 
-# The marking shown above every screen.
-APP_CLASSIFICATION <- "UNCLASSIFIED"
-
 # The office logo, a file in www/logo/ (a dashed box until it is there), and an optional name.
 APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
@@ -96,7 +93,7 @@ APP_MODEL <- questionr_model(APP_LLM, APP_CALLS)
 
 # runApp() evaluates this file in an environment of its own, so the settings R/ reads are put
 #   in the global environment, where R/ lives.
-list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, APP_MODEL = APP_MODEL, APP_MAX_PASTE_CHARS = APP_MAX_PASTE_CHARS,
+list2env(list(APP_MODEL = APP_MODEL, APP_MAX_PASTE_CHARS = APP_MAX_PASTE_CHARS,
               APP_BATCH_QUESTIONS = APP_BATCH_QUESTIONS, APP_BATCH_CHARS = APP_BATCH_CHARS),
          envir = globalenv())
 
@@ -126,7 +123,7 @@ new_state <- function() reactiveValues(fields = fields_init(APP_FIELDS), log = l
 
 ui <- app_shell(
   name = APP_NAME, tagline = APP_TAGLINE,
-  classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
+  logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL, tool = APP_TOOL,
   chat = mod_chat_ui("chat"),
   pages = list(

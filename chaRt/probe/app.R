@@ -10,8 +10,6 @@
 
 library(shiny)
 
-APP_CLASSIFICATION <- "UNCLASSIFIED"
-
 # The packages chaRt will need, reported with their versions.
 PROBE_PACKAGES <- c("ggiraph", "shinychat", "yaml", "quarto", "ragg", "htmltools", "knitr", "rmarkdown",
                     "ggplot2", "readr", "dplyr", "tidyr", "tibble", "paletteer")
@@ -415,11 +413,6 @@ as_text <- function(tab)
 
 ui <- fluidPage(
   title = "chaRt probe",
-  tags$div(
-    style = paste("background:#b40404; color:#fff; text-align:center;",
-                  "font-weight:700; letter-spacing:0.06em;",
-                  "padding:5px 0; font-size:13px;"),
-    APP_CLASSIFICATION),
   tags$h2("chaRt probe"),
   tags$p("What this server can do for chaRt. Nothing is sent anywhere; no key is needed."),
   tableOutput("checks"),

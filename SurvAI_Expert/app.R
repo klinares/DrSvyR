@@ -19,8 +19,7 @@
 
 # ---- 1. settings an administrator may change -------------------------------
 
-# The marking shown above every screen, and the office logo (a file in www/logo/) and name.
-APP_CLASSIFICATION <- "UNCLASSIFIED"
+# The office logo (a file in www/logo/) and name.
 APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
 
@@ -158,7 +157,6 @@ SERVER_KEY <- PUBLIC || isTRUE(MODEL_PROFILES[[MODEL_PROFILE]]$server_key)
 PASSWORD_REQUIRED <- SERVER_KEY && !PUBLIC
 VOICE_REFLEX <- if (PUBLIC) "voice.md" else NULL
 if (PUBLIC) {
-  APP_CLASSIFICATION <- ""
   APP_LOGO <- ""
   STORE_PATH <- "data/store/survai_public.duckdb"
   MEMORY_DIR <- "data/store/mem/public"
@@ -214,7 +212,7 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 
 # runApp() evaluates this file in an environment of its own, so the settings R/ reads are put in
 #   the global environment, where R/ lives.
-list2env(list(APP_CLASSIFICATION = APP_CLASSIFICATION, MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE,
+list2env(list(MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE,
               APP_SOURCE_URL = APP_SOURCE_URL, NOT_IN_REPO_PREFIX = NOT_IN_REPO_PREFIX, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
               CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, SHOW_SOURCES = SHOW_SOURCES, STORE_PATH = STORE_PATH,
               MEMORY_DIR = MEMORY_DIR, VOCAB_CSV = VOCAB_CSV, PIPELINE_DIR = PIPELINE_DIR, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
@@ -249,7 +247,7 @@ START_STEPS_TEXT <- if (PUBLIC) START_STEPS_PUBLIC else if (SERVER_KEY) START_ST
 ui <- app_shell(
   name = "SurvAI Expert",
   tagline = "Survey methodology answers from the course materials, with sources.",
-  classification = if (PUBLIC) PUBLIC_LABEL else APP_CLASSIFICATION, banner_kind = if (PUBLIC) "ai",
+  ai_label = if (PUBLIC) PUBLIC_LABEL,
   logo = APP_LOGO, office = APP_OFFICE, source_url = APP_SOURCE_URL, tool = APP_TOOL,
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key", server_key = SERVER_KEY))),

@@ -85,7 +85,7 @@ mod_tool_server <- function(id, state) {
       filename = function() "report.html",
       content = function(file) {
         r = weighted_count(state)
-        report_html(file, APP_CLASSIFICATION, paste(APP_TAB, "report"),
+        report_html(file, paste(APP_TAB, "report"),
                     list(list(title = APP_CARDS[["result"]],
                               body = if (is.null(r)) tags$p("Not computed: the values were not approved.") else result_body(r))),
                     state$log, METHOD_LIMITS)

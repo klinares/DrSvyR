@@ -302,10 +302,10 @@ survai_limits <- function() {
   md_page(md_sections(text)[["Limits"]] %||% "")
 }
 
-# One HTML file, drawn on white: the classification above and below, the conversation in order, the limits.
+# One HTML file, drawn on white: the conversation in order, the limits, and in the public copy the AI label above and below.
 #   The key in force is taken out.
 conversation_html <- function(file, turns, token) {
-  label = if (isTRUE(PUBLIC)) PUBLIC_LABEL else APP_CLASSIFICATION
+  label = if (isTRUE(PUBLIC)) PUBLIC_LABEL else ""
   mark = if (nzchar(label)) tags$div(style = "background:#b40404; color:#fff; text-align:center; font-weight:700; padding:4px 8px; font-size:12px;", label)
   one = function(t) switch(t$who,
     you = tags$div(style = "background:#eef3f7; border-radius:8px; padding:8px 14px; margin:24px 0 8px; font-weight:600; white-space:pre-wrap;", t$text),

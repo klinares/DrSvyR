@@ -36,7 +36,7 @@ ok("app.R loads as a Shiny app directory", inherits(app, "shiny.appobj") && is.f
 new_state <- eval(purrr::detect(as.list(parse("app.R", keep.source = FALSE)), function(e)
   is.call(e) && identical(as.character(e[[1]]), "<-") && identical(as.character(e[[2]]), "new_state"))[[3]])
 ok("the settings R/ reads are in the global environment",
-   all(c("APP_CLASSIFICATION", "APP_MODEL", "APP_MAX_PASTE_CHARS") %in% ls(globalenv())))
+   all(c("APP_MODEL", "APP_MAX_PASTE_CHARS") %in% ls(globalenv())))
 ok("the Cairo bitmap type is set", identical(getOption("bitmapType"), "cairo"))
 ok("one model, APP_LLM's: Claude Sonnet 5.5 at its endpoint in its format; no profiles and no drafter",
    identical(APP_MODEL, list(api = APP_LLM$format, base_url = APP_LLM$base_url, id = "claude-sonnet-5-5")) &&
@@ -47,7 +47,7 @@ ok("no file the app runs reads the environment except the shared key box's fallb
    local({
      code = unlist(purrr::map(c("app.R", list.files("R", full.names = TRUE)), readLines, warn = FALSE))
      calls = grep("Sys.getenv(", code, fixed = TRUE, value = TRUE)
-     length(calls) == 1L && grepl("^key_in_force <- ", calls)
+     length(calls) == 1L && any(grepl("Sys.getenv(", deparse(body(key_in_force)), fixed = TRUE))
    }))
 ok("no two files in R/ define the same name",
    local({
@@ -66,7 +66,7 @@ page <- local({
        html = if (is.character(resp$content)) resp$content
               else paste(readLines(resp$content$file, warn = FALSE), collapse = "\n"))
 })
-ok("the page is served with the classification banner", isTRUE(page$status == 200) && grepl(APP_CLASSIFICATION, page$html, fixed = TRUE))
+ok("the page is served, with no classification banner", isTRUE(page$status == 200) && !grepl("app-banner", page$html, fixed = TRUE) && !grepl("UNCLASSIFIED", page$html, fixed = TRUE))
 
 
 # ---- the reflex files, and prompts R assembles -------------------------------------------
@@ -257,8 +257,8 @@ ok("no key is a client error before any call, and says to paste one",
      sc$state$calls == 0L)
 
 Sys.setenv(ANTHROPIC_API_KEY = "env-key-of-the-server")
-ok("with no key pasted, the key is the server's environment variable (the shared key box's fallback)",
-   identical(key_in_force("no-such-session"), "env-key-of-the-server"))
+ok("a key in the environment is not used by a copy with a key box: only a pasted key",
+   identical(key_in_force("no-such-session"), ""))
 Sys.unsetenv("ANTHROPIC_API_KEY")
 key_state <- shiny::reactiveValues(key_ok = FALSE)
 shiny::testServer(mod_key_server, args = list(state = key_state, check = function(key) list(ok = TRUE, message = "Fine.")), {
@@ -687,8 +687,8 @@ local({
     ok("a key in the session, echoed in a model's reply, is in neither the page, the Word copy nor the report",
        !grepl(key_planted, paste(h, b), fixed = TRUE) && !grepl(key_planted, report, fixed = TRUE) &&
          grepl("[key removed]", report, fixed = TRUE))
-    ok("the report, the one download: the classification, the brief, the message as sent (edited, and said so), the review with its flags, every call with its prompt hash and tokens, the decision log, the limits; an edit is not on the page",
-       grepl(APP_CLASSIFICATION, report, fixed = TRUE) && grepl("Evaluate questions: what it was run from", report, fixed = TRUE) &&
+    ok("the report, the one download: no classification band, the brief, the message as sent (edited, and said so), the review with its flags, every call with its prompt hash and tokens, the decision log, the limits; an edit is not on the page",
+       !grepl("UNCLASSIFIED", report, fixed = TRUE) && !grepl("#b40404", report, fixed = TRUE) && grepl("Evaluate questions: what it was run from", report, fixed = TRUE) &&
          grepl("Research question: Energy use", report, fixed = TRUE) && grepl("Be extra careful with Q11.", report, fixed = TRUE) &&
          grepl("edited by the analyst", report, fixed = TRUE) && grepl("Rewrite of Q11", report, fixed = TRUE) &&
          grepl("The premise is stated as fact", report, fixed = TRUE) &&

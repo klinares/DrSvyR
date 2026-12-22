@@ -14,7 +14,7 @@ html_of <- function(x) paste(as.character(if (is.list(x)) x$html else x), collap
 app <- shiny::shinyAppDir(".")   # loaded the way Connect loads it
 ok("app.R loads as a Shiny app directory", inherits(app, "shiny.appobj"))
 ok("the settings R/ reads are in the global environment",
-   all(c("APP_CLASSIFICATION", "MODEL_PROFILE", "APP_SOURCE_URL", "CALLS_PER_WINDOW", "STORE_PATH", "MEMORY_DIR") %in% ls(globalenv())))
+   all(c("MODEL_PROFILE", "APP_SOURCE_URL", "CALLS_PER_WINDOW", "STORE_PATH", "MEMORY_DIR") %in% ls(globalenv())))
 ok("the app attaches neither DBI nor duckdb, and has already loaded its store once, at startup",
    !any(c("package:DBI", "package:duckdb") %in% search()) && inherits(.store$con, "memory_store"))
 ok("profiles hold worker, adviser and embed on one endpoint; work stops with a plain message until filled in",

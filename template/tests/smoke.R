@@ -37,8 +37,8 @@ ok("the bar has three pages, in order: Start here, the tool's own tab, Methodolo
 ok("Start here has the four cards in their fixed order",
    identical(unlist(regmatches(html, gregexpr(paste(START_HEADINGS, collapse = "|"), html))),
              START_HEADINGS))
-ok("the classification banner is first, and the tool's stylesheet follows the shared one",
-   grepl('class="app-banner"', html) && local({
+ok("no classification banner, and the tool's stylesheet follows the shared one",
+   !grepl('app-banner', html) && !grepl("UNCLASSIFIED", html) && local({
      head = htmltools::renderTags(appenv$ui)$head
      regexpr("drsvyr.css", head) > 0 && regexpr("drsvyr.css", head) < regexpr("template.css", head)
    }))
@@ -424,11 +424,11 @@ isolate({
   s = st_new()
   fill_all(s); approve_all(s)
   f = tempfile(fileext = ".html")
-  report_html(f, "UNCLASSIFIED//TEST", "Test report", list(list(title = "The weighted count", body = result_body(weighted_count(s)))),
+  report_html(f, "Test report", list(list(title = "The weighted count", body = result_body(weighted_count(s)))),
               s$log, METHOD_LIMITS)
   h = paste(readLines(f, warn = FALSE), collapse = "\n")
-  ok("the report carries the classification above and below, the result, the decision log and the limits",
-     lengths(regmatches(h, gregexpr("UNCLASSIFIED//TEST", h))) == 2L &&
+  ok("the report carries no classification band, and has the result, the decision log and the limits",
+     !grepl("UNCLASSIFIED", h) && !grepl("#b40404", h, fixed = TRUE) &&
        grepl("Decision log", h) && grepl("confirmed", h) && grepl("Limits", h) && grepl("sum to", h))
 })
 
@@ -458,7 +458,7 @@ ok("with the server's key the key box takes no key, says so, and the session use
    }))
 ok("a copy open to anyone: the banner is the AI label, and an empty logo name draws no logo",
    local({
-     h = as.character(app_shell("T", "t", "AI assistant. It can be wrong.", "", "", "https://x", list(nav_panel("A", "a")), banner_kind = "ai"))
+     h = as.character(app_shell("T", "t", "", "", "https://x", list(nav_panel("A", "a")), ai_label = "AI assistant. It can be wrong."))
      grepl('class="app-banner ai" role="note">AI assistant. It can be wrong.', h, fixed = TRUE) && !grepl("app-logo", h)
    }))
 ok("a reply wrapped in prose, with a stray quote and no closing brace, is still read",
@@ -556,7 +556,7 @@ testServer(mod_tool_server, args = list(state = st_new()), {
   ok("a value set after a result was shown is logged with After results = yes, and earlier ones keep no",
      identical(utils::tail(lt$`After results`, 1), "yes") && identical(lt$`After results`[1], "no"))
   f = tempfile(fileext = ".html")
-  report_html(f, "UNCLASSIFIED//TEST", "T", list(), state$log, METHOD_LIMITS)
+  report_html(f, "T", list(), state$log, METHOD_LIMITS)
   ok("the report's log table has the column After results", grepl("After results", paste(readLines(f, warn = FALSE), collapse = "")))
 })
 

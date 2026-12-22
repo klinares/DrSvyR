@@ -1,6 +1,6 @@
 # shell.R: the DrSvyR shell. A shared file: the same bytes in template/ and in
 #   every tool (tests/contract.R checks it), so change it in template/ and copy.
-#   The classification banner, then one bar: office logo, the tool's name, its
+#   One bar: office logo, the tool's name, its
 #   three pages as horizontal tabs and a Source code button. One theme, Cobalt
 #   Next Minimal, with no light/dark switch. The chat is docked on the right of
 #   every page. Start here (start_page()), the cards (app_card()) and
@@ -37,12 +37,12 @@ office_logo <- function(file, office = "") {
 # The whole page. pages is a list of three bslib::nav_panel(): Start here, the
 #   tool's own tab, Methodology. chat is the UI docked on the right. tool is the
 #   tool's folder name: www/<tool>.css is linked after the shared styling when
-#   it exists. bslib::page_navbar() has no place above its bar, so the banner is
-#   the first thing in the page. banner_kind is NULL for the classification
-#   banner; "ai" draws classification's text as the label of a copy open to
-#   anyone, marked AI (www/drsvyr.css), on every page.
-app_shell <- function(name, tagline, classification, logo, office, source_url,
-                      pages, chat = NULL, id = "stage", tool = NULL, banner_kind = NULL) {
+#   it exists. ai_label, when given, is the label of a copy open to anyone,
+#   marked AI (www/drsvyr.css), drawn above the bar on every page:
+#   bslib::page_navbar() has no place above its bar, so it is the first thing in
+#   the page.
+app_shell <- function(name, tagline, logo, office, source_url,
+                      pages, chat = NULL, id = "stage", tool = NULL, ai_label = NULL) {
   title = tags$span(class = "d-inline-flex align-items-center gap-3",
                     office_logo(logo, office),
                     tags$span(class = "d-inline-flex flex-column lh-sm",
@@ -58,8 +58,7 @@ app_shell <- function(name, tagline, classification, logo, office, source_url,
     tags$link(rel = "stylesheet", href = paste0(tool, ".css"))
   tagList(
     tags$head(tags$link(rel = "stylesheet", href = "drsvyr.css"), own_css),
-    tags$div(class = paste(c("app-banner", banner_kind), collapse = " "),
-             role = if (!is.null(banner_kind)) "note", classification),
+    if (!is.null(ai_label) && nzchar(ai_label)) tags$div(class = "app-banner ai", role = "note", ai_label),
     shiny::useBusyIndicators(spinners = FALSE, pulse = TRUE, fade = FALSE),
     rlang::exec(bslib::page_navbar, !!!bar, title = title, id = id, window_title = name,
                 theme = app_theme(), sidebar = side, fillable = FALSE))

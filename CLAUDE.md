@@ -23,7 +23,7 @@ self-contained folder at the top level; `svysegment/` is the first and
 
 ## svysegment settings (top of app.R)
 
-- `APP_CLASSIFICATION`: the banner on every screen and in the report.
+- `APP_CLASSIFICATION`: the default answer to the chat's "Report classification" question. No banner is drawn on the screen or in the report.
 - `APP_MAX_UPLOAD_MB`: largest upload; sets `shiny.maxRequestSize`.
 - `APP_LOGO`, `APP_OFFICE`: logo file in `www/logo/` and optional office name.
 - `options(bitmapType = "cairo")`: Connect has no X11.

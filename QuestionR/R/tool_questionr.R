@@ -447,7 +447,7 @@ questionr_report <- function(file, state, secrets = character(0)) {
   jobs = purrr::keep(names(JOBS), function(j) !is.null(run_of(state, j)))
   sections = if (!length(jobs)) list(list(title = "No result", body = tags$p("Nothing has been run yet.")))
              else unlist(purrr::map(jobs, function(j) run_sections(state, j)), recursive = FALSE)
-  report_html(file, APP_CLASSIFICATION, paste("QuestionR report,", format(Sys.time(), "%Y-%m-%d %H:%M")),
+  report_html(file, paste("QuestionR report,", format(Sys.time(), "%Y-%m-%d %H:%M")),
               sections, state$log, method_limits())
   txt = readLines(file, encoding = "UTF-8", warn = FALSE)
   writeLines(scrub_secrets(txt, secrets), file, useBytes = TRUE)

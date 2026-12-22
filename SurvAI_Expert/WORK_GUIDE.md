@@ -216,7 +216,7 @@ system libraries yourself; tell Kevin what is missing. *Pass:* the last line is 
 `SURVAI_WORK_API_KEY`; change it only if the key is kept under another name), `worker$id` (the endpoint's
 name for Gemma 4), `adviser$id` (Opus 5), `manager$id` (Sonnet 5.5), each copied exactly from the endpoint's own
 model list, `embed$id` and `embed$dimensions` (the embedding model and its vector size). Leave `json = "prompt"` and `effort = NULL` for now. Set `CALLS_PER_WINDOW <- 300`,
-`APP_CLASSIFICATION`, `APP_OFFICE`, the logo named by `APP_LOGO` in `www/logo/`, and `APP_SOURCE_URL`.
+`APP_OFFICE`, the logo named by `APP_LOGO` in `www/logo/`, and `APP_SOURCE_URL`.
 Kevin sets `SURVAI_PROFILE=work` and the key variable (`SURVAI_WORK_API_KEY`) in `.Renviron`. Never print, log or write the key.
 *Pass:* `grep -n "<" app.R` shows no angle-bracket placeholder left in the work profile.
 

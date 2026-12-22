@@ -109,7 +109,7 @@ chart_report <- function(file, state, shown, key = NULL) {
     list(title = "The fields", body = chart_report_table(chart_report_fields(state))),
     list(title = "Charts on the canvas", body = if (is.null(charts)) tags$p("No chart is on the canvas.") else chart_report_table(charts)),
     list(title = "Calls and cost", body = chart_report_calls(state)))
-  report_html(file, APP_CLASSIFICATION, paste("chaRt report,", format(Sys.time(), "%Y-%m-%d %H:%M")), sections,
+  report_html(file, paste("chaRt report,", format(Sys.time(), "%Y-%m-%d %H:%M")), sections,
               chart_report_log(state), chart_report_limits())
   if (is_text1(key) && nzchar(key)) {
     txt = readLines(file, encoding = "UTF-8", warn = FALSE)

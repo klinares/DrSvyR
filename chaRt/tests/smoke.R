@@ -101,9 +101,10 @@ app <- tryCatch(shiny::shinyAppDir("."), error = function(e) e)
 #   pieces as a "- " list), and chat_tell() escapes for the chat (contract rule 11). This is that joined text.
 reply_plain <- function(r) paste(purrr::map_chr(chat_reply_text(r), function(p) if (length(p) > 1L) paste0("- ", p, collapse = "\n") else as.character(p)), collapse = "\n\n")
 # T5: the page as app.R builds it with the shared shell, for the checks that read the page (app_ui() before T5).
+#   classification is kept for the callers and not drawn: the shell has no classification banner.
 chart_page <- function(classification, logo, office, source_url)
   app_shell(name = "chaRt", tagline = "Publishable charts from a data file, drawn to written visualization rules.",
-            classification = classification, logo = logo, office = office, source_url = source_url, tool = APP_TOOL,
+            logo = logo, office = office, source_url = source_url, tool = APP_TOOL,
             chat = mod_chat_ui("chat"),
             pages = list(bslib::nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, chart_start_key())),
                          bslib::nav_panel(APP_TAB, chart_tab_ui()),
@@ -2549,8 +2550,8 @@ check("6-C 28: the canvas renders with no chat of its own (T5: the shared chat i
         grepl("id=\"explore-cards\"", c6_ui, fixed = TRUE) &&
         grepl("class=\"[^\"]*chart-call[^\"]*\"[^>]* id=\"explore-suggest\"", c6_ui) && grepl("class=\"[^\"]*chart-call[^\"]*\"[^>]* id=\"explore-write_headlines\"", c6_ui) &&
         grepl("addCustomMessageHandler('chart-busy'", c6_ui, fixed = TRUE) && grepl("disabled = !!on", c6_ui, fixed = TRUE))
-check("6-C 29: the page is the shared shell's navbar with the banner above it, the logo and title and the Source code link in the bar (one theme, no dark-mode switch), and three pages: Start here, Charts, Methodology",
-      c6_nav_at > 0 && regexpr("TEST BANNER", c6_page, fixed = TRUE)[1] < c6_nav_at && grepl("navbar", c6_page, fixed = TRUE) &&
+check("6-C 29: the page is the shared shell's navbar with no classification banner, the logo and title and the Source code link in the bar (one theme, no dark-mode switch), and three pages: Start here, Charts, Methodology",
+      c6_nav_at > 0 && !grepl("TEST BANNER", c6_page, fixed = TRUE) && !grepl("app-banner", c6_page, fixed = TRUE) && grepl("navbar", c6_page, fixed = TRUE) &&
         identical(CHART_TABS, c("Start here", "Charts", "Methodology")) && identical(APP_TAB, CHART_TABS[2]) &&
         all(purrr::map_lgl(CHART_TABS, function(p) grepl(paste0("data-value=\"", p, "\""), c6_page, fixed = TRUE))) &&
         !grepl("data-value=\"Codebook\"", c6_page, fixed = TRUE) && !grepl("data-value=\"Report\"", c6_page, fixed = TRUE) &&

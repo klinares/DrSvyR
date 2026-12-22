@@ -18,9 +18,6 @@
 
 # ---- 1. settings an administrator may change -------------------------------
 
-# The marking shown above every screen and written into every report.
-APP_CLASSIFICATION <- "UNCLASSIFIED"
-
 # The office logo, a file in www/logo/, and an optional office name beside it.
 APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
@@ -54,10 +51,6 @@ purrr::walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), functio
   tryCatch(sys.source(f, envir = globalenv()),
            error = function(e) stop("Failed loading ", f, ": ", conditionMessage(e), call. = FALSE)))
 
-# R/ is in the global environment and this file is not, so what R/ reads from
-#   here is put there.
-assign("APP_CLASSIFICATION", APP_CLASSIFICATION, envir = globalenv())
-
 local({
   p = fields_problems(APP_FIELDS)
   if (length(p)) stop("APP_FIELDS is not right: ", paste(p, collapse = "; "), call. = FALSE)
@@ -78,7 +71,7 @@ new_state <- function() reactiveValues(fields = fields_init(APP_FIELDS), log = l
 
 ui <- app_shell(
   name = APP_NAME, tagline = APP_TAGLINE,
-  classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
+  logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL, tool = APP_TOOL,
   chat = mod_chat_ui("chat"),
   pages = list(

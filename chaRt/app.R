@@ -12,7 +12,8 @@
 
 # ---- 1. settings an administrator may change -------------------------------
 
-# The marking shown above every screen.
+# The default classification marking in the export dialog (R/ui.R, Phase 10). No banner is drawn on the screen
+#   or in the report.
 APP_CLASSIFICATION <- "UNCLASSIFIED"
 
 # The office logo, a file in www/logo/ (a dashed box until it is there), and an optional name.
@@ -241,7 +242,7 @@ new_state <- function() reactiveValues(fields = fields_init(APP_FIELDS), log = l
 ui <- app_shell(
   name = "chaRt",
   tagline = "Publishable charts from a data file, drawn to written visualization rules.",
-  classification = APP_CLASSIFICATION, logo = APP_LOGO, office = APP_OFFICE,
+  logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL, tool = APP_TOOL,
   chat = mod_chat_ui("chat"),
   pages = list(

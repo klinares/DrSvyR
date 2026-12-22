@@ -39,7 +39,6 @@ that is only copied from, and never checked against, does not hold.
 | Order | The template first, then svysegment as the pilot, then QuestionR, SurvAI_Expert, and chaRt last |
 | Model | Claude Sonnet 5.5 is the only model |
 | Phone interviewer assignment | Will not be known; wording stays cautious |
-| Classification | Set at work through `APP_CLASSIFICATION` |
 
 ## 3. What this replaces, and what it does not
 
@@ -78,7 +77,7 @@ Three, in this order, built by `app_shell()`:
    a canvas) as the tool needs.
 3. **Methodology**: the same structure and styling in every tool (section 4.8).
 
-Around all three, the same in every tool: the classification banner, the bar, the theme, and
+Around all three, the same in every tool: the bar, the theme, and
 the chat docked on the right.
 
 ### 4.2 Start here
@@ -172,8 +171,7 @@ reflex files for its subject.
 ### 4.7 The decision log and the report
 
 Every value set is logged: field, value, who proposed it (chat or analyst), whether and when
-the analyst confirmed it. The shared `report_html()` writes one HTML file: the classification
-above and below, what the tool computed in the order the tool declares, the decision log, and the limits from the
+the analyst confirmed it. The shared `report_html()` writes one HTML file: what the tool computed in the order the tool declares, the decision log, and the limits from the
 Methodology page. The report is the only download.
 
 ### 4.8 Methodology

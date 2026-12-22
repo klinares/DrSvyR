@@ -425,7 +425,7 @@ build_report_html <- function(state, summary_text = NULL,
   path = wise_path("output", "report.html")
   # The limits are Methodology's paragraphs, whose source line breaks the
   #   report's p{white-space:pre-line} would show; .limits reflows them.
-  report_html(path, classification, "Segments in the population, and how they differ", sections,
+  report_html(path, "Segments in the population, and how they differ", sections,
               state$log, htmltools::tags$div(class = "limits", METHOD_LIMITS))
   path
 }

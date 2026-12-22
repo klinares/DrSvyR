@@ -82,7 +82,7 @@ Anthropic's API, for the reviewer, the writer and the chat. One model drafts and
 profiles (`APP_PROFILES`, `APP_DEFAULT_PROFILE`), the environment variable `QUESTIONR_PROFILE` and
 the setting for a second drafting model are gone.
 
-In `app.R`, section 1: the classification banner, the logo, the size limits, and `APP_CALLS`,
+In `app.R`, section 1: the logo, the size limits, and `APP_CALLS`,
 two settings only the reviewer's and writer's calls read: `reasoning_effort` and
 `max_tokens_name` (`"max_tokens"` for an endpoint that wants the older name for the reply limit).
 The chat does not read `max_tokens_name`.
@@ -102,7 +102,7 @@ calls, a Write run 2, each chat answer 1, and a failed reply is tried up to 3 ti
 2. The endpoint is `APP_LLM` in `R/llm.R`, a shared file: change it in `template/` and copy it to
    every tool (`template/README.md`). An endpoint that wants the older name for the reply limit
    takes `max_tokens_name = "max_tokens"` in `APP_CALLS`, in `app.R`.
-3. Set `APP_LOGO`, `APP_OFFICE` and `APP_CLASSIFICATION` in `app.R`.
+3. Set `APP_LOGO` and `APP_OFFICE` in `app.R`.
 4. Start the app, paste the key and press **Use this key and check it**.
 5. Rehearse: one short review and one Write questions run, paste each into Word, and download
    the report.

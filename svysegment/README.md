@@ -111,7 +111,7 @@ when the tab closes.
 
 At the top of `app.R`:
 
-- `APP_CLASSIFICATION`: the marking on every screen and in the report.
+- `APP_CLASSIFICATION`: the default answer to the chat's "Report classification" question. No banner is drawn on the screen or in the report.
 - `APP_MAX_UPLOAD_MB`: the largest survey file accepted.
 - `APP_LOGO`, `APP_OFFICE`: the logo file in `www/logo/`, and an optional office
   name beside it.
