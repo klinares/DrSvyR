@@ -1,0 +1,42 @@
+theme_id,parent_id,label,definition
+total_survey_error,,Total survey error,"All the ways a survey estimate can differ from the truth, on the representation side and the measurement side; the root of the theme tree."
+sample_design,total_survey_error,Applied sample design,"Frames, selection methods, nonprobability samples, sample size and cost."
+coverage_frames,sample_design,Coverage and frames,Sampling frames and how well they match the target population.
+selection_methods,sample_design,Selection methods,"How units are drawn: simple random, systematic, stratified, cluster, multistage, PPS, two-phase, area, rare-population and panel designs."
+nonprobability,sample_design,Nonprobability samples,"Samples without known selection probabilities, and inference from them."
+size_and_cost,sample_design,"Sample size, allocation and cost","How many units, how to divide them, the design effect, intraclass correlation and what the survey costs."
+survey_statistics,total_survey_error,Survey statistics,"Estimators, variance, weighting, missing data, models and their foundations."
+estimators_intervals,survey_statistics,Estimators and intervals,"Point and interval estimates of means, totals, proportions, ratios, quantiles, domains and small areas."
+variance_estimation,survey_statistics,Variance estimation,"The precision of estimates under the design: linearization, replication, finite population correction and degrees of freedom."
+weighting_calibration,survey_statistics,Weighting and calibration,"Base weights, nonresponse adjustment, poststratification, raking, calibration and trimming."
+missing_data,survey_statistics,Missing data and imputation,"Item nonresponse, missingness mechanisms, single and multiple imputation."
+survey_modelling,survey_statistics,Survey modelling,"Regression, generalized linear, multilevel, survival, categorical and Bayesian models, including survey-weighted fits."
+statistical_foundations,survey_statistics,Statistical foundations,"Probability, inference basics and hypothesis testing."
+response_fieldwork,total_survey_error,Response and fieldwork,"Response rates, nonresponse bias, adaptive design, paradata, incentives and recruitment."
+framework_quality,total_survey_error,Framework and data quality,"The total survey error framework, mean squared error and dimensions of data quality."
+social_measurement,total_survey_error,Social-science measurement,"Modes, questionnaires, measurement quality, ethics and experiments."
+modes_interviewers,social_measurement,Modes and interviewers,"Data collection modes, mixed-mode designs and interviewer effects."
+questionnaire_response,social_measurement,Questionnaire and response process,"Question wording, response scales, how people answer, and pretesting."
+measurement_quality,social_measurement,Measurement quality and models,"Reliability, validity, measurement error models and latent variable models."
+ethics_experiments,social_measurement,Study design and ethics,Research ethics and randomized or survey experiments.
+data_science,total_survey_error,Data science and survey machine learning,"Data engineering, machine-learning methods, causal inference and visualisation."
+data_engineering,data_science,Data sources and engineering,"Collecting, coding, cleaning, storing and programming with data."
+ml_methods,data_science,Machine learning methods,"Predictive and unsupervised methods, their evaluation, interpretation and fairness."
+causal_inference,data_science,Causal inference,"Estimating causal effects: potential outcomes, matching and causal diagrams."
+visualisation,data_science,Data visualisation,Graphs and visual display of data.
+newer_frameworks,total_survey_error,Newer frameworks,"Linked, administrative and found data, and disclosure protection."
+record_linkage,newer_frameworks,Record linkage,"Matching records across sources, consent to link and linkage error."
+administrative_data,newer_frameworks,Administrative data,Records of government and organisations used for statistics or research.
+found_data,newer_frameworks,Found and big data,"Data not designed for research: digital traces, sensors and social media."
+privacy_disclosure,newer_frameworks,Privacy and disclosure,"Confidentiality, disclosure risk and limitation, and data protection."
+coverage_error,total_survey_error,Coverage error,Error source: the sampling frame differs from the target population.
+sampling_error,total_survey_error,Sampling error,Error source: measuring a sample instead of the whole frame population.
+nonresponse_error,total_survey_error,Nonresponse error,Error source: sampled units or items are missing and differ from those observed.
+adjustment_error,total_survey_error,Adjustment error,"Error source: poorly chosen weighting adjustments, extreme weights or wrong population controls."
+specification_error,total_survey_error,Specification error,Error source: the question measures a different construct from the one the analysis needs.
+measurement_error,total_survey_error,Measurement error,Error source: the reported value deviates from the true value.
+processing_error,total_survey_error,Processing error,"Error source: introduced by coding, editing, data entry, cleaning or matching."
+analytic_error,total_survey_error,Analytic error,"Error source: the analysis ignores the design or weights, or reports misleadingly."
+selection_error,total_survey_error,Selection error in found data,Error source: who appears in a found data source was not selected by design.
+linkage_error,total_survey_error,Linkage error in found data,"Error source: units unmatched, mismatched or wrongly merged when data are linked."
+algorithmic_error,total_survey_error,Algorithmic error in found data,Error source: the platform or algorithm that produces the data alters what is recorded.

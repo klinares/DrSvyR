@@ -1,0 +1,172 @@
+# The knowledge store
+
+The survey methodology library that the DrSvyR tools read: passages from course materials, books and
+added readings, with keyword and vector search, parent sections and a theme tree. It is migrated from
+`SurvAI_Expert` with the same documents, passage ids and search code, and extended. This folder is not
+an app.
+
+## Rebuild
+
+From inside `store/`. No model is called and no key is read. `SurvAI_Expert/` is only read.
+
+```
+Rscript --no-init-file build/migrate.R   # sources into markdown/ and catalog/
+Rscript --no-init-file build/build.R     # export/base/, vectors copied from SurvAI_Expert's export
+Rscript --no-init-file build/extend.R    # export/full/: themes, sections, doc_type
+Rscript --no-init-file tests/run_all.R   # every test, then the numbers below
+```
+
+`build.R` needs `SurvAI_Expert/data/store/mem/full` for the vectors. Without it, or when any id or
+embedded text differs, the export is made without vectors (keyword search only).
+After a change that should move the numbers, `Rscript --no-init-file tests/eval_sections.R` rewrites
+`tests/eval_sections.csv` and the numbers block below.
+
+## Folders
+
+| Folder | Holds | In git |
+|---|---|---|
+| `markdown/`, `catalog/` | the sources | no, until Kevin decides |
+| `themes/` | theme tree, aliases, the map from design facts to themes and search phrases | yes |
+| `build/` | migrate, build, extend | yes |
+| `R/` | search, support score, retrieval log (functions only) | yes |
+| `export/base/`, `export/full/` | what `build/` writes; tools read `full` | no |
+| `tests/` | tests, gold questions, evaluation | yes |
+
+## How a tool reads it
+
+From inside `store/`:
+
+```r
+library(dplyr); library(purrr); library(stringr); library(tibble)
+walk(file.path("R", c("retrieve.R", "memory.R", "embed.R", "design_facts.R", "support.R",
+                      "search_log.R", "library_search.R")), source)
+store <- memory_store("export/full")
+found <- library_search(store, "Do I need the finite population correction?",
+                        facts = list(fpc = "yes"), k = 6L, log_dir = "logs")
+citation(found[1, ])
+```
+
+A tool elsewhere passes its own path to `memory_store()` and, when it gives facts,
+`design_map = read_design_facts("<store>/themes/design_facts.csv")`.
+
+- Each row is a section (`unit = "passage"` for passages) with its text, score and `support`.
+- Where `show_text` is FALSE (books and textbooks), the text is for the agent. A user sees only the
+  reference, from `citation()`.
+- `library_search()` uses the tags and phrases of the design facts by default
+  (`use = c("tags", "phrases")`). That default was set in the design, not chosen from the evaluation.
+  `use = character()` searches with the question alone.
+- The log holds the question, ids and scores, never passage text. Pass `clean` if a question could
+  hold data.
+
+## Measured
+
+Keyword search only, scored by R.
+
+- **Variants.** `tags` adds the theme tags of the design facts, `phrases` adds their search phrases,
+  `both` adds both. Part A is formula questions, labelled by R; part B is written questions.
+- **Comparison.** Only part B questions with at least one design fact. Better and worse count questions
+  whose first right section ranks higher or lower than with the question alone; p is the two-sided exact
+  sign test. A comparison this small cannot detect a moderate gain, so no variant is switched on by
+  default because of it. With fewer than six discordant pairs the test cannot reach p < 0.05 at all.
+- **Splits.** Nothing was chosen on 'test'.
+- **AUC interval.** 95% percentile bootstrap over questions, resampled within the answerable and the
+  unanswerable group, 2000 draws, fixed seed. Part B alone is the fairer figure: part A questions were
+  written from the documents that answer them.
+- **Support score.** The idf share of the question's words found in the best single passage. It counts
+  words; it cannot tell that a passage answers the question.
+
+What the table below says today, plainly: written questions (part B) reach a right section far less
+often than formula questions (part A), and on part B the support score separates answerable from
+unanswerable questions no better than chance can explain (the AUC interval includes 0.5). Do not gate
+an answer on it.
+
+<!-- numbers:start (written by tests/eval_sections.R; do not edit by hand) -->
+
+Store: 473 documents, 10214 passages, 3967 sections, 41 themes.
+
+**Right document found** (keyword search, `tests/gold.csv`):
+
+| questions | store | n | hit@1 | hit@5 | hit@10 | MRR |
+|---|---|---|---|---|---|---|
+| all | baseline | 103 | 0.6019 | 0.8155 | 0.932 | 0.7097 |
+| all | export/full | 103 | 0.6019 | 0.8155 | 0.932 | 0.7097 |
+| code | baseline | 27 | 0.6296 | 0.8519 | 0.9259 | 0.7311 |
+| code | export/full | 27 | 0.6296 | 0.8519 | 0.9259 | 0.7311 |
+| concept | baseline | 41 | 0.6341 | 0.8537 | 0.9512 | 0.7513 |
+| concept | export/full | 41 | 0.6341 | 0.8537 | 0.9512 | 0.7513 |
+| equation | baseline | 35 | 0.5429 | 0.7429 | 0.9143 | 0.6444 |
+| equation | export/full | 35 | 0.5429 | 0.7429 | 0.9143 | 0.6444 |
+
+**Right section found** (`tests/gold_sections.csv`; better, worse and p are against the question alone):
+
+| questions | split | variant | n | n with a fact | hit@1 | hit@3 | hit@6 | MRR@6 | better | worse | sign test p |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | tune | question_only | 15 | 0 | 0.5333 | 0.6667 | 0.6667 | 0.6 | - | - | - |
+| A | test | question_only | 16 | 0 | 0.5 | 0.6875 | 0.6875 | 0.5729 | - | - | - |
+| A | all | question_only | 31 | 0 | 0.5161 | 0.6774 | 0.6774 | 0.586 | - | - | - |
+| B | tune | question_only | 18 | 14 | 0.1111 | 0.1111 | 0.1667 | 0.125 | - | - | - |
+| B | test | question_only | 18 | 15 | 0 | 0.1111 | 0.1667 | 0.0463 | - | - | - |
+| B | all | question_only | 36 | 29 | 0.0556 | 0.1111 | 0.1667 | 0.0856 | - | - | - |
+| B with a fact | tune | question_only | 14 | 14 | 0.1429 | 0.1429 | 0.2143 | 0.1607 | - | - | - |
+| B with a fact | test | question_only | 15 | 15 | 0 | 0.1333 | 0.2 | 0.0556 | - | - | - |
+| B with a fact | all | question_only | 29 | 29 | 0.069 | 0.1379 | 0.2069 | 0.1063 | - | - | - |
+| B with a fact | tune | tags | 14 | 14 | 0.0714 | 0.1429 | 0.2857 | 0.1429 | 1 | 1 | 1 |
+| B with a fact | test | tags | 15 | 15 | 0 | 0.0667 | 0.2 | 0.05 | 0 | 1 | 1 |
+| B with a fact | all | tags | 29 | 29 | 0.0345 | 0.1034 | 0.2414 | 0.0948 | 1 | 2 | 1 |
+| B with a fact | tune | phrases | 14 | 14 | 0 | 0.2143 | 0.2857 | 0.125 | 1 | 2 | 1 |
+| B with a fact | test | phrases | 15 | 15 | 0 | 0.1333 | 0.2 | 0.0556 | 0 | 0 | - |
+| B with a fact | all | phrases | 29 | 29 | 0 | 0.1724 | 0.2414 | 0.0891 | 1 | 2 | 1 |
+| B with a fact | tune | both | 14 | 14 | 0.0714 | 0.1429 | 0.2143 | 0.125 | 1 | 3 | 0.625 |
+| B with a fact | test | both | 15 | 15 | 0 | 0.1333 | 0.1333 | 0.0444 | 0 | 1 | 1 |
+| B with a fact | all | both | 29 | 29 | 0.0345 | 0.1379 | 0.1724 | 0.0833 | 1 | 4 | 0.375 |
+
+**Support score**, distribution:
+
+| part | split | questions | n | min | q1 | median | q3 | max |
+|---|---|---|---|---|---|---|---|---|
+| A | tune | answerable | 15 | 0.5707 | 0.8447 | 0.9164 | 1 | 1 |
+| A | test | answerable | 16 | 0.654 | 0.8188 | 0.8646 | 1 | 1 |
+| A | all | answerable | 31 | 0.5707 | 0.8328 | 0.9089 | 1 | 1 |
+| B | tune | answerable | 18 | 0.3041 | 0.423 | 0.4811 | 0.58 | 1 |
+| B | test | answerable | 18 | 0.2473 | 0.3615 | 0.465 | 0.56 | 0.796 |
+| B | all | answerable | 36 | 0.2473 | 0.4044 | 0.4691 | 0.5738 | 1 |
+| B | tune | unanswerable | 10 | 0.3379 | 0.3691 | 0.4303 | 0.477 | 0.6427 |
+| B | test | unanswerable | 10 | 0.3305 | 0.3843 | 0.425 | 0.5231 | 0.6646 |
+| B | all | unanswerable | 20 | 0.3305 | 0.3693 | 0.425 | 0.4955 | 0.6646 |
+
+AUC, answerable against the unanswerable questions of part B:
+
+| answerable from | split | n answerable | n unanswerable | AUC | 95% low | 95% high |
+|---|---|---|---|---|---|---|
+| B | tune | 18 | 10 | 0.65 | 0.4332 | 0.8501 |
+| B | test | 18 | 10 | 0.5222 | 0.3111 | 0.7278 |
+| B | all | 36 | 20 | 0.5875 | 0.4375 | 0.7361 |
+| A+B | tune | 33 | 10 | 0.8061 | 0.6545 | 0.9243 |
+| A+B | test | 34 | 10 | 0.7441 | 0.5941 | 0.8794 |
+| A+B | all | 67 | 20 | 0.7754 | 0.6746 | 0.8634 |
+
+Threshold, chosen on part B 'tune', **provisional**:
+
+| split | threshold | n answerable | answerable at or above | n unanswerable | unanswerable below |
+|---|---|---|---|---|---|
+| tune | 0.4851 | 18 | 0.5 | 10 | 0.8 |
+| test | 0.4851 | 18 | 0.4444 | 10 | 0.7 |
+
+<!-- numbers:end -->
+
+## Not known
+
+- **The labels.** Part B of `gold_sections.csv` was drafted by a model and not checked by Kevin. Its
+  candidate passages were found mostly with the same keyword search that is scored here, so a right
+  section that search misses is more likely to be unlabelled. The figures may flatter it, and may
+  understate a variant that finds other sections.
+- **The document questions** were written from the documents, and the search's field weights were tuned
+  on half of them.
+- **The theme map** from design facts to tags and phrases is a judgement. The passages' tags it rests on
+  were made by a model and not audited.
+- **Vectors** work only with the embedding model that made them (`model` in `export/full/meta.rds`).
+  Vector search and the model that reorders results (rerank) were not run here; a rerank at work is
+  untested.
+- **New documents** added to `SurvAI_Expert` do not reach the store by themselves. The rebuild above
+  would copy them, and the tests that expect the present counts would then fail until updated.
+- **Work server.** Nothing was tried on Posit Connect.
