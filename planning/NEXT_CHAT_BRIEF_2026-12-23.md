@@ -38,7 +38,8 @@ Frank limits of this choice, told to Kevin and accepted by his decision:
 | `a0a6c54` | `Surv_estimatoR/`: first slice, a mean and a proportion under the declared design |
 | `625bcae` | `planning/MAP.md` (draft, not yet approved by Kevin), `planning/checks_2026-12-23/api_notes.md` (verified `commons`, `ellmer`, `btw` calls), the first faculty close |
 | `0e611e2` | Estimator fixes: the event of a proportion is honoured and named, the few-clusters caution, the new store is read |
-| uncommitted at the time of writing | `SurvAI_Expert/`: new expert voice, source text cleaned of course names before it reaches the model, home profiles moved to the Claude API. Check `git status` and `git log`; the build chat commits it once its review passes |
+| `d7bccd3` | `SurvAI_Expert/`: new expert voice, source text cleaned of course names before it reaches the model, home profiles moved to the Claude API (reviewed, smoke test passes, never run live) |
+| `788ae95` | `embed.R` copied again into `store/R` and `Surv_estimatoR/R` after it changed in SurvAI_Expert, so the md5 guards hold |
 
 `origin/main` is level with local `main` at `07c3490` (pushed 22 December at 23:22, by the local git record). `harness-build` has no upstream. Ask before pushing.
 
@@ -65,7 +66,11 @@ Read first: `CLAUDE.md`, `planning/MAP.md`, `planning/checks_2026-12-23/faculty_
 ### SurvAI_Expert (as changed on 23 December)
 - Greeting and prompts speak as an expert methodologist; course paths, course codes and assignment names are stripped from the source text before it is sent to the model (pattern-based, so other names can slip through).
 - `SHOW_SOURCES` is FALSE. If it is turned on, source windows show stored text unfiltered, including course names. Do not turn it on at work without cleaning the store text.
-- Home profile `test` is Haiku 5.5 and `sonnet` is Sonnet 5.6, on the Claude API. Query embeddings need a separate `OPENROUTER_API_KEY` (an OpenAI embedding model, not a Claude model); without it the search runs on keywords.
+- Home profile `test` (the default) is Haiku 5.5 and `sonnet` is Sonnet 5.6, on the Claude API with `ANTHROPIC_API_KEY`. `R/pipeline.R` refuses any Claude id on an OpenRouter address. Query embeddings need a separate `SURVAI_EMBED_API_KEY` (an OpenRouter key used only for the OpenAI embedding model the vectors were made with); without it the search runs on keywords. Keywords with re-ranking, which these profiles now run, was never measured.
+- **Before rebuilding the store with `SurvAI_Expert/build/store.R` at home, set `SURVAI_EMBED_API_KEY`**, or the new store is likely to come out without its vectors.
+- `tests/models.R` and `tests/eval.R` still hold OpenRouter-style Claude ids and are only annotated; repoint them before any paid comparison.
+- The changed `embed.R` calls `role_key()`, which is defined in SurvAI_Expert's `R/pipeline.R` only. The copies in `store/` and `Surv_estimatoR/` never reach that line (they search with no key), but the combined tool must carry one definition.
+- Kevin's small live check (3 calls on Haiku 5.5, well under a cent by the worker's estimate), from PowerShell with `ANTHROPIC_API_KEY` set: `Set-Location D:\repos\DrSvyR\SurvAI_Expert; $env:SURVAI_PROFILE='test'; & "C:\Program Files\R\R-4.6.1\bin\Rscript.exe" --no-init-file build/ask.R ask "What is the design effect from unequal weighting?"`. It settles whether the compatibility route accepts the requests, whether the key needs a workspace header, and whether the token limits leave room for the model's thinking.
 - Unverified by a live call: that the pipeline's OpenAI-style requests are accepted by the Claude API's compatibility endpoint. Anthropic describes that endpoint as a testing layer. The estimator already calls Claude through `ellmer::chat_anthropic`, which is the native route.
 
 ## What the merge has to solve (checked on 23 December)
