@@ -30,15 +30,28 @@ options(shiny.maxRequestSize = APP_MAX_UPLOAD_MB * 1024^2, bitmapType = "cairo")
 
 # The models per profile. A profile names its format ("anthropic" or "openai"), its base_url (ending
 #   before /messages or /chat/completions), the environment variable that holds its key (key_env; in
-#   the app the key pasted on Start here is used instead) and three roles: interviewer (fills the
-#   fields), postdoc (proposes the design) and faculty (reviews it). Each role has an id, what the
-#   endpoint names the model.
-# home: Claude Haiku 5.5, with Sonnet 5.6 to review. home_sonnet: Sonnet 5.6 for all three, for when
-#   Haiku is not enough. work: fill in the angle brackets, and put the key in .Renviron as
-#   SURVAI_WORK_API_KEY. A Claude model is never called through OpenRouter (R/profiles.R refuses it).
-# For Ask: worker, adviser, manager and embed are further entries. Any role may add effort, json,
-#   price, dimensions, batch and max_chars, and may have its own format, base_url or key_env; embed
-#   will need its own base_url and key_env.
+#   the app the key pasted on Start here is used instead) and its roles. EstimatoR's: interviewer
+#   (fills the fields), postdoc (proposes the design) and faculty (reviews it). ExpeRt's: worker (plans
+#   the search, re-ranks, labels), adviser (answers, reads reports), manager (the search loop of
+#   RETRIEVAL_MODE "agent") and embed (turns a text into numbers so passages are found by meaning; its
+#   /embeddings route is called with httr2). Each role has an id, what the endpoint names the model.
+# worker, adviser and manager also have:
+#   effort    reasoning effort per kind of call; NULL sends no such argument
+#   json      "prompt" (the JSON is asked for in words, checked in R and asked for once more if it is
+#             not valid) or "response_format" (held to a schema by an OpenAI-style endpoint)
+#   price     USD per million tokens (input, output), for the cost lines; NA when unknown
+# embed: dimensions (of the vectors to ask for; NA takes the model's own), batch (texts per call),
+#   max_chars (longer texts are cut), price (USD per million tokens); it may have its own base_url and
+#   key_env, and without a key_env it takes the pasted key.
+# home: Claude Haiku 5.5, with Sonnet 5.6 to review the design. home_sonnet: Sonnet 5.6 everywhere, for
+#   when Haiku is not enough. The Claude API has no embedding model: the library's vectors were made
+#   with openai/text-embedding-3-large on OpenRouter, and nothing is sent there unless
+#   SURVAI_EMBED_API_KEY (an OpenRouter key, under a name of its own) is set; without it the library is
+#   searched by words.
+# work: fill in the angle brackets, and put the key in .Renviron as SURVAI_WORK_API_KEY. Its chat models
+#   start with the settings every endpoint accepts (json "prompt", effort NULL). A Claude model is never
+#   called through OpenRouter (R/profiles.R refuses it). Any role may have its own format, base_url or
+#   key_env. A profile may name its own search mode, retrieval, in place of RETRIEVAL_MODE.
 # SURVAI_PROFILE is home, home_sonnet or work. Unset, it is work once work's base_url is filled in,
 #   else home.
 MODEL_PROFILES <- list(
@@ -46,17 +59,31 @@ MODEL_PROFILES <- list(
     format = "anthropic", base_url = "https://api.anthropic.com/v1", key_env = "ANTHROPIC_API_KEY",
     interviewer = list(id = "claude-haiku-5-5"),
     postdoc = list(id = "claude-haiku-5-5"),
-    faculty = list(id = "claude-sonnet-5-6")),
+    faculty = list(id = "claude-sonnet-5-6"),
+    worker = list(id = "claude-haiku-5-5", effort = NULL, json = "prompt", price = c(input = 0.1, output = 0.5)),
+    adviser = list(id = "claude-haiku-5-5", effort = NULL, json = "prompt", price = c(input = 0.1, output = 0.5)),
+    manager = list(id = "claude-haiku-5-5", effort = NULL, json = "prompt", price = c(input = 0.1, output = 0.5)),
+    embed = list(id = "openai/text-embedding-3-large", base_url = "https://openrouter.ai/api/v1", key_env = "SURVAI_EMBED_API_KEY",
+                 dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
   home_sonnet = list(
     format = "anthropic", base_url = "https://api.anthropic.com/v1", key_env = "ANTHROPIC_API_KEY",
     interviewer = list(id = "claude-sonnet-5-6"),
     postdoc = list(id = "claude-sonnet-5-6"),
-    faculty = list(id = "claude-sonnet-5-6")),
+    faculty = list(id = "claude-sonnet-5-6"),
+    worker = list(id = "claude-sonnet-5-6", effort = NULL, json = "prompt", price = c(input = 2, output = 10)),
+    adviser = list(id = "claude-sonnet-5-6", effort = NULL, json = "prompt", price = c(input = 2, output = 10)),
+    manager = list(id = "claude-sonnet-5-6", effort = NULL, json = "prompt", price = c(input = 2, output = 10)),
+    embed = list(id = "openai/text-embedding-3-large", base_url = "https://openrouter.ai/api/v1", key_env = "SURVAI_EMBED_API_KEY",
+                 dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
   work = list(
-    format = "<anthropic or openai>", base_url = "<work base address>", key_env = "SURVAI_WORK_API_KEY",
+    format = "<anthropic or openai>", base_url = "<work base address>", key_env = "SURVAI_WORK_API_KEY", retrieval = "agent",
     interviewer = list(id = "<model id>"),
     postdoc = list(id = "<model id>"),
-    faculty = list(id = "<model id>")))
+    faculty = list(id = "<model id>"),
+    worker = list(id = "<model id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
+    adviser = list(id = "<model id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
+    manager = list(id = "<model id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
+    embed = list(id = "<embedding model id>", dimensions = NA_integer_, batch = 64L, max_chars = 24000L, price = NA_real_)))
 
 MODEL_PROFILE <- local({
   p = tolower(trimws(Sys.getenv("SURVAI_PROFILE")))
@@ -65,6 +92,27 @@ MODEL_PROFILE <- local({
 if (!MODEL_PROFILE %in% names(MODEL_PROFILES))
   stop("SURVAI_PROFILE is '", MODEL_PROFILE, "', which is not a profile. Set it to one of ",
        paste(names(MODEL_PROFILES), collapse = ", "), ", or leave it unset.", call. = FALSE)
+
+# ExpeRt's search. "hybrid": by words and by meaning (needs the library's vectors and the embed role;
+#   falls back to words on its own). "keyword": words only. "agent": the manager model decides the
+#   searches one at a time (R/agent.R, the limits below), each a hybrid search. A profile's retrieval
+#   replaces the default. EstimatoR's searches are always by words.
+RETRIEVAL_MODE <- "hybrid"
+RETRIEVAL_MODE <- MODEL_PROFILES[[MODEL_PROFILE]]$retrieval %||% RETRIEVAL_MODE
+# TRUE: one call to the worker puts the best passages first.
+RERANK <- TRUE
+# Agent mode stops at the first of these.
+AGENT_MAX_SEARCHES <- 4L
+AGENT_MAX_SECONDS <- 120
+AGENT_MAX_USD <- 0.10        # known cost of the manager and the searches
+AGENT_MAX_TOKENS <- 60000    # the manager's own tokens; limits cost where a price is NA
+EMBED_PER_MINUTE <- 600      # embedding calls a minute
+SHOW_SOURCES <- FALSE        # whether answers show their citations; they are checked either way
+# Model calls a session may make in CALLS_WINDOW_HOURS, and all sessions in a day (UTC); NA is no limit.
+CALLS_PER_WINDOW <- NA_integer_
+CALLS_WINDOW_HOURS <- 4
+CALLS_PER_DAY <- NA_integer_
+PIPELINE_DIR <- "www/pipeline"    # what ExpeRt's models are told
 
 
 # ---- 2. packages ------------------------------------------------------------
@@ -79,8 +127,9 @@ library(stringr)
 library(tibble)
 
 # Called as pkg::fn() in R/. A missing one stops the app here, by name.
-APP_PACKAGES <- c("btw", "commons", "digest", "ellmer", "frontmatter", "ggplot2", "haven", "htmltools",
-                  "httr2", "jsonlite", "pdftools", "readr", "rlang", "S7", "shinychat", "survey", "tidyr", "yaml")
+APP_PACKAGES <- c("btw", "commonmark", "commons", "digest", "ellmer", "frontmatter", "ggplot2", "haven",
+                  "htmltools", "httr2", "jsonlite", "katex", "pdftools", "readr", "rlang", "S7", "shinychat",
+                  "survey", "tidyr", "xml2", "yaml")
 
 local({
   missing = purrr::discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
@@ -91,9 +140,14 @@ local({
 
 # ---- 3. the code in R/ ------------------------------------------------------
 
-# The copied search code reads these three from the global environment.
-list2env(list(MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE, RETRIEVAL_MODE = "keyword",
-              RERANK = FALSE, STORE_VERSION = STORE_VERSION), envir = globalenv())
+# The settings R/ reads are in the global environment, where R/ lives.
+list2env(list(MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE, STORE_VERSION = STORE_VERSION,
+              RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK, AGENT_MAX_SEARCHES = AGENT_MAX_SEARCHES,
+              AGENT_MAX_SECONDS = AGENT_MAX_SECONDS, AGENT_MAX_USD = AGENT_MAX_USD,
+              AGENT_MAX_TOKENS = AGENT_MAX_TOKENS, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
+              SHOW_SOURCES = SHOW_SOURCES, CALLS_PER_WINDOW = CALLS_PER_WINDOW,
+              CALLS_WINDOW_HOURS = CALLS_WINDOW_HOURS, CALLS_PER_DAY = CALLS_PER_DAY,
+              PIPELINE_DIR = PIPELINE_DIR), envir = globalenv())
 
 # The roles' skills, and no user or project skill folder.
 options(btw.skills.paths = normalizePath(file.path("www", "skills"), winslash = "/", mustWork = FALSE))

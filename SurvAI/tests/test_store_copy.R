@@ -119,13 +119,14 @@ store <- store_open()
 ok("store_open() twice reads the folder once and keeps one entry",
    identical(store, store_open()) && identical(store, store_open("data/store")) && reads == 1L &&
      length(ls(STORE_CACHE)) == 1)
-ok("with no embed role the vectors are not wanted",
-   is.null(MODEL_PROFILES[[MODEL_PROFILE]]$embed) && !vectors_wanted() &&
+Sys.unsetenv("SURVAI_EMBED_API_KEY")
+ok("with no embedding key the vectors are not wanted",
+   identical(MODEL_PROFILES[[MODEL_PROFILE]]$embed$key_env, "SURVAI_EMBED_API_KEY") && !vectors_wanted() &&
      !vectors_wanted(mode = "hybrid"))
 ok("and the store holds none", is.null(store$vec) && is.null(mem_vectors_meta(store)))
 ok("it is still searched by words", nrow(store_search(store, "finite population correction")) > 0)
 
-# A made-up embed role, as Ask's will be, and a dummy key: nothing is sent.
+# A made-up embed role and a dummy key: nothing is sent.
 MODEL_PROFILES$with_embed <- utils::modifyList(MODEL_PROFILES$home, list(embed = list(
   id = "openai/text-embedding-3-large", base_url = "https://openrouter.ai/api/v1",
   key_env = "SURVAI_EMBED_API_KEY", dimensions = 1536L)))

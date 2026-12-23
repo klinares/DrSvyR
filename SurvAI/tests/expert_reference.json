@@ -1,0 +1,220 @@
+{
+  "lookup": {
+    "plan_request": {
+      "system": "c10b35d3691f00994f4a983f76b23b7c",
+      "user": "d37bc333f3f736cfb9b848b028911550"
+    },
+    "gathered": {
+      "sources": {
+        "n": 20,
+        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "6b338fa7dc4fbe0d9f1323ed544d3c46", "3db08ac35cb588fbd415ca9a73e5772d", "97df9aa610b6be25b0b54cad2aec2870", "643b1d068e4d76b58a80b4ac2baa90bb", "d18673cf430c2c03e1c3593899d5b6e1", "66adce850cfbbc8e2f3180168d0b3b9d"]
+      },
+      "formulas": {
+        "n": 6,
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "f021717c940731d5609247ee9a603dc7", "bc1ae05d33a603567833fb1656121889", "9c56736eb8df2761e704f6b35e1ac51d", "4b9e6f3ec9cd0694ab14133ac450717b"]
+      },
+      "code": {
+        "n": 4,
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "eef665cb95015bac6aa17c7ddda3d756", "9f28a0b079fd009f64d65c2a156d2cad", "acb4cf95ea96cc2e21d81f783c100786"]
+      },
+      "retrieval": {
+        "mode": "keyword",
+        "reranked": false,
+        "calls": 0
+      }
+    },
+    "gathered_reranked": {
+      "sources": {
+        "n": 20,
+        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "88ca969d28a078e1aa1d312e451a1072", "2064cf286ab2ff33faef9fd1ad55e2df", "6caf441f13db94892cce02a7b257bc07", "986cacac86d3a24979e90bf7b62ee01f", "04912fca1dfecb3efd9069b476bfbcee", "ff0543b459ca143e042c91f6d10afd5d"]
+      },
+      "formulas": {
+        "n": 6,
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "29e62e6a2c62443a23d3202c4ebb323e", "89b7b0e3f402c630518d7b20e3509e73", "fa888371ddf55dcb2ebc9843b46b3cd6", "ca70a62243b619e0fb2e2889a6a7863b"]
+      },
+      "code": {
+        "n": 4,
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "eef665cb95015bac6aa17c7ddda3d756", "9f28a0b079fd009f64d65c2a156d2cad", "acb4cf95ea96cc2e21d81f783c100786"]
+      },
+      "retrieval": {
+        "mode": "keyword",
+        "reranked": true,
+        "calls": 1
+      }
+    },
+    "rerank_calls": [
+      {
+        "model": "claude-haiku-5-5",
+        "kind": "rerank",
+        "system": "798ccd95f1bde7130f432cc3253814b5",
+        "user": "59353370aef8d4af1c048579b67f4d7b",
+        "user_chars": 29244
+      }
+    ],
+    "answer": {
+      "model": "claude-haiku-5-5",
+      "system": "fa416f4f413a1d0d0e4af8e7bdd05d88",
+      "user": "3626abf403068494b7b62697545e70e1",
+      "user_chars": 19523
+    }
+  },
+  "lookup_followup": {
+    "plan_request": {
+      "system": "c10b35d3691f00994f4a983f76b23b7c",
+      "user": "163455d1b404e3fdf46bd2c227cebf42"
+    },
+    "gathered": {
+      "sources": {
+        "n": 20,
+        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "6b338fa7dc4fbe0d9f1323ed544d3c46", "3db08ac35cb588fbd415ca9a73e5772d", "97df9aa610b6be25b0b54cad2aec2870", "643b1d068e4d76b58a80b4ac2baa90bb", "d18673cf430c2c03e1c3593899d5b6e1", "66adce850cfbbc8e2f3180168d0b3b9d"]
+      },
+      "formulas": {
+        "n": 6,
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "f021717c940731d5609247ee9a603dc7", "bc1ae05d33a603567833fb1656121889", "9c56736eb8df2761e704f6b35e1ac51d", "4b9e6f3ec9cd0694ab14133ac450717b"]
+      },
+      "code": {
+        "n": 4,
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "eef665cb95015bac6aa17c7ddda3d756", "9f28a0b079fd009f64d65c2a156d2cad", "acb4cf95ea96cc2e21d81f783c100786"]
+      },
+      "retrieval": {
+        "mode": "keyword",
+        "reranked": false,
+        "calls": 0
+      }
+    },
+    "gathered_reranked": {
+      "sources": {
+        "n": 20,
+        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "88ca969d28a078e1aa1d312e451a1072", "2064cf286ab2ff33faef9fd1ad55e2df", "6caf441f13db94892cce02a7b257bc07", "986cacac86d3a24979e90bf7b62ee01f", "04912fca1dfecb3efd9069b476bfbcee", "ff0543b459ca143e042c91f6d10afd5d"]
+      },
+      "formulas": {
+        "n": 6,
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "29e62e6a2c62443a23d3202c4ebb323e", "89b7b0e3f402c630518d7b20e3509e73", "fa888371ddf55dcb2ebc9843b46b3cd6", "ca70a62243b619e0fb2e2889a6a7863b"]
+      },
+      "code": {
+        "n": 4,
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "eef665cb95015bac6aa17c7ddda3d756", "9f28a0b079fd009f64d65c2a156d2cad", "acb4cf95ea96cc2e21d81f783c100786"]
+      },
+      "retrieval": {
+        "mode": "keyword",
+        "reranked": true,
+        "calls": 1
+      }
+    },
+    "rerank_calls": [
+      {
+        "model": "claude-haiku-5-5",
+        "kind": "rerank",
+        "system": "798ccd95f1bde7130f432cc3253814b5",
+        "user": "59353370aef8d4af1c048579b67f4d7b",
+        "user_chars": 29244
+      }
+    ],
+    "answer": {
+      "model": "claude-haiku-5-5",
+      "system": "fa416f4f413a1d0d0e4af8e7bdd05d88",
+      "user": "8bf2e86586b1e191f4b59027923e4243",
+      "user_chars": 20009
+    }
+  },
+  "advice": {
+    "plan_request": {
+      "system": "c10b35d3691f00994f4a983f76b23b7c",
+      "user": "ffbbe4452d401b4645ac8762303091f6"
+    },
+    "gathered": {
+      "sources": {
+        "n": 22,
+        "columns": ["b6ab27537c173d129c822e7c6a93ab54", "a9f6f5f877442f39da3068b92ee5d4ef", "d9768366a4016568d3a3ce96da136a93", "fcd8d2b210a0ff4c73f93b7eb93f1668", "3b5331cdcd117d18941bd7d972a0684f", "c411814705d16e22ae3099ed5d7d0cbc", "e700622ab835cdb6298dbc39543e1a83", "ac57626d7fe10dba0377d8ce822d61de"]
+      },
+      "formulas": {
+        "n": 6,
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "a750712e25e518b435b17b4705811cbb", "90442a04741e07fcdd062a282d225533", "f04517eb6c36f331f251acca47696e41", "4ed398d0384d7c07ae8adbc640edef24"]
+      },
+      "code": {
+        "n": 4,
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "93b355be466a137e53a47521668c11ac", "937f4c8cc876d980e920ac2e40efee46", "44b91e5395dbb237bbb66fa97d224db8"]
+      },
+      "retrieval": {
+        "mode": "keyword",
+        "reranked": false,
+        "calls": 0
+      }
+    },
+    "gathered_reranked": {
+      "sources": {
+        "n": 22,
+        "columns": ["b6ab27537c173d129c822e7c6a93ab54", "a9f6f5f877442f39da3068b92ee5d4ef", "3ea299a3a3f41645b7b1b13be33e379e", "5e0879d4a30ec254e29e97f850432e71", "621ebd8755f91aea0a85d443fec86591", "96c0b496264452b3cb2a424582232613", "37c29db116abef22200be1210c7b2bc0", "783f55a0f2b5b6c6d81bf0f88c2008a9"]
+      },
+      "formulas": {
+        "n": 6,
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "a750712e25e518b435b17b4705811cbb", "90442a04741e07fcdd062a282d225533", "f04517eb6c36f331f251acca47696e41", "4ed398d0384d7c07ae8adbc640edef24"]
+      },
+      "code": {
+        "n": 4,
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "93b355be466a137e53a47521668c11ac", "937f4c8cc876d980e920ac2e40efee46", "44b91e5395dbb237bbb66fa97d224db8"]
+      },
+      "retrieval": {
+        "mode": "keyword",
+        "reranked": true,
+        "calls": 1
+      }
+    },
+    "rerank_calls": [
+      {
+        "model": "claude-haiku-5-5",
+        "kind": "rerank",
+        "system": "798ccd95f1bde7130f432cc3253814b5",
+        "user": "eef00bd71e48cae27ba36e400c891e69",
+        "user_chars": 29969
+      }
+    ],
+    "answer": {
+      "model": "claude-haiku-5-5",
+      "system": "e6c63f0477615275da90b1460ecca329",
+      "user": "526b9ec210e1d9f1bddb25b11270f58d",
+      "user_chars": 25118
+    }
+  },
+  "report_short": [
+    {
+      "model": "claude-haiku-5-5",
+      "kind": "report",
+      "system": "72c1d5768c277d13c894c387c346277a",
+      "user": "408f6b9bf6059dd9d24d3575ecd382b8",
+      "user_chars": 560
+    }
+  ],
+  "report_long": [
+    {
+      "model": "claude-haiku-5-5",
+      "kind": "report",
+      "system": "a495542302ff27cffda90bfaf17c20c4",
+      "user": "69c2a632533b683d1264127a10d12441",
+      "user_chars": 183009
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "kind": "report",
+      "system": "cba028878146b6d8814183413ecd4aba",
+      "user": "1e21a8aceaf288e9e82b400bd94d2963",
+      "user_chars": 176052
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "kind": "report",
+      "system": "2c39acd351938151e3a629db24964661",
+      "user": "3d3201f5465003252b4855fe66c71ce1",
+      "user_chars": 77
+    }
+  ],
+  "chat_plan": [
+    {
+      "model": "claude-haiku-5-5",
+      "kind": "plan",
+      "system": "2c5518b70a286d570dc3d5f387295c41",
+      "user": "d37bc333f3f736cfb9b848b028911550",
+      "user_chars": 73
+    }
+  ]
+}

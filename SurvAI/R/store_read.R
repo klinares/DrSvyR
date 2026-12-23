@@ -1,4 +1,5 @@
-# store_read.R: the estimator's one way into the knowledge store. Keyword search over an export of the
+# store_read.R: the one way into the knowledge store, for both parts of the tool: store_open() and what
+# is read from the store's folder. The estimator's search is a keyword search over an export of the
 # store (R/memory.R and R/retrieve.R, copied from SurvAI_Expert byte for byte): no embedding, no
 # re-ranking, no key, no database, no network. Titles, headings and text leave through
 # neutral_text(); ids are the real ones. Every search can be logged as one JSON line that holds
@@ -64,6 +65,11 @@ STORE_FACT_PHRASES <- list(
 store_dir <- function() {
   env <- Sys.getenv("EST_STORE_DIR")
   if (nzchar(env)) env else STORE_EXPORT_IN_APP
+}
+
+# The library's vocabulary (facet, value, definition), which ExpeRt's search plan is told.
+read_vocab <- function() {
+  utils::read.csv(file.path(store_dir(), STORE_VOCAB), colClasses = "character", encoding = "UTF-8")
 }
 
 # NULL when the folder holds the whole library of this version, else the first thing wrong, in a few

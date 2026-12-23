@@ -64,16 +64,8 @@ make_chat_live <- function(key, profile = MODEL_PROFILE) {
   function(role, system_prompt) {
     role <- match.arg(role, EST_ROLES)
     m <- models[[role]]
-    params <- ellmer::params(max_tokens = ROLE_MAX_TOKENS)
-    if (identical(m$format, "openai")) {
-      ellmer::chat_openai_compatible(base_url = m$base_url, system_prompt = system_prompt,
-                                     credentials = function() role_key(m, key), model = m$id,
-                                     params = params, echo = "none")
-    } else {
-      ellmer::chat_anthropic(system_prompt = system_prompt, params = params, model = m$id,
-                             cache = "5m", base_url = m$base_url,
-                             credentials = function() role_key(m, key), echo = "none")
-    }
+    profile_ellmer_chat(m, system_prompt, role_key(m, key), cache = "5m",
+                        params = ellmer::params(max_tokens = ROLE_MAX_TOKENS))
   }
 }
 

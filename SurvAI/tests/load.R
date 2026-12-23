@@ -23,10 +23,14 @@ if (!nzchar(Sys.getenv("EST_STORE_DIR")) && !file.exists("data/store/files.csv")
 invisible(lapply(sort(list.files("R", pattern = "[.]R$", full.names = TRUE), method = "radix"),
                  sys.source, envir = globalenv()))
 
-# The models, as app.R sets them: its MODEL_PROFILES and MODEL_PROFILE, then APP_LLM from the profile;
-# and its STORE_VERSION. The search is by words and nothing is re-ranked.
+# The settings, as app.R sets them, then APP_LLM from the profile. The search is by words and nothing
+# is re-ranked.
 invisible(lapply(Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-")) && is.symbol(e[[2]]) &&
-                          as.character(e[[2]]) %in% c("MODEL_PROFILES", "MODEL_PROFILE", "STORE_VERSION"),
+                          as.character(e[[2]]) %in% c("MODEL_PROFILES", "MODEL_PROFILE", "STORE_VERSION",
+                                                      "RETRIEVAL_MODE", "RERANK", "AGENT_MAX_SEARCHES",
+                                                      "AGENT_MAX_SECONDS", "AGENT_MAX_USD", "AGENT_MAX_TOKENS",
+                                                      "EMBED_PER_MINUTE", "SHOW_SOURCES", "CALLS_PER_WINDOW",
+                                                      "CALLS_WINDOW_HOURS", "CALLS_PER_DAY", "PIPELINE_DIR"),
                         as.list(parse("app.R"))), eval, envir = globalenv()))
 assign("APP_LLM", profile_chat_llm(MODEL_PROFILE), envir = globalenv())
 invisible(list2env(list(RETRIEVAL_MODE = "keyword", RERANK = FALSE), envir = globalenv()))

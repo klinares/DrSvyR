@@ -1,5 +1,6 @@
-# doc_read.R: a technical report (.md, .txt, .pdf) as chunks with their heading and page, and a small
-# keyword search over them. No model and no network.
+# doc_read.R: reading an uploaded report. A technical report (.md, .txt, .pdf) as chunks with their
+# heading and page, and a small keyword search over them, for EstimatoR; a PDF or Word file as whole
+# pages, for ExpeRt. No model and no network.
 # THE LIMITS. A PDF has no marked headings: a short line standing alone is taken as one, so `heading`
 # from a PDF is a guess (every line is also in `text`, so nothing is lost by a wrong guess). Tables are
 # run together into lines of text. A word hyphenated across two lines stays split. A scanned PDF has
@@ -45,10 +46,14 @@ doc_text_pages <- function(path, markdown) {
   doc_blocks(lines, markdown) |> dplyr::mutate(page = NA_integer_)
 }
 
+# The text of a PDF, one string per page, or NULL when it cannot be read.
+doc_pdf_text <- function(path) {
+  tryCatch(suppressMessages(suppressWarnings(pdftools::pdf_text(path))), error = function(e) NULL)
+}
+
 doc_pdf_pages <- function(path) {
-  refuse <- "The PDF could not be read."
-  pages <- tryCatch(suppressMessages(suppressWarnings(pdftools::pdf_text(path))),
-                    error = function(e) stop(refuse, call. = FALSE))
+  pages <- doc_pdf_text(path)
+  if (is.null(pages)) stop("The PDF could not be read.", call. = FALSE)
   purrr::imap(pages, function(page, number) {
     lines <- strsplit(page, "\r?\n")[[1]]
     headings <- doc_squash(lines[doc_pdf_headings(lines)])
@@ -122,3 +127,37 @@ doc_search <- function(chunks, query, k = 3L) {
   best <- best[score[best] > 0]
   chunks[best, ] |> dplyr::mutate(score = score[best])
 }
+
+# ---- an uploaded report as whole pages (ExpeRt's report reader, R/report_reader.R) ----
+
+WORD_PAGE_CHARS <- 3000L      # a Word file has no pages: its paragraphs are grouped into parts this long
+REPORT_MIN_CHARS <- 200L      # less text than this in a PDF: taken to be a scan
+
+# list(pages = text per page, paged = TRUE for a PDF, note = a message when there is no text)
+report_text <- function(path, name) {
+  ext = tolower(tools::file_ext(name))
+  if (ext == "pdf") {
+    if (!requireNamespace("pdftools", quietly = TRUE))
+      return(list(pages = character(), paged = TRUE, note = "Reading a PDF needs the pdftools package, which is not installed here. Upload the Word version."))
+    p = as.character(doc_pdf_text(path))
+    if (sum(nchar(str_squish(p))) < REPORT_MIN_CHARS)
+      return(list(pages = character(), paged = TRUE, note = "This PDF has no text layer (it looks like a scan), so it cannot be read here."))
+    return(list(pages = p, paged = TRUE, note = NULL))
+  }
+  if (ext == "docx") {
+    dir = tempfile()
+    xml = tryCatch(utils::unzip(path, files = "word/document.xml", exdir = dir), error = function(e) character())
+    if (!length(xml) || !file.exists(xml)) return(list(pages = character(), paged = FALSE, note = "This Word file could not be opened."))
+    x = xml2::read_xml(xml)
+    ns = xml2::xml_ns(x)
+    paras = map_chr(xml2::xml_find_all(x, ".//w:p", ns), function(p) paste(xml2::xml_text(xml2::xml_find_all(p, ".//w:t", ns)), collapse = ""))
+    unlink(dir, recursive = TRUE)
+    paras = paras[nzchar(str_squish(paras))]
+    if (!length(paras)) return(list(pages = character(), paged = FALSE, note = "This Word file has no text."))
+    grp = cumsum(c(0, utils::head(cumsum(nchar(paras)), -1)) %/% WORD_PAGE_CHARS)
+    return(list(pages = map_chr(split(paras, grp), paste, collapse = "\n"), paged = FALSE, note = NULL))
+  }
+  list(pages = character(), paged = FALSE, note = "Upload a PDF or a Word (.docx) file.")
+}
+
+page_text <- function(pages, paged) paste0(if (paged) paste0("[Page ", seq_along(pages), "]\n") else "", pages, collapse = "\n\n")

@@ -31,16 +31,21 @@ message_of <- function(expr) tryCatch({
   ""
 }, error = function(e) conditionMessage(e))
 
-# One call of a role: the interviewer through llm_complete(), the others through make_chat_live().
+# One call of a role: the interviewer through llm_complete(), EstimatoR's through make_chat_live(),
+# ExpeRt's through model_chat() with the kind of call that uses the role.
 call_role <- function(profile, role, key) {
   if (role == "interviewer") return(llm_complete("s", "hello", key, cfg = profile_chat_llm(profile)))
-  make_chat_live(key, profile)(role, "s")$chat("hello", echo = "none")
+  if (role %in% EST_ROLES) return(make_chat_live(key, profile)(role, "s")$chat("hello", echo = "none"))
+  kind <- c(worker = "plan", adviser = "answer", manager = "manager")[[role]]
+  call_model(call_model_for(profile, kind), kind, "s", "hello", key)
 }
 
 # ---- 1. what each home role sends ------------------------------------------------------------------
 
-expected <- list(home = c(interviewer = HAIKU, postdoc = HAIKU, faculty = SONNET),
-                 home_sonnet = c(interviewer = SONNET, postdoc = SONNET, faculty = SONNET))
+expected <- list(home = c(interviewer = HAIKU, postdoc = HAIKU, faculty = SONNET, worker = HAIKU, adviser = HAIKU,
+                          manager = HAIKU),
+                 home_sonnet = c(interviewer = SONNET, postdoc = SONNET, faculty = SONNET, worker = SONNET,
+                                 adviser = SONNET, manager = SONNET))
 iwalk(expected, function(ids, profile) {
   iwalk(ids, function(id, role) {
     mocked(call_role(profile, role, key), reply_in("anthropic"))
@@ -53,8 +58,8 @@ iwalk(expected, function(ids, profile) {
 
 # ---- 2. home_sonnet is home with Sonnet ------------------------------------------------------------
 
-without_ids <- function(p) map(p, function(v) if (is.list(v)) v[names(v) != "id"] else v)
-ok("2. home_sonnet equals home except for the ids",
+without_ids <- function(p) map(p, function(v) if (is.list(v)) v[!names(v) %in% c("id", "price")] else v)
+ok("2. home_sonnet equals home except for the ids and their prices",
    identical(without_ids(MODEL_PROFILES$home), without_ids(MODEL_PROFILES$home_sonnet)))
 ok("2. all its ids are Sonnet 5.6",
    all(map_chr(MODEL_PROFILES$home_sonnet[PROFILE_CHAT_ROLES], "id") == SONNET))
@@ -72,8 +77,10 @@ ok("3. and so does make_chat_live(), naming the postdoc's",
 
 MODEL_PROFILES$work_filled <- utils::modifyList(MODEL_PROFILES$work, list(
   format = "openai", base_url = "https://work.example.test/v1",
-  interviewer = list(id = "work-small"), postdoc = list(id = "work-middle"), faculty = list(id = "work-large")))
-iwalk(c(interviewer = "work-small", postdoc = "work-middle", faculty = "work-large"), function(id, role) {
+  interviewer = list(id = "work-small"), postdoc = list(id = "work-middle"), faculty = list(id = "work-large"),
+  worker = list(id = "work-small"), adviser = list(id = "work-large"), manager = list(id = "work-middle")))
+iwalk(c(interviewer = "work-small", postdoc = "work-middle", faculty = "work-large", worker = "work-small",
+        adviser = "work-large", manager = "work-middle"), function(id, role) {
   mocked(call_role("work_filled", role, "work-test-0000"), reply_in("openai"))
   req <- seen$requests[[1]]
   ok(paste("3. a filled work", role, "calls its own address with its own id"),
@@ -86,7 +93,8 @@ iwalk(c(interviewer = "work-small", postdoc = "work-middle", faculty = "work-lar
 routed <- function(id) {
   utils::modifyList(MODEL_PROFILES$home, list(
     format = "openai", base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
-    interviewer = list(id = id), postdoc = list(id = id), faculty = list(id = id)))
+    interviewer = list(id = id), postdoc = list(id = id), faculty = list(id = id), worker = list(id = id),
+    adviser = list(id = id), manager = list(id = id)))
 }
 walk(c("anthropic/claude-haiku-5.5", "Claude-X", "claude-sonnet-5-6"), function(id) {
   MODEL_PROFILES$routed <<- routed(id)

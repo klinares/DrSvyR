@@ -1,10 +1,14 @@
-# profiles.R: which model answers for each role, the guard on where Claude is called, and the key box's
+# profiles.R: which model answers for each role and each kind of call, the guard on where Claude is
+#   called, the one place a chat is made from a profile entry, the session's key, and the key box's
 #   check. MODEL_PROFILES and MODEL_PROFILE are in app.R, which puts them in the global environment.
 #   Function definitions and constants only.
 
 # The roles that chat. Every one is resolved before the app starts, and each of its models is checked
 #   with the key.
-PROFILE_CHAT_ROLES <- c("interviewer", "postdoc", "faculty")
+PROFILE_CHAT_ROLES <- c("interviewer", "postdoc", "faculty", "worker", "adviser", "manager")
+
+# The profile entry each kind of ExpeRt's calls uses (R/pipeline.R, R/agent.R).
+LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser", convert = "worker", label = "worker", skill = "worker", manager = "manager")
 
 # A Claude model is never called through OpenRouter.
 refuse_claude_openrouter <- function(m) {
@@ -35,11 +39,37 @@ profile_model <- function(profile = MODEL_PROFILE, role) {
   m
 }
 
+# The model a kind of call uses.
+call_model_for <- function(profile, kind) profile_model(profile, LLM_ROLE[[kind]])
+
+# The one place an ellmer chat is made from a profile entry: the entry's format decides whether the
+#   Claude API or an OpenAI-style endpoint is called. key is the key the calls carry.
+profile_ellmer_chat <- function(m, system, key, params, cache, api_args = list()) {
+  if (identical(m$format, "anthropic")) {
+    return(ellmer::chat_anthropic(system_prompt = system, params = params, model = m$id, cache = cache,
+                                  base_url = m$base_url, api_args = api_args,
+                                  credentials = function() key, echo = "none"))
+  }
+  ellmer::chat_openai_compatible(base_url = m$base_url, name = sub("^[a-z]+://([^/]+).*$", "\\1", m$base_url),
+                                 system_prompt = system, credentials = function() key, model = m$id,
+                                 params = params, api_args = api_args, echo = "none")
+}
+
 # The key of a profile, from the environment variable it names (console, tests, build).
 profile_key <- function(profile = MODEL_PROFILE, var = MODEL_PROFILES[[profile]]$key_env) Sys.getenv(var %||% "")
 
 # The key one role's calls carry: the role's own where it names one (embed$key_env), else the key given.
 role_key <- function(m, key) if (is.null(m$key_env)) key else profile_key(var = m$key_env)
+
+# The session's key: the one pasted on Start here, held by the shared key box (R/llm.R), else NULL.
+session_token <- function(session = shiny::getDefaultReactiveDomain()) if (is.null(session)) "console" else session$token
+
+session_key <- function(token = session_token()) {
+  k = key_in_force(token)
+  if (is.null(k) || !nzchar(k)) NULL else k
+}
+# The console's and the tests' way to hold a key for a session, as the key box does.
+set_session_key <- function(key, token = session_token()) assign(token, key, envir = .app_keys)
 
 # APP_LLM (R/llm.R, shared) as a profile gives it, for the interviewer and the key box: app.R puts this
 #   in its place. All the chat roles are resolved first, so a gap or the guard stops the app at start.
