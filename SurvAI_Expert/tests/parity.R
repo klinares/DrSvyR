@@ -77,7 +77,7 @@ main_vectors <- function() {
   } else {
     e = profile_model("test", "embed")
     if (!identical(e$id, "openai/text-embedding-3-large") || !identical(e$dimensions, PARITY_DIMS)) stop("Unexpected embed role.", call. = FALSE)
-    embed_texts(g$question, e, profile_key("test"), EMBED_PER_MINUTE)
+    embed_texts(g$question, e, role_key(e, profile_key("test")), EMBED_PER_MINUTE)
   }
   if (!identical(dim(r$vectors), c(nrow(g), PARITY_DIMS))) stop("Unexpected vector matrix size.", call. = FALSE)
   dir.create(dirname(f), showWarnings = FALSE, recursive = TRUE)

@@ -40,11 +40,15 @@ profile_model <- function(profile = MODEL_PROFILE, role = "adviser") {
   ph = c(placeholders(p[c("base_url", "key_env")]), paste0(role, "$", placeholders(m))[length(placeholders(m)) > 0])
   if (length(ph)) stop("The '", profile, "' profile is not filled in yet: set ", paste(ph, collapse = ", "),
                        " in MODEL_PROFILES in app.R.", call. = FALSE)
-  c(m, list(base_url = p$base_url), if (!is.null(p$api_args)) list(api_args = p$api_args))
+  # A role's own base_url (the embed role where the chat models' endpoint has no embeddings) comes before the profile's.
+  c(m[names(m) != "base_url"], list(base_url = m$base_url %||% p$base_url), if (!is.null(p$api_args)) list(api_args = p$api_args))
 }
 
 # The key of a profile, from the environment variable it names (console, tests, build).
-profile_key <- function(profile = MODEL_PROFILE) Sys.getenv(MODEL_PROFILES[[profile]]$key_env %||% "")
+profile_key <- function(profile = MODEL_PROFILE, var = MODEL_PROFILES[[profile]]$key_env) Sys.getenv(var %||% "")
+
+# The key one role's calls carry: the role's own where it names one (embed$key_env), else the key given.
+role_key <- function(m, key) if (is.null(m$key_env)) key else profile_key(var = m$key_env)
 
 # The model a kind of call uses.
 call_model_for <- function(profile, kind) profile_model(profile, LLM_ROLE[[kind]])
@@ -65,6 +69,8 @@ model_api_args <- function(m, kind, schema = NULL)
 # The ellmer chat for one kind of call.
 model_chat <- function(m, kind, system, key, schema = NULL) {
   if (is.null(key) || !nzchar(key)) stop("No key: set the variable the profile's key_env names, or pass key =.", call. = FALSE)
+  if (grepl("openrouter[.]ai", m$base_url) && grepl("anthropic|claude", m$id, ignore.case = TRUE))
+    stop("Claude models are not called through OpenRouter: use a Claude API profile (SURVAI_PROFILE test or sonnet).", call. = FALSE)
   ellmer::chat_openai_compatible(
     base_url = m$base_url, name = sub("^[a-z]+://([^/]+).*$", "\\1", m$base_url), system_prompt = system,
     credentials = function() key, model = m$id, params = ellmer::params(max_tokens = LLM_MAX_TOKENS[[kind]]), echo = "none",
@@ -265,10 +271,35 @@ gathered_from <- function(r, plan, pin = NULL) {
        retrieval = r[c("mode", "note", "reranked", "rerank_note", "calls", "usd")])
 }
 
+# Teaching material carries paths, course codes, homework and exam names and Kevin's name, in headings, text
+#   and code. This takes them out of what a model reads, so that it cannot repeat them. It changes only the
+#   request: the store, ids, search and citation labels are untouched. The public copy (Kevin's voice) is left
+#   as it is. A quoted path becomes "my_data.<ext>" or "my_folder"; SURV000 becomes "survey", which stays a
+#   valid piece of an R name.
+PRIVATE_PATH_PART <- "(?:UMD|jpsm|SURV(?:Meth)?[ _-]?[0-9]{3}|Linares|homework|midterm)"
+NEUTRAL_RULES <- c(
+  "(?i)([\"'])(?=[^\"'\n]*[/\\\\])(?=[^\"'\n]*%s)[^\"'\n]*?\\.([A-Za-z0-9]{1,8})\\1" = "\\1my_data.\\2\\1",
+  "(?i)([\"'])(?=[^\"'\n]*[/\\\\])(?=[^\"'\n]*%s)[^\"'\n]*\\1" = "\\1my_folder\\1",
+  "(?i)(?:[A-Za-z]:|~)?(?:[A-Za-z0-9_.-]*[/\\\\])+(?=[A-Za-z0-9_./\\\\-]*%s)[A-Za-z0-9_./\\\\-]+" = "my_folder",
+  "([\"'])(?:[A-Za-z]:|~)[/\\\\]+(?:Users|repos|OneDrive)[^\"'\n]*?\\.([A-Za-z0-9]{1,8})\\1" = "\\1my_data.\\2\\1",
+  "(?<![A-Za-z])(?:[A-Za-z]:|~)[/\\\\]+(?:Users|repos|OneDrive)[^\\s\"')]*" = "my_folder",
+  "(?i)(?:Kevin[ _]+)?Linares(?:,? +(?:MA|MS|PhD)\\b)*|\\bKevin\\b" = "the analyst",
+  "(?i)University of Maryland|Joint Program in Survey Methodology" = "the university",
+  "(?<![A-Za-z])(?:UMD|JPSM)(?![A-Za-z])|(?i:jpsm)(?=[_/])" = "the university",
+  "(?i)(?<![A-Za-z])SURV(?:Meth)?[ _-]?[0-9]{3}(?![0-9])" = "survey",
+  "(?<![A-Za-z])(?:[Hh]omework|HOMEWORK|HW|hw)[ _#-]*(?=[0-9])|(?<![A-Za-z])(?:[Aa]ssignment|ASSIGNMENT)[ _#-]*(?=[0-9])" = "exercise_",
+  "(?i)(?<![A-Za-z])(?:homeworks?|midterms?|mid-term)(?![A-Za-z])|(?<![A-Za-z])final exam(?![A-Za-z])" = "exercise")
+neutral_text <- function(x, public = isTRUE(PUBLIC)) {
+  if (public || !length(x)) return(x)
+  rules = set_names(unname(NEUTRAL_RULES), str_replace_all(names(NEUTRAL_RULES), fixed("%s"), PRIVATE_PATH_PART))
+  reduce(seq_along(rules), function(t, i) str_replace_all(t, names(rules)[i], rules[[i]]), .init = x)
+}
+
 # The sources as the answering model reads them.
 sources_text <- function(g) {
   s = g$sources
-  pmap_chr(list(s$label, s$kind, s$ref, s$title, s$heading, s$pages, s$text), function(l, k, r, ti, h, pg, tx) {
+  title = if ("markdown" %in% names(s)) source_title(s$markdown, s$title) else s$title
+  pmap_chr(list(s$label, s$kind, s$ref, title, s$heading, s$pages, s$text), function(l, k, r, ti, h, pg, tx) {
     head_line = paste(discard(c(ti, h, pg), function(x) !nzchar(x)), collapse = " | ")
     switch(k,
       passage = paste0("[", l, "] ", head_line, "\n", str_trunc(tx, SOURCE_TEXT_CHARS)),
@@ -276,10 +307,10 @@ sources_text <- function(g) {
         "[", l, "] Formula ", r, ": ", name, ". Role: ", role, "; design: ", design, "; general: ", general,
         if (nzchar(coalesce(symbols, ""))) paste0("\nSymbols: ", symbols) else "",
         if (nzchar(coalesce(condition, ""))) paste0("\nCondition: ", condition) else "",
-        "\nOccurs in: ", places, "\nLaTeX (for reading only; show it with the token {{F:", r, "}}): ", latex)),
+        "\nLaTeX (for reading only; show it with the token {{F:", r, "}}): ", latex)),
       code = with(g$code[g$code$cid == r, ], paste0("[", l, "] R code ", r, " from ", head_line, ": ", task,
                                                     "\nPackages: ", packages, "\n```r\n", code, "\n```")))
-  }) |> paste(collapse = "\n\n")
+  }) |> neutral_text() |> paste(collapse = "\n\n")
 }
 
 # ---- answer and ask -----------------------------------------------------------------------------------------

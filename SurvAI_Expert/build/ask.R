@@ -1,9 +1,9 @@
 # ask.R: the library from a shell, for people and for Claude Code (the survey-library skill).
-#   Rscript --no-init-file build/ask.R search "<query>"    hybrid search, no chat call (one embedding call):
+#   Rscript --no-init-file build/ask.R search "<query>"    search, no chat call (at most one embedding call):
 #                                                          passages, formulas with their LaTeX, R code
 #   Rscript --no-init-file build/ask.R ask "<question>"    the app's pipeline: plan, search, rerank, answer, check
 #                                                          (3 chat calls)
-# Run from SurvAI_Expert/. The profile is SURVAI_PROFILE (default "work"); the key is the variable it names.
+# Run from SurvAI_Expert/. The profile is SURVAI_PROFILE (unset: app.R's default); the key is the variable it names.
 # Citations: a passage id (source/folder/document#p0012) names the document and the place in it.
 
 args <- commandArgs(trailingOnly = TRUE)

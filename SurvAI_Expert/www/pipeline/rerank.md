@@ -1,4 +1,4 @@
-You rank passages from a library of survey methodology course materials for one question. You are
+You rank passages from a library of survey methodology material for one question. You are
 given the question and numbered passages (P1, P2, ...), each with its heading, a short description
 and the start of its text.
 

@@ -69,7 +69,7 @@ METHOD_CARDS <- list(
   more = list(start = "What it does for you", method = c("How it keeps answers accurate", "Advice", "Limits")))
 
 # The library's sources in plain words, in the order shown; a source not listed shows its own name.
-SOURCE_LABELS <- c(jpsm = "Graduate coursework in survey methodology", practools = "Textbook on sample design and weighting",
+SOURCE_LABELS <- c(jpsm = "Lecture notes, slides and exercises", practools = "Textbook on sample design and weighting",
                    tidysurvey = "Open books on survey analysis and sampling", sampling = "Open books on survey analysis and sampling",
                    training = "Training material", added = "Papers and documents added later")
 
@@ -129,14 +129,25 @@ source_url <- function(markdown) {
   paste0(APP_SOURCE_URL, paste(map_chr(str_split_1(markdown, "/"), function(s) utils::URLencode(s, reserved = TRUE)), collapse = "/"))
 }
 
+# A source's document as the user sees it. A file named for a course (SURVnnn_kind_...) is shown by its
+#   kind only, never by its title or path, which name the course, the assignment or its author. Display
+#   only: ids, citations and the search are untouched.
+COURSE_FILE_RX <- "^(?:private_)?SURV[0-9]+_([a-z]+)_"
+COURSE_KIND_LABELS <- c(lecture = "Lecture notes", assignment = "Exercise", lab = "Lab exercise")
+source_title <- function(markdown, title) {
+  kind = str_match(basename(markdown), COURSE_FILE_RX)[, 2]
+  if_else(is.na(kind), title, coalesce(unname(COURSE_KIND_LABELS[kind]), "Teaching material"))
+}
+
 # What a source window shows: c is a row of an answer's cited sources.
-card_head <- function(c) paste(discard(c(c$title, c$pages), function(x) !nzchar(x %||% "")), collapse = ", ")
+card_head <- function(c) paste(discard(c(source_title(c$markdown, c$title), c$pages), function(x) !nzchar(x %||% "")), collapse = ", ")
 card_content <- function(c)
   tagList(if (nzchar(c$heading)) tags$p(tags$strong(c$heading)), tags$p(tags$em(c$description)),
-          HTML(render_md(c$text)), tags$hr(),
-          tags$p(class = "small", "Text file: ", tags$code(c$markdown), " ",
-                 if (is.null(source_url(c$markdown))) tags$em("Text file not in the repository")
-                 else tags$a("Open the file", href = source_url(c$markdown), target = "_blank", rel = "noopener")))
+          HTML(render_md(c$text)),
+          if (!str_detect(basename(c$markdown), COURSE_FILE_RX))
+            tagList(tags$hr(), tags$p(class = "small", "Text file: ", tags$code(c$markdown), " ",
+                                      if (is.null(source_url(c$markdown))) tags$em("Text file not in the repository")
+                                      else tags$a("Open the file", href = source_url(c$markdown), target = "_blank", rel = "noopener"))))
 
 # A passage in a window over the page, with a button that fills the screen with it.
 MAXIMIZE_JS <- paste("var d = this.closest('.modal-dialog'); d.classList.toggle('modal-fullscreen');",
@@ -231,7 +242,7 @@ source_lines <- function(cited, open_input)
   tags$details(class = "small survai-source-list",
     tags$summary(sprintf("Sources (%d)", nrow(cited))),
     tags$ol(class = "survai-sources",
-      pmap(list(cited$label, cited$description, cited$title, cited$pages), function(l, d, ti, pg) {
+      pmap(list(cited$label, cited$description, source_title(cited$markdown, cited$title), cited$pages), function(l, d, ti, pg) {
         doc = paste(discard(c(ti, pg), function(x) !nzchar(x %||% "")), collapse = ", ")
         tags$li(HTML(open_link(open_input, l, paste0("<strong>", str_remove(l, "^S"), ".</strong> ", htmltools::htmlEscape(d)))),
                 tags$span(class = "text-muted", paste0(" (", doc, ")")))

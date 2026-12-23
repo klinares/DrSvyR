@@ -21,7 +21,8 @@ data shaped it.
 
 ## What is in the library
 
-The library is teaching material in four areas: applied sampling, survey
+The material comes from graduate courses in survey methodology and survey data
+science and from published references, in four areas: applied sampling, survey
 estimation, measurement error, and data science with survey and found data.
 It holds lecture notes, slides, exercises and their solutions, a textbook on
 sample design and weighting, and open books on survey analysis.
@@ -37,8 +38,7 @@ came from, so that each statement in an answer can be traced to the original.
 - **Formulas** were taken from the documents as written, with the meaning of
   each symbol where the text gives it. A formula that appears in several
   documents is listed once, with every place it occurs.
-- **Code examples** are worked examples in R, the statistics language used in
-  the courses.
+- **Code examples** are worked examples in R, a language for statistics.
 - Each passage was labelled by topic (for example weighting, variance
   estimation or nonresponse) and by the part of the survey process it
   concerns. The labels help the search find the right material.
@@ -109,7 +109,7 @@ not need to.
 
 ## How it was tested
 
-- The tool was tested on 103 questions written from the course materials:
+- The tool was tested on 103 questions written from documents in the library:
   100 were searched and 40 answered in full.
 - 39 of the 40 answers (98%) were judged correct and 1 incorrect.
 - Every citation pointed to a real passage, and every formula shown came from

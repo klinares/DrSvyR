@@ -14,7 +14,7 @@ START_WHAT_WORK <- paste(
   "SurvAI Expert is a survey methodologist you can talk to. It answers questions on sampling, weighting,",
   "variance estimation, nonresponse, questionnaire design and survey analysis in R, gives the formulas and the",
   "R code, advises on a situation you describe, and summarizes a survey's technical report. Its answers are",
-  "written from a library of course materials, and R checks every citation, formula and function.")
+  "written from a library of survey methodology material, and R checks every citation, formula and function.")
 START_WHAT_PUBLIC <- paste(
   "Kevin's AI assistant for survey methodology: sampling, weighting, variance estimation, nonresponse,",
   "questionnaire design and survey analysis in R. It answers in Kevin's voice from his graduate coursework,",
@@ -100,19 +100,40 @@ profile_chat_llm <- function(profile = MODEL_PROFILE) {
        max_tokens = 4000, timeout = 120, cache = "none")
 }
 
-# The key box's check: an Anthropic key is refused in words, because the library search needs
-#   an OpenAI-compatible endpoint with embeddings (OpenRouter at home); any other key goes to
-#   check_connection() on the profile's endpoint.
-SURVAI_ANTHROPIC_KEY <- paste0("This is an Anthropic key. SurvAI needs an OpenRouter key (it starts with sk-or-): ",
-                               "the library search uses OpenRouter's embeddings, which Anthropic does not offer.")
+# The key box's check. A key that belongs to the other provider is refused in words before any call, so
+#   it is never sent to the wrong one. The Claude API profiles check the key and the model on the API's model
+#   route, an OpenRouter profile on OpenRouter's; any other endpoint through check_connection().
+SURVAI_ANTHROPIC_KEY <- "This is an Anthropic key. This copy of SurvAI is set to OpenRouter and needs an OpenRouter key (it starts with sk-or-)."
+SURVAI_OPENROUTER_KEY <- "This is an OpenRouter key. This copy of SurvAI calls Claude on the Claude API and needs an Anthropic key (it starts with sk-ant-)."
 survai_key_check <- function(key, cfg = APP_LLM, get = survai_get) {
+  claude = grepl("api[.]anthropic[.]com", cfg$base_url %||% "")
+  if (claude && grepl("^sk-or-", key)) return(list(ok = FALSE, message = SURVAI_OPENROUTER_KEY))
+  if (claude) return(claude_key_check(key, cfg, get))
   if (grepl("^sk-ant-", key)) return(list(ok = FALSE, message = SURVAI_ANTHROPIC_KEY))
   if (grepl("openrouter[.]ai", cfg$base_url %||% "")) return(openrouter_key_check(key, cfg, get))
   r = check_connection(key, cfg)
   if (!isTRUE(r$ok) && grepl("^<", cfg$base_url %||% ""))
     r$message = paste0("The '", MODEL_PROFILE, "' profile has no endpoint yet (app.R, MODEL_PROFILES). ",
-                       "At home, set SURVAI_PROFILE=test in .Renviron, or leave it unset, and use an OpenRouter key.")
+                       "At home, set SURVAI_PROFILE=test in .Renviron, or leave it unset, and use an Anthropic key.")
   r
+}
+
+# The Claude API: GET /models/{id} is 200 for a working key and a model it lists, 401 for a wrong key,
+#   404 for an unknown model. No prompt is sent and it costs nothing. This is the API's own route, not the
+#   OpenAI-compatible one the chat calls use, so it takes the anthropic-version header (survai_get()).
+ANTHROPIC_VERSION <- "2026-10-21"
+claude_key_check <- function(key, cfg, get = survai_get) {
+  r = get(paste0(cfg$base_url, "/models/", cfg$model), key)
+  if (is.na(r$status))
+    return(list(ok = FALSE, message = paste0("The Claude API could not be reached: ", substr(gsub(key, "[key]", r$error %||% "", fixed = TRUE), 1, 200))))
+  if (r$status == 401L) return(list(ok = FALSE, message = "The Claude API does not know this key: check that it was copied whole."))
+  if (r$status == 404L)
+    return(list(ok = FALSE, message = paste0("The key works, but the Claude API does not list ", cfg$model, ", the model this tool is set to use.")))
+  if (r$status != 200L) {
+    why = substr(gsub(key, "[key]", r$body$error$message %||% "", fixed = TRUE), 1, 200)
+    return(list(ok = FALSE, message = paste0("The Claude API answered ", r$status, " for this key.", if (nzchar(why)) paste0(" It said: ", why))))
+  }
+  list(ok = TRUE, message = paste0("Connected to the Claude API. ", cfg$model, " is available."))
 }
 
 # OpenRouter: ellmer's model list cannot read OpenRouter's reply, so the key is checked on
@@ -122,6 +143,7 @@ survai_key_check <- function(key, cfg = APP_LLM, get = survai_get) {
 survai_get <- function(url, key = NULL) {
   req = httr2::req_error(httr2::req_timeout(httr2::request(url), 30), is_error = function(r) FALSE)
   if (!is.null(key)) req = httr2::req_auth_bearer_token(req, key)
+  if (startsWith(url, "https://api.anthropic.com/")) req = httr2::req_headers(req, `anthropic-version` = ANTHROPIC_VERSION)
   r = tryCatch(httr2::req_perform(req), error = function(e) e)
   if (inherits(r, "error")) return(list(status = NA_integer_, body = NULL, error = conditionMessage(r)))
   list(status = httr2::resp_status(r), body = tryCatch(httr2::resp_body_json(r), error = function(e) NULL))
@@ -142,8 +164,8 @@ openrouter_key_check <- function(key, cfg, get = survai_get) {
 # ---- the chat's words ------------------------------------------------------------------------------
 MESSAGE_MAX_CHARS <- 6000L
 GREETING <- paste(
-  "Hello. I am an AI survey methodologist, trained in the tradition of the survey and data science programs at the",
-  "University of Maryland and the University of Michigan. Ask me a question, or tell me about your survey and what you need to decide.")
+  "Hello. I am an AI survey methodologist, glad to help you get your survey right. Ask me a question, or tell me about",
+  "your survey and what you need to decide. I will tell you when I am not sure.")
 GREETING_PUBLIC <- "Hello. I am an AI assistant that answers in Kevin's voice. Ask me a survey methodology question, or tell me about your survey and what you need to decide."
 EXAMPLES <- c("What is the design effect from unequal weighting?",
               "How do I rake survey weights in R?",
@@ -289,7 +311,7 @@ answer_on_paper <- function(r) {
   notes = flag_notes(r$checks)
   tagList(HTML(render_answer(rn$answer, rn$gathered, NULL)$html),
           if (length(notes)) tags$ul(purrr::map(notes, tags$li)),
-          if (isTRUE(SHOW_SOURCES) && nrow(rn$cited)) tagList(tags$p(tags$strong("Sources")), tags$ol(purrr::map2(rn$cited$description, rn$cited$title, function(d, ti) tags$li(d, " (", ti, ")")))),
+          if (isTRUE(SHOW_SOURCES) && nrow(rn$cited)) tagList(tags$p(tags$strong("Sources")), tags$ol(purrr::map2(rn$cited$description, source_title(rn$cited$markdown, rn$cited$title), function(d, ti) tags$li(d, " (", ti, ")")))),
           tags$p(tags$em(MODE_LINE[[r$mode %||% "lookup"]])),
           if (isTRUE(PUBLIC)) tags$p(tags$em(PUBLIC_ANSWER_LINE)))
 }

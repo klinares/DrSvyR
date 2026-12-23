@@ -1,3 +1,6 @@
+# Claude is called on the Claude API (ANTHROPIC_API_KEY), Haiku 5.5 as the default and the judge; the Gemmas of
+#   "rerankers" and "modes" on OpenRouter (OPENROUTER_API_KEY). Under test the searches by meaning also need
+#   SURVAI_EMBED_API_KEY (app.R).
 # The evaluation. Run from SurvAI_Expert/ after build/store.R, with SURVAI_PROFILE and the profile's key:
 #   Rscript --no-init-file tests/eval.R compare         keyword, vector and hybrid search side by side
 #                                                       (embedding calls only)
@@ -6,12 +9,12 @@
 #   Rscript --no-init-file tests/eval.R rerankers [n]   the RERANKERS models side by side on the first n questions
 #                                                       (all by default, in random order), one call a question for each;
 #                                                       stops at RERANKERS_MAX_USD; run again, it goes on where it
-#                                                       stopped. Writes tests/reranker_compare.md and .csv
+#                                                       stopped. Writes tests/reranker_compare_api.md and .csv
 #   Rscript --no-init-file tests/eval.R modes [n]  the default search against agent mode (R/agent.R) on the same
 #                                                  questions and plans, MODES_ANSWER of them answered and judged in
 #                                                  both; stops at MODES_MAX_CALLS or MODES_MAX_USD and goes on when
 #                                                  run again. With SURVAI_PROFILE=work: the work models. Writes
-#                                                  tests/mode_compare.md and .csv (the answers: MODES_ANSWERS_CSV)
+#                                                  tests/mode_compare_api.md and .csv (the answers: MODES_ANSWERS_CSV)
 #   Rscript --no-init-file tests/eval.R answers  planned retrieval, answers, checks and a judge: tests/eval_report.md
 #                                                and tests/eval_answers.csv
 #   Rscript --no-init-file tests/eval.R advice   the advice scenarios of tests/advice.csv: tests/advice_report.md
@@ -151,16 +154,22 @@ main_compare <- function(with_rerank = FALSE) {
 # ---- part 1b: which model reranks ---------------------------------------------------------------------------
 # The app's hybrid search, the question text alone, reranked by each model in turn. Every model gets the same
 #   passages (a question is embedded once) and the same instructions, with json = "prompt", the setting of the
-#   work profile. The models are OpenRouter's, so the profile must be test.
+#   work profile. Each model carries its own endpoint and the name of its key's variable (role_key(), R/pipeline.R).
 
+CLAUDE_API <- "https://api.anthropic.com/v1"
+OPENROUTER_API <- "https://openrouter.ai/api/v1"
+claude_role <- function(id, json, price) list(id = id, effort = NULL, json = json, price = price, base_url = CLAUDE_API, key_env = "ANTHROPIC_API_KEY")
+gemma_role <- function(id, price) list(id = id, effort = NULL, json = "prompt", price = price, base_url = OPENROUTER_API, key_env = "OPENROUTER_API_KEY")
+# The first is the reference. For Sonnet 5.6 too, when it is needed, add
+#   sonnet = claude_role("claude-sonnet-5-6", "prompt", c(input = 2, output = 10))
 RERANKERS <- list(
-  sonnet = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "prompt", price = c(input = 2, output = 10)),
-  gemma31 = list(id = "google/gemma-4-31b-it", effort = NULL, json = "prompt", price = c(input = 0.2, output = 0.4)),
-  gemma26 = list(id = "google/gemma-4-26b-a4b-it", effort = NULL, json = "prompt", price = c(input = 0.0765, output = 0.2295)))
+  haiku = claude_role("claude-haiku-5-5", "prompt", c(input = 0.1, output = 0.5)),
+  gemma31 = gemma_role("google/gemma-4-31b-it", c(input = 0.2, output = 0.4)),
+  gemma26 = gemma_role("google/gemma-4-26b-a4b-it", c(input = 0.0765, output = 0.2295)))
 RERANKERS_MAX_USD <- 2.3     # no question is started once the known cost, earlier runs in RERANKERS_CSV included, could pass this
 RERANKERS_FAILED_USD <- 0.03 # counted for a call that failed, whose cost is not known
-RERANKERS_MD <- "tests/reranker_compare.md"
-RERANKERS_CSV <- "tests/reranker_compare.csv"
+RERANKERS_MD <- "tests/reranker_compare_api.md"     # reranker_compare.* is the earlier run, Sonnet 5.5 the reference
+RERANKERS_CSV <- "tests/reranker_compare_api.csv"
 # Set before the run. A model holds up against the first of RERANKERS when hit@5, hit@10 and MRR are each at most
 #   HOLD_FALL lower, its replies can be used in at least HOLD_USED of the calls, and it beats no rerank on MRR.
 HOLD_FALL <- 0.02
@@ -194,7 +203,8 @@ main_rerankers <- function(n = NA) {
   real_embed = embed_texts
   kept = new.env()
   on.exit({ MODEL_PROFILES <<- profiles; call_model <<- real_model; embed_texts <<- real_embed }, add = TRUE)
-  call_model <<- function(...) { r = real_model(...); calls$last = attr(r, "usage"); calls$reply = as.character(r); r }
+  call_model <<- function(m, kind, system, user, key, schema = NULL) {
+    r = real_model(m, kind, system, user, role_key(m, key), schema); calls$last = attr(r, "usage"); calls$reply = as.character(r); r }
   embed_texts <<- function(texts, ...) {
     k = paste(texts, collapse = "\r")
     if (is.null(kept[[k]])) kept[[k]] = real_embed(texts, ...)
@@ -322,7 +332,7 @@ report_summary <- function(n_gold, n_plan, okA, ret) {
   pct = function(x) sprintf("%.0f%%", 100 * x)
   cor = sum(okA$verdict %in% "correct")
   c("## In short", "",
-    sprintf("- The tool was tested on %d questions written from the course materials: %d were searched and %d answered in full.", n_gold, n_plan, nrow(okA)),
+    sprintf("- The tool was tested on %d questions written from documents in the library: %d were searched and %d answered in full.", n_gold, n_plan, nrow(okA)),
     sprintf("- %d of the %d answers (%s) were judged correct; %s.", cor, nrow(okA), pct(cor / nrow(okA)),
             if (!any(okA$verdict %in% "incorrect")) "none was judged incorrect" else paste(sum(okA$verdict %in% "incorrect"), "were judged incorrect")),
     sprintf("- %s pointed to a real source, and %s came from the store rather than being typed by the model.",
@@ -455,14 +465,15 @@ main_answers <- function() {
 
 # ---- part 2b: the default search against agent mode -----------------------------------------------------------
 # Each question is planned once; both searches start from that plan, and the adviser answers from each. Under the
-#   work profile the models are its own and the manager's model judges; under test they are MODES_MODELS, OpenRouter's
-#   versions of the planned work ones. The judge is not told which search an answer came from.
+#   work profile the models are its own and the manager's model judges; under test they are MODES_MODELS (Gemma 4 for
+#   the worker, as planned at work, and Haiku 5.5 in the Claude roles) and MODES_JUDGE. The judge is not told which
+#   search an answer came from.
 
 MODES_MODELS <- list(
   worker = RERANKERS$gemma31,
-  manager = RERANKERS$sonnet,
-  adviser = list(id = "anthropic/claude-opus-5", effort = NULL, json = "prompt", price = c(input = 5, output = 25)))
-MODES_JUDGE <- list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10))
+  manager = RERANKERS$haiku,
+  adviser = RERANKERS$haiku)   # claude_role("claude-sonnet-5-6", "prompt", c(input = 2, output = 10)) when needed
+MODES_JUDGE <- claude_role("claude-haiku-5-5", "response_format", c(input = 0.1, output = 0.5))
 MODES_N <- 100L          # questions searched in both modes
 MODES_ANSWER <- 40L      # of them, answered in both; these are run first
 MODES_MAX_USD <- 13      # earlier runs in MODES_CSV included; it cannot work where the profile's prices are NA, as at work
@@ -470,9 +481,9 @@ MODES_MAX_CALLS <- 270L  # chat calls in one run, below the work limit of 300 in
 MODES_ROOM_CALLS <- 32L  # no question is started without this many left (the most one can make in both modes)
 MODES_ROOM_USD <- c(answered = 0.45, searched = 0.12)   # no question is started without this much left
 MODES_FAILED_USD <- 0.05 # counted for a call that failed, whose cost is not known
-MODES_CSV <- "tests/mode_compare.csv"
-MODES_MD <- "tests/mode_compare.md"
-MODES_ANSWERS_CSV <- "data/build/mode_compare_answers.csv"   # git-ignored: the answers may draw on private documents
+MODES_CSV <- "tests/mode_compare_api.csv"
+MODES_MD <- "tests/mode_compare_api.md"
+MODES_ANSWERS_CSV <- "data/build/mode_compare_api_answers.csv"   # git-ignored: the answers may draw on private documents
 VERDICTS <- c("incorrect", "partly correct", "correct")
 
 main_modes <- function(n = NA) {
@@ -500,13 +511,13 @@ main_modes <- function(n = NA) {
   spent$calls = 0L
   on.exit({ dbDisconnect(db, shutdown = TRUE); MODEL_PROFILES <<- profiles; call_model <<- real_model }, add = TRUE)
   MODEL_PROFILES$modes <<- if (at_work) profiles$work else c(profiles$test[c("base_url", "key_env", "embed")], MODES_MODELS)
-  call_model <<- function(...) {
+  call_model <<- function(m, kind, system, user, key, schema = NULL) {
     spent$calls = spent$calls + 1L
-    r = tryCatch(real_model(...), error = function(e) { spent$usd = spent$usd + MODES_FAILED_USD; stop(e) })
+    r = tryCatch(real_model(m, kind, system, user, role_key(m, key), schema), error = function(e) { spent$usd = spent$usd + MODES_FAILED_USD; stop(e) })
     spent$usd = sum(spent$usd, attr(r, "usage")$usd, na.rm = TRUE)
     r
   }
-  judge_m = if (at_work) profile_model("work", "manager") else c(MODES_JUDGE, list(base_url = profiles$test$base_url))
+  judge_m = if (at_work) profile_model("work", "manager") else MODES_JUDGE
   models = c(map_chr(MODEL_PROFILES$modes[c("worker", "manager", "adviser")], "id"), judge = judge_m$id)
   message(sprintf("%d questions to run in both modes, %d of them answered; this run stops at %d chat calls or $%.2f.", nrow(todo), sum(todo$answered), MODES_MAX_CALLS, MODES_MAX_USD))
 

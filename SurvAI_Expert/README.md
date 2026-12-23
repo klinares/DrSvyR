@@ -1,7 +1,7 @@
 # SurvAI Expert
 
 A Shiny app that answers survey methodology questions and gives advice, with the Total Survey Error
-framework as its lens, from a library of graduate coursework, open survey books and training decks
+framework as its lens, from a library of lecture notes, exercises, open survey books and training decks
 (about 470 documents, 9,000 passages, 4,700 formulas, 5,000 R code blocks), not from a model's memory.
 
 An answer is made in five stages: a plan by the worker model, hybrid search (BM25 and embeddings fused
@@ -31,8 +31,8 @@ three exchanges), so a follow-up can be short. Under the chat, **Upload a report
 technical report (PDF or Word): its summary, with a section on how to read the design written from the
 library, joins the conversation, and questions about the report can follow. **New conversation** clears
 it, and **Download** saves it as one HTML file. A greeting or a question about the tool costs one call; a
-question costs three. Who the chat is, an AI with the training of the Maryland and Michigan survey and
-data science programs, is `www/pipeline/persona.md`.
+question costs three. Who the chat is, an AI survey methodologist who names no university or coursework,
+is `www/pipeline/persona.md`.
 
 **Setting it up, adding documents, the skills bank, troubleshooting: see [WORK_GUIDE.md](WORK_GUIDE.md).**
 
@@ -51,8 +51,15 @@ Rscript --no-init-file build/skills.R              # rewrite the skills bank in 
 ```
 
 `SURVAI_PROFILE` picks the model profile in `app.R` (`work` by default; `public` for the hosted copy,
-see Deploy). Retrieval results:
-`tests/retrieval_compare.md`.
+see Deploy). At home, `test` (the app's default until the work profile is filled in) is Claude Haiku 5.5 and
+`sonnet` is Claude Sonnet 5.6, both on the Claude API with `ANTHROPIC_API_KEY`; no profile calls a Claude model
+through OpenRouter. The Claude API has no embedding model, so these profiles (and `haiku`) search by keywords
+only and send nothing to OpenRouter. To search by meaning too, set `SURVAI_EMBED_API_KEY` to an OpenRouter key: it
+embeds the question with `openai/text-embedding-3-large`, the model the store's vectors were made with (not a Claude
+model; `build/store.R` needs the same variable to write vectors). Retrieval results: `tests/retrieval_compare.md`
+(keywords against hybrid, without a rerank: hit@5 0.816 against 0.835, MRR 0.710 against 0.723).
+A small live check on Haiku 5.5, 3 calls, with `ANTHROPIC_API_KEY` set:
+`Rscript --no-init-file build/ask.R ask "What is the design effect from unequal weighting?"`.
 
 ## Deploy (public profile)
 

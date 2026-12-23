@@ -290,10 +290,10 @@ embed_setup <- function() {
   if (!nzchar(profile)) profile = "work"
   p = store_setting("MODEL_PROFILES")[[profile]]
   if (is.null(p$embed)) return(list(why = paste0("the ", profile, " profile has no embed role")))
+  e = c(p$embed[names(p$embed) != "base_url"], list(base_url = p$embed$base_url %||% p$base_url))
   ph = c(placeholders(p[c("base_url", "key_env")]), placeholders(p$embed))
   if (length(ph)) return(list(why = paste0("the ", profile, " profile's ", paste(ph, collapse = ", "), " is not filled in (app.R)")))
-  e = c(p$embed, list(base_url = p$base_url))
-  var = p$key_env
+  var = p$embed$key_env %||% p$key_env
   if (!nzchar(Sys.getenv(var))) return(list(why = paste0("the environment variable ", var, " is not set")))
   list(embed = e, key = Sys.getenv(var), per_minute = store_setting("EMBED_PER_MINUTE"), profile = profile)
 }

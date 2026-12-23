@@ -1,9 +1,11 @@
 # live_check.R: the live runs, real calls (home only; they cost a little, and run only with Kevin's
 #   yes). One profile per run, from SurvAI_Expert/:
-#   SURVAI_PROFILE=test   Rscript --no-init-file tests/live_check.R     the T4 run, at most 16 calls
+#   SURVAI_PROFILE=test   Rscript --no-init-file tests/live_check.R     the T4 run, at most 16 calls (Haiku 5.5;
+#                                                                         SURVAI_PROFILE=sonnet for Sonnet 5.6)
 #   SURVAI_PROFILE=public Rscript --no-init-file tests/live_check.R     the T8 run on Llama 4 Maverick,
 #                                                                         at most 40 calls (plan T8, section 3)
-#   The key is the variable the profile names (OPENROUTER_API_KEY); it is never printed. Every
+#   The key is the variable the profile names (ANTHROPIC_API_KEY for test and sonnet, OPENROUTER_API_KEY for
+#   public); it is never printed. test and sonnet search by keywords unless SURVAI_EMBED_API_KEY is set. Every
 #   pipeline call and every embedding request is counted, and nothing is sent past the cap.
 #   LIVE_DRY=1 runs the same steps with the models stubbed and no network, to check the script.
 #
@@ -19,10 +21,10 @@
 
 suppressPackageStartupMessages(app <- shiny::shinyAppDir("."))
 suppressPackageStartupMessages({ library(DBI); library(duckdb) })   # app.R no longer attaches them; only the checks below use SQL
-LIVE_CAP <- c(test = 16L, public = 40L)
-if (!MODEL_PROFILE %in% names(LIVE_CAP)) stop("Set SURVAI_PROFILE to test or public.", call. = FALSE)
+LIVE_CAP <- c(test = 16L, sonnet = 16L, public = 40L)
+if (!MODEL_PROFILE %in% names(LIVE_CAP)) stop("Set SURVAI_PROFILE to test, sonnet or public.", call. = FALSE)
 DRY <- identical(Sys.getenv("LIVE_DRY"), "1")
-if (DRY) Sys.setenv(OPENROUTER_API_KEY = "dry-run-not-a-key")
+if (DRY) do.call(Sys.setenv, as.list(setNames("dry-run-not-a-key", MODEL_PROFILES[[MODEL_PROFILE]]$key_env)))
 if (!nzchar(Sys.getenv(MODEL_PROFILES[[MODEL_PROFILE]]$key_env)))
   stop("No key: set ", MODEL_PROFILES[[MODEL_PROFILE]]$key_env, " in the environment.", call. = FALSE)
 KEY <- profile_key(MODEL_PROFILE)

@@ -52,7 +52,7 @@ package_dirs <- function(pkgs) purrr::map_chr(pkgs, function(p) {
 run_child <- function(profile, script, vectors, app_dir, lib, work) {
   keyish = grep("KEY|TOKEN|SECRET|PASSWORD", names(Sys.getenv()), ignore.case = TRUE, value = TRUE)
   before = Sys.getenv(keyish, names = TRUE)
-  set = c(SURVAI_PROFILE = profile, OPENROUTER_API_KEY = "dummy-key-not-real", R_LIBS = lib,
+  set = c(SURVAI_PROFILE = profile, ANTHROPIC_API_KEY = "dummy-key-not-real", OPENROUTER_API_KEY = "dummy-key-not-real", R_LIBS = lib,
           R_LIBS_USER = file.path(work, "no-user-library"), R_LIBS_SITE = file.path(work, "no-site-library"),
           R_ENVIRON_USER = file.path(work, "no-environ"), R_PROFILE_USER = file.path(work, "no-profile"))
   old = Sys.getenv(names(set), unset = NA, names = TRUE)

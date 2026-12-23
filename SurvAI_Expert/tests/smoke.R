@@ -11,6 +11,8 @@ ok <- function(what, cond) {
 html_of <- function(x) paste(as.character(if (is.list(x)) x$html else x), collapse = "")
 # ---- the app loads, the store opens --------------------------------------------------------------
 
+# No key from the machine (.Renviron) reaches this test, so a call a check forgot to stub cannot be paid for.
+Sys.unsetenv(c("ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "SURVAI_EMBED_API_KEY", "SURVAI_WORK_API_KEY"))
 app <- shiny::shinyAppDir(".")   # loaded the way Connect loads it
 ok("app.R loads as a Shiny app directory", inherits(app, "shiny.appobj"))
 ok("the settings R/ reads are in the global environment",
@@ -360,7 +362,7 @@ local({
   ok("chat: a short reply from the plan ends the turn: one call, no search and no answer",
      identical(r$reply, "Hello. What are you working on?") && r$calls == 1L && identical(kinds(), "plan"))
   ok("chat: the plan is told who it is and when to reply, and its schema asks for the reply",
-     grepl("University of Maryland (UMD)", calls$x[[1]]$system, fixed = TRUE) && grepl("- reply:", calls$x[[1]]$system, fixed = TRUE) &&
+     grepl("expert survey methodologist", calls$x[[1]]$system, fixed = TRUE) && grepl("- reply:", calls$x[[1]]$system, fixed = TRUE) &&
        "reply" %in% unlist(calls$x[[1]]$schema$required))
   r2 = run("")
   ok("chat: with no reply it searches and answers, and the plan alone chose advice",
@@ -379,8 +381,23 @@ local({
        identical(reduce(1:5, function(a, i) add_turn(a, "q", "a"), .init = ctx)$report$name, "r.pdf"))
 })
 ok("persona: every answer and advice request opens with it; it claims no degree and says it is an AI",
-   all(map_lgl(list(plan, plan_a), function(p) startsWith(answer_reflex(p), "Who you are") && grepl("University of\n  Michigan (U-M)", answer_reflex(p), fixed = TRUE))) &&
+   all(map_lgl(list(plan, plan_a), function(p) startsWith(answer_reflex(p), "Who you are") && grepl("Never tell the reader where the library's material", answer_reflex(p), fixed = TRUE))) &&
      grepl("You are an AI assistant", read_reflex("persona.md"), fixed = TRUE) && grepl("Never claim a degree", read_reflex("persona.md"), fixed = TRUE))
+
+# Nothing a work analyst is shown or the model is told names a university or the coursework (the public copy's own words and voice aside).
+NAMES_RX <- "(?i)maryland|michigan|\\bumd\\b|jpsm|coursework|course materials|SURV ?[0-9]{3}|trained in"
+ok("no university or coursework in the greeting, Start here, the source labels, the pages or the prompts", local({
+  files = c(setdiff(list.files(PIPELINE_DIR, full.names = TRUE), file.path(PIPELINE_DIR, "voice.md")), START_MD, METHODOLOGY_MD)
+  said_to = c(GREETING, START_WHAT_WORK, START_STEPS_WORK, START_STEPS_SERVER, SOURCE_LABELS, map_chr(files, read_md))
+  !any(grepl(NAMES_RX, said_to, perl = TRUE))
+}))
+ok("a source from a course file is shown by its kind, never by its title or path", local({
+  c1 = list(title = "Homework 1: X", pages = "p. 2", heading = "", description = "d", text = "t", markdown = "data/markdown/SURV752_assignment_A_hw1.md")
+  h = paste(card_head(c1), as.character(card_content(c1)))
+  identical(card_head(c1), "Exercise, p. 2") && !grepl("Homework|SURV|Text file", h) &&
+    identical(source_title("data/markdown/sampling_book_index.md", "Sampling"), "Sampling") &&
+    identical(source_title("data/markdown/private_SURV1_lecture_a.md", "T"), "Lecture notes")
+}))
 
 # A small PDF with text, made here; and a Word file when a zip program is at hand.
 pdf_file <- tempfile(fileext = ".pdf")
@@ -462,7 +479,7 @@ ok("Methodology: both figures are in www/ and have a title", all(file.exists(fil
 shiny::testServer(methodology_server, args = list(con = con), {
   page = paste(html_of(output$what), html_of(output$addresses), html_of(output$tested), html_of(output$more))
   ok("Methodology: the shared cards hold the introduction with both figures (title as alt text), the library table, the sources of error, the test and the rest, with no jargon",
-     grepl("<details><summary>More detail</summary>", page, fixed = TRUE) && grepl("Graduate coursework in survey methodology", page) &&
+     grepl("<details><summary>More detail</summary>", page, fixed = TRUE) && grepl("Lecture notes, slides and exercises", page) &&
        grepl("Code examples", page) && !grepl("{{LIBRARY_TABLE}}", page, fixed = TRUE) && !grepl(JARGON_RX, gsub("<img[^>]*>", "", page)) &&
        grepl("Coverage", html_of(output$addresses)) && grepl("How it keeps answers accurate", page) && grepl("Not from the library", page) &&
        grepl("Total\\s+Survey\\s+Error", page) && grepl("How it was built", page) && !grepl("[TSE figure]", page, fixed = TRUE) &&
@@ -590,7 +607,7 @@ ok("every profile has a manager; work names three chat models of its own, still 
      length(unique(map_chr(MODEL_PROFILES$work[c("worker", "adviser", "manager")], "id"))) == 3L &&
      grepl("not filled in", tryCatch(profile_model("work", "manager"), error = conditionMessage)) &&
      identical(MODEL_PROFILES$test$manager, MODEL_PROFILES$test$adviser) && identical(MODEL_PROFILES$public$manager, MODEL_PROFILES$public$adviser) &&
-     identical(MODEL_PROFILES$test$worker$id, "anthropic/claude-sonnet-5.5") && identical(MODEL_PROFILES$test$adviser$id, "anthropic/claude-sonnet-5.5") &&
+     identical(MODEL_PROFILES$test$worker$id, "claude-haiku-5-5") && identical(MODEL_PROFILES$test$adviser$id, "claude-haiku-5-5") &&
      identical(MODEL_PROFILES$public$worker$id, "meta-llama/llama-4-maverick") && identical(MODEL_PROFILES$test$embed$id, "openai/text-embedding-3-large") &&
      identical(unname(LLM_ROLE["manager"]), "manager") && identical(unname(LLM_MAX_TOKENS["manager"]), 4000L))
 ok("the agent settings: 4 searches, 120 seconds, 0.10 USD, 60000 manager tokens; the default search mode is still hybrid",
@@ -1091,10 +1108,10 @@ local({
 })
 
 # The Haiku copy: the server's key, no limit, and the password before anything runs.
-ok("haiku: Claude Haiku 5.5 on OpenRouter for every chat role, the store's embed model, the server's key, no call limit",
+ok("haiku: Claude Haiku 5.5 on the Claude API for every chat role, the store's embed model, the server's key, no call limit",
    local({ p = MODEL_PROFILES$haiku
-     isTRUE(p$server_key) && p$base_url == "https://openrouter.ai/api/v1" && p$key_env == "OPENROUTER_API_KEY" &&
-       all(map_chr(p[c("worker", "adviser", "manager")], "id") == "anthropic/claude-haiku-5.5") && identical(p$embed, MODEL_PROFILES$test$embed) &&
+     isTRUE(p$server_key) && p$base_url == "https://api.anthropic.com/v1" && p$key_env == "ANTHROPIC_API_KEY" &&
+       all(map_chr(p[c("worker", "adviser", "manager")], "id") == "claude-haiku-5-5") && identical(p$embed, MODEL_PROFILES$test$embed) &&
        local({ l = readLines("app.R"); lim = grep("^\\s*CALLS_PER_(WINDOW|DAY) <- ", l, value = TRUE)
          # unlimited at the top level; only the public profile's block (indented) sets a limit
          all(grepl("NA_integer_", lim[!grepl("^\\s", lim)])) && all(grepl("^\\s", lim[!grepl("NA_integer_", lim)])) }) }))
@@ -1153,26 +1170,120 @@ ok("agent mode: the work and haiku profiles search in agent mode, the others kee
      any(grepl("^RETRIEVAL_MODE <- MODEL_PROFILES\\[\\[MODEL_PROFILE\\]\\]\\$retrieval %\\|\\|% RETRIEVAL_MODE$", readLines("app.R"))) &&
      local({ src = readLines("app.R"); which(grepl("^RETRIEVAL_MODE <- \"hybrid\"", src)) < which(grepl("^RETRIEVAL_MODE <- MODEL_PROFILES", src)) }))
 
-# The key box at home (T8): an Anthropic key is refused in words, with no network call; any
-#   other key goes to check_connection() on the profile's endpoint; with SURVAI_PROFILE unset
-#   and the work profile not filled in, the profile is test (OpenRouter).
+# The key box at home (T8): a key of the other provider is refused in words, with no network call; a Claude
+#   API profile checks the key and model on the API's model route, an OpenRouter one on OpenRouter's; with
+#   SURVAI_PROFILE unset and the work profile not filled in, the profile is test.
 local({
-  r = survai_key_check("sk-ant-not-a-real-key")
-  ok("an Anthropic key is refused with the reason, before any call", !r$ok && identical(r$message, SURVAI_ANTHROPIC_KEY))
-  or = list(base_url = "https://openrouter.ai/api/v1", model = "anthropic/claude-sonnet-5.5")
-  stub = function(key_status, ids) function(url, key = NULL)
-    if (endsWith(url, "/key")) list(status = key_status, body = NULL) else list(status = 200L, body = list(data = purrr::map(ids, function(i) list(id = i))))
+  asked = new.env(); asked$url = character()
+  stub = function(key_status, ids = character(), model_status = 200L) function(url, key = NULL) {
+    asked$url = c(asked$url, url)
+    if (endsWith(url, "/key")) return(list(status = key_status, body = NULL))
+    if (grepl("/models/", url)) return(list(status = model_status, body = NULL))
+    list(status = 200L, body = list(data = purrr::map(ids, function(i) list(id = i))))
+  }
+  or = list(base_url = "https://openrouter.ai/api/v1", model = "meta-llama/llama-4-maverick")
+  cl = list(base_url = "https://api.anthropic.com/v1", model = "claude-haiku-5-5")
+  r = survai_key_check("sk-ant-not-a-real-key", or, stub(200L))
+  ok("an Anthropic key is refused with the reason on an OpenRouter profile, before any call",
+     !r$ok && identical(r$message, SURVAI_ANTHROPIC_KEY) && !length(asked$url))
+  r = survai_key_check("sk-or-not-a-real-key", cl, stub(200L))
+  ok("an OpenRouter key is refused with the reason on a Claude API profile, before any call",
+     !r$ok && identical(r$message, SURVAI_OPENROUTER_KEY) && !length(asked$url))
   ok("an OpenRouter key is checked on OpenRouter's key endpoint, then the model on its list",
      isTRUE(survai_key_check("sk-or-x", or, stub(200L, c("a/b", or$model)))$ok) &&
        !survai_key_check("sk-or-x", or, stub(401L, or$model))$ok &&
        grepl("does not list", survai_key_check("sk-or-x", or, stub(200L, "a/b"))$message, fixed = TRUE))
+  asked$url = character()
+  ok("an Anthropic key is checked on the Claude API's route for the profile's model: 200, 401 and 404",
+     isTRUE(survai_key_check("sk-ant-x", cl, stub(200L))$ok) &&
+       identical(asked$url, "https://api.anthropic.com/v1/models/claude-haiku-5-5") &&
+       !survai_key_check("sk-ant-x", cl, stub(200L, model_status = 401L))$ok &&
+       grepl("does not list", survai_key_check("sk-ant-x", cl, stub(200L, model_status = 404L))$message, fixed = TRUE))
+  # The request itself, as survai_get() builds it, with a mocked response: nothing is sent.
+  sent = new.env()
+  through = function(url, status = 200L, body = list())
+    httr2::with_mocked_responses(function(req) { sent$req = req; httr2::response_json(status, url = req$url, body = body) },
+                                 survai_key_check("sk-ant-x", modifyList(cl, list(base_url = url))))
+  r = through(cl$base_url)
+  h = httr2::req_get_headers(sent$req, redacted = "reveal")
+  ok("the Claude key check sends the model's URL, the key as a bearer token and anthropic-version",
+     isTRUE(r$ok) && identical(sent$req$url, "https://api.anthropic.com/v1/models/claude-haiku-5-5") &&
+       identical(h$Authorization, "Bearer sk-ant-x") && identical(h$`anthropic-version`, "2026-10-21"))
+  r = through(cl$base_url, 400L, list(type = "error", error = list(type = "invalid_request_error", message = "no good: sk-ant-x")))
+  ok("another status from the Claude API is shown with the API's own message, the key removed",
+     !r$ok && identical(r$message, "The Claude API answered 400 for this key. It said: no good: [key]"))
+  httr2::with_mocked_responses(function(req) { sent$req = req; httr2::response_json(200L, url = req$url, body = list()) },
+                               survai_get("https://openrouter.ai/api/v1/key", "sk-or-x"))
+  ok("anthropic-version is not sent to OpenRouter",
+     !"anthropic-version" %in% names(httr2::req_get_headers(sent$req, redacted = "reveal")))
   e = new.env()
   old = Sys.getenv("SURVAI_PROFILE", unset = NA)
   Sys.unsetenv("SURVAI_PROFILE")
   e$MODEL_PROFILES = MODEL_PROFILES
   eval(parse(text = paste(readLines("app.R")[seq(grep("^MODEL_PROFILE <- local", readLines("app.R")), length.out = 4L)], collapse = "\n")), envir = e)
   if (!is.na(old)) Sys.setenv(SURVAI_PROFILE = old)
-  ok("with SURVAI_PROFILE unset and the work profile not filled in, the profile is test (OpenRouter)",
+  ok("with SURVAI_PROFILE unset and the work profile not filled in, the profile is test (the Claude API)",
      identical(e$MODEL_PROFILE, if (grepl("^<", MODEL_PROFILES$work$base_url)) "test" else "work"))
+})
+# Claude is called on the Claude API only; the embed role, which the Claude API cannot serve, has its own key.
+ok("no profile pairs an openrouter.ai endpoint with a Claude model, and model_chat() refuses the pair",
+   all(map_lgl(names(MODEL_PROFILES), function(pr) all(map_lgl(c("worker", "adviser", "manager"), function(r) {
+     x = MODEL_PROFILES[[pr]][[r]]
+     !(grepl("openrouter", x$base_url %||% MODEL_PROFILES[[pr]]$base_url) && grepl("anthropic/|claude", x$id)) })))) &&
+     all(map_lgl(c("anthropic/claude-haiku-5.5", "~anthropic/claude-haiku-latest", "Anthropic/Claude-Haiku"), function(id)
+       grepl("not called through OpenRouter", tryCatch(model_chat(list(base_url = "https://openrouter.ai/api/v1", id = id), "plan", "s", "k"), error = conditionMessage)))))
+ok("the sonnet profile is the test profile with Claude Sonnet 5.6",
+   identical(MODEL_PROFILES$sonnet[c("base_url", "key_env", "embed")], MODEL_PROFILES$test[c("base_url", "key_env", "embed")]) &&
+     all(map_chr(MODEL_PROFILES$sonnet[c("worker", "adviser", "manager")], "id") == "claude-sonnet-5-6"))
+local({
+  vars = c("SURVAI_EMBED_API_KEY", "OPENROUTER_API_KEY")
+  old = Sys.getenv(vars, unset = NA, names = TRUE)
+  on.exit(iwalk(old, function(v, n) if (is.na(v)) Sys.unsetenv(n) else do.call(Sys.setenv, set_names(list(v), n))))
+  e = profile_model("test", "embed")
+  Sys.setenv(SURVAI_EMBED_API_KEY = "embed-key-not-real", OPENROUTER_API_KEY = "")
+  has = !is.null(query_embedder("test", "chat-key-not-real")) && identical(role_key(e, "chat-key-not-real"), "embed-key-not-real")
+  # OPENROUTER_API_KEY on its own (the public profile's) sends nothing: no embedder, so the search is by keywords.
+  Sys.setenv(SURVAI_EMBED_API_KEY = "", OPENROUTER_API_KEY = "server-key-not-real")
+  none = all(map_lgl(c("test", "sonnet", "haiku"), function(p)
+    is.null(query_embedder(p, "chat-key-not-real")) && identical(role_key(profile_model(p, "embed"), "chat-key-not-real"), "")))
+  kw = suppressMessages(search_library(store_con(), "design effect", mode = "hybrid", rerank = FALSE, profile = "test", key = "chat-key-not-real"))
+  ok("the embed call of a Claude API profile goes to its own endpoint with SURVAI_EMBED_API_KEY, never the chat key; without it, OPENROUTER_API_KEY or not, the search is by keywords",
+     e$base_url == "https://openrouter.ai/api/v1" && has && none && identical(kw$mode, "keyword"))
+})
+# The test scripts' Claude entries are on the Claude API, Haiku 5.5 as default and judge (read, not run).
+local({
+  setting = function(file, names) {
+    x = parse(file, keep.source = FALSE)
+    env = new.env()
+    walk(as.list(x), function(a) if (is.call(a) && identical(a[[1]], as.name("<-")) && is.name(a[[2]]) && as.character(a[[2]]) %in% names)
+      eval(a, env))
+    mget(names, env)
+  }
+  m = setting("tests/models.R", c("OPENROUTER", "CLAUDE", "OLLAMA", "MODEL_SET", "BASELINE", "JUDGE", "RUN_DEFAULT"))
+  v = setting("tests/eval.R", c("CLAUDE_API", "OPENROUTER_API", "claude_role", "gemma_role", "RERANKERS", "MODES_MODELS", "MODES_JUDGE"))
+  claude = keep(c(v$RERANKERS, v$MODES_MODELS, list(v$MODES_JUDGE)), function(r) grepl("claude", r$id))
+  ok("tests/models.R and tests/eval.R call Claude on the Claude API only, with Haiku 5.5 as default and judge and Sonnet 5.6 as the option",
+     identical(m$BASELINE, "haiku") && identical(m$JUDGE, "haiku") && !"sonnet" %in% m$RUN_DEFAULT &&
+       identical(unname(map_chr(keep(m$MODEL_SET, function(x) x$where == "claude"), "id")), c("claude-haiku-5-5", "claude-sonnet-5-6")) &&
+       !any(grepl("claude", map_chr(keep(m$MODEL_SET, function(x) x$where != "claude"), "id"))) &&
+       all(map_lgl(claude, function(r) r$base_url == "https://api.anthropic.com/v1" && r$key_env == "ANTHROPIC_API_KEY" &&
+                     r$id %in% c("claude-haiku-5-5", "claude-sonnet-5-6"))) &&
+       identical(v$MODES_JUDGE$id, "claude-haiku-5-5") && identical(v$RERANKERS[[1]]$id, "claude-haiku-5-5"))
+})
+
+# What a model reads of the library names no course, homework, person or local path (the public copy excepted).
+local({
+  code = 'load("D:/repos/UMD_classes_code/Fund_Infe_SURV740/homework/nhanes1112.rdata")\nauthor <- "Kevin Linares, MA, MS - PI / Data Science"\nhw1_surv701 <- 1'
+  g2 = list(sources = tibble(label = c("S1", "S2"), kind = c("passage", "code"), ref = c("x", "C1"), passage_id = c("p", "p"),
+                             title = c("Assignment_1_Linares_proposal", "t"), markdown = c("data/markdown/jpsm/a_SURV701/Assignment_1_Linares_proposal.md", "b.md"),
+                             heading = c("Homework 1: weights", "h"), pages = c("", ""), text = c("See jpsm/complex_SURV701/assignments/hw1_surv701_Linares.R (UMD).", "")),
+            formulas = tibble(), code = tibble(cid = "C1", task = "read data", packages = "survey", code = code))
+  s = with_stub("PUBLIC", FALSE, sources_text(g2))
+  ok("the sources a model reads hold no course path or code, homework, university or Kevin's name, and the R code still parses",
+     !grepl("(?i)jpsm|UMD|surv[ _]?[0-9]{3}|linares|kevin|homework|hw1", s, perl = TRUE) && grepl('load("my_data.rdata")', s, fixed = TRUE) &&
+       !inherits(try(parse(text = str_match(s, "(?s)```r\n(.*?)```")[, 2]), silent = TRUE), "try-error"))
+  ok("the public copy's sources are left as they are", identical(neutral_text(code, public = TRUE), code))
+  fm = with_stub("RERANK", FALSE, gather(store_con(), ref_plan()))
+  ok("a formula's source no longer lists the documents it occurs in", !grepl("Occurs in", sources_text(fm), fixed = TRUE))
 })
 cat("All checks passed.\n")

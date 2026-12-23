@@ -1,16 +1,18 @@
 # models.R: which models can run SurvAI's agent mode (R/agent.R) from end to end: the plan, the manager's
-#   searches, the rerank and the answer, all by one model, on the same questions. Claude Sonnet 5.5 is the
-#   baseline; Claude Haiku 5.5 and five sizes of Gemma 4 are tried against it. Run from SurvAI_Expert/:
+#   searches, the rerank and the answer, all by one model, on the same questions. Claude Haiku 5.5 is the
+#   baseline; five sizes of Gemma 4 are tried against it, and Claude Sonnet 5.6 only when named. Claude is called
+#   on the Claude API (ANTHROPIC_API_KEY), the hosted Gemmas on OpenRouter (OPENROUTER_API_KEY). Run from SurvAI_Expert/:
 #     Rscript --no-init-file tests/models.R dry               every step with recorded replies: no network, no cost
 #     Rscript --no-init-file tests/models.R cost              the estimate of a live run, from the dry run's tokens
-#     Rscript --no-init-file tests/models.R run [model ...]   live (paid for the OpenRouter models: ask Kevin first)
-#     Rscript --no-init-file tests/models.R report            tests/model_compare.md from what has been run
+#     Rscript --no-init-file tests/models.R run [model ...]   live (paid for the hosted models: ask Kevin first)
+#     Rscript --no-init-file tests/models.R report            tests/model_compare_api.md from what has been run
+#   tests/model_compare.md and .csv are the earlier run, with Sonnet 5.5 and Haiku 5.5 through OpenRouter; they stay.
 #   The questions are 24 gold questions (tests/gold.csv), each asked twice: as written, in the words of the course
 #   material, and in plain words (tests/plain.csv, written by hand), as an analyst who does not know the term
 #   would ask. The source document of each is known, so the search is scored with no model: is that document
-#   among the passages found, and at what rank. Each answer is then graded by Sonnet 5.5 with the judge of
+#   among the passages found, and at what rank. Each answer is then graded by Haiku 5.5 with the judge of
 #   tests/eval.R. A run is saved after every question and goes on where it stopped; it stops at MODELS_MAX_USD.
-#   Embeddings stay text-embedding-3-large on OpenRouter (the store's model) for every model, and query
+#   Embeddings stay text-embedding-3-large on OpenRouter (the store's model; a live run needs SURVAI_EMBED_API_KEY) for every model, and query
 #   embeddings are cached in data/build/query_embed_cache/, so a search text is paid for once.
 #   The local models run in Ollama (localhost) through its own API, with a context of LOCAL_CTX tokens, while
 #   this script holds the machine's GPU lock (D:/repos/heavy.lock); when another job holds it they are skipped.
@@ -20,27 +22,30 @@
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb) })
 
 OPENROUTER <- "https://openrouter.ai/api/v1"
+CLAUDE <- "https://api.anthropic.com/v1"
 OLLAMA <- "http://127.0.0.1:11434"
-# Ids copied from OpenRouter's model list and from `ollama list` (2026-12-19), prices in USD per million tokens.
+# Ids: Claude's from the Claude API's models page (2026-12-23), the others from OpenRouter's model list and
+#   `ollama list` (2026-12-19). Prices in USD per million tokens.
 MODEL_SET <- list(
-  sonnet    = list(label = "Claude Sonnet 5.5 (baseline)", id = "anthropic/claude-sonnet-5.5", where = "openrouter", price = c(input = 2, output = 10)),
-  haiku     = list(label = "Claude Haiku 5.5", id = "anthropic/claude-haiku-5.5", where = "openrouter", price = c(input = 0.1, output = 0.5)),
+  haiku     = list(label = "Claude Haiku 5.5 (baseline)", id = "claude-haiku-5-5", where = "claude", price = c(input = 0.1, output = 0.5)),
+  sonnet    = list(label = "Claude Sonnet 5.6", id = "claude-sonnet-5-6", where = "claude", price = c(input = 2, output = 10)),
   gemma31   = list(label = "Gemma 4 31B", id = "google/gemma-4-31b-it", where = "openrouter", price = c(input = 0.2, output = 0.4)),
   gemma26   = list(label = "Gemma 4 26B-A4B (mixture of experts)", id = "google/gemma-4-26b-a4b-it", where = "openrouter", price = c(input = 0.056, output = 0.169)),
   gemma12   = list(label = "Gemma 4 12B (local, 4-bit)", id = "gemma4:12b-it-qat", where = "ollama", price = c(input = 0, output = 0)),
   gemma_e4b = list(label = "Gemma 4 E4B (local, 4-bit)", id = "gemma4:e4b-it-qat", where = "ollama", price = c(input = 0, output = 0)),
   gemma_e2b = list(label = "Gemma 4 E2B (local, 4-bit)", id = "gemma4:e2b-it-qat", where = "ollama", price = c(input = 0, output = 0)))
-BASELINE <- "sonnet"
-JUDGE <- "sonnet"
+BASELINE <- "haiku"
+JUDGE <- "haiku"
+RUN_DEFAULT <- setdiff(names(MODEL_SET), "sonnet")   # Sonnet runs only when named
 MODELS_MAX_USD <- 15
 TEST_AGENT_SECONDS <- 900
 LOCAL_CTX <- 32768L
 LOCAL_TIMEOUT_S <- 900
 LOCK <- "D:/repos/heavy.lock"
 PLAIN_CSV <- "tests/plain.csv"
-OUT_CSV <- "tests/model_compare.csv"
-OUT_MD <- "tests/model_compare.md"
-MODEL_ANSWERS_CSV <- "data/build/model_compare_answers.csv"
+OUT_CSV <- "tests/model_compare_api.csv"
+OUT_MD <- "tests/model_compare_api.md"
+MODEL_ANSWERS_CSV <- "data/build/model_compare_api_answers.csv"
 DRY_CSV <- "data/build/model_compare_dry.csv"
 QCACHE <- "data/build/query_embed_cache"
 FAILED_USD <- 0.02   # counted for a paid call that fails, whose cost is unknown
@@ -56,13 +61,13 @@ questions <- function() {
     arrange(id, wording)
 }
 
-# ---- the models: one profile each, the embed role always OpenRouter's -----------------------------------------------
+# ---- the models: one profile each, the embed role always the store's (test profile's) -------------------------------
 
 model_profile <- function(name) {
   x = MODEL_SET[[name]]
-  role = list(id = x$id, effort = NULL, json = "response_format", price = x$price,
-              base_url = if (x$where == "ollama") "ollama" else OPENROUTER)
-  c(list(base_url = OPENROUTER, key_env = "OPENROUTER_API_KEY"),
+  url = switch(x$where, claude = CLAUDE, openrouter = OPENROUTER, ollama = "ollama")
+  role = list(id = x$id, effort = NULL, json = "response_format", price = x$price, base_url = url)
+  c(list(base_url = url, key_env = if (x$where == "claude") "ANTHROPIC_API_KEY" else "OPENROUTER_API_KEY"),
     if (x$where == "openrouter" && startsWith(x$id, "google/")) list(api_args = list(provider = list(require_parameters = TRUE))),
     list(worker = role, adviser = role, manager = role, embed = MODEL_PROFILES$test$embed))
 }
@@ -105,7 +110,7 @@ dry_call <- function(m, kind, system, user, key, schema = NULL) {
 
 # ---- one question ------------------------------------------------------------------------------------------------
 
-run_one <- function(name, row, con, db, al, key, spent, dry) {
+run_one <- function(name, row, con, db, al, key, judge_key, spent, dry) {
   prof = paste0("m_", name)
   t0 = Sys.time()
   res = tryCatch(ask(row$question, prof, key, con), error = function(e) e)
@@ -117,7 +122,7 @@ run_one <- function(name, row, con, db, al, key, spent, dry) {
   v = res$retrieval
   jr = list(question = row$question, doc_id = row$doc_id)
   j = if (dry) list(verdict = "correct", unsupported_claims = 0L, wrongly_said_missing = FALSE, reason = "dry run") else
-    tryCatch(judge(c(model_profile(JUDGE)$adviser, list(base_url = OPENROUTER)), key, db, list(question = row$question, doc_id = row$doc_id), res),
+    tryCatch(judge(model_profile(JUDGE)$adviser, judge_key, db, list(question = row$question, doc_id = row$doc_id), res),
              error = function(e) e)
   if (inherits(j, "error")) { stop_if_fatal(conditionMessage(j)); j = list(verdict = NA_character_, reason = conditionMessage(j)) }
   ck = res$checks
@@ -136,9 +141,16 @@ COLS <- c("model", "id", "kind", "wording", "sec", "mode", "rank", "formula_hit"
 read_out <- function(f) if (file.exists(f)) read_csv(f, col_types = cols(id = "c", error = "c", stop = "c", verdict = "c", mode = "c", search_mode = "c", code_hit = "l"), progress = FALSE)
 
 main_run <- function(names, dry = FALSE, n = NA) {
-  key = Sys.getenv("OPENROUTER_API_KEY")
-  if (!dry && !nzchar(key)) stop("Set OPENROUTER_API_KEY.", call. = FALSE)
-  if (dry) key = "dry-run-not-a-key"
+  # Each model's chat key is the variable its profile names; a local model needs none, but search_library()
+  #   embeds only for a non-empty key, so it is given a word.
+  key_of = function(name) if (dry) "dry-run-not-a-key" else if (MODEL_SET[[name]]$where == "ollama") "local" else Sys.getenv(model_profile(name)$key_env)
+  if (!dry) {
+    need = c(map_chr(keep(set_names(c(names, JUDGE)), function(n) MODEL_SET[[n]]$where != "ollama"), function(n) model_profile(n)$key_env),
+             MODEL_PROFILES$test$embed$key_env)
+    missing = unique(discard(need, function(v) nzchar(Sys.getenv(v))))
+    if (length(missing)) stop("Set ", paste(missing, collapse = " and "), ".", call. = FALSE)
+  }
+  judge_key = key_of(JUDGE)
   out = if (dry) DRY_CSV else OUT_CSV
   if (dry && file.exists(out)) file.remove(out)
   q = questions()
@@ -175,7 +187,7 @@ main_run <- function(names, dry = FALSE, n = NA) {
     message(sprintf("%s: %d questions, $%.2f spent so far, stops at $%.2f", MODEL_SET[[name]]$label, nrow(todo), spent$usd, MODELS_MAX_USD))
     walk(seq_len(nrow(todo)), function(i) {
       if (!dry && spent$usd >= MODELS_MAX_USD) return(NULL)
-      r = run_one(name, todo[i, ], con, db, al, key, spent, dry)
+      r = run_one(name, todo[i, ], con, db, al, key_of(name), judge_key, spent, dry)
       x = r$x
       x[setdiff(COLS, names(x))] = NA
       write_csv(x[COLS], out, append = file.exists(out), na = "")
@@ -189,8 +201,8 @@ main_run <- function(names, dry = FALSE, n = NA) {
 
 # ---- the estimate and the report -----------------------------------------------------------------------------------
 
-# The cost of a live run of every model, from the tokens the dry run's calls carried (prompts as built, answers
-#   given typical lengths), with a margin for re-asked and longer replies. The judge is Sonnet for every answer.
+# The cost of a live run of every model, Sonnet included, from the tokens the dry run's calls carried (prompts as built, answers
+#   given typical lengths), with a margin for re-asked and longer replies. The judge is JUDGE for every answer.
 COST_MARGIN <- 1.5
 main_cost <- function() {
   tok = new.env(); tok$x = list()
@@ -238,12 +250,12 @@ main_report <- function() {
   total = sum(d$usd, d$usd_judge, na.rm = TRUE)
   md = c(paste0("# Models for agent mode, ", format(Sys.Date())), "",
          sprintf("Each model ran the whole question alone (the plan, the manager's searches, the rerank and the answer) on 24 gold questions, each asked in the course's words and in plain words (tests/plain.csv): %d runs, all of them live, $%.2f in all with the judge.", nrow(d), total),
-         "Correct is Sonnet 5.5's grade against a passage of the question's source document (tests/eval.R's judge). Source found: that document among what was gathered (a passage, a formula from it, or an R example from it).", "",
+         paste0("Correct is the grade of ", MODEL_SET[[JUDGE]]$id, " against a passage of the question's source document (tests/eval.R's judge). Source found: that document among what was gathered (a passage, a formula from it, or an R example from it)."), "",
          paste("|", paste(names(tab), collapse = " | "), "|"), paste("|", paste(rep("---", ncol(tab)), collapse = " | "), "|"),
          pmap_chr(tab, function(...) paste("|", paste(c(...), collapse = " | "), "|")), "",
          "## How far to trust this", "",
          "- 24 questions per wording: a difference of one question is 4 points, and differences under about 15 points between two models may be chance.",
-         "- The judge is Sonnet 5.5, the baseline, which may favour answers written like its own.",
+         paste0("- The judge is ", MODEL_SET[[JUDGE]]$id, ", the baseline, which may favour answers written like its own."),
          "- Local models ran 4-bit in Ollama on a laptop GPU (RTX 4070, 8 GB) with a context of 32,768 tokens; their seconds are this machine's, and the hosted Gemmas ran on OpenRouter's providers.",
          "- Not tested: the advice cases (tests/advice.csv), the chat's short replies, and the default (non-agent) search.")
   writeLines(md, OUT_MD)
@@ -258,7 +270,7 @@ if (sys.nframe() == 0L) {
   pick = setdiff(args[-1], "")
   bad = setdiff(pick, names(MODEL_SET))
   if (length(bad)) stop("Unknown models: ", paste(bad, collapse = ", "), ". They are: ", paste(names(MODEL_SET), collapse = ", "), call. = FALSE)
-  if (!length(pick)) pick = names(MODEL_SET)
+  if (!length(pick)) pick = if (what == "cost") names(MODEL_SET) else RUN_DEFAULT
   switch(what, dry = { d = main_run(pick, dry = TRUE); print(count(d, model, wording, failed = !is.na(error))) },
          cost = main_cost(), run = invisible(main_run(pick)), report = main_report())
 }

@@ -16,7 +16,7 @@ instead of overlooked. This tool is built around it.
 
 ## How it was built
 
-Teaching material from graduate training in survey methodology was turned
+Survey methodology material was turned
 into a library, and every passage, formula and code example in it was
 catalogued by the source of error and the survey step it concerns. When you
 ask a question, the tool searches that library and writes its answer from

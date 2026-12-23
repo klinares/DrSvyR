@@ -48,8 +48,17 @@ APP_OFFICE <- ""
 #   call is refused, the error says which setting to change back.
 # work: three chat models, the owner supplies each id: the worker is Gemma 4 (small calls), the manager Sonnet 5.5
 #   (the search loop) and the adviser Opus 5 (the answer). The embed role is not a chat model.
-# test: Sonnet 5.5 on OpenRouter for every chat role (the manager is the adviser's entry), used at home only,
-#   through exactly the code work uses. Delete it at work.
+# test: Claude Haiku 5.5 on the Claude API for every chat role (the manager is the adviser's entry), used at home
+#   only, through the same ellmer calls work uses. Delete it at work.
+# sonnet: the same with Claude Sonnet 5.6, for when Haiku is not enough. Home only; delete it at work.
+#   Claude is called on the Claude API with ANTHROPIC_API_KEY, never through OpenRouter (model_chat() refuses it).
+#   Claude is called through the API's OpenAI-compatible route (base_url .../v1): json "response_format" is honoured
+#   there, reasoning_effort is ignored, so effort stays NULL (the models' own default, medium). Haiku's price is for
+#   prompts up to 100K tokens.
+#   The Claude API has no embedding model. The store's vectors were made with openai/text-embedding-3-large, so a
+#   question can only be embedded by that model, on OpenRouter. These three profiles send nothing there unless
+#   SURVAI_EMBED_API_KEY (an OpenRouter key, a name of its own so that OPENROUTER_API_KEY alone never does it) is
+#   set; without it the library is searched by keywords only. build/store.R needs it too, to write vectors.
 # public: the hosted copy anyone may open (the manager is the adviser's entry). Llama 4 Maverick on
 #   OpenRouter, the server's own key (a host secret), the public store only, Kevin's voice; section "public" below. Maverick lists response_format
 #   and structured_outputs on OpenRouter (checked 2026-12-12); the smaller Llama 4 Scout
@@ -57,9 +66,10 @@ APP_OFFICE <- ""
 #   listing covers all its providers, not each one, so api_args asks OpenRouter to route a call only to a
 #   provider that supports every parameter sent (provider require_parameters); if that is refused, set
 #   json = "prompt". The embed model must stay the one the store was built with.
-# haiku: Claude Haiku 5.5 on OpenRouter for every chat role, the full store, and the server's key (server_key = TRUE):
-#   OPENROUTER_API_KEY is set in the content's Vars on Connect, every session uses it and none is asked for. In
-#   tests/model_compare.md it answered as well as Sonnet 5.5 at about a fifteenth of the cost. No call limit
+# haiku: Claude Haiku 5.5 on the Claude API for every chat role, the full store, and the server's key (server_key = TRUE):
+#   ANTHROPIC_API_KEY (and, to search by meaning too, SURVAI_EMBED_API_KEY) is set in the content's Vars on
+#   Connect, every session uses it and none is asked for. In tests/model_compare.md (run through OpenRouter) Haiku answered as
+#   well as Sonnet 5.5 at about a fifteenth of the cost. No call limit
 #   (CALLS_PER_WINDOW and CALLS_PER_DAY stay NA); a password (SURVAI_PASSWORD, R/tool_survai.R) keeps it closed.
 # retrieval, optional for a profile: its RETRIEVAL_MODE (below), in place of the default. work and haiku use
 #   "agent": the manager model plans the searches (tests/model_compare.md: Haiku 96% correct in course words,
@@ -75,17 +85,26 @@ MODEL_PROFILES <- list(
     manager = list(id = "<Sonnet 5.5 id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
     embed = list(id = "<embedding model id>", dimensions = NA_integer_, batch = 64L, max_chars = 24000L, price = NA_real_)),
   test = list(
-    base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
-    worker = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
-    adviser = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
-    manager = list(id = "anthropic/claude-sonnet-5.5", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
-    embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
+    base_url = "https://api.anthropic.com/v1", key_env = "ANTHROPIC_API_KEY",
+    worker = list(id = "claude-haiku-5-5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
+    adviser = list(id = "claude-haiku-5-5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
+    manager = list(id = "claude-haiku-5-5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
+    embed = list(id = "openai/text-embedding-3-large", base_url = "https://openrouter.ai/api/v1", key_env = "SURVAI_EMBED_API_KEY",
+                 dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
+  sonnet = list(
+    base_url = "https://api.anthropic.com/v1", key_env = "ANTHROPIC_API_KEY",
+    worker = list(id = "claude-sonnet-5-6", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
+    adviser = list(id = "claude-sonnet-5-6", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
+    manager = list(id = "claude-sonnet-5-6", effort = NULL, json = "response_format", price = c(input = 2, output = 10)),
+    embed = list(id = "openai/text-embedding-3-large", base_url = "https://openrouter.ai/api/v1", key_env = "SURVAI_EMBED_API_KEY",
+                 dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
   haiku = list(
-    base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY", server_key = TRUE, retrieval = "agent",
-    worker = list(id = "anthropic/claude-haiku-5.5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
-    adviser = list(id = "anthropic/claude-haiku-5.5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
-    manager = list(id = "anthropic/claude-haiku-5.5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
-    embed = list(id = "openai/text-embedding-3-large", dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
+    base_url = "https://api.anthropic.com/v1", key_env = "ANTHROPIC_API_KEY", server_key = TRUE, retrieval = "agent",
+    worker = list(id = "claude-haiku-5-5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
+    adviser = list(id = "claude-haiku-5-5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
+    manager = list(id = "claude-haiku-5-5", effort = NULL, json = "response_format", price = c(input = 0.1, output = 0.5)),
+    embed = list(id = "openai/text-embedding-3-large", base_url = "https://openrouter.ai/api/v1", key_env = "SURVAI_EMBED_API_KEY",
+                 dimensions = 1536L, batch = 64L, max_chars = 24000L, price = 0.13)),
   public = list(
     base_url = "https://openrouter.ai/api/v1", key_env = "OPENROUTER_API_KEY",
     api_args = list(provider = list(require_parameters = TRUE)),
@@ -115,8 +134,8 @@ RERANK <- TRUE
 EMBED_PER_MINUTE <- 600
 
 # The profile: the environment variable SURVAI_PROFILE. When it is not set: "work" once the work
-#   profile is filled in, and until then "test" (OpenRouter), so a home copy runs with an
-#   OpenRouter key and no setting.
+#   profile is filled in, and until then "test" (Haiku 5.5 on the Claude API), so a home copy
+#   runs with an Anthropic key and no setting.
 MODEL_PROFILE <- local({
   p = tolower(trimws(Sys.getenv("SURVAI_PROFILE")))
   if (nzchar(p)) p else if (grepl("^<", MODEL_PROFILES$work$base_url)) "test" else "work"
@@ -246,7 +265,7 @@ START_STEPS_TEXT <- if (PUBLIC) START_STEPS_PUBLIC else if (SERVER_KEY) START_ST
 # The shared shell (R/shell.R, www/drsvyr.css). Under the public profile the banner is the AI label.
 ui <- app_shell(
   name = "SurvAI Expert",
-  tagline = "Survey methodology answers from the course materials, with sources.",
+  tagline = "Careful answers on survey methodology, with formulas and R code.",
   ai_label = if (PUBLIC) PUBLIC_LABEL,
   logo = APP_LOGO, office = APP_OFFICE, source_url = APP_SOURCE_URL, tool = APP_TOOL,
   pages = list(

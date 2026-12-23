@@ -108,7 +108,7 @@ agent_formula <- function(f)
 
 # One search and its results, numbered.
 agent_lines <- function(x, i, token) {
-  it = agent_clean(agent_items(x), token)
+  it = agent_clean(neutral_text(agent_items(x)), token)
   c(paste0("Search ", i, " (", x$kind, "): ", agent_clean(x$query, token), " -> ", length(it), " results, ", x$new, " new"),
     if (length(it)) paste0("  ", seq_along(it), ". ", it) else "  (no results)")
 }

@@ -276,11 +276,12 @@ rsconnect::deployApp(appDir = ".", appName = "SurvAI_Expert",
   stay out (there is no `.rscignore`). Connect needs neither `duckdb` nor `DBI`. The export holds the private
   documents, so the app's access list must be no wider than the people who may read them.
 - **Variables:** in the content's Vars, set `SURVAI_PROFILE` to `work`. Each user pastes their key on Start here.
-  Or, for the copy on the server's key (Claude Haiku 5.5 on OpenRouter, `tests/model_compare.md`): set `SURVAI_PROFILE`
-  to `haiku`, `OPENROUTER_API_KEY` to the key and `SURVAI_PASSWORD` to the password, typed into Vars yourself. Connect
+  Or, for the copy on the server's key (Claude Haiku 5.5 on the Claude API, `tests/model_compare.md`): set `SURVAI_PROFILE`
+  to `haiku`, `ANTHROPIC_API_KEY` to the key and `SURVAI_PASSWORD` to the password, typed into Vars yourself. Connect
   keeps them encrypted and out of the bundle; neither is ever written in a file. Every visitor then uses that key with
-  no call limit, after giving the password. Questions and the passages found, private ones included, go to OpenRouter
-  and Anthropic.
+  no call limit, after giving the password. Questions and the passages found, private ones included, go to Anthropic
+  and the search is by keywords. Only if `SURVAI_EMBED_API_KEY` (an OpenRouter key, for the store's embedding model) is
+  also set is the search by meaning too, and the question's search strings then go to OpenRouter.
 - **Runtime settings:** Max connections per process = 1. A question blocks its R process until it is answered, so a
   second person on the same process would wait. Set Max processes to the number of people served at once that the
   memory allows: a process used about 530 MB on Windows at home; allow 1 GB each until it is measured on Connect.
@@ -292,9 +293,9 @@ rsconnect::deployApp(appDir = ".", appName = "SurvAI_Expert",
 
 *Pass:* the deployed app starts and answers one question.
 
-**11. Clean-up.** Delete `build/home/` if it was uploaded. Delete the `test` and `public` entries of `MODEL_PROFILES` (`public` is the hosted copy on the open web, README "Deploy"; also `build/public_bundle.R` and `build/Dockerfile.public`)
+**11. Clean-up.** Delete `build/home/` if it was uploaded. Delete the `test`, `sonnet` and `public` entries of `MODEL_PROFILES` (`public` is the hosted copy on the open web, README "Deploy"; also `build/public_bundle.R` and `build/Dockerfile.public`)
 in `app.R`. Delete `tests/eval_report_test.md`. Then confirm nothing home-specific is left:
-`grep -rIn -i -E "D:/|openrouter" --exclude-dir=data . | grep -v -E "WORK_GUIDE.md|README.md|^./tests/|^./manager/"` prints only comments and the key check in `R/tool_survai.R` (this
+`grep -rIn -i -E "D:/|openrouter" --exclude-dir=data . | grep -v -E "WORK_GUIDE.md|README.md|^./tests/|^./manager/"` prints only comments, the `haiku` entry of `app.R`, the key check in `R/tool_survai.R` and the guard in `model_chat()` (this
 guide names them only to tell you to remove them; `data/` is left out because it holds the binary store
 and course text). Rerun `tests/smoke.R`. *Pass:* the grep
 prints only those and smoke ends "All checks passed."
