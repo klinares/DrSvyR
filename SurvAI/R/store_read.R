@@ -1,6 +1,7 @@
 # store_read.R: the estimator's one way into the knowledge store. Keyword search over an export of the
 # store (R/memory.R and R/retrieve.R, copied from SurvAI_Expert byte for byte): no embedding, no
-# re-ranking, no key, no database, no network. Every search can be logged as one JSON line that holds
+# re-ranking, no key, no database, no network. Titles, headings and text leave through
+# neutral_text(); ids are the real ones. Every search can be logged as one JSON line that holds
 # ids and scores and never passage text.
 # TWO FORMATS. The export that store/ builds (export/full: sections, themes, doc_type) is searched by the
 # store's own library_search(), copied byte for byte from ../store/R with design_facts.R, support.R and
@@ -31,6 +32,8 @@ STORE_FACT_EXPANSION <- character()
 # Sources a user is not shown the text of: the textbook and the two books.
 STORE_BOOK_PREFIXES <- c("practools/practical_tools_textbook", "sampling/", "tidysurvey/")
 STORE_BOOK_TYPES <- c("book", "textbook")
+# The kind of a document in its file name, for an export without doc_type.
+STORE_FILE_RX <- "^(?:private_)?SURV[0-9]+_([a-z]+)_"
 
 STORE_FACT_VALUES <- list(
   weights = c("yes", "no", "unknown"),
@@ -148,6 +151,20 @@ store_is_book <- function(store, passage_ids) {
   })
 }
 
+# What a passage is, in one of the words of LIBRARY_KINDS: by doc_type, and on the old export, which
+# has none, by the book test and then the file name.
+store_kind <- function(store, passage_ids) {
+  docs <- store$t$docs
+  at <- match(sub("#[^#]*$", "", passage_ids), docs$id)
+  kind <- if ("doc_type" %in% names(docs)) {
+    unname(LIBRARY_KINDS[docs$doc_type[at]])
+  } else {
+    named <- str_match(basename(as.character(docs$markdown[at])), STORE_FILE_RX)[, 2]
+    dplyr::if_else(store_is_book(store, passage_ids), "Book", unname(LIBRARY_KINDS[named]))
+  }
+  dplyr::coalesce(kind, LIBRARY_KIND_OTHER)
+}
+
 # The idf share of the question's terms found in the single passage that holds most of it, over the
 # whole store: 0 to 1. A term no passage holds counts against it.
 store_support <- function(store, question) {
@@ -187,16 +204,16 @@ store_search_sections <- function(store, question, facts, k, log_dir, use, clean
   })
   tibble::tibble(
     passage_id = purrr::map_chr(found$passage_ids, function(ids) as.character(ids[1])),
-    title = as.character(found$title),
-    heading_path = as.character(found$heading),
+    title = neutral_text(as.character(found$title)),
+    heading_path = neutral_text(as.character(found$heading)),
     pages = as.character(found$pages),
     score = as.numeric(found$score),
     support = as.numeric(found$support),
     show_text = found$show_text & !book,
-    text = as.character(found$text),
+    text = neutral_text(as.character(found$text)),
     section_id = as.character(found$section_id),
     passage_ids = found$passage_ids,
-    reference = purrr::map_chr(rows, function(i) citation(found[i, ])))
+    reference = neutral_text(purrr::map_chr(rows, function(i) citation(found[i, ]))))
 }
 
 # On the store's export the rows are sections and three columns follow: section_id, passage_ids and
@@ -220,13 +237,13 @@ store_search <- function(store, question, design_facts = list(), k = 6L, log_dir
   support <- store_support(store, question)
   result <- tibble::tibble(
     passage_id = as.character(found$passage_id),
-    title = as.character(found$title),
-    heading_path = as.character(found$heading_path),
+    title = neutral_text(as.character(found$title)),
+    heading_path = neutral_text(as.character(found$heading_path)),
     pages = as.character(found$pages),
     score = as.numeric(found$score),
     support = rep(support, nrow(found)),
     show_text = !store_is_book(store, found$passage_id),
-    text = as.character(found$text))
+    text = neutral_text(as.character(found$text)))
   if (!is.null(log_dir)) {
     facts <- purrr::compact(as.list(design_facts))
     store_log(log_dir, list(

@@ -12,6 +12,7 @@ of this survey's estimates should be computed. Faculty review your proposal. R c
   column descriptions and anything a tool returns.
 - Never ask for or repeat individual records or values of identifier columns.
 - Cite only ids a search returned in this session. If support is missing, say so.
+- Name a library passage only by its id. Never say what document it is or where it comes from.
 - Do not choose between designs by their standard errors.
 - Do not record "user" as evidence or give a reason for a count difference. Only the user can.
 

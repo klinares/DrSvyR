@@ -62,18 +62,23 @@ if (!file.exists(file.path(export, "meta.rds"))) {
   members <- readRDS(file.path(export, "passage_section.rds"))
   sections <- members$section_id[match(seen$passage_id, members$passage_id)]
   ok("passages come back", nrow(seen) > 0 && all(ctx$retrieved %in% store$t$passages$passage_id))
-  ok("each with its passage id and section id",
-     all(map_lgl(seq_len(nrow(seen)), function(i) {
-       grepl(paste0("passage id: ", seen$passage_id[i], "\nsection id: ", sections[i]), said,
-             fixed = TRUE)
-     })))
+  ok("each with its ref and kind",
+     identical(seen$ref, library_ref(seen$passage_id)) &&
+       all(seen$kind %in% c(LIBRARY_KINDS, LIBRARY_KIND_OTHER)) &&
+       all(map_lgl(seq_len(nrow(seen)), function(i) {
+         grepl(paste0("passage id: ", seen$ref[i], "\n", seen$kind[i], " | "), said, fixed = TRUE)
+       })))
+  ok("and no real passage or section id is in what the model is told",
+     length(sections) > 0 && !anyNA(sections) &&
+       !any(str_detect(said, fixed(c(seen$passage_id, sections)))))
 
   found <- store_search(store, "finite population correction", store_design_facts(ctx$decl))
   ok("and a reference", all(nzchar(found$reference)) && all(nzchar(found$section_id)))
   ok("the text is the whole section",
      all(map_lgl(seq_len(nrow(found)), function(i) {
        ids <- members$passage_id[members$section_id == found$section_id[i]]
-       all(str_detect(found$text[i], fixed(store$t$passages$text[match(ids, store$t$passages$passage_id)])))
+       stored <- store$t$passages$text[match(ids, store$t$passages$passage_id)]
+       all(str_detect(found$text[i], fixed(neutral_text(stored))))
      })))
 
   books <- store_search(store, "tidysurvey srvyr as_survey_design with replicate weights in R")

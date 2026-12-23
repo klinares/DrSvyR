@@ -35,7 +35,9 @@ passages <- tibble(
   passage_id = c("practools/practical_tools_textbook#0001", "course/lecture#0002"),
   title = c("Practical Tools for Designing and Weighting Survey Samples", "Variance lecture"),
   heading_path = c("Chapter 3 > Stratified sampling", "Week 4"),
-  pages = c("41-43", "12"), show_text = c(FALSE, TRUE),
+  ref = library_ref(c("practools/practical_tools_textbook#0001", "course/lecture#0002")),
+  kind = c("Textbook", "Lecture notes"),
+  pages = c("pp. 41-43", "p. 12"), show_text = c(FALSE, TRUE),
   text = c("BOOKPASSAGETEXT never shown", "LECTUREPASSAGETEXT never shown"))
 
 make_ctx <- function(data, decl, requests, ...) {
@@ -173,9 +175,12 @@ ok("design id, data id, version and verdict appear",
      grepl("Review of the results: approve", text) && grepl("On variance:", text))
 ok("the store version row is filled with an unversioned export",
    grepl("unversioned export of 2026-12-20", text, fixed = TRUE))
-ok("the book passage's text is absent and its title present",
-   !grepl("PASSAGETEXT", html) && grepl("Practical Tools for Designing", text) &&
-     grepl("book source, reference only", text))
+ok("a passage is named by ref, kind and pages only: no text, title, heading or id",
+   !grepl("PASSAGETEXT", html) &&
+     grepl(paste0(passages$ref[1], ": Textbook, pp. 41-43 (reference only)"), text, fixed = TRUE) &&
+     grepl(paste0(passages$ref[2], ": Lecture notes, p. 12"), text, fixed = TRUE) &&
+     !grepl("Practical Tools for Designing|Variance lecture|Chapter 3|Week 4|practools/|course/lecture",
+            text))
 ok("counts in the document: compared and not given",
    grepl("Strata: compared; the document gives 3, the declared design 3", text) &&
      grepl("First-stage clusters: not given in the document", text))

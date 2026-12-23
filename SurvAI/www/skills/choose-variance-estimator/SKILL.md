@@ -99,18 +99,3 @@ If the document requires one of these, say it cannot be done here. Do not substi
   Use only ids a search returned in this session.
 - `reasons`: one short sentence per choice, naming its ids. Put any doubt here too: the faculty
   reviewer reads these, not your thinking.
-
-## Sources
-
-Library passages behind this skill. Search again for the case in hand.
-
-- `tidysurvey/03-survey-data-documentation#p0002`
-- `jpsm/complex_sample_data_SURV701/lectures/Module_3#p0005`
-- `jpsm/complex_sample_data_SURV701/midterm/surv701_midterm_study_guide#p0008`
-- `jpsm/complex_sample_data_SURV701/midterm/surv701_midterm_study_guide#p0009`
-- `jpsm/complex_sample_data_SURV701/midterm/surv701_midterm_study_guide#p0010`
-- `practools/practical_tools_textbook#p0632`
-- `practools/practical_tools_textbook#p0650`
-- `tidysurvey/10-sample-designs-replicate-weights#p0017`
-- `tidysurvey/10-sample-designs-replicate-weights#p0021`
-- `jpsm/complex_sample_data_SURV701/labs/Module_6_SAS_supplement#p0003`

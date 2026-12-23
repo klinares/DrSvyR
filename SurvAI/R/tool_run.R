@@ -479,8 +479,7 @@ panel_explanation <- function(live) {
       tags$strong("The postdoc's explanation"),
       tags$ul(purrr::map(as.character(decl$reasons), tags$li))),
     if (NROW(cited)) tags$p(class = "small text-muted", paste0(
-      "Library sources cited: ", paste(unique(paste0(cited$title, " (", cited$heading_path, ")")),
-                                       collapse = "; "), ".")),
+      "Library sources cited: ", paste(library_line(cited), collapse = "; "), ".")),
     if (length(decl$dropped)) tags$p(class = "small text-warning", paste0(
       "Set aside by R because no acceptable evidence held them: ",
       paste(decl$dropped, collapse = ", "), ".")))

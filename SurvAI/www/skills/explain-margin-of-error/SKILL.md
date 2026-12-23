@@ -65,12 +65,3 @@ calculator says."
 
 This tool gives no test of a difference. Do not say that two groups differ, or do not, because
 their intervals do or do not overlap.
-
-## Sources
-
-- `jpsm/sampling_1_SURV626/lectures/SURV_626_-_Unit_2_Elements-1#p0019`
-- `sampling/04-Margin-of-Error#p0001`
-- `tidysurvey/05-descriptive-analysis#p0015`
-- `jpsm/total_survey_error_SURV720/midterm/midterm_study_guide_720#p0002`
-- `jpsm/applied_sampling_SURV625/applied_sampling_notes#p0005`
-- `jpsm/complex_sample_data_SURV701/assignments/hw2_surv701_Linares#p0007`

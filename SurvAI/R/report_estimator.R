@@ -3,7 +3,7 @@
 # estimator_report(ctx, file). ctx is the run's context (an environment or a list):
 #   data, decl, requests, estimates (after the report rules), checks (design_checks), match
 #   (match_figures) or NULL, attempts, figures_choice, verdicts (list(design =, results =), or a list of
-#   verdicts carrying $stage, oldest first), passages (title, heading_path, pages, show_text), chunks,
+#   verdicts carrying $stage, oldest first), passages (ref, passage_id, kind, pages, show_text), chunks,
 #   log (the decision log), store_version, data_id, survey_title, interpretation (optional text),
 #   show_review (optional "request_id|group" keys of "review" rows the analyst chose to show).
 # Returns the file path, invisibly. When it cannot make an honest report it stops with a fixed message
@@ -422,18 +422,11 @@ estrep_chunk_lines <- function(ids, chunks) {
   })
 }
 
-# References only: a passage's text is never printed.
+# References only: a passage's ref, kind and pages, never its title, heading, text or id.
 estrep_references <- function(ids, passages) {
-  purrr::map_chr(ids, function(id) {
-    at <- match(id, passages$passage_id)
-    if (is.na(at)) return(paste("Library passage", id))
-    pages <- passages$pages[at]
-    book <- "show_text" %in% names(passages) && isFALSE(passages$show_text[at])
-    parts <- c(passages$title[at], passages$heading_path[at],
-               if (length(pages) && !is.na(pages) && nzchar(pages)) paste("pages", pages))
-    paste0(paste(parts[!is.na(parts) & nzchar(parts)], collapse = ", "),
-           if (book) " (book source, reference only)", " [", id, "]")
-  })
+  at <- match(ids, passages$passage_id)
+  unique(c(if (any(!is.na(at))) library_line(passages[at[!is.na(at)], ]),
+           if (anyNA(at)) "A library passage of an earlier run"))
 }
 
 estrep_design <- function(scan, ctx, verdicts, waiting) {

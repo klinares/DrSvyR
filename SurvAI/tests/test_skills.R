@@ -55,24 +55,21 @@ ok("the exact contrast sentence is in faculty.md",
    str_detect(read_text(role_files[["faculty"]]), fixed(contrast)))
 if (exists("CONTRAST_WARNING")) ok("CONTRAST_WARNING in R/ is the same sentence", identical(CONTRAST_WARNING, contrast))
 
-# ---- cited passages exist, and no book text is quoted ----------------------------------
+# ---- the passages behind the skills exist, and no book text is quoted ------------------
 store_path <- purrr::detect(c(Sys.getenv("EST_STORE_DIR"), "data/store", "../SurvAI_Expert/data/store/mem/full"),
                             \(d) nzchar(d) && file.exists(file.path(d, "passages.rds")))
 ok("a store export is there", !is.null(store_path))
 passages <- readRDS(file.path(store_path, "passages.rds"))
 
-cited <- map(skill_files, function(f) {
-  sources <- str_split_i(read_text(f), "\n## Sources\n", 2)
-  str_match_all(sources, "(?m)^- `([^`]+)`")[[1]][, 2]
-})
+sources <- utils::read.csv("tests/fixtures/skill_sources.csv", colClasses = "character")
+cited <- map(set_names(skill_names), function(s) sources$passage_id[sources$skill == s])
 walk(skill_names, function(s) {
-  ok(paste(s, "has a Sources list"), length(cited[[s]]) > 0)
+  ok(paste(s, "has sources"), length(cited[[s]]) > 0)
   missing_ids <- setdiff(cited[[s]], passages$passage_id)
-  ok(paste(s, "cites only passages in the store", paste(missing_ids, collapse = " ")), !length(missing_ids))
+  ok(paste(s, "rests only on passages in the store", paste(missing_ids, collapse = " ")), !length(missing_ids))
 })
 every_text <- map_chr(c(skill_files, role_files), read_text)
-ids_anywhere <- unlist(str_extract_all(every_text, "[A-Za-z0-9_./-]+#p[0-9]{4}"))
-ok("no id outside the Sources lists is unknown", all(ids_anywhere %in% passages$passage_id))
+ok("no passage id is in any skill or role file", !any(str_detect(every_text, "#p[0-9]{4}")))
 
 word_runs <- function(text, n = 8L) {
   words <- str_extract_all(str_to_lower(text), "[a-z0-9]+")[[1]]

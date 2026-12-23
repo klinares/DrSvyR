@@ -76,14 +76,3 @@ missing clusters and often misses missing strata or a missing fpc.
 
 At stage "results" also check held or review rows and thin degrees of freedom, and whether a
 margin of error of zero or a very narrow interval is believable.
-
-## Sources
-
-- `jpsm/total_survey_error_SURV720/lectures/Class_01_2025#p0015`
-- `jpsm/total_survey_error_SURV720/midterm/midterm_study_guide_720#p0002`
-- `jpsm/complex_sample_data_SURV701/assignments/hw2_surv701_Linares#p0007`
-- `jpsm/complex_sample_data_SURV701/lectures/Module_3#p0005`
-- `jpsm/complex_sample_data_SURV701/lectures/Module_3#p0007`
-- `jpsm/complex_sample_data_SURV701/labs/Module_6_SAS_supplement#p0003`
-- `jpsm/complex_sample_data_SURV701/labs/Module_6_SAS_supplement#p0023`
-- `jpsm/applied_sampling_SURV625/applied_sampling_notes#p0024`

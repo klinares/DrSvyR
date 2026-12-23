@@ -9,7 +9,8 @@
 # requests, answers (by question id, the user's), decl, checks are recomputed here, estimates, match,
 # figures, log_dir, and issues (field, problem, consequence of a DESIGN review asking for revision).
 # What they add to ctx: retrieved and retrieved_faculty (passage ids searches returned), passages
-# (title, heading, pages, show_text; never text).
+# (ref, passage_id, kind, pages, show_text; never text). A model sees and cites a ref only
+# (library_ref()); ctx, the declaration, the verdict and the log keep real passage ids.
 #
 # THE LIMITS. A cited passage id is checked to have been returned by a search, and a report chunk id
 # to exist: neither shows that the text supports the claim. The model sees no respondent value from
@@ -172,6 +173,28 @@ role_tool_run <- function(expr, where) {
   if (inherits(out, "est_refusal")) out$message else out
 }
 
+# Records what a search found under each passage's ref, and returns the refs in the order of found.
+role_note_passages <- function(ctx, found) {
+  refs <- library_ref(found$passage_id)
+  seen <- tibble::tibble(ref = refs, passage_id = found$passage_id,
+                         kind = store_kind(ctx$store, found$passage_id), pages = found$pages,
+                         show_text = found$show_text)
+  ctx$passages <- dplyr::distinct(dplyr::bind_rows(ctx$passages, seen), passage_id,
+                                  .keep_all = TRUE)
+  refs
+}
+
+# The real passage id of each ref a model gave; NA for one no search returned.
+role_passage_ids <- function(refs, ctx) {
+  as.character(ctx$passages$passage_id)[match(refs, ctx$passages$ref)]
+}
+
+# The ref of each real passage id, for text that goes to a model.
+role_passage_refs <- function(ids, ctx) {
+  dplyr::coalesce(as.character(ctx$passages$ref)[match(ids, ctx$passages$passage_id)],
+                  "(an earlier passage)")
+}
+
 role_library_tool <- function(ctx, record) {
   ellmer::tool(
     function(query) {
@@ -183,15 +206,13 @@ role_library_tool <- function(ctx, record) {
                                 log_dir = ctx$log_dir, role = record,
                                 clean = function(x) role_clean_one(x, ctx, "model"))
           ctx[[record]] <- union(ctx[[record]], found$passage_id)
-          seen <- found[c("passage_id", "title", "heading_path", "pages", "show_text")]
-          ctx$passages <- dplyr::distinct(dplyr::bind_rows(ctx$passages, seen),
-                                          passage_id, .keep_all = TRUE)
+          refs <- role_note_passages(ctx, found)
           if (!nrow(found)) {
             "No passage was found."
           } else {
-            section <- if ("section_id" %in% names(found)) paste0("\nsection id: ", found$section_id) else ""
-            paste(sprintf("passage id: %s%s\n%s | %s | pages %s%s\n%s", found$passage_id, section,
-                          found$title, found$heading_path, found$pages,
+            kind <- ctx$passages$kind[match(refs, ctx$passages$ref)]
+            paste(sprintf("passage id: %s\n%s | %s | %s%s\n%s", refs, kind, found$heading_path,
+                          found$pages,
                           ifelse(found$show_text, "", paste0("\n", ROLE_BOOK_MARK)), found$text),
                   collapse = "\n\n")
           }
@@ -405,6 +426,8 @@ role_questions <- function(raw, ctx) {
 # are taken from ctx$answers only, then decl_verify() looks each count up in its chunk.
 role_declaration <- function(raw, ctx) {
   raw <- as.list(raw)
+  ids <- role_passage_ids(decl_names(raw$passages), ctx)
+  raw$passages <- ids[!is.na(ids)]
   given <- as.list(ctx$answers)
   documented <- as.list(raw$documented)
   answers <- as.list(raw$answers)
@@ -448,7 +471,8 @@ role_citation_problem <- function(raw, ctx) {
   if (!length(passages) && !length(chunks)) {
     return("The proposal was rejected: it cites no library passage and no report chunk.")
   }
-  if (!all(passages %in% ctx$retrieved)) {
+  ids <- role_passage_ids(passages, ctx)
+  if (anyNA(ids) || !all(ids %in% ctx$retrieved)) {
     return("The proposal was rejected: it cites a library passage that no search returned.")
   }
   if (!all(chunks %in% ctx$chunks$chunk_id)) {
@@ -506,6 +530,7 @@ role_declaration_shown <- function(ctx) {
   })
   decl$answers <- answers
   decl$reasons <- as.list(role_clean(decl$reasons, ctx, "model"))
+  decl$passages <- role_passage_refs(decl$passages, ctx)
   role_json(decl[setdiff(names(decl), "questions")])
 }
 
@@ -660,12 +685,15 @@ role_verdict_read <- function(raw, ctx) {
     role_clean(purrr::map_chr(raw$issues, function(x) role_string(x[[name]])), ctx, "model")
   }
   cited <- decl_names(raw$cited)
-  known <- cited %in% c(ctx$chunks$chunk_id, ctx$retrieved, ctx$retrieved_faculty)
+  # A passage is cited by its ref and kept by its real id.
+  real <- role_passage_ids(cited, ctx)
+  passage <- !is.na(real) & real %in% c(ctx$retrieved, ctx$retrieved_faculty)
+  known <- cited %in% ctx$chunks$chunk_id | passage
   list(decision = decision, bias = role_clean_one(bias, ctx, "model"),
        variance = role_clean_one(variance, ctx, "model"), weight_only = weight_only,
        issues = tibble::tibble(field = text("field"), problem = text("problem"),
                                consequence = text("consequence")),
-       cited = cited[known], cited_unverified = sum(!known))
+       cited = dplyr::if_else(passage, real, cited)[known], cited_unverified = sum(!known))
 }
 
 role_no_verdict <- function(why = NULL) {

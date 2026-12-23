@@ -37,7 +37,7 @@ new_ctx <- function(chunks_ = chunks, ...) {
                 ...), envir = new.env(parent = emptyenv()))
 }
 
-proposal <- function(passages = passage_ids[1:2], report_chunks = c(sample_id, weight_id),
+proposal <- function(passages = library_ref(passage_ids[1:2]), report_chunks = c(sample_id, weight_id),
                      documented = list(n_cases = "200", n_strata = "3", n_clusters = ""),
                      evidence = list(n_cases = list(sample_id), n_strata = list(sample_id),
                                      n_clusters = list(), all_taken = list(),
@@ -88,7 +88,7 @@ ok("the passages are recorded without their text",
 ok("the search was logged", file.exists(file.path(ctx$log_dir, "retrieval.jsonl")))
 sent <- s$text()
 ok("the report chunk came back from search_report", grepl(paste("chunk id:", sample_id), sent, fixed = TRUE))
-ok("the passages came back from search_library", grepl(paste("passage id:", passage_ids[1]), sent, fixed = TRUE))
+ok("the passages came back from search_library", grepl(paste("passage id:", library_ref(passage_ids[1])), sent, fixed = TRUE))
 ok("list_columns ran", grepl("\"n_distinct\"", sent, fixed = TRUE))
 ok("design_check returned messages", grepl("R's checks found nothing|C1: The counts were not compared", sent))
 ok("the skill was loaded", grepl("# Choose the variance estimator", sent, fixed = TRUE))
@@ -120,7 +120,7 @@ propose <- function(reply, ctx = new_ctx(), search = TRUE) {
 refused <- function(x, pattern) inherits(x, "est_refusal") && grepl(pattern, x$message)
 
 ok("a passage id that was never retrieved is rejected",
-   refused(propose(proposal(passages = c(passage_ids[1], "made/up#p9999"))), "no search returned"))
+   refused(propose(proposal(passages = c(library_ref(passage_ids[1]), "lib-aaaaaaaa"))), "no search returned"))
 ok("a real passage id that no search returned in this session is rejected",
    refused(propose(proposal(), search = FALSE), "no search returned"))
 ok("a report chunk that does not exist is rejected",
@@ -213,6 +213,7 @@ issue <- list(list(field = "fpc", problem = "Check the sizes.", consequence = "v
 reviewed <- new_ctx()
 reviewed$decl <- decl
 reviewed$retrieved <- ctx$retrieved
+reviewed$passages <- ctx$passages
 review <- function(reply, stage = "design", ctx = reviewed, format = "openai", first = list()) {
   s <- scripted_chat(c(first, list(say("I have checked."), reply)), format = format)
   list(verdict = s$run(role_faculty(ctx, stage, s$make_chat)), s = s)

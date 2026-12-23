@@ -74,12 +74,3 @@ the user to read code, choose a formula or pick between standard errors.
 
 Say what cannot be done without the fact, who could know it (the data producer, the sampling
 statistician, the technical report) and stop there. Never fill the gap with a likely guess.
-
-## Sources
-
-- `tidysurvey/10-sample-designs-replicate-weights#p0014`
-- `tidysurvey/10-sample-designs-replicate-weights#p0006`
-- `practools/practical_tools_textbook#p0392`
-- `tidysurvey/03-survey-data-documentation#p0002`
-- `jpsm/complex_sample_data_SURV701/lectures/Module_1#p0026`
-- `jpsm/applied_sampling_SURV625/lectures/Lecture10#p0014`
