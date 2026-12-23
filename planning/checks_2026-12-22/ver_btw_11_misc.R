@@ -1,0 +1,8 @@
+e <- new.env(); lazyLoad(file.path(find.package("shinychat"),"R","shinychat"), envir=e); x <- deparse(e$chat_server); print(grep("client", x, value=TRUE)[1:45])
+Sys.setenv(HOME="Z:/nope", USERPROFILE="Z:/nope", R_USER="Z:/nope", R_USER_CACHE_DIR="C:/Users/keval/AppData/Local/Temp/claude/s/907551032835/scratchpad/btw_notadir/x")
+Sys.unsetenv("RSTUDIO_PANDOC"); source("ver_btw_load.R"); Sys.unsetenv("RSTUDIO_PANDOC")
+cat("pandoc:", as.character(rmarkdown::find_pandoc(cache=FALSE)$dir), "\n"); r <- msg(btw_tool_docs_help_page("svydesign","survey")); cat("help no pandoc:", if (is.character(r)) r else "OK", "\n")
+r <- msg({btw:::btw_db_open(); "db ok"}); print(r)
+r <- msg((\() btw_client(client=ellmer::chat_openai_compatible(base_url="http://127.0.0.1:9", model="none", credentials=\() "d"), path_btw=FALSE))()); cat("client bad home:", class(r)[1], if (is.character(r)) r, "\n")
+Sys.setenv(BTW_IN_TESTING="true"); r <- msg((\() btw_app(client=ellmer::chat_openai_compatible(base_url="http://127.0.0.1:9", model="none", credentials=\() "d"), path_btw=FALSE))()); cat("btw_app:", if (is.character(r)) r else class(r), "\n")
+n <- utils::news(package="survey"); print(names(n)); print(is.null(n$HTML))

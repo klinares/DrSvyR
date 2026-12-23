@@ -1,0 +1,8 @@
+suppressMessages(library(ellmer))
+chk <- function(label, expr) cat(label, ":", tryCatch({force(expr); "OK"}, error = function(e) conditionMessage(e)), "\n")
+chk("tool()", tool(function(x) x, name = "t", description = "d", arguments = list(x = type_string("x"))))
+chk("contents_text", contents_text(ContentText("a")))
+chk("contents_markdown", contents_markdown(ContentText("a")))
+chk("contents_html", contents_html(ContentText("a")))
+chk("ContentToolResult format", format(ContentToolResult(value = "a")))
+chk("chat object (no request sent)", { ch <- chat_openai_compatible(base_url = "http://127.0.0.1:9", model = "none", credentials = function() "dummy"); ch$register_tool(tool(function() "a", name = "t", description = "d")); ch$get_tools() })

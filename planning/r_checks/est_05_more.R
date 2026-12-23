@@ -1,0 +1,45 @@
+# est_05_more.R - certainty clusters, calibrate.formula, swapped columns, missing main weight, report limits. api datasets only. No loops.
+suppressPackageStartupMessages({library(survey); library(purrr)})
+data(api)
+say <- function(...) cat(..., "\n")
+fmt <- function(x, d = 6) paste(format(as.numeric(x), digits = d, scientific = FALSE, trim = TRUE), collapse = " / ")
+try1 <- function(label, expr) {
+  r <- tryCatch(withCallingHandlers(expr, warning = function(w) { say("   [warning]", conditionMessage(w)); invokeRestart("muffleWarning") }),
+    error = function(e) { say("   [ERROR]", conditionMessage(e)); NULL })
+  say(label, "->", if (is.null(r)) "stopped" else if (is.numeric(r)) fmt(r) else as.character(r)); invisible(r) }
+est <- function(d, f = ~api00) { m <- svymean(f, d); c(coef(m), SE(m), degf(d)) }
+say("== a lone cluster marked as certain, when no population sizes are known for the others (Inf) ==")
+L <- apistrat[c(which(apistrat$stype != "H"), which(apistrat$stype == "H")[1]), ]; L$f <- ifelse(L$stype == "H", 1, Inf)
+try1("fpc 1 for the certain cluster, Inf elsewhere", est(svydesign(ids = ~1, strata = ~stype, weights = ~pw, fpc = ~f, data = L)))
+L$g <- ifelse(L$stype == "H", 1, 1e-9); try1("fraction 1 and 1e-9", est(svydesign(ids = ~1, strata = ~stype, weights = ~pw, fpc = ~g, data = L)))
+say("== a certain district in its own stratum: its own sampling must still count ==")
+big <- as.integer(names(which.max(table(apiclus2$dnum)))); k <- apiclus2; k$st <- ifelse(k$dnum == big, "certain", "rest"); k$f1 <- ifelse(k$dnum == big, 1, 756)
+say("district", big, "sampled schools", sum(k$dnum == big), "of", unique(k$fpc2[k$dnum == big]))
+kk <- k; kk$w9 <- ifelse(kk$dnum == big, kk$pw * 10, kk$pw)   # weight raised so that the effect can be seen
+try1("one stage, fpc1 only: the district adds nothing", est(svydesign(ids = ~dnum, strata = ~st, weights = ~w9, fpc = ~f1, data = kk)))
+try1("two stages with fpc2: its schools add their part", est(svydesign(ids = ~dnum + snum, strata = ~st, weights = ~w9, fpc = ~f1 + fpc2, data = kk)))
+say("== calibrate.formula: does it give the post-stratified standard errors? ==")
+dc <- svydesign(ids = ~dnum, weights = ~pw, fpc = ~fpc, data = apiclus1)
+ps <- postStratify(dc, ~stype, data.frame(stype = c("E", "H", "M"), Freq = c(4421, 755, 1018))); z <- apiclus1; z$cw <- weights(ps)
+both <- function(d) c(SE(svytotal(~stype, d))[1], SE(svytotal(~enroll, d)), SE(svymean(~api00, d)))
+say("order: SE number of elementary schools, SE total enrolment, SE mean api00")
+try1("postStratify", both(ps)); try1("fixed weights", both(svydesign(ids = ~dnum, weights = ~cw, fpc = ~fpc, data = z)))
+try1("calibrate.formula = ~stype", both(svydesign(ids = ~dnum, weights = ~cw, fpc = ~fpc, data = z, calibrate.formula = ~stype)))
+try1("calibration.formula = ~stype (the spelling in the help page example)", both(svydesign(ids = ~dnum, weights = ~cw, fpc = ~fpc, data = z, calibration.formula = ~stype)))
+say("== strata and clusters swapped ==")
+b <- apistrat; b$cl <- paste(b$stype, ave(seq_len(nrow(b)), b$stype, FUN = function(i) (seq_along(i) - 1) %/% 5 + 1))
+try1("right (invented clusters of five)", est(svydesign(ids = ~cl, strata = ~stype, weights = ~pw, data = b)))
+try1("swapped, nest FALSE", est(svydesign(ids = ~stype, strata = ~cl, weights = ~pw, data = b)))
+try1("swapped, nest TRUE", est(svydesign(ids = ~stype, strata = ~cl, weights = ~pw, data = b, nest = TRUE)))
+say("== replicate route: missing main weight ==")
+r1 <- as.svrepdesign(dc, type = "JK1"); W <- weights(r1, "analysis"); a <- apiclus1; a$pw[1] <- NA
+x <- suppressWarnings(svrepdesign(data = a, weights = ~pw, repweights = W, type = "JK1", scale = r1$scale, rscales = r1$rscales)); say("rows kept", nrow(x), "main weights kept", length(weights(x, "sampling")), "missing among them", sum(is.na(weights(x, "sampling"))))
+v <- a[!is.na(a$pw), ]; try1("right answer with the row dropped", { m <- svymean(~api00, svrepdesign(data = v, weights = ~pw, repweights = W[!is.na(a$pw), ], type = "JK1", scale = r1$scale, rscales = r1$rscales)); c(coef(m), SE(m)) })
+say("== rows deleted before loading: does anything complain? =="); q <- apistrat[apistrat$awards == "Yes", ]
+try1("only award schools left", est(svydesign(ids = ~1, strata = ~stype, weights = ~pw, fpc = ~fpc, data = q))); say("rows", nrow(q), "of 200; weights sum to", fmt(sum(q$pw)), "of 6194")
+say("== start page words =="); w <- function(x) length(strsplit(trimws(x), "\\s+")[[1]])
+say(w("Takes a respondent-level survey file and the sample design you declare. Computes means, proportions, counts, totals and differences between groups, with standard errors, in R. Checks the design where it can and says where it cannot. Exports a report with tables, figures, limits and the R code. Works without a model. This version is for public-use files only."))
+say("== two figures at more digits, and the grouping variable as strata under the default option ==")
+say("t, 40 comparisons, df 197:", fmt(qt(1 - .025 / 40, 197), 7), "  20 comparisons, df 14:", fmt(qt(1 - .025 / 20, 14), 7), "  1, df 14:", fmt(qt(.975, 14), 7))
+try1("stype as strata, nest TRUE, option fail", est(svydesign(ids = ~dnum, strata = ~stype, weights = ~pw, data = apiclus1, nest = TRUE)))
+try1("not combined weights declared as combined", { r <- as.svrepdesign(dc, type = "JK1"); est(svrepdesign(data = apiclus1, weights = ~pw, repweights = weights(r, "replication"), type = "JK1", scale = r$scale, rscales = r$rscales, combined.weights = TRUE)) })

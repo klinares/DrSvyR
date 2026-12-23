@@ -1,0 +1,5 @@
+suppressMessages(library(survey))
+data(api)
+cat(R.version.string, "\n")
+cat("survey", as.character(packageVersion("survey")), "\n")
+print(names(apistrat))

@@ -1,0 +1,106 @@
+specialist_id,specialist,topic,passages_public
+CH,Total survey error and design trade-offs,TSE framework,157
+CH,Total survey error and design trade-offs,mean squared error,63
+CH,Total survey error and design trade-offs,data quality,63
+CH,Total survey error and design trade-offs,cost models,57
+CH,Total survey error and design trade-offs,survey management and costs,28
+CH,Total survey error and design trade-offs,research ethics,31
+R1,Coverage and frames,sampling frames,104
+R1,Coverage and frames,coverage,152
+R1,Coverage and frames,multiple frames,14
+R1,Coverage and frames,area sampling,16
+R1,Coverage and frames,rare populations,23
+R2,Sample design,simple random sampling,73
+R2,Sample design,systematic sampling,68
+R2,Sample design,stratification,138
+R2,Sample design,sample allocation,107
+R2,Sample design,cluster sampling,110
+R2,Sample design,multistage sampling,112
+R2,Sample design,PPS sampling,146
+R2,Sample design,two-phase sampling,8
+R2,Sample design,panel and longitudinal designs,58
+R2,Sample design,sample size determination,168
+R2,Sample design,design effect,144
+R2,Sample design,intraclass correlation,103
+R3,Nonresponse and missing data,response rates,118
+R3,Nonresponse and missing data,nonresponse bias,213
+R3,Nonresponse and missing data,response propensity,106
+R3,Nonresponse and missing data,responsive and adaptive design,23
+R3,Nonresponse and missing data,paradata,71
+R3,Nonresponse and missing data,incentives,17
+R3,Nonresponse and missing data,contact and recruitment,59
+R3,Nonresponse and missing data,item nonresponse,34
+R3,Nonresponse and missing data,missing data mechanisms,42
+R3,Nonresponse and missing data,imputation,64
+R3,Nonresponse and missing data,multiple imputation,27
+R4,Weighting and calibration,base weights,107
+R4,Weighting and calibration,nonresponse adjustment,124
+R4,Weighting and calibration,poststratification,62
+R4,Weighting and calibration,raking,29
+R4,Weighting and calibration,calibration,68
+R4,Weighting and calibration,weight trimming,15
+R5,Estimation and variance,Horvitz-Thompson estimation,33
+R5,Estimation and variance,ratio estimation,56
+R5,Estimation and variance,regression and GREG estimation,45
+R5,Estimation and variance,domain estimation,63
+R5,Estimation and variance,"means, totals and proportions",314
+R5,Estimation and variance,confidence intervals,144
+R5,Estimation and variance,quantiles,20
+R5,Estimation and variance,Taylor linearization,45
+R5,Estimation and variance,replication variance methods,122
+R5,Estimation and variance,finite population correction,23
+R5,Estimation and variance,degrees of freedom,30
+R5,Estimation and variance,variance components,69
+R5,Estimation and variance,survey-weighted regression,125
+R5,Estimation and variance,small area estimation,2
+M1,"Constructs, validity and reliability",validity,131
+M1,"Constructs, validity and reliability",reliability,47
+M1,"Constructs, validity and reliability",measurement error models,134
+M1,"Constructs, validity and reliability",latent variable models,88
+M2,Questionnaire design and response process,question wording,123
+M2,Questionnaire design and response process,response scales,78
+M2,Questionnaire design and response process,cognitive response process,248
+M2,Questionnaire design and response process,satisficing,71
+M2,Questionnaire design and response process,social desirability,63
+M2,Questionnaire design and response process,context and order effects,68
+M2,Questionnaire design and response process,pretesting and cognitive interviewing,150
+M3,Interviewers and modes,interviewer effects,182
+M3,Interviewers and modes,mode effects,155
+M3,Interviewers and modes,mixed-mode surveys,47
+M3,Interviewers and modes,web surveys,72
+M3,Interviewers and modes,telephone surveys,31
+M3,Interviewers and modes,face-to-face surveys,12
+M4,"Processing, coding and disclosure",coding and editing,155
+M4,"Processing, coding and disclosure",privacy and disclosure,71
+M4,"Processing, coding and disclosure",databases and data management,76
+D1,"Found data, selection and nonprobability",found and big data,158
+D1,"Found data, selection and nonprobability",nonprobability sampling,126
+D1,"Found data, selection and nonprobability",administrative data,65
+D1,"Found data, selection and nonprobability",web scraping and APIs,87
+D1,"Found data, selection and nonprobability",MRP,5
+D2,Linkage and integration,record linkage,127
+D3,Statistical modelling and causal inference,linear regression,299
+D3,Statistical modelling and causal inference,regression diagnostics,211
+D3,Statistical modelling and causal inference,logistic regression,155
+D3,Statistical modelling and causal inference,generalized linear models,41
+D3,Statistical modelling and causal inference,multilevel models,201
+D3,Statistical modelling and causal inference,GEE,26
+D3,Statistical modelling and causal inference,survival analysis,56
+D3,Statistical modelling and causal inference,categorical data analysis,152
+D3,Statistical modelling and causal inference,causal inference,354
+D3,Statistical modelling and causal inference,Bayesian inference,53
+D3,Statistical modelling and causal inference,probability and inference basics,236
+D3,Statistical modelling and causal inference,hypothesis testing,172
+D3,Statistical modelling and causal inference,experimental design,11
+D4,Machine learning and prediction,model selection and cross-validation,218
+D4,Machine learning and prediction,trees and ensembles,192
+D4,Machine learning and prediction,regularization,40
+D4,Machine learning and prediction,clustering,126
+D4,Machine learning and prediction,neural networks,25
+D4,Machine learning and prediction,model evaluation metrics,174
+D4,Machine learning and prediction,interpretable ML,29
+D4,Machine learning and prediction,dimension reduction,15
+D4,Machine learning and prediction,algorithmic fairness,9
+D5,Text and AI-assisted measurement,text analysis,91
+D6,"Computing, reproducibility and visualization",R programming,386
+D6,"Computing, reproducibility and visualization",data visualization,336

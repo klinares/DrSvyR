@@ -1,0 +1,8 @@
+print(R.version.string); print(.libPaths())
+try_load <- function(p) tryCatch({loadNamespace(p); "OK"}, error=function(e) paste("FAIL:", conditionMessage(e)))
+pk <- c("S7","ellmer","mcptools","commons","shinychat","btw","bslib","shiny","rlang","chromote","covr","diffviewer","pandoc","Rapp","callr","gert","RSQLite","DBI","pkgload")
+purrr::walk(pk, \(p) {d <- suppressWarnings(utils::packageDescription(p)); cat(p, if (is.list(d)) paste(d$Version,"|",d$Built,"|",d$Repository) else "NOT INSTALLED", "\n")})
+purrr::walk(pk, \(p) cat(p, try_load(p), "\n"))
+cat("dispatch_args in S7 generic attrs:\n"); g <- S7::new_generic("g","x"); print(names(attributes(g)))
+print(names(attributes(ellmer::tool)))
+t <- ellmer::tool(function() 1, "d", name="a", arguments=list()); print(names(attributes(t))); print(try(t@name)); print(class(t))

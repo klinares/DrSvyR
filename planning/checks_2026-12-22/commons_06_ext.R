@@ -1,0 +1,5 @@
+con <- DBI::dbConnect(duckdb::duckdb())
+print(DBI::dbGetQuery(con, "select current_setting('extension_directory') ed, current_setting('home_directory') hd"))
+print(DBI::dbGetQuery(con, "select extension_name, installed, loaded, install_path from duckdb_extensions() where extension_name in ('fts','vss')"))
+DBI::dbDisconnect(con, shutdown = TRUE)
+print(ragnar:::can_load_duckdb_extensions)

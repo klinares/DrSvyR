@@ -1,0 +1,5 @@
+con <- DBI::dbConnect(duckdb::duckdb(), config=list(autoinstall_known_extensions="false", autoload_known_extensions="false"))
+print(DBI::dbGetQuery(con,"select version() v, current_setting('extension_directory') d"))
+print(DBI::dbGetQuery(con,"select extension_name, loaded, installed, install_path, extension_version from duckdb_extensions() where extension_name in ('fts','vss')"))
+purrr::walk(c("fts","vss"), \(e) print(try(DBI::dbExecute(con, paste("LOAD",e)))))
+DBI::dbDisconnect(con, shutdown=TRUE)

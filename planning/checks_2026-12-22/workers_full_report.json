@@ -1,0 +1,972 @@
+{
+  "summary": "Run btw and commons locally, assess ragnar and a modern store design, inventory DrSvyR (read-only)",
+  "agentCount": 8,
+  "logs": [],
+  "result": [
+    {
+      "key": "btw",
+      "report": {
+        "model_id": "claude-sonnet-5-6",
+        "findings": [
+          {
+            "claim": "The installed btw 1.5.1 does not load on this machine. shinychat 0.5.1 does not load either, so btw_app and any shinychat chat UI cannot run here as things stand.",
+            "basis": "[run] btw_02_tools.R, btw_03_load.R, btw_04_loadothers.R",
+            "evidence": "Both fail in .onLoad with \"Can't find property <S7_generic>@dispatch_args\". Installed: S7 0.2.2 and R 4.6.1; btw, ellmer and commons were built under R 4.6.2; CRAN currently lists S7 1.0.1. ellmer, commons and mcptools do load. [mine] The likely cause is that S7 is too old for these binaries, and btw does not declare a minimum S7 version. I did not install anything to confirm the fix."
+          },
+          {
+            "claim": "Installed version and checkout differ only slightly. Installed is CRAN 1.5.1; the checkout D:\\repos\\BTW is 1.5.1.9000, whose only R change is a --no-tests option for package checks.",
+            "basis": "[run] btw_01_versions.R and git diff against tag commit 3b87006; [source] D:\\repos\\BTW\\NEWS.md",
+            "evidence": "Only DESCRIPTION and R/tool-pkg-devtools.R differ."
+          },
+          {
+            "claim": "How the other results were obtained: I exported the 1.5.1 release source into the scratch folder and loaded it with pkgload::load_all, after disabling five HTML-rendering method registrations in that copy only (R/tool-run.R). The repository was not touched.",
+            "basis": "[run] btw_load.R in C:\\Users\\keval\\AppData\\Local\\Temp\\claude\\s\\907551032835\\scratchpad",
+            "evidence": "Every btw behaviour marked [run] below comes from this patched copy under S7 0.2.2, not from the installed package. All scripts are in that scratch folder with the btw_ prefix."
+          },
+          {
+            "claim": "(1) btw defines 38 tools. btw_tools() gave 30 here, outside a git repository: agent 1, cran 3, docs 5, env 2, files 7, github 1, ide 1, pkg 5, sessioninfo 3, skills 1, web 1. The 8 left out are 7 git tools and run_r.",
+            "basis": "[run] btw_06_tools.R; [source] R/tools.R, R/tool-run.R, R/tool-git.R",
+            "evidence": "Git tools register only when gert finds a repository (so they would appear inside DrSvyR). run_r is opt-in: naming it or its group 'run', option btw.run_r.enabled, or env var BTW_RUN_R_ENABLED. btw_tools() accepts group or tool names, for example btw_tools(\"docs\",\"env\")."
+          },
+          {
+            "claim": "(1) Tools can be called directly from R with no model. Help topics, help pages (survey::svydesign, PracTools::nCont), vignette list, package-installed check and data frame description all worked.",
+            "basis": "[run] btw_07_call.R, btw_08_pandoc.R",
+            "evidence": "Exported functions such as btw_tool_docs_help_page(\"svydesign\",\"survey\") and btw_tool_env_describe_data_frame(df) return a BtwToolResult with the text in @value. btw_this() gives plain text. Help pages and vignettes need a pandoc binary: they failed until I set RSTUDIO_PANDOC to Quarto's copy."
+          },
+          {
+            "claim": "(1) Two docs tools are unreliable for the survey package, which matters for a survey harness.",
+            "basis": "[run] btw_08_pandoc.R, btw_07_call.R",
+            "evidence": "btw_tool_docs_vignette(\"survey\",\"domain\") returned raw PDF bytes (%PDF-1.5 ...), not text. btw_tool_docs_package_news(\"survey\") errored, with and without a search term. The same news call on dplyr worked."
+          },
+          {
+            "claim": "(1) The environment tools see only the global environment and the search path. Data held inside a function, which includes a Shiny server or session, is not visible to them by name.",
+            "basis": "[run] btw_08_pandoc.R; [source] R/tool-env.R, R/tool-env-df.R",
+            "evidence": "A data frame local to a function gave 'was not found in the environment'. run_r likewise evaluates in the global environment [source], which all users of one R process share. Small frames (10 or fewer columns and 30 or fewer rows) are sent in full as a table; larger ones as a summary that includes some actual values of character columns [run]."
+          },
+          {
+            "claim": "(2) A skill is a folder holding SKILL.md with YAML front matter. name and description are required. license, compatibility, metadata and allowed-tools are optional. Optional subfolders are scripts/, references/ and assets/.",
+            "basis": "[run] btw_10_skills_ctx.R; [source] R/tool-skills.R",
+            "evidence": "My example variance-choice skill was found and parsed. A missing description skipped the skill; a badly formed name and an unknown field only warned. Names: lowercase, digits and hyphens, at most 64 characters; description at most 1024."
+          },
+          {
+            "claim": "(2) Search order, later wins on a name clash: skills inside btw; inst/skills of attached packages; ~/.btw/skills, ~/.config/btw/skills and the R user data folder; then ./.btw/skills and ./.agents/skills under the working directory. .claude/skills is not searched.",
+            "basis": "[run] btw_10_skills_ctx.R; [source] R/tool-skills.R",
+            "evidence": "The .agents skill was listed and the .claude one was not. Option btw.skills.paths or env var BTW_SKILLS_PATHS replaces all user and project folders. Installed packages that bundle skills: commons and mirai (only picked up when attached)."
+          },
+          {
+            "claim": "(2) A skill reaches the model in two steps: its name, description and file path go into the system prompt, and the full body plus a list of bundled file paths is returned when the model calls btw_tool_skill. btw does not run bundled scripts and does not enforce allowed-tools.",
+            "basis": "[run] btw_10_skills_ctx.R; [source] inst/prompts/skills.md, R/tool-skills.R",
+            "evidence": "The prompt text says scripts 'are for reference or adaptation into R, not directly executable by btw'. To read references the model needs the files read tool; to run code it needs run_r or your own tool. allowed-tools is only stored as listing metadata. btw_skill_prompt(name) returns the listing entry from R."
+          },
+          {
+            "claim": "(2) A custom agent is a markdown file with front matter (name, description, title, icon, client, tools) and a body used as its system prompt. It becomes a tool named btw_tool_agent_<name>. Delegation is a tool call that starts a second chat and calls chat$chat() in the same R process.",
+            "basis": "[run] btw_12_agents.R (offline fake Chat object, no model); [source] R/tool-agent-custom.R, R/tool-agent-subagent.R",
+            "evidence": "Locations: .btw/agents/*.md, .btw/agent-*.md, the user btw folders, and .claude/agents (project and user). A postdoc agent delegated to a faculty agent, both reporting the parent process id. The faculty reply came back as text wrapped in <agent-response ...>. btw_agent_tool(path, client) can also be called directly from R, so a review step can be forced by code instead of left to the model's choice."
+          },
+          {
+            "claim": "(2) Safety problem: a custom agent with no tools field, and no btw.subagent.tools_default or btw.tools option, gets every non-agent tool, including run_r, file write and edit, git commit and branch checkout, and package tools.",
+            "basis": "[run] btw_12_agents.R; [source] R/tool-agent-custom.R",
+            "evidence": "This skips the usual opt-in check for run_r and git. Agents read from .claude/agents have their tools and model fields ignored, so they fall into the same default. Calling btw_agent_tool() directly also did not apply the tools_default written in btw.md."
+          },
+          {
+            "claim": "(2) There is no depth or cycle limit between custom agents, and subagent sessions are held in one package-wide store with no expiry.",
+            "basis": "[run] btw_12_agents.R; [source] R/tool-agent-subagent.R",
+            "evidence": "Only the generic subagent tool is blocked from nesting itself; it still accepted tools = \"agent\", which includes custom agents. A session_id resumes the same chat. [mine] In one Shiny process the store is shared by all users, and the synchronous chat$chat() call would block other sessions while an agent works."
+          },
+          {
+            "claim": "(3) Project context comes from the nearest btw.md, else AGENTS.md, else CLAUDE.md, searching upward to the project root. A user-level btw.md (or ~/.agents/AGENTS.md) is appended as well. Front matter can set client, tools and options; the body goes into the system prompt.",
+            "basis": "[run] btw_10_skills_ctx.R; [source] R/btw_client.R, R/btw-config.R",
+            "evidence": "With all three files present only btw.md was used; without it AGENTS.md was. Text between <!-- HIDE --> markers was excluded. btw_client() also reads llms.txt. path_btw = FALSE, or list(user = FALSE), turns sources off."
+          },
+          {
+            "claim": "(3) btw_client() errors if called straight from the top level of a non-interactive script.",
+            "basis": "[run] btw_11_client.R; [source] R/btw_client.R line 163",
+            "evidence": "Error: `fn` must be a function, not `NULL`. Calling it inside a function worked."
+          },
+          {
+            "claim": "(4) btw is an MCP server through btw_mcp_server(tools) (plus btw_mcp_session()). It has no client function of its own; the client is mcptools::mcp_tools(config).",
+            "basis": "[source] R/mcp.R, NAMESPACE; [run] btw_09_mcp.R",
+            "evidence": "btw_mcp_server() wraps mcptools::mcp_server() and leaves out the skill tool by default. mcptools exports mcp_server, mcp_session and mcp_tools."
+          },
+          {
+            "claim": "(4) On this machine the MCP server fails at tools/list with mcptools' default session_tools = TRUE, and btw_mcp_server() offers no way to turn that off. A local loopback works when mcptools::mcp_server is called directly with session_tools = FALSE.",
+            "basis": "[run] btw_13_mcp_server.R, btw_16_plain_session.R, btw_17_btwtools_server.R, btw_14_mcp_client.R",
+            "evidence": "Error: \"Can't find property <ellmer::ToolDef>@name\", which also happens without btw. The working setup returned 10 btw tools to the client and one call returned 'Package `survey` version 4.5 is installed.' [mine] Probably the same S7 mismatch."
+          },
+          {
+            "claim": "(5) btw_app() is built for local use and returns no app object for Posit Connect: it ends in shiny::runGadget(). For Connect, write your own Shiny app and use btw_client() plus btw_tools() and the agent functions.",
+            "basis": "[source] R/btw_client_app.R, R/btw_client_app_v05.R; [run] btw_18_home_app.R",
+            "evidence": "It could not even be built here (reports shinychat is required, because shinychat fails to load). The test-only BTW_IN_TESTING path returns ui and server, but that is not a supported interface."
+          },
+          {
+            "claim": "(5) btw_app stores chat history in a SQLite file under the R user cache folder, scoped by project folder, not by signed-in user. It passes one client object to shinychat.",
+            "basis": "[source] R/btw_project_db.R, R/btw_chat_history_store.R, R/btw_client_app_v05.R",
+            "evidence": "[mine] On a shared deployment, users could see each other's conversations. Retention is set by BTW_HISTORY_RETENTION_DAYS (0 disables saving). Whether shinychat copies the client for each session was not checked."
+          },
+          {
+            "claim": "(5) Extra processes, IDE and home directory needs: subagents start no processes; package tools use callr; the web reader starts headless Chrome through chromote (not installed); IDE features use rstudioapi. btw_client() and the docs tools worked with an unwritable home; the history database did not.",
+            "basis": "[source] R/tool-pkg-devtools.R, R/tool-web.R, R/tool-ide.R; [run] btw_18_home_app.R",
+            "evidence": "btw_db_open() failed with EEXIST when the home path could not be created. In btw_app the history store catches errors and warns [source]. Skill installation also writes to disk."
+          },
+          {
+            "claim": "(6) Version requirements are met: ellmer >= 0.4.2 (installed 0.5.2), shinychat >= 0.4.0 (0.5.1), bslib >= 0.11.0 (0.12.0), rlang >= 1.1.0 (1.3.0). Missing suggested packages: chromote, covr, diffviewer, pandoc (the R package) and Rapp.",
+            "basis": "[run] btw_18_home_app.R; [source] D:\\repos\\BTW\\DESCRIPTION",
+            "evidence": "Imports: brio, cli, clipr, commonmark, dplyr, ellmer, frontmatter, fs, jsonlite, lifecycle, mcptools, methods, pkgsearch, rlang, rmarkdown, rstudioapi, S7, sessioninfo, skimr, utils, withr, xml2. Version numbers are satisfied, but the set does not load together (first finding). commons requires ellmer >= 0.5.1 and shinychat >= 0.5.1."
+          }
+        ],
+        "not_checked": [
+          "No real model was called: whether a model actually picks skills or delegates well, token cost, streaming and async behaviour are untested",
+          "btw_app and shinychat UI never ran (shinychat does not load); whether shinychat clones the client per session",
+          "Nothing tested on Posit Connect: pandoc availability, writable cache, whether hidden folders such as .btw are included in a deployment bundle, MCP or subprocess limits",
+          "That upgrading S7 fixes the load, app and MCP failures (no packages installed or updated); all [run] btw results come from a patched source copy under S7 0.2.2",
+          "run_r execution, package development tools, web, CRAN and GitHub tools, git tools, slash commands, skill installation functions",
+          "Attached-package skill discovery was read in source but not exercised",
+          "commons behaviour (only that it loads and its declared requirements)"
+        ],
+        "recommendation": "1. Before planning around btw, the owner should decide to update the R stack together (S7 to 1.x, and ideally R to 4.6.2, preferably in a project library with renv), then re-run btw_03_load.R, btw_04_loadothers.R and btw_16_plain_session.R. 2. Use btw as a parts library (docs and data description tools, skill folders, agent files, context files), not btw_app, for the Connect apps. 3. Give every agent file an explicit tools list, set btw.subagent.tools_allowed, and do not leave stray .claude/agents files in reach. 4. Run the faculty review from R code (call the agent tool or a second ellmer chat yourself) so it cannot be skipped by the postdoc model. 5. Run registered R scripts through your own ellmer tools rather than run_r or skill scripts, and keep user data and agent sessions per Shiny session. 6. Do not rely on btw's vignette tool for survey-package guidance; put that material in your own knowledge store."
+      },
+      "verify": {
+        "model_id": "claude-opus-5-6",
+        "findings": [
+          {
+            "claim": "OVERALL: the first report holds up. Of the ten claims that matter most to a build decision, none is wrong. Three need a correction or an added limit (4, 5 and 9), and one open question is now answered (8).",
+            "basis": "[run] and [source], itemised below",
+            "evidence": "My scripts are ver_btw_01 to ver_btw_11 in C:\\Users\\keval\\AppData\\Local\\Temp\\claude\\s\\907551032835\\scratchpad. For btw behaviour I exported release commit 3b87006 again and disabled the same five HTML-method registrations (ver_btw_load.R). That is the same workaround as the first worker, because the installed btw cannot load. The btw results are therefore an independent re-run, but not a test of the installed package."
+          },
+          {
+            "claim": "1. CONFIRMED: installed btw 1.5.1 and shinychat 0.5.1 do not load; ellmer, commons and mcptools do. The suspected cause (S7 too old) is now well supported.",
+            "basis": "[run] ver_btw_01_load.R, ver_btw_02_s7.R, ver_btw_03.R; [source] D:\\repos\\BTW\\NEWS.md",
+            "evidence": "ellmer's installed generics store their class under '_S7_class', while S7 0.2.2 writes and reads 'S7_class', so even reading a generic's name fails. btw's NEWS for 1.5.1 says 'Updates for compatibility with S7 > 0.2.2'. CRAN offers S7 1.0.1 as a Windows binary built under R 4.6.2. [mine] Upgrading R is probably not required: other packages built under 4.6.2 already load on 4.6.1. The S7 upgrade itself was not tested."
+          },
+          {
+            "claim": "2. CONFIRMED: btw has 38 tools; 30 are offered by default outside a git repository, and run_r is opt-in.",
+            "basis": "[run] ver_btw_04_tools.R",
+            "evidence": "The counts per group match the report. With the working directory in D:\\repos\\DrSvyR, all 7 git tools appear, including commit, branch create and branch checkout."
+          },
+          {
+            "claim": "3. CONFIRMED, with causes: btw's docs tools are weak for the survey package. Upgrading S7 will not fix this.",
+            "basis": "[run] ver_btw_04_tools.R, ver_btw_11_misc.R; [source] R/tool-docs.R, R/tool-docs-news.R",
+            "evidence": "The vignette tool hands whatever file it finds to pandoc. Six of survey's 8 vignettes are PDFs and are affected; multiphase and survey-sae are HTML (not opened). srvyr's HTML vignette read correctly. The news tool needs an HTML column that survey's plain-text NEWS does not produce. Help pages for survey::svydesign and PracTools::nCont work, but only when pandoc is found."
+          },
+          {
+            "claim": "4. CONFIRMED, with an added limit: skill format, search order (.agents/skills beats .btw/skills, .claude/skills ignored) and two-step loading are as described. However, a skill's reference files can be read only if they sit under the current working directory.",
+            "basis": "[run] ver_btw_05_skills.R; [source] R/tool-skills.R, R/tool-files-read.R",
+            "evidence": "The same reference file was readable from the project folder and refused from another folder ('not allowed to list or read files outside of the project directory'). Skills shipped inside an R package or a user folder would therefore load their main text but not their references through btw's file tool. I also ran attached-package discovery, which the first worker had not: library(commons) added its skills folder, and it stayed even with btw.skills.paths set."
+          },
+          {
+            "claim": "5. CONFIRMED, and slightly worse than reported: an agent file with no tools field gets every non-agent tool. Setting btw.run_r.enabled = FALSE does not stop it receiving run_r.",
+            "basis": "[run] ver_btw_06_agents.R, ver_btw_10_cc.R; [source] R/tool-agent-custom.R",
+            "evidence": "It received 37 tools, including run_r, file write and edit, git commit and pkg tools. Setting btw.subagent.tools_allowed did restrict it, to 7 docs and env tools. Correction on .claude/agents: the tools field is ignored only when the path has a folder before .claude. Passing the relative path '.claude/agents/cc.md' directly caused an error instead."
+          },
+          {
+            "claim": "6. CONFIRMED: custom agents have no depth or cycle limit, run in the same R process, and share one session store.",
+            "basis": "[run] ver_btw_06_agents.R (offline fake Chat); [source] R/tool-agent-subagent.R",
+            "evidence": "An agent listing itself as a tool called itself until my fake stopped it at 6 calls. A different agent given the first agent's session_id resumed that conversation, with its history and its original tools, and there is no owner check. IDs are adjective_noun from only 1,804 combinations. [mine] On a shared app, one user's session could be reached by another."
+          },
+          {
+            "claim": "7. CONFIRMED: the MCP server fails at tools/list with the default session_tools = TRUE, and btw_mcp_server() has no argument to change it. Calling mcptools::mcp_server(session_tools = FALSE) works.",
+            "basis": "[run] ver_btw_07_srv.R, ver_btw_08_btwsrv.R; [source] R/mcp.R",
+            "evidence": "I sent raw JSON-RPC to the servers. Failure message: Can't find property <ellmer::ToolDef>@name, also without btw. The working route answered 'Package `survey` version 4.5 is installed.' mcp_server() also has type, host and port arguments; I did not test them."
+          },
+          {
+            "claim": "8. CONFIRMED, and the open question is settled by reading code: btw_app is unsuitable for a shared Connect app. shinychat 0.5.1 does not copy the client for each session.",
+            "basis": "[source] R/btw_client_app.R, R/btw_client_app_v05.R, R/btw_chat_history_store.R; installed shinychat chat_server code read without loading the package in ver_btw_11_misc.R",
+            "evidence": "btw_app ends in runGadget() and passes one client object to every session. chat_server streams from and clears that same object; its only clone is for the greeting. History is scoped by project path, not user. [mine] Users of one R process would share a live conversation. In your own app, create the client inside the server function. Not seen in a running app."
+          },
+          {
+            "claim": "9. CONFIRMED, with a consequence the report missed: btw_client() fails at the top level of a non-interactive script but works inside a function. Context files are chosen in the order btw.md, AGENTS.md, CLAUDE.md.",
+            "basis": "[run] ver_btw_09_client.R",
+            "evidence": "Only the first file found was used, searching upward from a subfolder, and HIDE text was removed. [mine] D:\\repos\\DrSvyR has a CLAUDE.md at its root, so a btw client run there with no btw.md or AGENTS.md would load those developer instructions into the app's prompt. Pass path_btw explicitly."
+          },
+          {
+            "claim": "10. CONFIRMED: environment tools cannot find data local to a function by name, and larger data frames are summarised with real character values.",
+            "basis": "[run] ver_btw_04_tools.R; [source] R/tool-run.R",
+            "evidence": "Passing the data frame itself from inside the function worked; only lookup by name failed. A 500-row frame returned actual IDs (resp1, resp10, ...). [mine] For survey microdata this is a disclosure risk: respondent IDs or open-ended answers could go to the model provider."
+          },
+          {
+            "claim": "MISSED, important: an agent markdown file can name only btw's own tools and other agents. It cannot name your registered R scripts.",
+            "basis": "[run] ver_btw_06_agents.R; [source] flatten_and_check_tools in R/btw_client.R",
+            "evidence": "tools: [my_registered_script] failed, and only when the agent was first called, not when it was created. Custom ellmer tools did reach an agent through options(btw.subagent.tools_default = list(tool)) with no tools field in the file. That option is global, so giving postdoc and faculty different script sets this way is awkward. This weakens btw agent files as the base for the postdoc/faculty design."
+          },
+          {
+            "claim": "MISSED, relevant to reproducible estimates: starting a btw agent session changes R's random number stream.",
+            "basis": "[run] ver_btw_06_agents.R; [source] subagent_new_session_id in R/tool-agent-subagent.R",
+            "evidence": "After set.seed(1), the next random number differed if an agent had been called in between, because session names are drawn with sample(). Bootstrap or replicate-weight scripts should set their own seed immediately before running, or run in a separate process."
+          },
+          {
+            "claim": "MISSED: a btw agent's reply is free text wrapped in a tag, with no option for a structured verdict.",
+            "basis": "[source] subagent_process_result and btw_tool_agent_custom_impl in R/tool-agent-subagent.R and R/tool-agent-custom.R",
+            "evidence": "The code calls chat$chat() and returns the last message as markdown. [mine] A pass/fail faculty check would be more dependable as your own ellmer chat with a defined output structure."
+          }
+        ],
+        "not_checked": [
+          "Whether upgrading S7 to 1.0.1 fixes btw, shinychat and MCP, and whether other installed packages would then need reinstalling (no installs allowed)",
+          "Any real model: skill choice, delegation quality, cost, streaming, async behaviour",
+          "btw_app or shinychat running with two real sessions; the shared-client finding comes from reading code",
+          "Anything on Posit Connect: pandoc, writable cache, hidden folders in the bundle, MCP hosting",
+          "Re-running the generic subagent tool (its tools = \"agent\" loophole and nesting guard): I read the source only",
+          "The exact size cut-off (10 columns, 30 rows) for sending a data frame in full, and the validation limits on skill names and descriptions",
+          "User-level context files and llms.txt being added to the prompt",
+          "run_r execution, and the package, web, CRAN and GitHub tools in use",
+          "The full dependency version table and commons' declared requirements; I confirmed only the installed versions and missing packages I listed in ver_btw_01_load.R"
+        ],
+        "recommendation": "The first report is reliable enough to plan on, with these changes. 1. Ask the owner to approve an S7 upgrade to 1.x in a separate project library, then re-run ver_btw_01_load.R and the MCP and app checks. Upgrading R is optional, not a precondition. 2. Use btw for help pages, skill folders and context files. Do not build the postdoc/faculty design on btw agent files: they cannot name your registered scripts, default to very broad tools, allow endless self-calls and share sessions. Create those two roles directly in ellmer, one pair per Shiny session inside the server function, with an explicit tool list each and the faculty check called from code with a structured verdict. 3. If any btw agent file is used, always set its tools field and btw.subagent.tools_allowed. 4. Do not send microdata through btw's data-description tool; write one that returns only variable names, types and safe counts. 5. Set path_btw explicitly so DrSvyR's CLAUDE.md does not enter the app's prompt. 6. Keep skill references inside the app's working directory, or serve them through your own tool. 7. Run estimation scripts with their own seed, preferably in a separate process. 8. Put guidance from survey's PDF vignettes in the knowledge store, since btw cannot read them."
+      }
+    },
+    {
+      "key": "commons",
+      "report": {
+        "model_id": "claude-sonnet-5-6",
+        "findings": [
+          {
+            "claim": "Version and maturity. commons 0.2.1 from CRAN is installed (built under R 4.6.2; R here is 4.6.1). The checkout D:\\repos\\commons is at 8bcc4394 (2026-12-14), version 0.2.1.9000. Under pkg-r/R, pkg-r/inst and DESCRIPTION it differs from the v0.2.1 release commit only in R/citation-scan.R and the version line. The README says \"This package is highly experimental\" and carries an experimental lifecycle badge. 0.2.0 already changed the main API: commons() was split into commons() and agent(). The repo also holds a Python package (pkg-py), which I did not examine.",
+            "basis": "[run] commons_01_installed.R, git diff; [source] README.md, pkg-r/DESCRIPTION, pkg-r/NEWS.md"
+          },
+          {
+            "claim": "Blocker in the local library. shinychat 0.5.1 and btw 1.5.1 both fail to load: \"Can't find property <S7_generic>@dispatch_args\". S7 0.2.2 is installed, CRAN lists S7 1.0.1, and both failing packages are recent binaries built under R 4.6.2. In commons this breaks every agent tool call, the chat app, and the commons object's $describe() (and by the same code path $context()). $measure(), $search(), $run_sql() and building an agent still work.",
+            "basis": "[run] commons_02, commons_03, commons_08, commons_09, commons_10, commons_11. The S7 mismatch as the cause is [mine]; I did not upgrade anything to test it.",
+            "evidence": "To get past it I replaced commons:::tool_result in memory with a stub that skips shinychat. All tool-path results below that use the stub did not exercise shinychat's display code."
+          },
+          {
+            "claim": "(1) Core objects. measure() returns an ordinary ellmer::ToolDef (a function plus name, description and typed arguments). semantic_layer() collects measures, either inline or from .R files whose functions carry roxygen @measure and @provenance tags. commons() is an R6 object with methods measure, search, metrics, calculation, context, describe, run_sql and print. data_source() wraps data frames (copied into DuckDB), a DBI connection, or a pins board. context_layer() holds markdown files. A design-based mean registered as a measure runs directly from R with no model.",
+            "basis": "[run] commons_07_measures.R; [source] R/commons.R, R/measures.R, R/read-measures.R",
+            "evidence": "cm$measure(\"api_mean\", list(design=\"strat\")) returned a plain data.frame: design=strat, mean 662.29, se 9.41, lower 644, upper 681, df 197, matching svymean(). Cluster design: 644.17, se 23.54; JK1 replicate design: se 26.33; svyby by stype returned class svyby/data.frame; a bad enum value, unknown argument or unknown measure name is rejected."
+          },
+          {
+            "claim": "(1) Numbers carry no provenance when a measure is run directly. The returned object is exactly what the function returned: no tag, source, hash or timestamp. Provenance exists only on the agent path, where the result is a ContentToolResult with commons_tag \"A\". There, only http(s) @provenance values appear, as a \"View source\" link; free-text provenance is stored but did not appear in the tool result. The Trusted / Cited / Untrusted marker shown to users is derived only in the streaming path used by the chat UI (stream_async), not in $chat().",
+            "basis": "[run] commons_07, commons_09 (tool path with stub); [source] R/tools.R (call_measure_tool, measure_source_footer), R/provenance.R, R/agent.R",
+            "evidence": "A measure can return its own ellmer::ContentToolResult with a data element, which is the supported hook for attaching richer records ([source] R/measures.R docs, not run)."
+          },
+          {
+            "claim": "Survey risk: a measure that returns a raw svystat loses its standard error on the agent path. The model receives only the point estimate. svyciprop and svytotal results are flattened the same way. Returning a data.frame with estimate, SE, CI, df, n and design id keeps everything.",
+            "basis": "[run] commons_09, commons_10; [source] format_measure_value() in R/tools.R (an atomic value of length 20 or less is pasted as bare numbers)",
+            "evidence": "call_measure(\"api_svystat\") gave \"644.1694\"; direct $measure() on the same measure still printed SE 23.542."
+          },
+          {
+            "claim": "(2) Dictionary format. commons reads only data-dict.yaml (spec 0.1.0) and requires a top-level tables key. The parts it uses: name, description, details; tables[] with name, description, details, columns[] (name, type, nullable, units, constraints, description, values, range, examples, details) and definitions[] (name, expr, label, description); relationships; glossary. A column's label field is not shown to the model, so SPSS or Stata variable labels must be copied into description. commons has no function that creates a dictionary.",
+            "basis": "[source] R/data-dictionary.R; [run] commons_10_dictload.R, data-dict spec saved as commons_dd_spec.txt"
+          },
+          {
+            "claim": "(2) Creating a dictionary. The installed R package datadict 0.1.0 wraps a separate data-dict CLI (0.0.3, binary already present). `data-dict draft` works only from parquet files and writes types, ranges, examples and a todo for everything a person must decide. It carries no SPSS or Stata labels once the file is converted to parquet. From a labelled file, the harness has to write the yaml itself from haven's label and labels attributes. I did this with haven, purrr and yaml; commons loaded it and showed \"Values: 1 (Elementary), 2 (High), 3 (Middle)\".",
+            "basis": "[run] commons_04_dict.R, data-dict draft, commons_10_dictload.R. Tested with a .sav I made from apistrat; no Stata file and no real labelled file was tested.",
+            "evidence": "data-dict validate-spec passed with one warning. validate-data rejected the enum because the data holds numeric codes (\"the data is `number`\"). Enum values must be strings, so convert coded columns to strings or type them as numbers and describe the codes."
+          },
+          {
+            "claim": "(3) Agent architecture. There is one agent: an ellmer::Chat subclass with one system prompt and a tool set. There are no worker, reviewer or validator agents and no way they relate. The only automatic checks are a deterministic verifier that quoted citations appear in trusted text, and the provenance tag. Review is left to people (trajectory_read()) and to vitals evaluations. The faculty reviewer layer would have to be built by the harness with ellmer.",
+            "basis": "[source] R/agent.R, R/tools.R, R/citation-scan.R, inst/skills/commons; a text search of R/ for reviewer, judge and subagent code found none"
+          },
+          {
+            "claim": "(3) Tool restriction and arbitrary code. Normal mode tools: search_pool, call_measure, search_context, describe_table, run_sql, run_r, edit_artifact, load_skill. run_r executes any model-written R, and run_sql any SELECT. mode=\"trusted only\" registers just search_pool, call_measure, search_context, describe_table and load_skill, so the lock is enforced by which tools exist, not by prompt wording. call_measure arguments are checked against the measure's schema. A trusted-only agent with no trusted calculation refuses to build. The model can still misstate or compute numbers in its prose, so this does not replace review.",
+            "basis": "[run] commons_09_agent.R (offline client pointed at 127.0.0.1:9, no request sent); [source] build_commons_tools() in R/tools.R, validate_measure_args() in R/measures.R. The last sentence is [mine]."
+          },
+          {
+            "claim": "(3) Sandbox on Windows. Normal mode refuses to create an agent on Windows unless options(commons.allow_unsafe_fallback = TRUE). That enables R-level guardrails the package itself calls not a security boundary. With them on, model-written code ran in a separate R process; reading C:/Windows/win.ini and calling system() were denied, and the API key variable was empty in the worker. OS-level sandboxing exists only on Linux (Landlock or user namespaces, plus seccomp) and macOS.",
+            "basis": "[run] commons_09 (I supplied the code strings, no model); [source] R/sandbox.R, vignettes/governance.Rmd. Linux sandbox not exercised."
+          },
+          {
+            "claim": "(4) Process model. callr is used in three places: a persistent r_session for run_r (normal mode), similar workers that knit agent-written documents (normal mode), and a background r_bg that pre-downloads pins (pins-board sources only). No mirai or future use was found in commons. Trusted-only mode with data frames or a DBI connection ran in a single process: 0 child processes after prewarm, context search and a measure call. Normal mode had 0 at construction and 2 child processes after the first run_r. There is no option that makes run_r run in-process.",
+            "basis": "[run] commons_09, commons_12_proc.R; [source] R/run-r.R, R/artifact-knit.R, R/data-source.R (source_prewarm)"
+          },
+          {
+            "claim": "(4) Threads and concurrency still matter if the no-parallelism rule covers threads. DuckDB used 32 threads in the commons data-frame source (the host R process had 98 threads). You can pass your own DuckDB connection created with config=list(threads=\"1\"), which I confirmed reports 1; the data-frame path and the context index keep defaults. The sharing feature sends concurrent HTTP requests (httr2::req_perform_parallel), and stream_async defaults to tool_mode=\"concurrent\"; measures are synchronous R functions.",
+            "basis": "[run] commons_10, commons_12; [source] R/connect.R, R/agent.R. Whether your rule covers threads is for you to decide."
+          },
+          {
+            "claim": "(5) duckdb and ragnar. Both are hard Imports. duckdb holds data-frame and pins sources in memory under its temp directory, with external access locked. ragnar is used only for the context layer, as a BM25 full-text index with no embeddings (embed = NULL), built only when there is context or dictionary prose. The index is a .duckdb file in the first of: option commons.context_cache, env COMMONS_CONTEXT_CACHE, CONNECT_CONTENT_DATA_DIR, the app's app_cache/commons, then tools::R_user_dir(\"commons\",\"cache\"); capped at 256 MB. Setting the option to FALSE keeps it in memory. ragnar runs INSTALL fts and vss, which downloads the extensions if they are not already present (they were here, so nothing downloaded).",
+            "basis": "[source] R/context-layer.R, R/data-source.R; [run] commons_05, commons_06, commons_10 (index file written under the scratch folder)",
+            "evidence": "For the knowledge store: context_layer() is BM25 over markdown, returns 3 chunks by default, and keeps no per-chunk source citation. It is not a full retrieval system for the materials."
+          },
+          {
+            "claim": "(6) UI and Posit Connect. commons_app() is for local use. A deployed app.R combines shinychat::page_chat(theme = commons_theme()) with commons_server(\"chat\", agent), creating the agent inside server() so each session has its own. Deployment needs: the packages the model's R code may use listed in DESCRIPTION or loaded in app.R; an LLM credential on the server; Linux with seccomp and Landlock or user namespaces for normal mode (not needed for trusted only). Trajectory logging (log=TRUE) needs Connect 2026.09.0 or later plus admin OpenTelemetry settings; sharing needs a Visitor API Key integration.",
+            "basis": "[source] R/chat.R, inst/app.R, vignettes/commons.Rmd, vignettes/governance.Rmd, ?agent docs in R/agent.R. Nothing was deployed; the app could not be built here because shinychat does not load."
+          },
+          {
+            "claim": "(7) Dependencies against installed versions; every stated minimum is met. R >= 4.1 (4.6.1); duckdb >= 1.5.4.2 (1.5.5); ellmer >= 0.5.1 (0.5.2); shinychat >= 0.5.1 (0.5.1, fails to load); bslib >= 0.11.0 (0.12.0); callr >= 3.8.0 (3.8.0); httr2 >= 1.1.0 (1.3.0); promises >= 1.5.0 (1.5.0); rlang >= 1.2.0 (1.3.0). Also present: ragnar 0.3.0, S7 0.2.2 (no minimum declared, but see the load failure), survey 4.5, srvyr 1.3.1, PracTools 1.7.5.",
+            "basis": "[run] commons_02_pkgs.R; [source] pkg-r/DESCRIPTION"
+          },
+          {
+            "claim": "Fit of survey-design measures. They work well: a measure can close over svydesign or svrepdesign objects, or take a data source's connection (an argument named after the source) and rebuild the design; svyby and replicate weights ran. Limits: arguments are only strings, numbers, booleans, enums and arrays, so designs are picked by an enum id and domains by enum variables. Result handles passed to run_r accept only data frames, so design objects cannot move between tools. There is no built-in notion of weights or design.",
+            "basis": "[run] commons_07; [source] R/measures.R, R/handles.R"
+          },
+          {
+            "claim": "Where it does not fit: run_sql and data-dictionary metric definitions are plain SQL and ignore the design. A definition such as a weighted ratio would be marked Trusted with no standard error. The unweighted query returned 652.82 against a weighted estimate of 662.29. A survey harness should not define estimates in the dictionary and should not give the worker run_sql.",
+            "basis": "[run] commons_07 (unweighted query); [source] vignettes/commons.Rmd (dictionary metrics are Trusted). The risk and advice are [mine]; I did not run a dictionary metric."
+          }
+        ],
+        "not_checked": [
+          "No model was called: tool selection, prompt following, citation behaviour, the provenance marker in a live stream, and reviewer-style evaluation were not exercised.",
+          "The Shiny chat UI, sharing, trajectory logging and Posit Connect deployment (shinychat does not load locally, and nothing was deployed).",
+          "The Linux sandbox and macOS Seatbelt; only the Windows guardrail fallback ran.",
+          "Whether upgrading S7 fixes shinychat and btw (no installs allowed).",
+          "Agent-generated documents (artifacts), pins-board prewarm, Snowflake and Databricks semantic layers, data-dictionary definitions and the call_metrics path.",
+          "The Python package in pkg-py.",
+          "Whether DuckDB on a Connect server can find or download the fts and vss extensions.",
+          "Stata files, real labelled survey files, and large data."
+        ],
+        "recommendation": "All of this is my judgement. commons is worth using as the worker's registered-calculation layer, not as the whole harness. (1) Before building on it, get shinychat and btw to load, most likely by updating S7 to the current CRAN release, and re-run commons_09_agent.R without the stub. (2) Run workers with mode=\\\"trusted only\\\": it removes run_r and run_sql, stays single-process, and needs no sandbox. (3) Make every registered measure return a data.frame (or a ContentToolResult) with estimate, SE, CI, df, n, design id, script path and version; never a raw svystat. (4) Write your own provenance log around each call, since direct results carry none. (5) Build the faculty reviewer and the human sign-off yourselves with ellmer. (6) Generate data-dict.yaml from haven labels with your own script, and keep estimates out of dictionary definitions. (7) Treat context_layer as light context only and design the methodology knowledge store separately. (8) Pin the commons version, since it is experimental. Scripts are in C:\\\\Users\\\\keval\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\907551032835\\\\scratchpad (commons_01 to commons_12, demo folders commons_demo and commons_dict). The checkout is unchanged (git status clean), nothing was installed, and the only external request was a CRAN package index lookup."
+      },
+      "verify": {
+        "model_id": "claude-opus-5-6",
+        "findings": [
+          {
+            "claim": "VERDICT 1, the load failure: CONFIRMED, and the cause is now much firmer. shinychat 0.5.1 and btw 1.5.1 both fail to load with \"Can't find property <S7_generic>@dispatch_args\". The installed S7 is 0.2.2 and CRAN has 1.0.1. commons, ellmer and ragnar still load.",
+            "basis": "[run] ver_commons_01.R, ver_commons_03.R, ver_commons_04.R",
+            "evidence": "The generics stored in the shinychat binary carry an attribute named `_S7_class`; the installed S7 0.2.2 writes `S7_class`. So the binary was built with a newer S7 than the one installed. That updating S7 repairs it is still [mine]. ggplot2 4.0.3 and tidyllm 0.5.2 are stored in the old format, so test or reinstall them after any S7 update."
+          },
+          {
+            "claim": "VERDICT 2, \"this breaks every agent tool call\": WRONG in the detail. search_pool, an ordinary call_measure, $describe() and $context() do fail. But a measure that returns its own ellmer::ContentToolResult with a display list works even with shinychat broken, and load_skill got past that point to its own 'no skill named x' error.",
+            "basis": "[run] ver_commons_02.R (section before any stub); [source] D:/repos/commons/pkg-r/R/tools.R, measure_content_tool_result()",
+            "evidence": "The chat UI still needs shinychat, so the practical blocker stands."
+          },
+          {
+            "claim": "VERDICT 3, measures run without a model and match the survey package: CONFIRMED. Bad enum values, unknown arguments and unknown measure names are rejected. The result of a direct call carries no provenance.",
+            "basis": "[run] ver_commons_02.R",
+            "evidence": "Stratified design: 662.2874, SE 9.408941, df 197. Cluster design: 644.1694, SE 23.54224, df 14. I did not rerun the JK1 replicate or svyby cases."
+          },
+          {
+            "claim": "VERDICT 4, a raw svystat loses its standard error on the agent path: CONFIRMED. It is also lost in the HTML card the person sees, not only in the text sent to the model. svymean on a factor and svyciprop lose it too. svyquantile keeps its SE and CI. svyglm prints coefficients without standard errors.",
+            "basis": "[run] ver_commons_02.R (tool_result stubbed in memory to skip shinychat); [source] format_measure_value() in D:/repos/commons/pkg-r/R/tools.R",
+            "evidence": "svymean came through as \"644.1694\"; svyciprop as \"0.5136612\". A data.frame came through whole, but only the first 50 rows of any table reach the model (df_to_markdown() in R/utils.R)."
+          },
+          {
+            "claim": "VERDICT 5, attaching a richer record through ContentToolResult: PARTLY WRONG. commons strips extra$data from the result. In trusted-only mode there is no handle store, so it is simply dropped. A custom field does survive: I added extra$prov with a script name and version and it came back intact, next to commons_tag \"A\".",
+            "basis": "[run] ver_commons_02.R; [source] measure_content_tool_result() in R/tools.R and Commons$initialize in R/agent.R",
+            "evidence": "Put provenance in a custom extra field, not in data. If the display list contains html, markdown or text, commons also tells the model the result is already visible and must not be repeated. Survival into a live stored conversation was not tested."
+          },
+          {
+            "claim": "VERDICT 6, @provenance: CONFIRMED. Only web links appear, as \"View source\". Free text such as \"scripts/mean.R at version 3\" appeared neither in the tool result nor in search_pool output.",
+            "basis": "[run] ver_commons_05.R; [source] measure_source_footer() in R/tools.R"
+          },
+          {
+            "claim": "VERDICT 7, trusted-only mode as a real lock: CONFIRMED, with one important omission. run_sql, run_r and edit_artifact are not registered, and an agent with no trusted calculation is refused. But the tool list also grows by composition: call_metrics appeared as soon as my dictionary held a metric, and call_calculation or search_catalog can appear for warehouse sources.",
+            "basis": "[run] ver_commons_02.R; [source] build_commons_tools() in R/tools.R",
+            "evidence": "Tools seen: search_pool, call_measure, call_metrics, search_context, describe_table, load_skill."
+          },
+          {
+            "claim": "MISSED, and it affects the worker's main recommendation: trusted-only mode shows no provenance marker at all. The Trusted / Cited / Untrusted badge is switched off on purpose in that mode. It also cannot write reports, because the document feature exists only in normal mode. The harness must build both its own provenance display and its own HTML report.",
+            "basis": "[source] stream_async() and the `mode` and Documents sections in D:/repos/commons/pkg-r/R/agent.R; D:/repos/commons/pkg-r/NEWS.md (0.2.0)"
+          },
+          {
+            "claim": "VERDICT 8, dictionary metrics carry no design: CONFIRMED, and stronger than reported because I ran one. A weighted-ratio definition returned 662.2874 with no SE, tagged \"A\" (trusted), and it worked inside trusted-only mode. So trusted-only does not by itself prevent estimates without standard errors; keeping metrics out of the dictionary does.",
+            "basis": "[run] ver_commons_02.R (call_metrics and $metrics)",
+            "evidence": "The unweighted run_sql average was 652.82, as the worker reported."
+          },
+          {
+            "claim": "VERDICT 9, \"handles accept only data frames, so design objects cannot move between tools\": WRONG. In normal mode a measure returned a survey design object, commons registered it as a handle, and run_r computed svymean on it.",
+            "basis": "[run] ver_commons_02.R, ver_commons_05.R; [source] register_handle() in D:/repos/commons/pkg-r/R/handles.R",
+            "evidence": "In the worker process the handle had class survey.design2 and gave 644.17, SE 23.542. This does not help trusted-only mode, which has no handles. There, designs still have to be chosen by an id argument."
+          },
+          {
+            "claim": "VERDICT 10, processes and sandbox: CONFIRMED for what I ran. On Windows, normal mode is refused unless options(commons.allow_unsafe_fallback = TRUE). Trusted-only used 0 child processes; normal mode used 0 at construction and 2 after run_r. The fallback guardrails denied a file read outside the session and a system() call, and the API key variable was empty in the worker.",
+            "basis": "[run] ver_commons_02.R, ver_commons_05.R; [source] R/sandbox.R, vignettes/governance.Rmd",
+            "evidence": "DuckDB defaulted to 32 threads; a connection I supplied with threads = \"1\" reported 1. commons itself does not use mirai, but ragnar, a hard dependency, imports it. That matters if a no-parallelism rule covers installed packages."
+          },
+          {
+            "claim": "Agent architecture: CONFIRMED. There is one agent class and no reviewer, judge or subagent code. The agent inherits from ellmer::Chat and exposes on_tool_request and on_tool_result, which look like the natural place for the harness's own call log and for passing work to a faculty reviewer.",
+            "basis": "[source] R/agent.R and a text search of pkg-r/R; [run] ver_commons_02.R for the method names. Using them for the log is [mine]; I did not fire the callbacks."
+          },
+          {
+            "claim": "Context layer: CONFIRMED as keyword (BM25) search only. The 3-chunk limit is fixed in the internal function and cannot be set from the tool or $context(). It also strips YAML frontmatter and returns text with no file name, so author, year and page details kept in frontmatter would vanish. It is not suitable as the methodology store.",
+            "basis": "[run] ver_commons_02.R (search returned passages with no source); [source] context_search(), strip_frontmatter() and build_context_store() in D:/repos/commons/pkg-r/R/context-layer.R"
+          },
+          {
+            "claim": "Data dictionary: CONFIRMED. A column's label is not shown to the model but its description is. `data-dict draft` rejects a .sav file and drafts from parquet with todo notes. validate-data rejects an enum over numeric codes. The CLI is version 0.0.3, and the installed datadict R package lists no CRAN repository, so check where it comes from before deploying.",
+            "basis": "[run] ver_commons_01.R, ver_commons_02.R, ver_commons_06.R, ver_commons_07.R",
+            "evidence": "Missed privacy point: draft copies real values into `examples`, including the school ID column. With respondent files that would put identifiers in the yaml, and examples are among the fields the worker lists as reaching the model."
+          },
+          {
+            "claim": "Version facts: CONFIRMED. commons 0.2.1 is installed; the checkout is 8bcc4394, version 0.2.1.9000. Its R code differs from the 0.2.1 release only in R/citation-scan.R, so reading the checkout is a fair guide to the installed package. The README calls it highly experimental. The checkout was clean when I finished.",
+            "basis": "[run] git diff against tag r-v0.2.1, and ver_commons_01.R, which compared 991 functions with the installed package and found 5 different"
+          }
+        ],
+        "not_checked": [
+          "Anything needing a model: tool choice, whether the model obeys trusted-only wording, citations, and badges in a live stream.",
+          "The chat UI, sharing, trajectory logging and any Posit Connect deployment. shinychat does not load here. I found the Connect 2026.09.0 minimum and the Visitor API Key requirement in the source only.",
+          "Whether updating S7 fixes shinychat and btw, or disturbs packages stored in the older format. Installs were not allowed.",
+          "The Linux and macOS sandboxes, and whether a Connect server can obtain DuckDB's fts and vss extensions.",
+          "Agent-written documents, pins sources, and Snowflake or Databricks semantic models.",
+          "The worker's JK1 replicate, svyby and svytotal results, the injected-connection measure, and the refused write query; I did not rerun these.",
+          "The claim that every stated minimum version is met: I saw the installed versions and the DESCRIPTION minimums, and none looked short, but I did not script the comparison.",
+          "The Python package, Stata files, real labelled survey files and large data.",
+          "Tool-path results after the stub did not exercise shinychat's display code, the same limit the worker had.",
+          "My waiting helper in ver_commons_05.R uses `repeat`, which departs from the no-loop style rule; it is a throwaway test script."
+        ],
+        "recommendation": "[mine] The worker's overall advice holds: use commons as the layer that runs registered calculations, not as the whole harness. Change the plan in these ways. (1) Have the owner approve an S7 update first, then confirm that shinychat, btw, ggplot2 and tidyllm all load. (2) Use mode = \"trusted only\" for postdoc agents, but plan to build the provenance display and the publish-ready HTML report yourselves, because that mode provides neither. (3) Have every measure return an ellmer::ContentToolResult whose text states estimate, SE, CI, df, n and design, with script, version and data hash in a custom extra field such as prov, not in extra$data. A plain data.frame is the simpler fallback; never return raw svymean, svyciprop or svyglm objects. (4) Add a check that rejects any dictionary containing metric definitions, since these run as trusted with no standard error even in trusted-only mode. (5) Keep the methodology store separate from context_layer, which drops source details. (6) Review the `examples` in every drafted data dictionary for identifiers before an agent sees it. (7) Build the faculty reviewer with ellmer and pin the commons version. Before committing to the design, run one small live test, with the owner's approval of the cost, covering a trusted-only agent, one measure and the custom provenance field. Scripts are C:\\Users\\keval\\AppData\\Local\\Temp\\claude\\s\\907551032835\\scratchpad\\ver_commons_01.R through C:\\Users\\keval\\AppData\\Local\\Temp\\claude\\s\\907551032835\\scratchpad\\ver_commons_07.R."
+      }
+    },
+    {
+      "key": "store",
+      "report": {
+        "model_id": "claude-opus-5-6",
+        "findings": [
+          {
+            "claim": "INCIDENT TO REPORT: one of my test scripts downloaded a DuckDB extension that I did not intend to fetch. store_05_offline.R was meant to show INSTALL failing with no repository. The setting I passed to dbConnect() was ignored, so DuckDB fetched the 52.8 MB 'fts' extension from its default repository and loaded it. No R package, repository or the shared ~/.duckdb folder changed. The file was still in that R process's temp folder when I last checked. I left it there because it is outside the scratch folder.",
+            "basis": "[run] store_05_offline.R, store_06_offline2.R, file listing",
+            "evidence": "C:\\Users\\keval\\AppData\\Local\\Temp\\Rtmpqi8yEm\\duckdb\\extensions\\v1.5.5\\windows_amd64_mingw\\fts.duckdb_extension, dated 2026-12-22 23:00:36. The files in ~/.duckdb are still dated 2026-09-27."
+          },
+          {
+            "claim": "MOST IMPORTANT FACT: this store largely exists already. SurvAI_Expert has its own DuckDB store, BM25 keyword search written in plain SQL, exact vector search, weighted rank fusion, a model reranker, fallbacks to keywords, and a DuckDB-free export that the deployed app reads. The new design should migrate and extend it, not start again.",
+            "basis": "[source] D:/repos/DrSvyR/SurvAI_Expert/R/retrieve.R, R/memory.R, WORK_GUIDE.md",
+            "evidence": "The public export holds 466 documents, 8,803 passages, 3,662 formulas, 4,733 code blocks, 48,555 passage tags and 1,536-dimension vectors ([run] meta.rds). The full DuckDB file is 164 MB and the full export about 117 MB."
+          },
+          {
+            "claim": "ragnar 0.3.0 is installed, with duckdb 1.5.5, ellmer 0.5.2, btw 1.5.1, commons 0.2.1 and rsconnect 1.11.2. pins, vitals and torch are NOT installed.",
+            "basis": "[run] store_01_facts.R"
+          },
+          {
+            "claim": "What ragnar supports: markdown conversion (read_as_markdown, through Python markitdown by default); chunking that respects headings (markdown_chunk, with segment_by_heading_levels and an automatic heading 'context' column); a DuckDB store (ragnar_store_create, ragnar_store_insert, ragnar_store_update, ragnar_store_ingest); vector search (ragnar_retrieve_vss); BM25 (ragnar_retrieve_bm25); both together (ragnar_retrieve); filters; extra columns; an ellmer tool (ragnar_register_tool_retrieve); and an MCP server (mcp_serve_store). Embedding helpers include the local embed_ollama and embed_lm_studio, plus OpenAI, Azure, Bedrock, Databricks, Google and Snowflake.",
+            "basis": "[source] installed ragnar namespace and help, dumped to store_02_bodies.txt and store_02_help.txt in the scratch folder"
+          },
+          {
+            "claim": "What ragnar does NOT do: ragnar_retrieve joins the keyword and vector results but does no rank fusion and no reranking, and its help says results are not re-ranked. I found no rerank or fusion function. The automatic context is headings only, so model-written context sentences would be ours to add.",
+            "basis": "[source] ragnar_retrieve_vss_and_bm25 body and help page"
+          },
+          {
+            "claim": "BLOCKER for ragnar on the work server: ragnar_store_connect always runs INSTALL and LOAD for the DuckDB extensions fts and vss. The owner's work guide says the Connect server has no internet and that extensions are not allowed, and it already rejected ragnar for this reason.",
+            "basis": "[source] ragnar_store_connect body; WORK_GUIDE.md section 13",
+            "evidence": "On Windows the two extension files are about 53 MB and 52 MB. A Linux server would need its own versions, matched to the exact DuckDB version."
+          },
+          {
+            "claim": "The same blocker reaches commons. Its context_layer builds a keyword-only ragnar store and opens it with ragnar_store_connect. Its in-memory option still calls ragnar_store_build_index(type = 'fts'), which also runs INSTALL. Long reference text should therefore not go through commons context_layer at work until this is tested there.",
+            "basis": "[source] D:/repos/commons/pkg-r/R/context-layer.R"
+          },
+          {
+            "claim": "A keyword-only ragnar store works at home with no model. On 12 chunks of notes I invented, saving and reopening read-only, extra tables for themes, a recursive theme filter, a column filter and a second read-only connection all worked. Ten invented questions each ranked the right chunk first. That shows the plumbing works and says nothing about quality, because I wrote both the notes and the questions.",
+            "basis": "[run] store_04_proto.R and store_08_recall_fallback.R",
+            "evidence": "The recall table printed by store_04 is wrong (a label-matching bug of mine). Use store_08. The later part of store_08 stopped on another bug of mine and was replaced by store_09."
+          },
+          {
+            "claim": "Two ragnar behaviours to avoid copying. (1) If the embedding service is down, ragnar_retrieve stops with an error instead of falling back to keywords; ragnar_retrieve_bm25 still works. (2) Its chat tool never returns a chunk twice, so my third identical search returned chunks 12 and 7, from the machine-learning and nonresponse notes, for a variance query. A postdoc agent could take those leftovers as evidence.",
+            "basis": "[run] store_09_vector_fallback.R (made-up letter-count vectors, no model) and store_08_recall_fallback.R (tool function called directly, no chat)"
+          },
+          {
+            "claim": "Heading splitting also produced chunks holding only a heading (4 of 12 in my test). The build should merge these into the next chunk.",
+            "basis": "[run] store_04_proto.R"
+          },
+          {
+            "claim": "No vector index is needed at this size. Exact cosine search over 10,000 random vectors of 1,536 numbers took 0.01 to 0.03 seconds in DuckDB with extensions disabled. DuckDB's documentation also advises against using saved vector indexes in production.",
+            "basis": "[run] store_07_offline_guarded.R; page read: https://duckdb.org/docs/1.5/core_extensions/vss"
+          },
+          {
+            "claim": "A free local embedding route appears to exist at home: ollama 0.40.21 is on PATH and a manifest for nomic-embed-text is on disk. I did not run it. ragnar's default embeddinggemma has no manifest there. A question must be embedded by the same model as the passages, so vectors made at home this way help at work only if that model also runs there.",
+            "basis": "[run] version and file-name check only; the consequence is [mine]"
+          },
+          {
+            "claim": "The owner's own measurements on 103 questions, share with the right document in the first 5: keywords 0.816, vectors 0.728, hybrid 0.835, hybrid plus reranking 0.883. Mean reciprocal rank: 0.710, 0.593, 0.723, 0.786. Keywords alone are a strong fallback and reranking gives the largest gain. The run is marked 'Did not pass' because equation questions fell slightly on mean reciprocal rank (0.644 to 0.641).",
+            "basis": "[source] D:/repos/DrSvyR/SurvAI_Expert/tests/retrieval_compare.md",
+            "evidence": "These score the DOCUMENT, not the passage, and about half the questions were used for tuning. The held-out half of 52 gives 0.808 for keywords and 0.846 for hybrid plus reranking, a gap of about 2 questions."
+          },
+          {
+            "claim": "The reranking model matters. On 84 questions the two Gemma 4 models tested gave a lower mean reciprocal rank (0.699 and 0.706) than no reranking (0.721), while Claude Sonnet 5.5 gave 0.746. The work guide plans Gemma 4 as the worker that reranks, so this needs testing at work before it is switched on.",
+            "basis": "[source] tests/reranker_compare.md and WORK_GUIDE.md",
+            "evidence": "The intervals are wide: no reranking minus Sonnet is -0.025 (95% interval -0.073 to 0.021). Both Gemma models did raise the first-5 share, from 0.833 to 0.869."
+          },
+          {
+            "claim": "The owner's wish for themes beyond total survey error is supported by the data: 6,384 of 8,803 public passages (73%) carry the total-survey-error tag 'none'. The current vocabulary is flat, with 163 values in 6 facets, 107 of them topics, so it can be arranged into a tree without relabelling every passage.",
+            "basis": "[run] counts from the public export's passage_tags.rds; [source] data/catalog/vocabulary.csv"
+          },
+          {
+            "claim": "Current practice, from pages I read. Anthropic reports that the share of searches missing the right chunk in the top 20 fell from 5.7% to 3.7% with context added before embedding, 2.9% with contextual BM25 added, and 1.9% with reranking (150 candidates cut to 20). A 2024 best-practice study found that hybrid search and reranking helped, that small-to-big chunks scored slightly above plain ones, and that plain query rewriting and decomposition did NOT beat its baseline. A 2026 parent-child system gained about 0.01 Recall@5 from ranking at parent level.",
+            "basis": "Read through a page-summarising tool: https://www.anthropic.com/engineering/contextual-retrieval , https://arxiv.org/html/2407.01219v1 , https://arxiv.org/html/2605.00631",
+            "evidence": "These are other people's collections. Every step should earn its place on the owner's questions."
+          },
+          {
+            "claim": "(a) TABLES. source (id, title, type, year, course, level, file hash). section (the parent: source_id, parent_section_id, heading path, pages, full text). passage (the child that is searched: section_id, order, text, context line, hash). formula and code (kept from the current store). theme (theme_id, parent_id, label, definition, area). passage_theme (passage_id, theme_id, primary or secondary, who assigned it, confidence, checked by a human). theme_alias (synonyms, such as 'delta method' for Taylor linearization). method_link (theme to registered R script or skill). term tables for BM25. embedding (item, model, dimensions, vector). build_info (versions, counts, checksums).",
+            "basis": "[mine], extending the tables in the current store. A theme tree with a bridge table and recursive filter was tested in store_04_proto.R"
+          },
+          {
+            "claim": "(a) THEME TREE. Centre: 1 Total survey error > coverage, sampling, nonresponse, adjustment, specification, measurement, processing, analytic, and found-data errors (selection, linkage, algorithmic). Around it: 2 Applied sample design > frames, stratification, clustering and multistage, PPS, two-phase, sample size and allocation, cost, nonprobability, telephone, web and mixed mode. 3 Survey statistics > weighting and calibration, variance estimation (linearization, replication, weights-only files), domains, small area, imputation, design-based models. 4 Social-science measurement > question wording, response process, scales, reliability and validity, pretesting, interviewers, latent variables. 5 Data science and survey ML > prediction with weights, cluster-aware validation, trees and ensembles, segmentation, text, linkage, fairness, interpretation. 6 Newer frameworks and quality > total error for found data, fitness for use, adaptive design, paradata. 7 Practice > ethics, disclosure, reporting, management, R. Branches 3, 4 and 5 match the programme's Survey Statistics, Social Science and Data Science areas.",
+            "basis": "[mine], built from the existing vocabulary and the owner's request",
+            "evidence": "Rules: a passage has one primary theme and any number of secondary ones. A theme outside branch 1 can link to the error source it affects, which keeps total survey error at the centre. Stage, design, kind and role stay as separate facets."
+          },
+          {
+            "claim": "(b) BUILD PIPELINE. 1 Read the plain-text master files and record a hash for each. 2 Clean repeated page furniture. 3 Split by heading into sections, then into passages of roughly 200 to 400 words, never cutting a formula, table, code block or question with its answer options; merge heading-only pieces. 4 Add a context line from source title and heading path. 5 Suggest themes with rules and aliases, then a model, with a human checking a sample. 6 Build the BM25 tables in SQL. 7 Embed only passages whose hash changed, if a model is available. 8 Write one DuckDB file plus the DuckDB-free export. 9 Stop if counts, checksums or the test questions get worse.",
+            "basis": "[mine], keeping the pattern of build/store.R; the passage size is a starting point to test",
+            "evidence": "At home, steps 1 to 6 and 8 need no paid model if themes come from rules. The current build makes vectors at work with the work model, and that should stay."
+          },
+          {
+            "claim": "(c) RETRIEVAL PIPELINE. 1 The agent sends the question plus known design facts (for example weights yes, strata no, telephone). 2 Expand with theme aliases in R. 3 Keyword search. 4 Vector search. 5 Weighted rank fusion. 6 Boost matching themes; filter strictly only when the user or a script asks, because a wrong label would hide the right passage. 7 Rerank about 40 candidates. 8 Limit passages per source. 9 Return the parent section to the agent with source id, heading and page. 10 If scores are weak or sources disagree, return 'not enough support' so the agent asks its faculty reviewer or the user.",
+            "basis": "[mine]; steps 3 to 5, 7 and 8 already exist in R/retrieve.R, and tags there boost and never filter"
+          },
+          {
+            "claim": "(c) FALLBACKS. No embedding model, or a store built with a different one: skip step 4 and use keywords, tables of synonyms and themes. No reranking model: keep the fused order. No model at all: steps 2, 3, 5, 6, 8 and 9 still run in R. Each answer should carry the mode used, so a reviewer can see a weaker search. Passages inform the agents; users see the source reference and the plain explanation, not book text.",
+            "basis": "[mine]; the current code already falls back to keywords and to the fused order"
+          },
+          {
+            "claim": "(d) LOGGING. One row per search: time, session, agent role, question, design facts, expanded terms, mode, ids and ranks from each step, final ids, store version, seconds, fallback reason. A second table records which ids the agent cited and whether the faculty reviewer accepted them. Log ids, not passage text, and strip user data. Pins suit a single writer, so the log should go to a database or one file per session, not one shared pin.",
+            "basis": "[mine]; the single-writer limit is from https://docs.posit.co/connect/user/pins/index.html"
+          },
+          {
+            "claim": "(d) TESTING WITH R ONLY. Extend tests/gold.csv (103 questions used in the last comparison) with the right SECTION, theme and question type, and add: weights-only telephone files, missing strata, everyday wording, and questions the store cannot answer. Score recall at 5, 10 and 20, mean reciprocal rank and nDCG in dplyr, by theme and type, with bootstrap intervals and paired gains and losses. Keep a held-out half untouched. Compare keywords, plus aliases, plus vectors, plus reranking, plus parent sections. Saved query vectors and recorded reranker replies make reruns free.",
+            "basis": "[mine]; the scoring method was exercised on invented data in store_08_recall_fallback.R"
+          },
+          {
+            "claim": "(e) HOSTING OPTION 1, Connect pin: a private, versioned item on the work server that several apps can share, updated without redeploying them. Posit recommends keeping pinned files under 500 MB, so the current 117 MB export and 164 MB database both fit. pin_upload and pin_download handle ordinary files. By default a deployed app reads pins with the content owner's access. Drawbacks: the pins package must be available at work, and publishing needs a Connect API key.",
+            "basis": "Pages read: https://docs.posit.co/connect/user/pins/index.html , https://pins.rstudio.com/reference/pin_download.html ; sizes from [run] file listing"
+          },
+          {
+            "claim": "(e) HOSTING OPTION 2, bundled with the app: the current documented method, simplest and works offline. rsconnect's default limit is 5 GiB and 10,000 files. Connect's own documentation says it sets no overall upload limit, but a proxy in front of it can reject large uploads. Drawbacks: each app carries its own copy, every store update means redeploying, and old bundles are all kept by default.",
+            "basis": "[run] rsconnect:::defaultMaxBundleSize and defaultMaxBundleFiles; pages read: Connect admin troubleshooting and configuration appendix on docs.posit.co"
+          },
+          {
+            "claim": "(e) HOSTING OPTIONS 3 AND 4. GitHub: ordinary files over 100 MiB are blocked, so the database cannot be committed normally. Release assets must be under 2 GiB each. Git LFS includes 10 GiB storage and 10 GiB monthly bandwidth on Free and Pro. Both put the material on GitHub, which the owner wants to avoid, and the work server would need internet and a token. Shared drive: easy to copy to, but the Connect server must have it mounted, versions are manual, and I could not check whether one exists.",
+            "basis": "Pages read on docs.github.com (large files, releases, Git LFS billing); shared-drive points are [mine]"
+          }
+        ],
+        "not_checked": [
+          "No embedding, reranking or chat call was made, so I have no new measurement of vector, hybrid or reranked quality. Those figures are the owner's earlier results.",
+          "The work Posit Connect server: its version, internet access, proxy upload limit, installed packages, whether pins is allowed, memory per process, and whether a shared drive is mounted. Statements about it come from WORK_GUIDE.md.",
+          "Whether nomic-embed-text or any other Ollama model actually runs. I only checked that ollama and the manifest files are present.",
+          "A clean demonstration of ragnar failing on a server without internet. My first attempt downloaded the extension instead, and the guarded rerun only showed that DuckDB refuses to load extensions when they are disabled.",
+          "Linux versions of the DuckDB extensions, and commons or btw running on Connect.",
+          "PDF or Word conversion with read_as_markdown, parallel ingestion, the ragnar store inspector, and the MCP server.",
+          "pins functions in R, because the package is not installed. I read the web documentation only.",
+          "Web pages were read through a tool that summarises them, so check exact figures on the page before quoting them. The last part of the Connect configuration page did not show the Server section, and I found no documented hard limit for pin size.",
+          "Existing theme labels were counted, not checked for accuracy. The counts are from the public export only.",
+          "I did not rerun the existing evaluation or tests, and I did not open any file named private_*."
+        ],
+        "recommendation": "Migrate the existing SurvAI_Expert store and search into the clean DrSvyR project and extend it. Do not rebuild it on ragnar. ragnar is good for trying things at home, but opening one of its stores installs DuckDB extensions, which the work guide says the Connect server cannot do. The current search already does the modern steps without them.\n\nAdd four things, in this order:\n1. The theme tree and the table linking passages to several themes, starting from the 163 labels already in use.\n2. Parent sections, so the search matches small passages and the agent reads the whole section.\n3. Theme aliases and design facts in the query, so 'telephone survey with only weights' reaches the right variance guidance.\n4. Section-level test questions and a search log, scored in R.\n\nKeep a new step only if it helps on the held-out questions. Test the work reranking model before turning it on, because the two Gemma 4 models tested at home gave a lower mean reciprocal rank than no reranking.\n\nHosting: use one private pin on the work Posit Connect server, holding the DuckDB-free export. It keeps the store out of GitHub, gives versions, lets EstimatoR and later tools share one copy, and at about 117 MB sits well under Posit's 500 MB advice. Keep the present method, bundling the export with the app, as the fallback until pins is confirmed at work. Keep the plain-text master files as the real source, and build the vectors at work with the work embedding model.\n\nSettle three things at work before building further: whether the pins package can be used, whether an embedding model is available and counts against the call limit, and how much memory each app process may use. The current full store takes about 540 MB per process, so several apps each loading it could matter more than file size."
+      },
+      "verify": {
+        "model_id": "claude-sonnet-5-6",
+        "findings": [
+          {
+            "claim": "URGENT, missed by the worker: six PDF files whose names start with private_ are tracked in SurvAI_Expert/inbox/done/ and are on origin/main of klinares/DrSvyR, which GitHub reports as PUBLIC. The work guide says private files are never committed there. I did not open them or print their names. The owner should check whether these are third-party papers that should not be public. Removing them from the current files would not remove them from git history. I changed nothing.",
+            "basis": "[run] git ls-tree origin/main, gh repo view --json visibility; [source] D:/repos/DrSvyR/SurvAI_Expert/WORK_GUIDE.md section 2",
+            "evidence": "Count on origin/main: 6. git check-ignore printed no ignore rule for a private_ PDF in that folder."
+          },
+          {
+            "claim": "1. CONFIRMED (the incident). The 52,770,476-byte fts extension is still in the worker's R temp folder, dated 2026-12-22 23:00. The files in ~/.duckdb are still dated Sep 27. It is harmless to delete, but I left it. The cause fits the code: the script used duckdb(shared_home = FALSE), which points to a temporary extension folder, and passed its settings to dbConnect() instead of duckdb().",
+            "basis": "[run] file listing; duckdb body in ver_store_01.R and ver_store_02.R; [source] scratchpad store_05_offline.R",
+            "evidence": "C:\\Users\\keval\\AppData\\Local\\Temp\\Rtmpqi8yEm\\duckdb\\extensions\\v1.5.5\\windows_amd64_mingw\\fts.duckdb_extension"
+          },
+          {
+            "claim": "2. CONFIRMED (the store largely exists). SQL BM25, vector search, rank fusion, model rerank, fallbacks and a DuckDB-free export are all there. The counts match: public export 466 documents, 8,803 passages, 3,662 formulas, 4,733 code blocks, 48,555 tags, 1,536 dimensions. The full export is larger: 473 documents and 10,214 passages, of which 1,108 are the textbook. The DuckDB file is 163.9 million bytes. The app already plans each question with a model call that writes search strings and tags; the evaluation figures bypass that step.",
+            "basis": "[run] ver_store_03.R, ver_store_04.R; [source] R/retrieve.R, R/memory.R, WORK_GUIDE.md section 1"
+          },
+          {
+            "claim": "3. CONFIRMED with a nuance (ragnar blocker). ragnar_store_connect runs INSTALL fts, vss then LOAD on every open, and takes no extension-folder setting. INSTALL downloads nothing when the files are already in DuckDB's home folder, as on this PC. So the block is 'needs the files put on the server and a rule change', which is how WORK_GUIDE section 13 words it. It is not impossible.",
+            "basis": "[run] ver_store_01.R, ver_store_05.R (guarded; shared extension files unchanged); [source] WORK_GUIDE.md lines 408-414"
+          },
+          {
+            "claim": "4. CONFIRMED (commons). context-layer.R builds with ragnar_store_create(embed = NULL) and ragnar_store_build_index(type = 'fts') in memory and on disk, and opens stored files with ragnar_store_connect.",
+            "basis": "[source] D:/repos/commons/pkg-r/R/context-layer.R lines 139, 151, 199-227, 423"
+          },
+          {
+            "claim": "5. CONFIRMED (ragnar has no fusion or reranking). ragnar_retrieve binds the vector and BM25 rows and removes overlaps. No exported or internal function name matches rerank, fusion or rrf. Versions also match: ragnar 0.3.0, duckdb 1.5.5, ellmer 0.5.2, btw 1.5.1, commons 0.2.1, rsconnect 1.11.2; pins, vitals and torch are absent.",
+            "basis": "[run] ver_store_01.R"
+          },
+          {
+            "claim": "6. CONFIRMED, and worse than reported (two ragnar behaviours). With the embedder down, ragnar_retrieve stops and ragnar_retrieve_bm25 still works. The chat tool excludes chunks it has already returned. In my test, once no unseen match was left, the next calls failed with 'subscript out of bounds' instead of returning nothing. A heading-only chunk also appeared.",
+            "basis": "[run] ver_store_05.R (invented text, stand-in vectors, tool function called directly, no chat)"
+          },
+          {
+            "claim": "7. CONFIRMED (owner's retrieval figures), with two caveats. I recomputed keyword search offline: the concept questions (0.854 hit@5, 0.751 MRR) and equation questions (0.743, 0.644) match the report exactly. gold.csv now has 108 rows; on the 106 real questions keywords give 0.792 hit@5 and 0.690 MRR, so 0.816 and 0.710 describe the earlier 103. Second caveat: the 0.883 reranked figure was made with qwen4-35b, not the Gemma 4 planned at work. The held-out figures 0.808 and 0.846 are as quoted.",
+            "basis": "[run] ver_store_06.R; [source] tests/retrieval_compare.md, tests/eval.R"
+          },
+          {
+            "claim": "8. CONFIRMED (reranker choice). No rerank MRR 0.721, the two Gemma 4 models 0.699 and 0.706, Sonnet 5.5 0.746, on 84 questions, and both Gemma models raised hit@5 from 0.833 to 0.869. Not mentioned: the reranker reads only the first 600 characters of each passage, so longer passages or parent sections would be judged on their opening.",
+            "basis": "[source] tests/reranker_compare.md, R/retrieve.R (RERANK_TEXT_CHARS)"
+          },
+          {
+            "claim": "9. CONFIRMED in numbers, WRONG in one implication (themes). 6,384 of 8,803 public passages are tagged tse 'none'; the vocabulary has 163 values in 6 facets, 107 topics. But the table linking passages to several labels already exists (passage_tags: passage_id, facet, value), and tse alone has more rows than passages. What is new in the proposal is the parent-child tree, not the many-to-many link. Tags only boost keyword scores; vector search ignores them.",
+            "basis": "[run] ver_store_03.R; [source] R/retrieve.R"
+          },
+          {
+            "claim": "DESIGN FLAW in the proposed step 10 ('if scores are weak, return not enough support'). The current fused score is weight / (K + rank), so the top result scores about the same whether it is relevant or not. A weak-support signal needs something else: raw BM25 or cosine values, a reranker that can answer 'none', or a check by the reviewer agent. It also needs unanswerable test questions to set the threshold.",
+            "basis": "[source] rrf_fuse in R/retrieve.R; [mine] for the consequence"
+          },
+          {
+            "claim": "CONTRADICTION in the build plan. It says migrate without relabelling, but step 3 re-splits into 200-400 word passages. The current median is 106 words and the 90th percentile 275. Re-splitting changes passage ids, which formulas, code, tags and vectors are keyed on, so labelling and embedding would have to be redone under the work call limit. Safer: keep passages as they are and derive parent sections from the existing heading_path.",
+            "basis": "[run] ver_store_03.R; [source] R/memory.R, R/retrieve.R; [mine] for the advice"
+          },
+          {
+            "claim": "10. PARTLY WRONG (outside evidence). Anthropic's 5.7, 3.7, 2.9 and 1.9 percent are correct, but its context lines were written by a model, not built from headings as the plan proposes. The 2024 study did find query rewriting and decomposition below baseline. Its small-to-big result is a generation faithfulness score (95.74 to 96.67, relevancy unchanged), not retrieval, and sliding window scored higher than small-to-big. The 2026 parent-child gain of about 0.01 Recall@5 is correct.",
+            "basis": "Pages read through a summarising tool: anthropic.com/engineering/contextual-retrieval, arxiv.org/html/2407.01219v1, arxiv.org/html/2605.00631"
+          },
+          {
+            "claim": "Hosting facts CONFIRMED: Posit advises pins under 500 MB, says pins do not suit several writers, and deployed content reads with the owner's access by default. GitHub blocks files over 100 MiB. rsconnect defaults are 5 GiB and 10,000 files. MISSED: the text masters (466 Markdown files) are already in the public GitHub repo, and public_bundle.R stages the public export (101 MiB in 23 files, none over 100 MB) for a GitHub deploy repo. A Connect pin would keep the full export off GitHub, but would not by itself take the public material off it.",
+            "basis": "Pages read on docs.posit.co and docs.github.com; [run] ver_store_01.R, ver_store_03.R, git ls-files; [source] build/public_bundle.R"
+          },
+          {
+            "claim": "The about 117 MB pin in the recommendation is the FULL export (10,214 passages, including the textbook and other private-side documents), not the 466-document public export the report quotes beside it. The pin's access list would need to be restricted, as WORK_GUIDE already says for the app.",
+            "basis": "[run] ver_store_03.R; [source] WORK_GUIDE.md section 10"
+          },
+          {
+            "claim": "MISSED for migration: the owner's request says the tools do not show book passages, but the current app does show passage text. A source window renders the whole passage, and the full store includes the textbook. My keyword query about weights-only files returned textbook passages in the top three. The new design needs a rule that shows only the reference for book sources.",
+            "basis": "[source] R/ui.R card_content and source_modal; [run] ver_store_04.R"
+          },
+          {
+            "claim": "CONFIRMED (no vector index needed, keywords work with no model). On the path the app really uses (R matrices, not DuckDB), cosine search over all 10,214 passages took 0.01 to 0.03 seconds. A keyword-only search_library call took 0.11 seconds and the store loaded in 1.8 seconds. DuckDB's page does advise against persisted HNSW indexes in production. ollama 0.40.21 and a nomic-embed-text manifest are present; no embeddinggemma manifest.",
+            "basis": "[run] ver_store_04.R, ollama --version, manifest listing; duckdb.org/docs/1.5/core_extensions/vss"
+          }
+        ],
+        "not_checked": [
+          "Vector, hybrid and reranked figures were read from the owner's reports, not recomputed. A query embedding cache exists (592 files) and might allow it without calls; I did not try.",
+          "No model, embedding or chat call was made, and no Ollama model was run.",
+          "The work Posit Connect server: internet access, pins, upload limits, memory, extension rules.",
+          "pins functions in R (package not installed). Web documentation only.",
+          "Git LFS billing figures, the Connect upload-limit and configuration pages, and the GitHub releases per-file limit.",
+          "Accuracy of the existing theme labels.",
+          "Whether SurvAI_Expert also has a separate remote repository, as the owner's request suggests. I found no separate local clone and only inspected D:/repos/DrSvyR.",
+          "The contents and provenance of the six tracked private_ PDFs.",
+          "ragnar with real documents, PDF conversion, the MCP server, and Linux extension builds."
+        ],
+        "recommendation": "The worker's main advice holds: migrate and extend the existing SurvAI_Expert store and search, do not rebuild on ragnar, and test the work reranking model before turning it on.\n\nBefore building, change these points:\n1. Ask the owner about the six private_ PDFs on the public repository's main branch. This should come first.\n2. Keep the current passages and ids. Derive parent sections from the existing headings instead of re-splitting.\n3. Reuse the existing passage_tags table. Add only the theme tree (parent links and aliases).\n4. Do not base 'not enough support' on fused rank scores.\n5. Decide what users see for book and other private-side sources. Today the app shows the passage text.\n6. Re-baseline on the current 106 questions before comparing any new step.\n\nA restricted Connect pin of the full export is a reasonable hosting choice if pins is allowed at work. It will not remove material already on GitHub."
+      }
+    },
+    {
+      "key": "repo",
+      "report": {
+        "model_id": "claude-sonnet-5-6",
+        "findings": [
+          {
+            "claim": "URGENT, before any clean-up: D:\\repos\\DrSvyR's GitHub repository (klinares/DrSvyR) is PUBLIC, and its main branch holds what looks like the full Practical Tools textbook as markdown, 6 PDFs named private_*, the matching 'added_reading' markdown, and third-party slide or paper PDFs under QuestionR/www/reflex_materials. Owning a copy of a book does not by itself give a right to republish it. The owner should decide this first.",
+            "basis": "[run] gh repo view, git ls-tree -l origin/main; the judgement about rights is [mine]. File contents were not opened.",
+            "evidence": "SurvAI_Expert/data/extra/practools_textbook_practical_tools_textbook.md is 1,885,164 bytes, exactly the size of data/markdown/private_practools_textbook_practical_tools_textbook.md in the PRIVATE repo klinares/survai-practools. SurvAI_Expert/inbox/done/ has 6 tracked private_*.pdf, on origin/main, origin/survai-chat-first and origin/survai-memory-store. Added by commit 4908722 (2026-12-08, 'adding extra') for data/extra. 0 forks, 1 star."
+          },
+          {
+            "claim": "Top-level folders (tracked files / tracked size; disk if different). svysegment: tool, 42 / 2.4 MB. QuestionR: tool, 70 / 23 MB (mostly reference PDFs). chaRt: tool, 66 / 5.3 MB. inteRn: tool but not a Shiny app (RStudio assistant), 10 / 165 KB. SurvAI_Expert: tool, 587 / 38 MB; 47,170 files and 790 MB on disk. template: the starter and master copy of shared files, 24 / 356 KB. images: docs, 1 / 611 KB. .claude: project skill and launch.json, 2 / 4 KB. Root files: README.md, CLAUDE.md, .gitignore, .gitattributes. Whole folder 865 MB; git pack 31 MB.",
+            "basis": "[run] git ls-files, find, du, stat",
+            "evidence": "svysegment (the user's 'svyrsegment'), inteRn, chaRt, QuestionR and template are all top-level folders of D:\\repos\\DrSvyR. No other copies of them were found to depth 4 under D:\\repos (hall_pass excluded)."
+          },
+          {
+            "claim": "Working tree is clean: no modified or untracked files, no stashes, one worktree. Ignored local files: SurvAI_Expert/.Rhistory, data/build/, data/store/, rsconnect/, 11 private_* files; chaRt/tests/live_replies.rds; inteRn/tests/live_log.md; svysegment/.Rhistory. Current branch is survai-chat-first.",
+            "basis": "[run] git status --porcelain --ignored, git stash list, git worktree list"
+          },
+          {
+            "claim": "Default branch is main. Branches (last commit; merged into origin/main; vs remote). main 53a59e2 12-14; yes; behind origin/main by 2. phone-workspace 4736489 12-10; yes; local only. template-engine 8858cee 12-14; yes; local only. survai-hybrid b41bad7 12-08; yes; its remote is gone. repo-cleanup 7682345 12-14; yes; equal to its remote. survai-memory-store e79b413 12-15; NO (5 commits) but all are inside survai-chat-first; equal to its remote. survai-chat-first a83a25e 12-22; NO (15 commits); AHEAD of remote by 2 (6584510, a83a25e). survai-expert c7b0245 11-10; NO (3 commits); no remote, exists only on this machine.",
+            "basis": "[run] git for-each-ref, git branch --merged, git rev-list, git ls-remote",
+            "evidence": "Remote heads: main 3bd589c, survai-chat-first c0ffe6d, survai-memory-store e79b413. ls-remote does not list repo-cleanup, so origin/repo-cleanup is a stale local tracking ref. Tags: chart-v1.0, pre-package, svysegment-v1.0, v0.1.0, v0.1.1 (the first five checked on remote include all of these)."
+          },
+          {
+            "claim": "There is no folder or file named drsvyr_brainstorm. The only match for 'brainstorm' anywhere under D:\\repos is D:\\repos\\SurvAI_brainstorm: 2.5 MB, 122 files, no private_ files, not a git repository and tracked nowhere. It holds current specifications (for example 19_estimator_specification.md and 20_evaluatr_specification.md), 23 research notes, sketches and mock-ups. Deleting it would be permanent.",
+            "basis": "[run] find -iname '*brainstorm*', du, find .git. That the user means this folder is [mine] and needs confirming."
+          },
+          {
+            "claim": "README.md outline: title and logo; standard (margins of error come from the sample design; respondent data never enters the repo); Apps table (svysegment, QuestionR, inteRn, chaRt, SurvAI_Expert); Running an app; Publishing to Posit Connect; Repository layout; Adding an app. The layout section is out of date: it omits template, chaRt and SurvAI_Expert.",
+            "basis": "[source] D:\\repos\\DrSvyR\\README.md"
+          },
+          {
+            "claim": "CLAUDE.md outline: intro; Layout table (every folder, shared-file rule, per-tool tests); svysegment settings; Hard rules 1-9 (tidyverse, no for/while; function-only R/ files; no parallelism; no package scaffolding; assets in www/ or data/; no unasked statistical changes; no invented functions; small commits, never force-push, never delete branches, ask before pushing; follow the drsvyr-app skill); Run, test, publish. The intro still calls svysegment 'the first' and QuestionR 'the second' app.",
+            "basis": "[source] D:\\repos\\DrSvyR\\CLAUDE.md"
+          },
+          {
+            "claim": "No separate SurvAI_Expert or SurvAI_ExpeRt repository exists under D:\\repos, and none appears in the klinares GitHub account list. ExpeRt lives only in D:\\repos\\DrSvyR\\SurvAI_Expert (app.R, R/, www/, build/, data/, inbox/, manager/, tests/, .claude/skills with 11 skill folders, README.md, WORK_GUIDE.md, WORK_LAUNCH.md). The nearest separate repo is klinares/survai-practools (private, last push 2026-12-04, data only: private_ catalog and markdown files), not cloned here. The README also describes a deploy repo klinares/survai-public, which is not in the account list. The user's belief that ExpeRt has its own repo needs checking with them (another account or a work host?).",
+            "basis": "[run] find, gh repo list, gh api tree listing; [source] SurvAI_Expert/README.md"
+          },
+          {
+            "claim": "The knowledge store is inside D:\\repos\\DrSvyR\\SurvAI_Expert\\data. Source text: markdown/ (473 files, 12 MB, 466 tracked, flat, SURVnnn_type_name.md) and catalog/ (CSV, 8.9 MB, 7 tracked: passages 3.9 MB, formulas 2.3 MB, code 1.5 MB, plus manifest, furniture, vocabulary, receipt; 4 private_ CSVs ignored). Built store, ignored by git: store/survai.duckdb 164 MB, survai_public.duckdb 142 MB, in-memory export store/mem 226 MB (full 121 MB, public 106 MB). build/ is 240 MB, of which the paid embedding cache is 148 MB.",
+            "basis": "[run] du, ls; [source] SurvAI_Expert/build/store.R"
+          },
+          {
+            "claim": "There is no 03_store.R anywhere searched. The store builder is D:\\repos\\DrSvyR\\SurvAI_Expert\\build\\store.R (tidyverse, DBI, duckdb; sources R/retrieve.R and R/embed.R; writes a row-count and md5 receipt).",
+            "basis": "[run] find; [source] build/store.R"
+          },
+          {
+            "claim": "The shared-file contract is currently intact. tests/contract.R, shell.R, llm.R and drsvyr.css are byte-identical in template and all tools that hold them; fields.R, chat.R, report.R and interviewer.md are identical in template, svysegment, QuestionR and chaRt. Rule 1 by default looks for template/ in the folder BESIDE the tool; contract_check() also accepts a template_dir argument.",
+            "basis": "[run] md5sum; [source] template/tests/contract.R lines 112-118 and 810",
+            "evidence": "contract_check <- function(dir = \".\", template_dir = file.path(dirname(normalizePath(dir, winslash = \"/\")), \"template\"))"
+          },
+          {
+            "claim": "D:\\repos\\DrSvyR_backup_data_extra_2026-12-14 (2.4 MB, 19 files, no git) duplicates SurvAI_Expert/data/extra: all 19 are identical ignoring line endings.",
+            "basis": "[run] diff --strip-trailing-cr"
+          },
+          {
+            "claim": "Earlier notes in D:\\repos\\SurvAI_brainstorm (12_decisions_and_repo_layout.md, 13_drsvyr_inventory.md) advised keeping one repository, and recorded all five free test suites passing on 22 December. The owner's newer request (an organisation with one repo per project) differs from that advice and should be settled explicitly.",
+            "basis": "[source] those two files; the tests were not re-run by me"
+          },
+          {
+            "claim": "btw and commons are cloned at D:\\repos\\btw and D:\\repos\\commons, both clean on main; btw, commons, ellmer, shinychat, ragnar, duckdb, PracTools, tidymodels, survey and srvyr are installed. D:\\repos\\DrSvyR\\.claude\\launch.json still has two entries pointing at old session scratchpad folders (SurvAI_bundle, chaRt_standin).",
+            "basis": "[run] git status -sb, installed.packages(); [source] .claude/launch.json"
+          }
+        ],
+        "not_checked": [
+          "File contents of the textbook, private_* files and PDFs were not opened; the textbook identification rests on file name and an exact size match.",
+          "Licences or permissions for the published third-party materials.",
+          "Whether the tools' tests pass today (not run).",
+          "Whether origin refs are otherwise current beyond ls-remote; no fetch was done.",
+          "Repositories on any other GitHub account, work host or Posit Connect; whether the organisation name drsvyr is free.",
+          "Whether survai-expert's three commits contain anything worth keeping beyond their file list.",
+          "Folders outside D:\\repos. The search for tool folders skipped hall_pass.",
+          "How btw and commons behave (outside this inventory's scope).",
+          "Note on method: besides read-only git and directory listings I also used gh repo list/view and gh api (read-only), git ls-remote, md5sum/diff, and one Rscript -e call to list installed packages. No script files were written and nothing was changed."
+        ],
+        "recommendation": "All of this is [mine]; nothing was done.\n\nSTEP 0 (ask the owner now): DrSvyR is public and appears to publish the textbook and the private_ PDFs.\n(a) Make the repo private: reversible, though copies already downloaded cannot be recalled. This is the quickest containment and a change only the owner should make.\n(b) Remove the files in a new commit: reversible, but they stay in history.\n(c) Purge history or start a fresh repo from clean files: a history rewrite is IRREVERSIBLE and breaks the CLAUDE.md \"never force-push\" rule, so it needs an explicit yes.\nUntil this is settled, push nothing more and do not copy history into new repos.\n\nCLEAN-UP LIST (in order; each needs the owner's yes)\n1. Push the 2 unpushed commits and merge survai-chat-first into main by pull request. The merge is reversible (revert). Publishing to a public repo is effectively IRREVERSIBLE, so do it after step 0.\n2. Fast-forward local main: reversible.\n3. Delete local phone-workspace, template-engine, survai-hybrid, repo-cleanup (all inside origin/main), and survai-memory-store after step 1: reversible if the hashes above are noted. CLAUDE.md says never delete branches, so the owner must override that.\n4. Delete the remote survai-memory-store branch and the stale origin/repo-cleanup tracking ref: reversible while the hashes are known.\n5. survai-expert: tag it (reversible), then delete the branch. Deleting it without a tag is IRREVERSIBLE after git cleanup.\n6. SurvAI_brainstorm: first copy it into a PRIVATE repo (for example drsvyr/planning), then remove the local folder. Removing it with no copy is IRREVERSIBLE. It is also this session's working directory. Confirm it is what \"drsvyr_brainstorm\" means.\n7. Delete DrSvyR_backup_data_extra_2026-12-14: IRREVERSIBLE deletion, though the same text is in data/extra. Keep it until step 0 is decided.\n8. Keep SurvAI_Expert/data/build/embed_cache: deleting it is reversible only by paying to embed again. data/store can be rebuilt from it.\n9. Delete .Rhistory files: IRREVERSIBLE, trivial.\n10. Update README.md, CLAUDE.md intro and layout, and the stale launch.json entries: reversible.\n\n\"Starting clean\": branch from the merged main, or start the new organisation's repos from current files without history. The second is cleaner and leaves restricted files behind; keep the old repo, made private, as the archive.\n\nORGANISATION SKETCH (GitHub organisation drsvyr; name not checked)\n- drsvyr/.github: organisation profile page.\n- drsvyr/home: landing website with tool cards, including a specialised-tools section (svysegment, inteRn, template, later ones).\n- drsvyr/template: shared files, contract test, drsvyr-app skill, sync script.\n- drsvyr/svysegment, questionr, chart, intern: one app or tool each.\n- drsvyr/expert and drsvyr/estimator: new harness tools.\n- drsvyr/store (PRIVATE): catalog, markdown, build scripts. Publish the built store to Posit Connect (for example as a pin, or bundled with the app; not tested) rather than committing the 100-200 MB artefacts to git.\n- drsvyr/planning (PRIVATE).\n\nGAINED: per-project visibility (a private store beside public tools), smaller clones, per-tool issues and releases, git-backed Connect deployment per repo, and no more branches that cross tools.\n\nLOST: a shared-file change is no longer one commit; six or so repos need the same change and can drift. Contract rule 1 fails unless template/ is checked out beside the tool or template_dir is passed to contract_check(). The single .gitignore and CLAUDE.md rules must be copied into each repo, which is a real leak risk for respondent data.\n\nTo keep the contract: each tool keeps its own copies (Connect uploads one folder), adds a small file recording which template version it copied, a sync script in template updates the copies, and a GitHub Action in each tool checks out drsvyr/template beside it and runs contract.R. A git submodule or an R package are alternatives; the package would break CLAUDE.md hard rule 4.\n\nMy advice: if the only need is a private store, split off just the store (and planning) and keep the tools in one repo until EstimatoR has been built and tested. If the owner wants the organisation now, set up the sync script and the Action before splitting the first tool."
+      },
+      "verify": {
+        "model_id": "claude-opus-5-6",
+        "findings": [
+          {
+            "claim": "1. CONFIRMED, and stronger than reported: the full Practical Tools textbook is public. klinares/DrSvyR is PUBLIC. The textbook file on origin/main is byte-for-byte the same as the copy in the PRIVATE repo survai-practools.",
+            "basis": "[run] gh repo view; git ls-tree; gh api tree listing; git hash-object --no-filters; grep of headings and copyright lines only, in the public copy",
+            "evidence": "Both repos hold git blob 613e4ab98bda52b1e41606579db48688a37177d7 (1,885,164 bytes), so this no longer rests on a size match. The file has the book's title page, contents, chapters and exercises, and a Springer notice at line 82 saying all rights are reserved by the publisher. The 6 private_*.pdf files are also on origin/main. Added by commits eefc4ac (6 December, PDFs) and 4908722 (8 December, textbook)."
+          },
+          {
+            "claim": "2. MISSED: the exposure is wider than the textbook. 434 of the 473 library documents are JPSM course documents, and their markdown is on the public main branch too: lectures, labs and assignments. The coursework repo UMD_JPSM_coursework is itself PRIVATE.",
+            "basis": "[run] ver_repo_manifest.R on data/catalog/manifest.csv; git ls-tree; gh repo view. Whether these may be published is [mine] to raise and the owner's to answer.",
+            "evidence": "manifest.csv by source: jpsm 434, tidysurvey 17, sampling 12, added 6, training 3, practools 1. By type: lecture 249, assignment 111, lab 74, book 29, reading 6, slides 3, textbook 1. 466 markdown files are tracked on origin/main. Any clean-up limited to data/extra and inbox/done would leave all of this public."
+          },
+          {
+            "claim": "3. MISSED: a history rewrite alone would not remove the files from GitHub. Pull request refs 9 and 10 still point at commits that contain the textbook, and an owner cannot rewrite those refs with a push.",
+            "basis": "[run] git ls-remote, git branch -a --contains; that GitHub Support must remove pull request refs is [mine], from general knowledge",
+            "evidence": "refs/pull/9/head is 4908722, the commit that added the textbook; refs/pull/10/head is 7682345, the repo-cleanup tip, which contains it. No tag contains either commit. The practical route is: make the repo private, then start fresh repositories without history."
+          },
+          {
+            "claim": "4. MISSED: the owner's wish to label nothing private would remove the only guard on the public store. The public build excludes documents solely by the private_ file-name prefix.",
+            "basis": "[source] D:\\repos\\DrSvyR\\SurvAI_Expert\\build\\store.R (PRIVATE_PREFIX, PUBLIC_ONLY, read_cat); SurvAI_Expert\\README.md, Deploy section. The consequence is [mine].",
+            "evidence": "If the prefix is dropped with nothing in its place, the next public build would take in the textbook. Replace it with a rights or audience column in the catalog, checked by the build, before renaming anything."
+          },
+          {
+            "claim": "5. PARTLY WRONG: the shared-file contract is intact only in the local checkout. On GitHub, both origin/main and origin/survai-chat-first break rule 1 for QuestionR and chaRt.",
+            "basis": "[run] md5sum on the working tree; git rev-parse comparison of 8 shared files across 3 refs",
+            "evidence": "On both remote branches R/llm.R, R/fields.R and R/chat.R in QuestionR and chaRt differ from template/. Local survai-chat-first has no differences. The fix is in unpushed commit 6584510, so starting new repos from GitHub's main would start from a broken state."
+          },
+          {
+            "claim": "6. CONFIRMED: the branch table. The tree is clean, there are no stashes and one worktree. survai-chat-first is 15 commits ahead of origin/main and 2 ahead of its remote. survai-memory-store's 5 commits are all inside it. survai-expert has 3 commits that exist only on this machine.",
+            "basis": "[run] git status, for-each-ref, rev-list, ls-remote",
+            "evidence": "survai-expert holds an early ExpeRt scaffold: DESIGN.md, STATUS.md with model-test results, build.R and sources.csv; 16 files, 3,438 lines. Tagging it before deletion is sound advice. origin/repo-cleanup is a stale tracking ref, as reported."
+          },
+          {
+            "claim": "7. CONFIRMED: nothing named drsvyr_brainstorm exists. The only match is D:\\repos\\SurvAI_brainstorm (122 files, no git), which holds the only specifications for EstimatoR and EvaluatR and all research notes.",
+            "basis": "[run] find under D:\\repos to depth 6 and under the user's home to depth 5, excluding AppData, .claude and node_modules; directory listing",
+            "evidence": "It has no version control, so deletion is permanent. It is also a working directory of this session. Copy it somewhere private and get a clear yes on the exact folder name before removing it."
+          },
+          {
+            "claim": "8. CONFIRMED with an addition: no separate ExpeRt code repo was found on this account or disk, and klinares/survai-public does not resolve. But ExpeRt has been published to Posit Connect Cloud, which may be what the owner has in mind.",
+            "basis": "[run] gh repo list, gh repo view, git remote for each folder in D:\\repos; [source] SurvAI_Expert\\rsconnect\\connect.posit.cloud\\linarek\\survai-expert.dcf; klinares.github.io\\assets\\site.js line 11",
+            "evidence": "The record names content survai-expert under the Connect Cloud account linarek, dated 19 December. The website's chat points to a share.connect.posit.cloud address with a different content id, so there may be two published items. I did not open either address."
+          },
+          {
+            "claim": "9. MOSTLY CONFIRMED: store location and sizes. The builder is SurvAI_Expert\\build\\store.R and there is no 03_store.R. DuckDB files are 164 MB (full) and 142 MB (public). The app reads the exported folder data/store/mem, not DuckDB.",
+            "basis": "[run] ls, du, find; [source] build/store.R and README.md",
+            "evidence": "mem/full is 116 MiB and mem/public 101 MiB, largest file 63 MB in full and 54 MB in public. The embedding cache is 148 MiB in 18,087 files; keep it, because replacing it costs money."
+          },
+          {
+            "claim": "10. WEAK ADVICE: 'publish the built store to Posit Connect as a pin' needs two corrections. The pins package is not installed here, and the README records that the free Connect Cloud plan makes all content public.",
+            "basis": "[run] ver_repo_pkgs.R; [source] SurvAI_Expert\\README.md, Deploy section (its own docs check is dated 10 December; I did not re-check it)",
+            "evidence": "Installed: btw 1.5.1, commons 0.2.1, ellmer 0.5.2, shinychat 0.5.1, ragnar 0.3.0, duckdb 1.5.5, PracTools 1.7.5, tidymodels 1.5.0, survey 4.5, srvyr 1.3.1, rsconnect 1.11.2. Missing: pins. A full store belongs only on a host with access control, such as the work Connect server, or bundled inside an access-controlled app."
+          },
+          {
+            "claim": "11. INCOMPLETE: splitting the tools breaks more than contract rule 1, and passing template_dir does not cover all of it.",
+            "basis": "[source] SurvAI_Expert\\tests\\smoke.R line 1083; template\\tests\\contract.R line 810; klinares.github.io\\data\\projects.yml and chat\\knowledge.md",
+            "evidence": "ExpeRt's smoke test hard-codes the path ../template for its own checksum comparison. The owner's website links to DrSvyR/tree/main/ svysegment, QuestionR, SurvAI_Expert and chaRt. Those links stop working for visitors if the repo goes private, and need updating if the tools move."
+          },
+          {
+            "claim": "12. CONFIRMED: smaller items. README's layout section omits template, chaRt and SurvAI_Expert. CLAUDE.md hard rule 8 says never force-push, never delete branches, ask before pushing. The backup folder's 19 files match data/extra. launch.json has two entries pointing at an old session's scratch folder. The earlier planning notes advise one repository.",
+            "basis": "[run] diff --strip-trailing-cr, find; [source] README.md, CLAUDE.md, .claude\\launch.json, SurvAI_brainstorm\\12_decisions_and_repo_layout.md and 13_drsvyr_inventory.md",
+            "evidence": "The notes record all five free test suites passing on 22 December. I did not re-run them."
+          },
+          {
+            "claim": "13. ADDED: no leaked API key was found by a pattern search of the two main public branches. The repo also has no licence file of its own.",
+            "basis": "[run] git grep for common key formats on origin/main and origin/survai-chat-first, output masked; git ls-files",
+            "evidence": "The only matches are strings in inteRn/tests/smoke.R and template/tests/smoke.R that look like test placeholders. Older history was checked only for key-type file names (.Renviron, .env, api-keys, hf_token), with none found. The only licence files tracked are for chaRt's fonts."
+          }
+        ],
+        "not_checked": [
+          "Whether the owner has permission to publish the course materials, slides or papers. One paper is listed as open access (CC BY-NC-ND) in QuestionR's README; I did not check the others.",
+          "The contents of private_* files and PDFs were not opened. I hashed the private textbook markdown but did not read it.",
+          "Whether anyone has already downloaded or cloned the public repo. Zero forks does not show that.",
+          "Whether the Connect Cloud items are live, who can see them, or what store they hold.",
+          "Whether any tool's tests pass today; none were run.",
+          "Whether the GitHub organisation name drsvyr can be registered. Lookups for both an organisation and a user of that name returned 'not found', which does not prove it is free.",
+          "Repositories on a work host or another account.",
+          "A full secret scan of the git history.",
+          "How btw and commons behave, which is outside this task.",
+          "No model was called, nothing was installed, and no repository was changed. My two scripts, ver_repo_manifest.R and ver_repo_pkgs.R, are in the scratch folder."
+        ],
+        "recommendation": "All of this is [mine]. The first report is reliable on facts, with one material error (the contract is not intact on GitHub) and several gaps that change the plan.\n\nAsk the owner two things before any clean-up:\n1. May DrSvyR be made private now? It publishes a complete copyrighted textbook and 434 course documents. This is the fastest containment. It will break the website's links to the tools until they are updated.\n2. Is SurvAI_brainstorm the folder meant by \"drsvyr_brainstorm\"? If so, copy it to a private place first, because it holds the only EstimatoR and EvaluatR specifications.\n\nThen, in this order:\n1. Once the repo is private, push the two local commits and merge survai-chat-first, so main has the contract fix.\n2. Tag survai-expert before deleting any branch. Deleting branches needs the owner to override CLAUDE.md rule 8.\n3. Start the clean public repository from current files without history, leaving out data/markdown, data/catalog, data/extra, inbox/done and any third-party PDFs or their markdown not cleared for sharing. Keep the old repo private as the archive. Do not rely on a history rewrite, because pull request refs 9 and 10 keep the files.\n4. Keep the library and build scripts in a private repo. Put the built store on an access-controlled Connect server or bundle it with an access-controlled app, not on free Connect Cloud. Using pins would mean installing it.\n5. Replace the private_ file prefix with a rights or audience column in the catalog before dropping the label.\n\nOn the organisation: move the store and planning notes out first, and keep the tools together with template/ until EstimatoR works. If the owner wants the full split now, first fix the ../template path in ExpeRt's smoke test, add a template sync step with an automated check, and update the website links."
+      }
+    }
+  ],
+  "workflowProgress": [
+    {
+      "type": "workflow_phase",
+      "index": 1,
+      "title": "Investigate"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 2,
+      "title": "Verify"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 1,
+      "label": "investigate:btw",
+      "phaseIndex": 1,
+      "phaseTitle": "Investigate",
+      "agentId": "abc1929ba65b21e9e",
+      "model": "claude-sonnet-5-6",
+      "state": "done",
+      "startedAt": 1797998240768,
+      "queuedAt": 1797998240575,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "claude-sonnet-5-6",
+      "promptPreview": "CONTEXT. The owner is planning an R harness for survey research in the monorepo D:\\repos\\DrSvyR: Shiny apps on Posit Connect in which \"postdoc\" worker agents run registered R scripts (survey, srvyr, PracTools, tidymodels), \"faculty\" reviewer agents check the output, and a human supervises. The harness is to use the R packages btw and commons, agent skills, and ellmer, plus a knowledge store of the…",
+      "promptFramed": true,
+      "lastProgressAt": 1797998657816,
+      "tokens": 182742,
+      "toolCalls": 36,
+      "durationMs": 417042,
+      "resultPreview": "{\"model_id\":\"claude-sonnet-5-6\",\"findings\":[{\"claim\":\"The installed btw 1.5.1 does not load on this machine. shinychat 0.5.1 does not load either, so btw_app and any shinychat chat UI cannot run here as things stand.\",\"basis\":\"[run] btw_02_tools.R, btw_03_load.R, btw_04_loadothers.R\",\"evidence\":\"Both fail in .onLoad with \\\"Can't find property <S7_generic>@dispatch_args\\\". Installed: S7 0.2.2 and R…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 2,
+      "label": "investigate:commons",
+      "phaseIndex": 1,
+      "phaseTitle": "Investigate",
+      "agentId": "aa92ae34b293603da",
+      "model": "claude-sonnet-5-6",
+      "state": "done",
+      "startedAt": 1797998240772,
+      "queuedAt": 1797998240575,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "claude-sonnet-5-6",
+      "promptPreview": "CONTEXT. The owner is planning an R harness for survey research in the monorepo D:\\repos\\DrSvyR: Shiny apps on Posit Connect in which \"postdoc\" worker agents run registered R scripts (survey, srvyr, PracTools, tidymodels), \"faculty\" reviewer agents check the output, and a human supervises. The harness is to use the R packages btw and commons, agent skills, and ellmer, plus a knowledge store of the…",
+      "promptFramed": true,
+      "lastProgressAt": 1797998554113,
+      "tokens": 221727,
+      "toolCalls": 37,
+      "durationMs": 312585,
+      "resultPreview": "{\"model_id\":\"claude-sonnet-5-6\",\"findings\":[{\"claim\":\"Version and maturity. commons 0.2.1 from CRAN is installed (built under R 4.6.2; R here is 4.6.1). The checkout D:\\\\repos\\\\commons is at 8bcc4394 (2026-12-14), version 0.2.1.9000. Under pkg-r/R, pkg-r/inst and DESCRIPTION it differs from the v0.2.1 release commit only in R/citation-scan.R and the version line. The README says \\\"This package is …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 3,
+      "label": "investigate:store",
+      "phaseIndex": 1,
+      "phaseTitle": "Investigate",
+      "agentId": "ab72026897a478801",
+      "model": "claude-opus-5-6",
+      "state": "done",
+      "startedAt": 1797998240773,
+      "queuedAt": 1797998240575,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "claude-opus-5-6",
+      "promptPreview": "CONTEXT. The owner is planning an R harness for survey research in the monorepo D:\\repos\\DrSvyR: Shiny apps on Posit Connect in which \"postdoc\" worker agents run registered R scripts (survey, srvyr, PracTools, tidymodels), \"faculty\" reviewer agents check the output, and a human supervises. The harness is to use the R packages btw and commons, agent skills, and ellmer, plus a knowledge store of the…",
+      "promptFramed": true,
+      "lastProgressAt": 1797998649481,
+      "tokens": 174524,
+      "toolCalls": 47,
+      "durationMs": 408707,
+      "resultPreview": "{\"model_id\":\"claude-opus-5-6\",\"findings\":[{\"claim\":\"INCIDENT TO REPORT: one of my test scripts downloaded a DuckDB extension that I did not intend to fetch. store_05_offline.R was meant to show INSTALL failing with no repository. The setting I passed to dbConnect() was ignored, so DuckDB fetched the 52.8 MB 'fts' extension from its default repository and loaded it. No R package, repository or the …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 4,
+      "label": "investigate:repo",
+      "phaseIndex": 1,
+      "phaseTitle": "Investigate",
+      "agentId": "abdbf011ca628fc6d",
+      "model": "claude-sonnet-5-6",
+      "state": "done",
+      "startedAt": 1797998240773,
+      "queuedAt": 1797998240575,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "claude-sonnet-5-6",
+      "promptPreview": "CONTEXT. The owner is planning an R harness for survey research in the monorepo D:\\repos\\DrSvyR: Shiny apps on Posit Connect in which \"postdoc\" worker agents run registered R scripts (survey, srvyr, PracTools, tidymodels), \"faculty\" reviewer agents check the output, and a human supervises. The harness is to use the R packages btw and commons, agent skills, and ellmer, plus a knowledge store of the…",
+      "promptFramed": true,
+      "lastProgressAt": 1797998521036,
+      "tokens": 110789,
+      "toolCalls": 15,
+      "durationMs": 279507,
+      "resultPreview": "{\"model_id\":\"claude-sonnet-5-6\",\"findings\":[{\"claim\":\"URGENT, before any clean-up: D:\\\\repos\\\\DrSvyR's GitHub repository (klinares/DrSvyR) is PUBLIC, and its main branch holds what looks like the full Practical Tools textbook as markdown, 6 PDFs named private_*, the matching 'added_reading' markdown, and third-party slide or paper PDFs under QuestionR/www/reflex_materials. Owning a copy of a book …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 5,
+      "label": "verify:repo",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "afbd56bbbbd6e9e80",
+      "model": "claude-opus-5-6",
+      "state": "done",
+      "startedAt": 1797998521040,
+      "queuedAt": 1797998521038,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "claude-opus-5-6",
+      "promptPreview": "CONTEXT. The owner is planning an R harness for survey research in the monorepo D:\\repos\\DrSvyR: Shiny apps on Posit Connect in which \"postdoc\" worker agents run registered R scripts (survey, srvyr, PracTools, tidymodels), \"faculty\" reviewer agents check the output, and a human supervises. The harness is to use the R packages btw and commons, agent skills, and ellmer, plus a knowledge store of the…",
+      "promptFramed": true,
+      "lastProgressAt": 1797998781288,
+      "tokens": 130194,
+      "toolCalls": 14,
+      "durationMs": 260248,
+      "resultPreview": "{\"model_id\":\"claude-opus-5-6\",\"findings\":[{\"claim\":\"1. CONFIRMED, and stronger than reported: the full Practical Tools textbook is public. klinares/DrSvyR is PUBLIC. The textbook file on origin/main is byte-for-byte the same as the copy in the PRIVATE repo survai-practools.\",\"basis\":\"[run] gh repo view; git ls-tree; gh api tree listing; git hash-object --no-filters; grep of headings and copyright …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 6,
+      "label": "verify:commons",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "ab857fd88aed853dd",
+      "model": "claude-opus-5-6",
+      "state": "done",
+      "startedAt": 1797998554117,
+      "queuedAt": 1797998554115,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "claude-opus-5-6",
+      "promptPreview": "CONTEXT. The owner is planning an R harness for survey research in the monorepo D:\\repos\\DrSvyR: Shiny apps on Posit Connect in which \"postdoc\" worker agents run registered R scripts (survey, srvyr, PracTools, tidymodels), \"faculty\" reviewer agents check the output, and a human supervises. The harness is to use the R packages btw and commons, agent skills, and ellmer, plus a knowledge store of the…",
+      "promptFramed": true,
+      "lastProgressAt": 1797998780848,
+      "tokens": 156790,
+      "toolCalls": 19,
+      "durationMs": 226731,
+      "resultPreview": "{\"model_id\":\"claude-opus-5-6\",\"findings\":[{\"claim\":\"VERDICT 1, the load failure: CONFIRMED, and the cause is now much firmer. shinychat 0.5.1 and btw 1.5.1 both fail to load with \\\"Can't find property <S7_generic>@dispatch_args\\\". The installed S7 is 0.2.2 and CRAN has 1.0.1. commons, ellmer and ragnar still load.\",\"basis\":\"[run] ver_commons_01.R, ver_commons_03.R, ver_commons_04.R\",\"evidence\":\"Th…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 7,
+      "label": "verify:store",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a87d44d1a208f2436",
+      "model": "claude-sonnet-5-6",
+      "state": "done",
+      "startedAt": 1797998649485,
+      "queuedAt": 1797998649483,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "claude-sonnet-5-6",
+      "promptPreview": "CONTEXT. The owner is planning an R harness for survey research in the monorepo D:\\repos\\DrSvyR: Shiny apps on Posit Connect in which \"postdoc\" worker agents run registered R scripts (survey, srvyr, PracTools, tidymodels), \"faculty\" reviewer agents check the output, and a human supervises. The harness is to use the R packages btw and commons, agent skills, and ellmer, plus a knowledge store of the…",
+      "promptFramed": true,
+      "lastProgressAt": 1797998891095,
+      "tokens": 152595,
+      "toolCalls": 26,
+      "durationMs": 241610,
+      "resultPreview": "{\"model_id\":\"claude-sonnet-5-6\",\"findings\":[{\"claim\":\"URGENT, missed by the worker: six PDF files whose names start with private_ are tracked in SurvAI_Expert/inbox/done/ and are on origin/main of klinares/DrSvyR, which GitHub reports as PUBLIC. The work guide says private files are never committed there. I did not open them or print their names. The owner should check whether these are third-part…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 8,
+      "label": "verify:btw",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "af3984786f3dfa74a",
+      "model": "claude-opus-5-6",
+      "state": "done",
+      "startedAt": 1797998657820,
+      "queuedAt": 1797998657818,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "claude-opus-5-6",
+      "promptPreview": "CONTEXT. The owner is planning an R harness for survey research in the monorepo D:\\repos\\DrSvyR: Shiny apps on Posit Connect in which \"postdoc\" worker agents run registered R scripts (survey, srvyr, PracTools, tidymodels), \"faculty\" reviewer agents check the output, and a human supervises. The harness is to use the R packages btw and commons, agent skills, and ellmer, plus a knowledge store of the…",
+      "promptFramed": true,
+      "lastProgressAt": 1797998930195,
+      "tokens": 155322,
+      "toolCalls": 16,
+      "durationMs": 272375,
+      "resultPreview": "{\"model_id\":\"claude-opus-5-6\",\"findings\":[{\"claim\":\"OVERALL: the first report holds up. Of the ten claims that matter most to a build decision, none is wrong. Three need a correction or an added limit (4, 5 and 9), and one open question is now answered (8).\",\"basis\":\"[run] and [source], itemised below\",\"evidence\":\"My scripts are ver_btw_01 to ver_btw_11 in C:\\\\Users\\\\keval\\\\AppData\\\\Local\\\\Temp\\\\c…"
+    }
+  ],
+  "totalTokens": 1284683,
+  "totalToolCalls": 210
+}

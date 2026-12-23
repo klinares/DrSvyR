@@ -1,0 +1,12 @@
+print(args(duckdb::duckdb))
+con <- DBI::dbConnect(duckdb::duckdb(shared_home=FALSE, allow_extensions=FALSE))
+s <- DBI::dbGetQuery(con,"select name,value from duckdb_settings() where name in ('enable_external_access','autoinstall_known_extensions','autoload_known_extensions','allow_community_extensions','extension_directory','custom_extension_repository')"); print(s)
+cat("LOAD fts (never INSTALL):", tryCatch({DBI::dbExecute(con,"LOAD fts;");"ok"}, error=\(e) substr(conditionMessage(e),1,300)),"\n")
+print(DBI::dbGetQuery(con,"select array_cosine_similarity([1,0,1]::FLOAT[3],[1,1,0]::FLOAT[3]) as cos_no_ext"))
+set.seed(1); n <- 10000L; d <- 1536L
+DBI::dbExecute(con, sprintf("create table v as select i as id, list_transform(range(%d), x -> (random()-0.5)::FLOAT)::FLOAT[%d] as vec from range(%d) t(i)", d,d,n))
+q <- paste0("[",paste(round(rnorm(d),5),collapse=","),"]::FLOAT[",d,"]")
+tm <- purrr::map_dbl(1:5, \(i) system.time(DBI::dbGetQuery(con, sprintf("select id, array_cosine_similarity(vec,%s) s from v order by s desc limit 100",q)))[["elapsed"]])
+cat("exact cosine over 10,000 x 1,536 random vectors, no extension, seconds:", tm, "\n")
+print(DBI::dbGetQuery(con,"select count(*) n, count(distinct vec[1]) distinct_first from v"))
+DBI::dbDisconnect(con, shutdown=TRUE)

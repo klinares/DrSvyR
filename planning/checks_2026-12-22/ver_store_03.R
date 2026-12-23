@@ -1,0 +1,17 @@
+suppressPackageStartupMessages({library(dplyr);library(purrr);library(tibble);library(stringr);library(tidyr)})
+setwd("D:/repos/DrSvyR/SurvAI_Expert")
+for (d in c("data/store/mem/public","data/store/mem/full")) {
+  cat("\n#########", d, "\n"); m <- readRDS(file.path(d,"meta.rds")); str(m)
+  f <- list.files(d, full.names=TRUE); cat("files", length(f), "MB", sum(file.size(f))/1024^2, "MiB;", sum(file.size(f))/1e6, "MB\n")
+  docs <- readRDS(file.path(d,"docs.rds")); p <- readRDS(file.path(d,"passages.rds")); tg <- readRDS(file.path(d,"passage_tags.rds"))
+  cat("docs cols:", names(docs), "\npassage cols:", names(p), "\ntag cols:", names(tg), "\n")
+  print(count(docs, source))
+  print(count(p, source))
+  cat("passages", nrow(p), "formulas", nrow(readRDS(file.path(d,"formulas.rds"))), "code", nrow(readRDS(file.path(d,"code.rds"))), "tags", nrow(tg), "\n")
+  print(tg |> count(facet, value) |> count(facet, name="distinct_values"))
+  tse <- tg |> filter(str_detect(facet, "tse"))
+  print(count(tse, facet, value == "none"))
+  w <- str_count(p$text, "\\S+"); print(quantile(w, c(0,.1,.25,.5,.75,.9,.99,1)))
+}
+v <- read.csv("data/catalog/vocabulary.csv"); print(names(v)); print(count(v, across(1))); cat("rows", nrow(v), "\n")
+g <- read.csv("tests/gold.csv"); cat("gold rows", nrow(g), "\n"); print(count(g, origin=str_remove(origin,"/.*"), sort=TRUE) |> head()); print(count(g, kind)); print(count(g, doc_type))

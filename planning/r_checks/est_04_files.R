@@ -1,0 +1,33 @@
+# est_04_files.R - file reading, missing codes, size and time. api datasets only, written to a temporary folder.
+suppressPackageStartupMessages({library(survey); library(purrr); library(haven)})
+data(api)
+say <- function(...) cat(..., "\n")
+t0 <- tempfile("est"); dir.create(t0); f <- function(x) file.path(t0, x)
+a <- apistrat[, c("cds", "stype", "api00", "enroll", "pw", "fpc")]; a$stype <- as.character(a$stype)
+a$sc <- a$api00; a$sc[1:10] <- 9999
+say("true mean without the ten:", mean(a$api00[-(1:10)]))
+s <- a; s$sc <- labelled_spss(s$sc, labels = c(Refused = 9999), na_values = 9999, label = "Score")
+s$typ <- labelled(match(a$stype, c("E", "H", "M")), c(Elementary = 1, High = 2, Middle = 3), label = "School type")
+write_sav(s, f("a.sav")); d1 <- read_sav(f("a.sav")); d2 <- read_sav(f("a.sav"), user_na = TRUE)
+say("SPSS user_na = FALSE: NA", sum(is.na(d1$sc)), " class", class(d1$sc)[1], " mean", mean(d1$sc, na.rm = TRUE))
+say("SPSS user_na = TRUE: is.na()", sum(is.na(d2$sc)), " class", class(d2$sc)[1], " values 9999 still there:", sum(unclass(d2$sc) == 9999, na.rm = TRUE), " mean(na.rm):", mean(d2$sc, na.rm = TRUE))
+des <- svydesign(ids = ~1, weights = ~pw, data = as.data.frame(d2))
+r <- tryCatch({ m <- svymean(~sc, des, na.rm = TRUE); c(coef(m), SE(m)) }, error = function(e) conditionMessage(e)); say("svymean on the SPSS column as read with user_na = TRUE:", format(r))
+m <- svymean(~sc, svydesign(ids = ~1, weights = ~pw, data = as.data.frame(d1)), na.rm = TRUE); say("svymean on the same column, codes set to NA:", coef(m), SE(m))
+m <- tryCatch(svymean(~typ, svydesign(ids = ~1, weights = ~pw, data = as.data.frame(d1))), error = function(e) conditionMessage(e)); say("svymean on a value-labelled category (no conversion):"); print(m)
+x <- a; x$sc <- labelled(ifelse(seq_len(200) <= 10, tagged_na("r"), as.numeric(a$api00)), c(Refused = tagged_na("r"))); write_dta(x, f("a.dta")); y <- read_dta(f("a.dta"))
+say("Stata extended missing: NA", sum(is.na(y$sc)), " tags kept:", paste(unique(na_tag(y$sc[1:10])), collapse = ","))
+write_xpt(a, f("a.xpt")); z <- read_xpt(f("a.xpt")); say("SAS transport read:", nrow(z), "rows; names", paste(names(z), collapse = " "))
+readr::write_csv(a, f("a.csv")); v <- readr::read_csv(f("a.csv"), show_col_types = FALSE, guess_max = Inf); say("CSV: undeclared code 9999 left in, unweighted mean", mean(v$sc), "; cds read as", class(v$cds)[1], " original", a$cds[1], " read", format(v$cds[1]))
+q <- a; q$cds <- substr(q$cds, 1, 7); q$cds[1] <- "0112233"; readr::write_csv(q, f("b.csv")); w <- readr::read_csv(f("b.csv"), show_col_types = FALSE); say("leading zero, readr:", class(w$cds)[1], w$cds[1], " base read.csv:", read.csv(f("b.csv"))$cds[1])
+say("\nsize and time: apipop rows repeated, 80 bootstrap-like replicate columns made from random numbers (speed only)")
+set.seed(1); n <- 2e5; big <- apipop[sample(nrow(apipop), n, TRUE), c("dnum", "stype", "api00", "enroll", "awards")]; big$w <- runif(n, 1, 50); big$c <- sample(2000, n, TRUE); big$h <- big$c %% 100
+rw <- as.data.frame(matrix(runif(n * 80), n) * big$w); names(rw) <- paste0("rw", 1:80); big <- cbind(big, rw); rownames(big) <- NULL
+tm <- function(l, e) { t <- system.time(e)[["elapsed"]]; say(sprintf("%-52s %.1f s", l, t)) }
+tm("write sav", write_sav(big, f("big.sav"))); say("rows", n, "columns", ncol(big), "file MB sav", round(file.size(f("big.sav")) / 1e6, 1), " in memory MB", round(as.numeric(object.size(big)) / 1e6, 1))
+tm("read sav", g <- read_sav(f("big.sav"))); tm("write csv", readr::write_csv(big, f("big.csv"))); say("file MB csv", round(file.size(f("big.csv")) / 1e6, 1)); tm("read csv", readr::read_csv(f("big.csv"), show_col_types = FALSE))
+tm("build strata and cluster design", dd <- svydesign(ids = ~c, strata = ~h, weights = ~w, data = big[, 1:8])); tm("one mean", svymean(~api00, dd)); tm("means by three groups with covariance", svyby(~api00, ~stype, dd, svymean, covmat = TRUE)); tm("degf", degf(dd)); tm("one subset mean and degf", { k <- subset(dd, stype == "H"); svymean(~api00, k); degf(k) })
+tm("build replicate design (80)", rr <- svrepdesign(data = big[, 1:8], weights = ~w, repweights = big[, 9:88], type = "bootstrap", scale = 1/79, rscales = rep(1, 80))); tm("replicate mean", svymean(~api00, rr)); tm("replicate degf (rank)", degf(rr)); tm("replicate means by three groups", svyby(~api00, ~stype, rr, svymean, covmat = TRUE)); tm("sha256 of the file", digest::digest(f("big.sav"), "sha256", file = TRUE))
+say("design object MB: linearised", round(as.numeric(object.size(dd)) / 1e6), " replicate", round(as.numeric(object.size(rr)) / 1e6)); unlink(t0, recursive = TRUE)
+h <- capture.output(tools::Rd2txt(utils:::.getHelpFile(help("fileInput", package = "shiny")), options = list(underline_titles = FALSE))); i <- grep("maxRequestSize|datapath|temp", h); cat(h[sort(unique(unlist(map(i, ~ .x + -1:4))))], sep = "\n")
+h <- capture.output(tools::Rd2txt(utils:::.getHelpFile(help("read_spss", package = "haven")), options = list(underline_titles = FALSE))); cat(head(h, 75), sep = "\n")
