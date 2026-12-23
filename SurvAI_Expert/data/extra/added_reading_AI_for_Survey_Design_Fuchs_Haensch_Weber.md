@@ -5,7 +5,7 @@ course: ""
 course_title: ""
 doc_type: "reading"
 title: "AI for Survey Design: Generating and Evaluating Survey Questions with Large Language Models"
-original: "private_AI_for_Survey_Design_Fuchs_Haensch_Weber.pdf"
+original: "AI_for_Survey_Design_Fuchs_Haensch_Weber.pdf"
 pages: 86
 sha256: "6399bb2f3cacb4ac3bba686c57b703c6f77496e6eab7911365c287f6ec84061c"
 converted_by: "google/gemini-4-argon"

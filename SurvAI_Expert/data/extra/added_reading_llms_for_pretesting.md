@@ -5,7 +5,7 @@ course: ""
 course_title: ""
 doc_type: "reading"
 title: "SURVEY FUTURES"
-original: "private_llms for pretesting.pdf"
+original: "llms for pretesting.pdf"
 pages: 29
 sha256: "3dc098fcf5a0d7d4093fb5fb374ea1299af6a18b3e4af783ad522ad8fc4a71e7"
 converted_by: "google/gemini-4-argon"

@@ -5,7 +5,7 @@ course: ""
 course_title: ""
 doc_type: "reading"
 title: "Do LLMs Ask the Right Questions? Evaluating GPT-Generated Surveys as Instruments for Measuring Social Attitudes"
-original: "private_Do LLMs Ask the Right Questions Evaluating GPT-Generated.pdf"
+original: "Do LLMs Ask the Right Questions Evaluating GPT-Generated.pdf"
 pages: 19
 sha256: "d2902382703bbc91fb4793cd2187dccb028406a1863073c86967d4c55b47be87"
 converted_by: "google/gemini-4-argon"

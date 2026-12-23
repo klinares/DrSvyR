@@ -5,7 +5,7 @@ course: ""
 course_title: ""
 doc_type: "reading"
 title: "They May Be Large, But Should They Be In Charge? The Pros and Precarity of Using Large Language Models in Survey Research"
-original: "private_BuskirkFedCASIC2025Public.pdf"
+original: "BuskirkFedCASIC2025Public.pdf"
 pages: 48
 sha256: "36f30878c2950e26b951f823cbbbd17d2ae79ec1d4234a654553c2cc4659b155"
 converted_by: "google/gemini-4-argon"

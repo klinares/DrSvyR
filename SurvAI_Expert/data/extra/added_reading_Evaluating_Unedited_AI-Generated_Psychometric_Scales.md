@@ -5,7 +5,7 @@ course: ""
 course_title: ""
 doc_type: "reading"
 title: "From Prompt to Practice: Evaluating Unedited AI-Generated Psychometric Scales"
-original: "private_Evaluating Unedited AI-Generated Psychometric Scales.pdf"
+original: "Evaluating Unedited AI-Generated Psychometric Scales.pdf"
 pages: 13
 sha256: "22c50ae837ab91dd91fbc30f9cf32641a7797e35e6b4e537876cf6e6f91425f7"
 converted_by: "google/gemini-4-argon"

@@ -5,7 +5,7 @@ course: ""
 course_title: ""
 doc_type: "reading"
 title: "Can Large Language Models Revolutionize Survey Research? Experiments with Disaster Preparedness Responses"
-original: "private_2605.19229v1.pdf"
+original: "2605.19229v1.pdf"
 pages: 17
 sha256: "e009fe3ba2d8642ca355a5cebf7de428fb6db2e14be386c3ec8a5d001c60d20a"
 converted_by: "google/gemini-4-argon"
