@@ -1,0 +1,8 @@
+/* estimator.css: the estimator's own styles. Every rule is scoped under its own
+   tab (.app-tool-estimator). */
+
+.app-tool-estimator .estimator-table { overflow-x: auto; }
+.app-tool-estimator .estimator-table td { vertical-align: top; }
+.app-tool-estimator .estimator-label { font-weight: 600; margin-bottom: 0.25rem; }
+.app-tool-estimator .estimator-notice { margin-bottom: 0.5rem; }
+.app-tool-estimator .estimator-download { margin-bottom: 1rem; }

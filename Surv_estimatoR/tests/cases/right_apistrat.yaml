@@ -1,0 +1,30 @@
+# One case for tests/faults.R. match_figures are what a user types from a publication;
+# population_truth is never compared by Match: it differs from a sample by sampling error.
+id: "right_apistrat"
+survey: "apistrat"
+document: "tests/fixtures/api/apistrat.md"
+column_names: "original"
+true_declaration:
+  sampling: "probability"
+  weight: "pw"
+  weight_sums_to: "population"
+  strata: ["stype"]
+  cluster: []
+  nest: false
+  fpc: ["fpc"]
+  variance_method: "taylor_fpc"
+  documented:
+    n_cases: 200
+    n_strata: 3
+  answers: {}
+  evidence: {}
+requests:
+  - {id: "api00_mean", variable: "api00", stat: "mean", label: "Mean of api00"}
+  - {id: "enroll_mean", variable: "enroll", stat: "mean", label: "Mean of enroll"}
+planted_fault: ~
+match_figures:
+  - {request: "api00_mean", published_estimate: "662.29", published_se: "9.41", unit: "value", source: "stand-in for a published figure", page: "", variance_method: "taylor", fpc_used: "yes", weight: "pw"}
+  - {request: "enroll_mean", published_estimate: "595.28", published_se: "18.51", unit: "value", source: "stand-in for a published figure", page: "", variance_method: "taylor", fpc_used: "yes", weight: "pw"}
+population_truth:
+  - {request: "api00_mean", value: "664.71", source: "apipop, the whole population"}
+  - {request: "enroll_mean", value: "619.05", source: "apipop, the whole population"}

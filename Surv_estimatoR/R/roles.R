@@ -1,0 +1,706 @@
+# roles.R: the postdoc, who proposes a survey design, and the faculty reviewer, who judges it and later
+# the results. Both are ellmer chats made by make_chat(role, system_prompt), each with an explicit
+# tool list: no R evaluation, no file reading or writing, no data frame tool. No streaming.
+#
+# Each role works in two turns on one new chat: chat() to search and check with tools, then
+# chat_structured() for the reply, because chat_structured() runs no tool.
+#
+# What the roles read from ctx (an environment): data, dictionary (path), chunks (doc_read), store,
+# requests, answers (by question id, the user's), decl, checks are recomputed here, estimates, match,
+# figures, log_dir, and issues (field, problem, consequence of a DESIGN review asking for revision).
+# What they add to ctx: retrieved and retrieved_faculty (passage ids searches returned), passages
+# (title, heading, pages, show_text; never text).
+#
+# THE LIMITS. A cited passage id is checked to have been returned by a search, and a report chunk id
+# to exist: neither shows that the text supports the claim. The model sees no respondent value from
+# R, and free text is cleaned only as far as gate_text() can. Of a Match the reviewer gets the
+# published figures and the results, never our values. A results review is refused when the
+# estimates or the Match belong to another design, data file, set of request ids or figures. The
+# estimate table carries no request_hash, so a request changed under the same id is not seen here:
+# the run (E9) must void the estimates.
+
+EST_MODELS <- c(postdoc = "claude-sonnet-5-6", faculty = "claude-opus-5-6")
+
+ROLE_MAX_TOKENS <- 16000L           # thinking is charged against the same ceiling
+ROLE_MAX_TOOL_CALLS <- 30L          # per chat; later calls are refused
+ROLE_MAX_REPORT_CHARS <- 40000L     # a longer report reaches the faculty as its cited chunks only
+ROLE_PASSAGES <- 6L
+ROLE_CHUNKS <- 4L
+ROLE_PROMPT_DIR <- "www/roles"
+ROLE_SKILL_DIR <- "www/skills"
+ROLE_SKILLS <- list(
+  postdoc = c("choose-variance-estimator", "explain-then-ask", "explain-margin-of-error"),
+  faculty = "review-bias-variance")
+ROLE_BTW_TOOLS <- list(
+  postdoc = c("btw_tool_skill", "btw_tool_docs_help_page"),
+  faculty = "btw_tool_skill")
+ROLE_MATCH_COLUMNS <- c("figure_id", "variable", "stat", "unit", "source", "page", "published_estimate",
+                        "published_se", "variance_method", "fpc_used", "estimate_result",
+                        "se_result", "refused", "also_without_clusters", "also_without_strata",
+                        "also_without_fpc", "withdrawn", "reason")
+ROLE_DECISIONS <- c("approve", "revise", "ask_user")
+ROLE_WEIGHT_ONLY <- c("accepted", "not_accepted", "not_applicable")
+ROLE_CONSEQUENCES <- c("bias", "variance", "both")
+ROLE_STAGES <- c("design", "results")
+ROLE_BOOK_MARK <- "[BOOK SOURCE: for your own judgement only; never quote it to the user]"
+ROLE_NO_PROPOSAL <- "The postdoc gave no usable proposal."
+ROLE_NO_VERDICT <- "The faculty reviewer gave no verdict. This is not an approval."
+ROLE_NO_CHAT <- "No chat with the model could be set up."
+ROLE_STALE <- paste("The estimates or the Match with published figures are missing, or do not belong",
+                    "to the current design, data, requests and figures.")
+# The answer on which each check that can be cleared rests.
+ROLE_CLEARED_BY <- c(A1 = "weight_only_reason", F4 = "all_taken", C1 = "count_difference_reason")
+
+# --- the live chats -----------------------------------------------------------
+
+# APP_LLM$base_url ends before /messages or /chat/completions, which is the form ellmer takes.
+make_chat_live <- function(key, cfg = APP_LLM) {
+  if (!is.character(key) || length(key) != 1L || is.na(key) || !nzchar(key)) {
+    stop("No key: paste one on Start here.", call. = FALSE)
+  }
+  force(cfg)
+  function(role, system_prompt) {
+    role <- match.arg(role, names(EST_MODELS))
+    model <- EST_MODELS[[role]]
+    params <- ellmer::params(max_tokens = ROLE_MAX_TOKENS)
+    if (identical(cfg$format, "openai")) {
+      ellmer::chat_openai_compatible(base_url = cfg$base_url, system_prompt = system_prompt,
+                                     credentials = function() key, model = model,
+                                     params = params, echo = "none")
+    } else {
+      ellmer::chat_anthropic(system_prompt = system_prompt, params = params, model = model,
+                             cache = cfg$cache %||% "5m", base_url = cfg$base_url,
+                             credentials = function() key, echo = "none")
+    }
+  }
+}
+
+# --- small pieces -------------------------------------------------------------
+
+role_refusal <- function(message) {
+  structure(list(refused = TRUE, message = message), class = "est_refusal")
+}
+
+# One non-empty string, else NULL.
+role_string <- function(x) {
+  x <- unlist(x)
+  if (is.character(x) && length(x) == 1L && !is.na(x) && nzchar(trimws(x))) trimws(x)
+}
+
+role_json <- function(x) {
+  as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", na = "null",
+                                digits = NA, pretty = TRUE, force = TRUE))
+}
+
+# The category labels of the requested variables, which the gate leaves in place.
+role_categories <- function(ctx) {
+  named <- unlist(purrr::map(ctx$requests, function(r) {
+    c(unlist(r$variable), unlist(r$by), unlist(purrr::map(r$domain, "var")))
+  }))
+  columns <- intersect(unique(as.character(named)), names(ctx$data))
+  as.character(unlist(purrr::map(columns, function(name) {
+    x <- ctx$data[[name]]
+    if (inherits(x, "haven_labelled")) return(names(attr(x, "labels", exact = TRUE)))
+    if (is.factor(x)) return(levels(x))
+    if (is.character(x) && !gate_is_identifier(x)) return(unique(x[!is.na(x)]))
+    character()
+  })))
+}
+
+# Free text from the user or a model.
+role_clean <- function(x, ctx, origin) {
+  x <- as.character(unlist(x))
+  if (!length(x)) return(character())
+  identifiers <- c(ctx$decl$weight, ctx$decl$strata, ctx$decl$cluster)
+  gate_text(x, ctx$data, origin = origin, keep = role_categories(ctx),
+            identifiers = as.character(identifiers))
+}
+
+role_clean_one <- function(x, ctx, origin) paste(role_clean(x, ctx, origin), collapse = " ")
+
+# --- prompts ------------------------------------------------------------------
+
+role_skill_line <- function(name) {
+  front <- frontmatter::read_front_matter(file.path(ROLE_SKILL_DIR, name, "SKILL.md"))$data
+  paste0("- ", name, ": ", front$description)
+}
+
+# btw's skill tool does not name the skills, so the system prompt does.
+role_system <- function(role) {
+  prompt <- readLines(file.path(ROLE_PROMPT_DIR, paste0(role, ".md")), encoding = "UTF-8",
+                      warn = FALSE)
+  paste(c(prompt, "", "## Skills you can load with btw_tool_skill",
+          purrr::map_chr(ROLE_SKILLS[[role]], role_skill_line)), collapse = "\n")
+}
+
+# A condition of a request (event or domain), its value cleaned; unchanged values keep their type.
+role_condition <- function(part, ctx) {
+  text <- as.character(unlist(part$value))
+  cleaned <- role_clean(text, ctx, "user")
+  if (!identical(cleaned, text)) part$value <- cleaned
+  part
+}
+
+role_requests <- function(ctx) {
+  role_json(unname(purrr::map(ctx$requests, function(r) {
+    if (length(r$label)) r$label <- role_clean_one(r$label, ctx, "user")
+    if (length(r$event)) r$event <- role_condition(r$event, ctx)
+    if (length(r$domain)) r$domain <- purrr::map(r$domain, role_condition, ctx = ctx)
+    r
+  })))
+}
+
+role_answers <- function(ctx) {
+  if (!length(ctx$answers)) return("(none yet)")
+  role_json(purrr::map(as.list(ctx$answers), role_clean, ctx = ctx, origin = "user"))
+}
+
+# Only the three fields of a design review reach the postdoc.
+role_issues_text <- function(ctx) {
+  issues <- ctx$issues
+  if (!length(issues) || !NROW(issues)) return(NULL)
+  issues <- tibble::as_tibble(issues)[c("field", "problem", "consequence")]
+  issues[] <- purrr::map(issues, role_clean, ctx = ctx, origin = "model")
+  c("", "The faculty reviewer asked for a revision of the last proposal. Issues:", role_json(issues))
+}
+
+# --- the tools ----------------------------------------------------------------
+
+# What a tool hands back when it fails: R's own error text never reaches a model.
+role_tool_run <- function(expr, where) {
+  out <- gate_try(expr, where)
+  if (inherits(out, "est_refusal")) out$message else out
+}
+
+role_library_tool <- function(ctx, record) {
+  ellmer::tool(
+    function(query) {
+      role_tool_run({
+        if (is.null(ctx$store)) {
+          "The library is not available."
+        } else {
+          found <- store_search(ctx$store, query, k = ROLE_PASSAGES, log_dir = ctx$log_dir)
+          ctx[[record]] <- union(ctx[[record]], found$passage_id)
+          seen <- found[c("passage_id", "title", "heading_path", "pages", "show_text")]
+          ctx$passages <- dplyr::distinct(dplyr::bind_rows(ctx$passages, seen),
+                                          passage_id, .keep_all = TRUE)
+          if (!nrow(found)) {
+            "No passage was found."
+          } else {
+            paste(sprintf("passage id: %s\n%s | %s | pages %s%s\n%s", found$passage_id,
+                          found$title, found$heading_path, found$pages,
+                          ifelse(found$show_text, "", paste0("\n", ROLE_BOOK_MARK)), found$text),
+                  collapse = "\n\n")
+          }
+        }
+      }, "search_library")
+    },
+    name = "search_library",
+    description = paste("Search the survey methodology library by keywords.",
+                        "Returns passages with their passage ids."),
+    arguments = list(query = ellmer::type_string("What to look for, in words.")))
+}
+
+role_chunk_text <- function(chunks) {
+  paste(sprintf("chunk id: %s | %s%s\n%s", chunks$chunk_id, chunks$heading,
+                ifelse(is.na(chunks$page), "", paste(" | page", chunks$page)), chunks$text),
+        collapse = "\n\n")
+}
+
+role_report_tool <- function(ctx) {
+  ellmer::tool(
+    function(query) {
+      role_tool_run({
+        if (is.null(ctx$chunks) || !nrow(ctx$chunks)) {
+          "No technical report was uploaded."
+        } else {
+          found <- doc_search(ctx$chunks, query, k = ROLE_CHUNKS)
+          if (nrow(found)) role_chunk_text(found) else "Nothing in the report shares a word with that."
+        }
+      }, "search_report")
+    },
+    name = "search_report",
+    description = paste("Search this survey's technical report by keywords.",
+                        "Returns chunks with their chunk ids."),
+    arguments = list(query = ellmer::type_string("What to look for, in words.")))
+}
+
+# The dictionary's column descriptions, where the file itself has no label.
+role_descriptions <- function(ctx) {
+  path <- ctx$dictionary
+  if (!is.character(path) || length(path) != 1L || !file.exists(path) ||
+      has_metric_definitions(path)) {
+    return(character())
+  }
+  columns <- unlist(purrr::map(unname(dictionary_load(path)$tables), "columns"), recursive = FALSE)
+  columns <- purrr::keep(columns, function(x) !is.null(x$name) && !is.null(x$description))
+  stats::setNames(as.character(purrr::map(columns, "description")),
+                  as.character(purrr::map(columns, "name")))
+}
+
+role_columns_tool <- function(ctx) {
+  ellmer::tool(
+    function() {
+      role_tool_run({
+        columns <- gate_columns(ctx$data)
+        described <- unname(role_descriptions(ctx)[columns$name])
+        fill <- !nzchar(columns$label) & !is.na(described)
+        columns$label[fill] <- role_clean(described[fill], ctx, "user")
+        role_json(columns)
+      }, "list_columns")
+    },
+    name = "list_columns",
+    description = paste("The data file's columns: name, type, label, number missing and number of",
+                        "distinct values. No values."),
+    arguments = list())
+}
+
+role_design_check_tool <- function(ctx) {
+  ellmer::tool(
+    function(declaration) {
+      role_tool_run({
+        decl <- role_declaration(declaration, ctx)
+        found <- design_checks(ctx$data, decl)
+        counts <- intersect(decl$dropped, DECL_COUNTS)
+        others <- setdiff(decl$dropped, DECL_COUNTS)
+        paste(c(
+          if (nrow(found)) paste(found$action, found$chat) else "R's checks found nothing.",
+          if (length(counts)) {
+            paste0("R could not find these documented counts in the cited chunk, and set them ",
+                   "aside: ", paste(counts, collapse = ", "), ".")
+          },
+          if (length(others)) {
+            paste0("Set aside for lack of acceptable evidence: ", paste(others, collapse = ", "), ".")
+          }), collapse = "\n")
+      }, "design_check")
+    },
+    name = "design_check",
+    description = paste("Run R's checks on a trial declaration. Returns messages only, never an",
+                        "estimate or a standard error."),
+    arguments = list(declaration = role_declaration_type(questions = FALSE)),
+    convert = FALSE)
+}
+
+role_tools <- function(ctx, role) {
+  own <- if (role == "postdoc") {
+    list(role_library_tool(ctx, "retrieved"), role_report_tool(ctx), role_columns_tool(ctx),
+         role_design_check_tool(ctx))
+  } else {
+    list(role_library_tool(ctx, "retrieved_faculty"), role_report_tool(ctx))
+  }
+  c(own, unname(do.call(btw::btw_tools, as.list(ROLE_BTW_TOOLS[[role]]))))
+}
+
+# A new chat with the role's tools. A call beyond the limit, or for another role's skill, is refused.
+role_chat <- function(ctx, role, make_chat) {
+  chat <- make_chat(role, role_system(role))
+  chat$register_tools(role_tools(ctx, role))
+  used <- new.env(parent = emptyenv())
+  used$calls <- 0L
+  chat$on_tool_request(function(request) {
+    used$calls <- used$calls + 1L
+    if (used$calls > ROLE_MAX_TOOL_CALLS) {
+      ellmer::tool_reject("The limit on tool calls is reached. Answer with what you have.")
+    }
+    if (request@name == "btw_tool_skill" &&
+        !isTRUE(request@arguments$name %in% ROLE_SKILLS[[role]])) {
+      ellmer::tool_reject("That skill is not one of yours. Load one listed in your instructions.")
+    }
+  })
+  chat
+}
+
+# Why a call failed, from the error's class and HTTP status only, never its message. NULL when the
+# error is not one of the connection's.
+role_call_failure <- function(e) {
+  if (inherits(e, "httr2_http")) {
+    status <- as.integer(httr2::resp_status(e$resp))
+    if (status %in% c(401L, 403L)) {
+      sprintf("The key was rejected (HTTP %d).", status)
+    } else if (status == 429L) {
+      "The endpoint is refusing more requests for now (HTTP 429)."
+    } else {
+      sprintf("The call to the model failed (HTTP %d).", status)
+    }
+  } else if (inherits(e, "httr2_failure")) {
+    "The endpoint could not be reached, or it timed out."
+  }
+}
+
+# chat() with tools, then the typed reply. Returns list(reply, failure): reply is NULL when there is
+# none to use, and failure then says why if the call itself failed.
+role_converse <- function(chat, task, ask, type) {
+  old <- options(btw.skills.paths = normalizePath(ROLE_SKILL_DIR, winslash = "/", mustWork = FALSE))
+  on.exit(options(old), add = TRUE)
+  step <- function(code, otherwise) {
+    tryCatch(list(reply = suppressWarnings(code), failure = NULL),
+             error = function(e) list(reply = NULL, failure = role_call_failure(e) %||% otherwise))
+  }
+  searched <- step(chat$chat(task, echo = "none"), "The call to the model failed.")
+  if (!is.null(searched$failure)) return(list(reply = NULL, failure = searched$failure))
+  # An error here that is not the connection's is a reply that could not be read.
+  step(chat$chat_structured(ask, type = type, echo = "none", convert = FALSE), NULL)
+}
+
+# --- the declaration ----------------------------------------------------------
+
+# Every entry is required, with "" or an empty list for "not said": the structured output of some
+# endpoints limits the number of optional entries.
+role_declaration_type <- function(questions = TRUE) {
+  words <- function(description) ellmer::type_array(ellmer::type_string(), description)
+  counted <- function(description) {
+    ellmer::type_string(paste(description, "In digits, or empty when the document does not say."))
+  }
+  choice <- function(description) ellmer::type_enum(DECL_ANSWER, description)
+  cited <- function() words("Report chunk ids that support the value; empty when it is not filled.")
+  fields <- list(
+    .description = "A survey design declaration.",
+    sampling = ellmer::type_enum(DECL_SAMPLING),
+    weight = ellmer::type_string("The weight column, or empty."),
+    weight_sums_to = ellmer::type_enum(DECL_SUMS_TO),
+    strata = words("Stratum columns, stage by stage."),
+    cluster = words("Cluster columns in stage order."),
+    nest = ellmer::type_boolean("Do cluster codes start again inside each stratum?"),
+    fpc = words("Population size columns, one per stage."),
+    replicate_weights = ellmer::type_boolean(),
+    variance_method = ellmer::type_enum(DECL_VARIANCE),
+    documented = ellmer::type_object(
+      n_cases = counted("Cases the document states."),
+      n_strata = counted("Strata the document states."),
+      n_clusters = counted("First-stage clusters the document states.")),
+    answers = ellmer::type_object(
+      all_taken = choice("Was everyone in each last-stage cluster taken?"),
+      no_design_documented = choice("Does the document positively describe no strata or clusters?"),
+      weight_only_reason = ellmer::type_string("Why only a weight is declared, or empty.")),
+    evidence = ellmer::type_object(
+      n_cases = cited(), n_strata = cited(), n_clusters = cited(), all_taken = cited(),
+      no_design_documented = cited(), weight_only_reason = cited()),
+    passages = words("Library passage ids relied on."),
+    report_chunks = words("Report chunk ids relied on."),
+    reasons = words("One short sentence per choice, naming its ids."))
+  if (questions) {
+    fields$questions <- ellmer::type_array(
+      ellmer::type_object(id = ellmer::type_string(), explain = ellmer::type_string(),
+                          ask = ellmer::type_string()),
+      "What only the user can settle; empty when nothing is open.")
+  }
+  do.call(ellmer::type_object, fields)
+}
+
+role_questions <- function(raw, ctx) {
+  asked <- purrr::map(raw, function(q) {
+    q <- as.list(q)
+    parts <- purrr::map(purrr::set_names(c("id", "explain", "ask")), function(n) role_string(q[[n]]))
+    if (length(purrr::compact(parts)) == 3L) {
+      purrr::map(parts, role_clean_one, ctx = ctx, origin = "model")
+    }
+  })
+  unname(purrr::compact(asked))
+}
+
+# The proposer's fields as R accepts them: "user" as evidence and a reason for a count difference
+# are taken from ctx$answers only, then decl_verify() looks each count up in its chunk.
+role_declaration <- function(raw, ctx) {
+  raw <- as.list(raw)
+  given <- as.list(ctx$answers)
+  documented <- as.list(raw$documented)
+  answers <- as.list(raw$answers)
+  evidence <- purrr::map(as.list(raw$evidence), function(x) setdiff(decl_names(x), "user"))
+  stripped <- if (!is.null(role_string(answers$count_difference_reason))) "count_difference_reason"
+  answers$count_difference_reason <- NULL
+  evidence$count_difference_reason <- NULL
+  reason <- role_string(answers$weight_only_reason)
+  answers$weight_only_reason <- if (!is.null(reason)) role_clean_one(reason, ctx, "model")
+
+  counts <- purrr::keep(DECL_COUNTS, function(n) !is.na(decl_count(given[[n]])))
+  choices <- purrr::keep(DECL_CHOICES, function(n) {
+    isTRUE(tolower(role_string(given[[n]])) %in% c("yes", "no"))
+  })
+  reasons <- purrr::keep(DECL_REASONS, function(n) !is.null(role_string(given[[n]])))
+  documented[counts] <- given[counts]
+  answers[choices] <- purrr::map(given[choices], function(x) tolower(role_string(x)))
+  answers[reasons] <- purrr::map(given[reasons], role_string)
+  evidence[c(counts, choices, reasons)] <- rep(list("user"), length(c(counts, choices, reasons)))
+
+  # Entries the reply left out keep decl_new()'s defaults.
+  plain <- purrr::compact(raw[c("sampling", "weight", "weight_sums_to", "strata", "cluster", "nest",
+                                "fpc", "replicate_weights", "variance_method", "passages",
+                                "report_chunks")])
+  decl <- do.call(decl_new, c(plain, list(
+    documented = documented[intersect(names(documented), DECL_COUNTS)],
+    answers = answers[intersect(names(answers), c(DECL_CHOICES, DECL_REASONS))],
+    evidence = evidence[intersect(names(evidence), c(DECL_COUNTS, DECL_CHOICES, DECL_REASONS))],
+    reasons = role_clean(raw$reasons, ctx, "model"),
+    questions = role_questions(raw$questions, ctx))))
+  decl <- decl_verify(decl, ctx$chunks)
+  decl$dropped <- union(decl$dropped, stripped)
+  decl
+}
+
+# NULL, or why the proposal's citations are not accepted.
+role_citation_problem <- function(raw, ctx) {
+  passages <- decl_names(raw$passages)
+  chunks <- unique(c(decl_names(raw$report_chunks),
+                     setdiff(decl_names(unlist(raw$evidence)), "user")))
+  if (!length(passages) && !length(chunks)) {
+    return("The proposal was rejected: it cites no library passage and no report chunk.")
+  }
+  if (!all(passages %in% ctx$retrieved)) {
+    return("The proposal was rejected: it cites a library passage that no search returned.")
+  }
+  if (!all(chunks %in% ctx$chunks$chunk_id)) {
+    return("The proposal was rejected: it cites a report chunk that does not exist.")
+  }
+  NULL
+}
+
+# A declaration (decl_new, passed through decl_verify), or an "est_refusal".
+role_postdoc <- function(ctx, make_chat) {
+  task <- paste(c(
+    "Propose the survey design declaration for these estimates.",
+    "", "Requests:", role_requests(ctx),
+    "", "The user's answers so far, by question id:", role_answers(ctx),
+    role_issues_text(ctx),
+    "", "Load your skill, search the report and the library, and run design_check before you finish."),
+    collapse = "\n")
+  chat <- tryCatch(role_chat(ctx, "postdoc", make_chat), error = function(e) NULL)
+  if (is.null(chat)) return(role_refusal(paste(ROLE_NO_PROPOSAL, ROLE_NO_CHAT)))
+  said <- role_converse(chat, task, "Now give the declaration in the fields asked for.",
+                        role_declaration_type())
+  raw <- said$reply
+  if (!is.list(raw) || is.null(raw$sampling)) {
+    return(role_refusal(paste(c(ROLE_NO_PROPOSAL, said$failure), collapse = " ")))
+  }
+  tryCatch({
+    problem <- role_citation_problem(raw, ctx)
+    if (is.null(problem)) role_declaration(raw, ctx) else role_refusal(problem)
+  }, error = function(e) role_refusal(ROLE_NO_PROPOSAL))
+}
+
+# --- the faculty --------------------------------------------------------------
+
+role_verdict_type <- function() {
+  ellmer::type_object(
+    "The reviewer's verdict.",
+    decision = ellmer::type_enum(ROLE_DECISIONS),
+    bias = ellmer::type_string("What the choices do to bias."),
+    variance = ellmer::type_string("What they do to variance, and whether the margin is honest."),
+    weight_only = ellmer::type_enum(ROLE_WEIGHT_ONLY),
+    issues = ellmer::type_array(
+      ellmer::type_object(field = ellmer::type_string(), problem = ellmer::type_string(),
+                          consequence = ellmer::type_enum(ROLE_CONSEQUENCES)),
+      "One entry per problem; empty when there is none."),
+    cited = ellmer::type_array(ellmer::type_string(), "Chunk and passage ids relied on."))
+}
+
+role_declaration_shown <- function(ctx) {
+  decl <- ctx$decl
+  answers <- decl$answers
+  for_user <- function(n) "user" %in% decl$evidence[[n]]
+  texts <- intersect(DECL_REASONS, names(answers))
+  answers[texts] <- purrr::map(texts, function(n) {
+    role_clean_one(answers[[n]], ctx, if (for_user(n)) "user" else "model")
+  })
+  decl$answers <- answers
+  decl$reasons <- as.list(role_clean(decl$reasons, ctx, "model"))
+  role_json(decl[setdiff(names(decl), "questions")])
+}
+
+role_findings <- function(ctx) {
+  found <- design_checks(ctx$data, ctx$decl)
+  basis <- purrr::map2_chr(found$check, found$action, function(check, action) {
+    if (action != "CLEARED") return("")
+    cited <- ctx$decl$evidence[[ROLE_CLEARED_BY[[check]]]]
+    if ("user" %in% cited) return(" Cleared on the user's answer.")
+    paste0(" Cleared on the postdoc's citation of report chunk ",
+           paste(intersect(cited, ctx$chunks$chunk_id), collapse = ", "),
+           "; R has not checked that the chunk supports it.")
+  })
+  c(if (nrow(found)) paste0(found$action, " ", found$chat, basis) else "R's checks found nothing.",
+    if (length(ctx$decl$dropped)) {
+      paste0("Set aside by R because no acceptable evidence held them: ",
+             paste(ctx$decl$dropped, collapse = ", "), ".")
+    })
+}
+
+role_document <- function(ctx) {
+  chunks <- ctx$chunks
+  if (is.null(chunks) || !nrow(chunks)) return("No technical report was uploaded.")
+  if (sum(nchar(chunks$text)) <= ROLE_MAX_REPORT_CHARS) return(role_chunk_text(chunks))
+  cited <- c(ctx$decl$report_chunks, unlist(ctx$decl$evidence))
+  listed <- sprintf("%s | %s%s", chunks$chunk_id, chunks$heading,
+                    ifelse(is.na(chunks$page), "", paste(" | page", chunks$page)))
+  c("The report is long. Every chunk is listed first: id, heading, page.",
+    paste(listed, collapse = "\n"),
+    "", "The text of the chunks the proposal cites follows. Search for the rest.",
+    role_chunk_text(chunks[chunks$chunk_id %in% cited, ]))
+}
+
+role_estimates <- function(ctx) {
+  with_domain <- purrr::keep(ctx$requests, function(r) length(r$domain) > 0)
+  shown <- gate_estimates(ctx$estimates, as.character(purrr::map(with_domain, "id")))
+  shown$label <- role_clean(shown$label, ctx, "user")
+  role_json(shown)
+}
+
+# A published figure as typed, only when it reads as a number: match_figures() keeps free text. A
+# run of 7 or more digits is withheld too, as gate_text() does.
+role_printed <- function(x) {
+  if (!length(x)) return(character())
+  x <- as.character(x)
+  number <- !is.na(match_parse(x)$value) & !grepl("[0-9]{7,}", x)
+  x[!number & !is.na(x) & nzchar(x)] <- "(not a number)"
+  x
+}
+
+# Match as a model may see it: the status, page 19's sentence, the published figures, the group each
+# one is about and whether it was reproduced. None of our own values are passed, so none the report
+# rules hold back can get out.
+role_match <- function(ctx) {
+  if (is.null(ctx$match)) return("No Match was run.")
+  table <- as.data.frame(ctx$match)
+  table <- table[intersect(ROLE_MATCH_COLUMNS, names(table))]
+  free <- intersect(c("figure_id", "source", "page"), names(table))
+  table[free] <- purrr::map(table[free], role_clean, ctx = ctx, origin = "user")
+  printed <- intersect(c("published_estimate", "published_se"), names(table))
+  table[printed] <- purrr::map(table[printed], role_printed)
+  # One row per typed figure, in the same order.
+  requests <- attr(ctx$match, "figures")$request
+  if (nrow(table) && length(requests) == nrow(table)) {
+    table$event <- purrr::map(requests, function(r) {
+      if (length(r$event)) role_condition(r$event, ctx)
+    })
+    table$domain <- purrr::map(requests, function(r) {
+      purrr::map(as.list(r$domain), role_condition, ctx = ctx)
+    })
+  }
+  sentence <- tryCatch(match_sentence(ctx$match, ctx$attempts), error = function(e) NULL)
+  c(paste("status:", attr(ctx$match, "status") %||% "not stated"), sentence, role_json(table))
+}
+
+# design_contrast() keeps df on a held row, and df gives away the size of a small group, so every
+# number of a held group is removed here.
+role_contrast_gate <- function(contrast, ctx, id) {
+  estimates <- ctx$estimates
+  held <- c(contrast$group[grepl("held back", contrast$note, fixed = TRUE)],
+            estimates$group[estimates$request_id == id &
+                              !estimates$status %in% c("shown", "review")])
+  numbers <- intersect(c("estimate", "se", "df", "se_ratio"), names(contrast))
+  contrast[numbers] <- purrr::map(contrast[numbers], function(x) replace(x, contrast$group %in% held, NA))
+  contrast
+}
+
+role_contrast <- function(ctx) {
+  tables <- purrr::map(unname(ctx$requests), function(request) {
+    out <- gate_try(design_contrast(ctx$data, ctx$decl, request), "design_contrast")
+    c(paste("request", request$id),
+      if (inherits(out, "est_refusal")) {
+        out$message
+      } else {
+        role_json(role_contrast_gate(out, ctx, as.character(unlist(request$id))))
+      })
+  })
+  c(CONTRAST_WARNING, "DESIGN CONTRAST TABLE", unlist(tables))
+}
+
+# TRUE when the estimates and the Match are those of the design, data, requests and figures that
+# the verdict will be stamped with.
+role_results_current <- function(ctx, stamp) {
+  estimates <- ctx$estimates
+  ids <- purrr::map_chr(unname(ctx$requests), function(r) as.character(unlist(r$id))[1])
+  isTRUE(NROW(estimates) > 0 &&
+           identical(unique(as.character(estimates$design_id)), stamp$design_id) &&
+           identical(unique(as.character(estimates$data_id)), stamp$data_id) &&
+           setequal(estimates$request_id, ids) &&
+           !is.null(ctx$match) &&
+           identical(attr(ctx$match, "design_id"), stamp$design_id) &&
+           identical(attr(ctx$match, "data_id"), stamp$data_id) &&
+           identical(attr(ctx$match, "match_id"), stamp$match_id))
+}
+
+role_review_task <- function(ctx, stage) {
+  paste(c(
+    paste0("Review at stage \"", stage, "\"."),
+    "", "REQUESTS", role_requests(ctx),
+    "", paste("DECLARATION. For a count citing a report chunk, R checked that the chunk holds the",
+              "number; for the other answers, only that the cited chunk exists. Evidence",
+              "\"user\" is the user's own word."),
+    role_declaration_shown(ctx),
+    "", "R'S FINDINGS", role_findings(ctx),
+    "", "TECHNICAL REPORT", role_document(ctx),
+    if (stage == "results") {
+      c("", "ESTIMATES", role_estimates(ctx),
+        "", "MATCH WITH PUBLISHED FIGURES", role_match(ctx),
+        "", role_contrast(ctx))
+    },
+    "", "Load your skill, check claims with your searches, then decide."), collapse = "\n")
+}
+
+# NULL unless the reply has every field in its allowed form.
+role_verdict_read <- function(raw, ctx) {
+  if (!is.list(raw)) return(NULL)
+  decision <- role_string(raw$decision)
+  weight_only <- role_string(raw$weight_only)
+  bias <- role_string(raw$bias)
+  variance <- role_string(raw$variance)
+  issue_ok <- function(x) {
+    is.list(x) && !is.null(role_string(x$field)) && !is.null(role_string(x$problem)) &&
+      isTRUE(role_string(x$consequence) %in% ROLE_CONSEQUENCES)
+  }
+  if (!isTRUE(decision %in% ROLE_DECISIONS) || !isTRUE(weight_only %in% ROLE_WEIGHT_ONLY) ||
+      is.null(bias) || is.null(variance) || !all(c("issues", "cited") %in% names(raw)) ||
+      !(is.list(raw$issues) || !length(raw$issues)) ||
+      !all(purrr::map_lgl(raw$issues, issue_ok))) {
+    return(NULL)
+  }
+  text <- function(name) {
+    role_clean(purrr::map_chr(raw$issues, function(x) role_string(x[[name]])), ctx, "model")
+  }
+  cited <- decl_names(raw$cited)
+  known <- cited %in% c(ctx$chunks$chunk_id, ctx$retrieved, ctx$retrieved_faculty)
+  list(decision = decision, bias = role_clean_one(bias, ctx, "model"),
+       variance = role_clean_one(variance, ctx, "model"), weight_only = weight_only,
+       issues = tibble::tibble(field = text("field"), problem = text("problem"),
+                               consequence = text("consequence")),
+       cited = cited[known], cited_unverified = sum(!known))
+}
+
+role_no_verdict <- function(why = NULL) {
+  list(decision = "no_verdict", bias = "", variance = "", weight_only = "not_applicable",
+       issues = tibble::tibble(field = character(), problem = character(),
+                               consequence = character()),
+       cited = character(), cited_unverified = 0L,
+       note = paste(c(ROLE_NO_VERDICT, why), collapse = " "))
+}
+
+# The verdict, stamped by R with what it was given to judge. A missing or malformed reply, a
+# stamp R cannot make, or results that do not belong to that stamp give decision "no_verdict"; in
+# the last case the model is not called.
+role_faculty <- function(ctx, stage, make_chat) {
+  stage <- match.arg(stage, ROLE_STAGES)
+  results <- stage == "results"
+  stamp <- tryCatch({
+    list(design_id = ctx$decl$design_id, data_id = data_id(ctx$data),
+         request_hash = if (results) request_hash(ctx$requests) else NA_character_,
+         match_id = if (results) {
+           match_id(ctx$figures, ctx$figures_choice %||% "did_not_look")
+         } else {
+           NA_character_
+         })
+  }, error = function(e) NULL)
+  chat <- tryCatch(role_chat(ctx, "faculty", make_chat), error = function(e) NULL)
+  reviewer <- if (is.null(chat)) NA_character_ else chat$get_model()
+  stale <- results && !isTRUE(tryCatch(role_results_current(ctx, stamp), error = function(e) FALSE))
+  ready <- !is.null(chat) && !is.null(stamp$design_id) && !stale
+  task <- if (ready) tryCatch(role_review_task(ctx, stage), error = function(e) NULL)
+  said <- if (!is.null(task)) {
+    role_converse(chat, task, "Now give the verdict in the fields asked for.", role_verdict_type())
+  }
+  why <- if (is.null(chat)) ROLE_NO_CHAT else if (stale) ROLE_STALE else said$failure
+  verdict <- tryCatch(role_verdict_read(said$reply, ctx), error = function(e) NULL) %||%
+    role_no_verdict(why)
+  c(verdict, list(stage = stage),
+    stamp %||% list(design_id = NA_character_, data_id = NA_character_,
+                    request_hash = NA_character_, match_id = NA_character_),
+    list(reviewer = reviewer, at = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")))
+}
