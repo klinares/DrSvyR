@@ -20,7 +20,7 @@
 # estimate table carries no request_hash, so a request changed under the same id is not seen here:
 # the run (E9) must void the estimates.
 
-EST_MODELS <- c(postdoc = "claude-sonnet-5-6", faculty = "claude-opus-5-6")
+EST_ROLES <- c("postdoc", "faculty")   # their models are the profile's (MODEL_PROFILES, app.R)
 
 ROLE_MAX_TOKENS <- 16000L           # thinking is charged against the same ceiling
 ROLE_MAX_TOOL_CALLS <- 30L          # per chat; later calls are refused
@@ -54,24 +54,25 @@ ROLE_CLEARED_BY <- c(A1 = "weight_only_reason", F4 = "all_taken", C1 = "count_di
 
 # --- the live chats -----------------------------------------------------------
 
-# APP_LLM$base_url ends before /messages or /chat/completions, which is the form ellmer takes.
-make_chat_live <- function(key, cfg = APP_LLM) {
+# A profile's base_url ends before /messages or /chat/completions, which is the form ellmer takes.
+make_chat_live <- function(key, profile = MODEL_PROFILE) {
   if (!is.character(key) || length(key) != 1L || is.na(key) || !nzchar(key)) {
     stop("No key: paste one on Start here.", call. = FALSE)
   }
-  force(cfg)
+  # Resolved now, so that an unfilled profile or a refused model stops here and not inside a run.
+  models <- purrr::map(rlang::set_names(EST_ROLES), function(role) profile_model(profile, role))
   function(role, system_prompt) {
-    role <- match.arg(role, names(EST_MODELS))
-    model <- EST_MODELS[[role]]
+    role <- match.arg(role, EST_ROLES)
+    m <- models[[role]]
     params <- ellmer::params(max_tokens = ROLE_MAX_TOKENS)
-    if (identical(cfg$format, "openai")) {
-      ellmer::chat_openai_compatible(base_url = cfg$base_url, system_prompt = system_prompt,
-                                     credentials = function() key, model = model,
+    if (identical(m$format, "openai")) {
+      ellmer::chat_openai_compatible(base_url = m$base_url, system_prompt = system_prompt,
+                                     credentials = function() role_key(m, key), model = m$id,
                                      params = params, echo = "none")
     } else {
-      ellmer::chat_anthropic(system_prompt = system_prompt, params = params, model = model,
-                             cache = cfg$cache %||% "5m", base_url = cfg$base_url,
-                             credentials = function() key, echo = "none")
+      ellmer::chat_anthropic(system_prompt = system_prompt, params = params, model = m$id,
+                             cache = "5m", base_url = m$base_url,
+                             credentials = function() role_key(m, key), echo = "none")
     }
   }
 }

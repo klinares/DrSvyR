@@ -86,12 +86,12 @@ scripted_chat <- function(replies, format = c("openai", "anthropic")) {
 
   s$make_chat <- function(role, system_prompt) {
     chat <- if (format == "anthropic") {
-      ellmer::chat_anthropic(system_prompt = system_prompt, model = EST_MODELS[[role]],
+      ellmer::chat_anthropic(system_prompt = system_prompt, model = profile_model(role = role)$id,
                              base_url = SCRIPTED_URL, credentials = function() "test",
                              echo = "none")
     } else {
       ellmer::chat_openai_compatible(SCRIPTED_URL, system_prompt = system_prompt,
-                                     model = EST_MODELS[[role]],
+                                     model = profile_model(role = role)$id,
                                      credentials = function() "test", echo = "none")
     }
     s$roles <- c(s$roles, role)

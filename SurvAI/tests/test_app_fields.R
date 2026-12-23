@@ -7,7 +7,7 @@ local({
 })
 
 # No key reaches the app: nothing here may call a model.
-Sys.unsetenv("ANTHROPIC_API_KEY")
+Sys.unsetenv(c("ANTHROPIC_API_KEY", "SURVAI_PROFILE"))
 
 app <- shiny::shinyAppDir(".")
 source("tests/contract.R")

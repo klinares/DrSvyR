@@ -228,7 +228,7 @@ v <- approve$verdict
 ok("an approve verdict parses", v$decision == "approve" && v$weight_only == "not_applicable" &&
      nrow(v$issues) == 0 && identical(v$cited, sample_id) && approve$s$left() == 0)
 ok("R stamps stage, model, time and ids",
-   v$stage == "design" && v$reviewer == "claude-opus-5-6" && nzchar(v$at) &&
+   v$stage == "design" && v$reviewer == profile_model(role = "faculty")$id && nzchar(v$at) &&
      v$design_id == decl$design_id && v$data_id == data_id(apistrat) &&
      is.na(v$request_hash) && is.na(v$match_id))
 ok("the model's free text is cleaned", !grepl(secret, v$bias, fixed = TRUE))
@@ -453,13 +453,16 @@ ok("the '2 per stratum' sentence of the NHANES note arrives unchanged, in the ta
 forbid <- function(req) stop("a request was sent")
 httr2::with_mocked_responses(forbid, {
   walk(c("anthropic", "openai"), function(format) {
-    cfg <- modifyList(APP_LLM, list(format = format))
-    make <- make_chat_live("fake-key", cfg)
-    walk(names(EST_MODELS), function(role) {
+    # A temporary profile of this format, on an address of its own.
+    url <- paste0("https://", format, ".example.test/v1")
+    MODEL_PROFILES[[paste0("test_", format)]] <<- utils::modifyList(MODEL_PROFILES$home,
+                                                                  list(format = format, base_url = url))
+    make <- make_chat_live("fake-key", paste0("test_", format))
+    walk(EST_ROLES, function(role) {
       chat <- make(role, role_system(role))
       ok(paste("make_chat_live builds the", role, "for format", format),
-         inherits(chat, "Chat") && chat$get_model() == EST_MODELS[[role]] &&
-           chat$get_provider()@base_url == APP_LLM$base_url &&
+         inherits(chat, "Chat") && chat$get_model() == MODEL_PROFILES$home[[role]]$id &&
+           chat$get_provider()@base_url == url &&
            grepl("Anthropic", class(chat$get_provider())[1]) == (format == "anthropic") &&
            !length(chat$get_turns()))
     })
@@ -467,7 +470,9 @@ httr2::with_mocked_responses(forbid, {
        !identical(make("postdoc", "a"), make("postdoc", "a")))
   })
 })
-ok("the models are the two named", identical(EST_MODELS, c(postdoc = "claude-sonnet-5-6", faculty = "claude-opus-5-6")))
+ok("the models are the home profile's",
+   identical(map_chr(set_names(EST_ROLES), function(role) profile_model("home", role)$id),
+             c(postdoc = "claude-haiku-5-5", faculty = "claude-sonnet-5-6")))
 ok_error("no key is refused", make_chat_live(""), "No key")
 
 cat("All checks passed.\n")

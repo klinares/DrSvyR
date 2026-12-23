@@ -10,7 +10,7 @@ local({
   side <- "C:/Users/keval/AppData/Local/R/win-library/4.6-s7fix"
   if (dir.exists(side)) .libPaths(c(side, .libPaths()))
 })
-Sys.unsetenv("ANTHROPIC_API_KEY")
+Sys.unsetenv(c("ANTHROPIC_API_KEY", "SURVAI_PROFILE"))
 
 # ---- 1. the contract and the fields ------------------------------------------------------------
 
@@ -25,7 +25,7 @@ source("tests/load.R")
 source("tests/scripted_chat.R")
 cat("ok  test_app_fields.R passed and all 17 contract rules pass\n")
 
-invisible(list2env(list(MODEL_PROFILE = "estimator", RETRIEVAL_MODE = "keyword", RERANK = FALSE),
+invisible(list2env(list(RETRIEVAL_MODE = "keyword", RERANK = FALSE),
          envir = globalenv()))
 options(btw.skills.paths = normalizePath("www/skills", winslash = "/"))
 # new_state() as app.R defines it.
