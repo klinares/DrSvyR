@@ -1,0 +1,25 @@
+fact,value,theme_ids,phrase
+weights,yes,weighting_calibration,weighted estimation with survey weights
+weights,no,weighting_calibration;analytic_error,self weighting equal probability sample
+weights,unknown,,
+strata,yes,selection_methods;variance_estimation,stratified sample variance estimation
+strata,no,,
+strata,unknown,,
+cluster,yes,selection_methods;variance_estimation,cluster sampling primary sampling units design effect
+cluster,no,,
+cluster,unknown,,
+replicates,yes,variance_estimation,replicate weights jackknife bootstrap balanced repeated replication
+replicates,no,variance_estimation,Taylor series linearization variance estimation
+replicates,unknown,,
+fpc,yes,variance_estimation,finite population correction sampling without replacement
+fpc,no,,
+fpc,unknown,,
+mode,face_to_face,modes_interviewers,face to face interview interviewer effects
+mode,telephone,modes_interviewers;coverage_frames,telephone survey random digit dialing coverage
+mode,web,modes_interviewers,web survey online self administered questionnaire
+mode,mail,modes_interviewers,mail survey paper self administered questionnaire
+mode,mixed,modes_interviewers,mixed mode design mode effects
+mode,unknown,,
+sample_type,probability,selection_methods,probability sample design based inference
+sample_type,nonprobability,nonprobability,nonprobability sample selection bias
+sample_type,unknown,,

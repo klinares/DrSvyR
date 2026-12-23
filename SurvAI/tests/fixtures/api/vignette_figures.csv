@@ -1,0 +1,2 @@
+figure_id,label,variable,stat,event_op,event_value,age_group,age_low,age_high,sex,sex_code,published_estimate,published_se,unit,source,figure,page,variance_method,fpc_used,weight,withdrawn,reason
+apiclus1_api00_mean,"Mean of api00, apiclus1",api00,mean,,,,,,,,644.17,23.542,value,"survey package vignette (survey.pdf), svymean(~api00, dclus1)",,2,taylor,yes,pw,FALSE,

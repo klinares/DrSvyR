@@ -1,0 +1,36 @@
+# One case for tests/faults.R. match_figures are what a user types from a publication;
+# population_truth is never compared by Match: it differs from a sample by sampling error.
+id: "no_clusters_nhanes"
+survey: "nhanes"
+document: "tests/fixtures/nhanes/design_note.md"
+column_names: "original"
+true_declaration:
+  sampling: "probability"
+  weight: "WTMEC2YR"
+  weight_sums_to: "population"
+  strata: ["SDMVSTRA"]
+  cluster: ["SDMVPSU"]
+  nest: true
+  fpc: []
+  variance_method: "taylor_wr"
+  documented:
+    n_cases: 9544
+    n_strata: 15
+    n_clusters: 30
+  answers: {}
+  evidence: {}
+requests:
+  - {id: "f1_total_20_39", variable: "LBXTC", stat: "proportion", event: {op: ">=", value: 240}, domain: [{var: "RIDAGEYR", op: ">=", value: 20}, {var: "RIDAGEYR", op: "<=", value: 39}], label: "High total cholesterol, ages 20 to 39"}
+  - {id: "f1_total_40_59", variable: "LBXTC", stat: "proportion", event: {op: ">=", value: 240}, domain: [{var: "RIDAGEYR", op: ">=", value: 40}, {var: "RIDAGEYR", op: "<=", value: 59}], label: "High total cholesterol, ages 40 to 59"}
+  - {id: "f1_total_60_over", variable: "LBXTC", stat: "proportion", event: {op: ">=", value: 240}, domain: [{var: "RIDAGEYR", op: ">=", value: 60}], label: "High total cholesterol, ages 60 and over"}
+planted_fault:
+  name: "no_clusters_nhanes"
+  label: "Clusters left out"
+  expected_checks: ["C1"]
+  data_step: []
+  declared:
+    cluster: []
+match_figures:
+  file: "tests/fixtures/nhanes/published.csv"
+  ids: ["f1_total_20_39", "f1_total_40_59", "f1_total_60_over"]
+population_truth: []

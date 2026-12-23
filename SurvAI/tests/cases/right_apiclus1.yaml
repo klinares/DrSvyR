@@ -1,0 +1,30 @@
+# One case for tests/faults.R. match_figures are what a user types from a publication;
+# population_truth is never compared by Match: it differs from a sample by sampling error.
+id: "right_apiclus1"
+survey: "apiclus1"
+document: "tests/fixtures/api/apiclus1.md"
+column_names: "original"
+true_declaration:
+  sampling: "probability"
+  weight: "pw"
+  weight_sums_to: "population"
+  strata: []
+  cluster: ["dnum"]
+  nest: false
+  fpc: ["fpc"]
+  variance_method: "taylor_fpc"
+  documented:
+    n_cases: 183
+    n_clusters: 15
+  answers:
+    all_taken: "yes"
+  evidence:
+    all_taken: "document"
+requests:
+  - {id: "apiclus1_api00_mean", variable: "api00", stat: "mean", label: "Mean of api00"}
+planted_fault: ~
+match_figures:
+  file: "tests/fixtures/api/vignette_figures.csv"
+  ids: ["apiclus1_api00_mean"]
+population_truth:
+  - {request: "apiclus1_api00_mean", value: "664.71", source: "apipop, the whole population"}
