@@ -59,6 +59,8 @@ embed_texts <- function(texts, e, key, per_minute = 600, tries = EMBED_TRIES, ti
 query_embedder <- function(profile, key = profile_key(profile)) {
   e = tryCatch(profile_model(profile, "embed"), error = function(err) NULL)
   if (is.null(e) || !nzchar(key %||% "")) return(NULL)
+  key = role_key(e, key)   # an embed role on another endpoint has its own key, never the chat's
+  if (!nzchar(key)) return(NULL)
   per_minute = EMBED_PER_MINUTE
   list(model = e$id, dimensions = e$dimensions,
        run = function(texts) embed_texts(texts, e, key, per_minute, EMBED_QUERY_TRIES, EMBED_QUERY_TIMEOUT_S))
