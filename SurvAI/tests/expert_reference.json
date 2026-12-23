@@ -54,8 +54,8 @@
     "answer": {
       "model": "claude-haiku-5-5",
       "system": "fa416f4f413a1d0d0e4af8e7bdd05d88",
-      "user": "3626abf403068494b7b62697545e70e1",
-      "user_chars": 19523
+      "user": "2399a9a4541a23aa9341d0e7fe5e4a30",
+      "user_chars": 19505
     }
   },
   "lookup_followup": {
@@ -113,8 +113,8 @@
     "answer": {
       "model": "claude-haiku-5-5",
       "system": "fa416f4f413a1d0d0e4af8e7bdd05d88",
-      "user": "8bf2e86586b1e191f4b59027923e4243",
-      "user_chars": 20009
+      "user": "f24c4d9d14eebb26fc5f1566dae0d15f",
+      "user_chars": 19991
     }
   },
   "advice": {
@@ -172,8 +172,8 @@
     "answer": {
       "model": "claude-haiku-5-5",
       "system": "e6c63f0477615275da90b1460ecca329",
-      "user": "526b9ec210e1d9f1bddb25b11270f58d",
-      "user_chars": 25118
+      "user": "05b72bd28c782512aeddba9ff2c8b4ae",
+      "user_chars": 25082
     }
   },
   "report_short": [

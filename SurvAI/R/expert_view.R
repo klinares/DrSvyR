@@ -8,7 +8,6 @@ APP_JS <- paste(
   "  navigator.clipboard.writeText(c.innerText).then(function() { b.textContent = 'Copied'; });",
   "  setTimeout(function() { b.textContent = 'Copy'; }, 1500); });")
 
-advice_box <- function(...) tags$div(class = "survai-advice", ...)
 warn_box <- function(...) tags$div(class = "survai-warn", ...)
 
 # What a question says when there is no key.

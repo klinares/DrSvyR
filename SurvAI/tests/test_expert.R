@@ -167,10 +167,10 @@ ok("follow-ups keep the last three exchanges, oldest dropped; the older single e
            length(cx$turns) == CONTEXT_TURNS && cx$turns[[1]]$question == "q 2" && grepl("q 4", context_text(cx), fixed = TRUE) &&
              !grepl("q 1", context_text(cx), fixed = TRUE) && grepl("old q", context_text(list(question = "old q", answer = "old a"))) &&
              context_text(NULL) == "" }))
-ok("a refused call says which profile setting to change, and never shows the key",
-   local({ e = call_error(simpleError("HTTP 400: 'response_format' is not supported; key sk-123"), "sk-123")
-           grepl("json = \"prompt\"", e, fixed = TRUE) && !grepl("sk-123", e) && grepl("effort = NULL", call_error(simpleError("reasoning_effort not allowed"), "k")) &&
-             identical(call_error(simpleError("timeout"), "k"), "timeout") }))
+ok("a refused call says which profile setting to change, and never shows the error's own text",
+   local({ e = call_error(simpleError("HTTP 400: 'response_format' is not supported; key sk-123"))
+           grepl("json = \"prompt\"", e, fixed = TRUE) && !grepl("sk-123|not supported; key", e) && grepl("effort = NULL", call_error(simpleError("reasoning_effort not allowed"))) &&
+             identical(call_error(simpleError("timeout")), "The call to the model failed.") }))
 ok("the work chat models start with the settings every endpoint accepts",
    all(map_lgl(MODEL_PROFILES$work[c("worker", "adviser", "manager")], function(m) with(m, json == "prompt" && is.null(effort)))))
 json_again_check <- function() {
@@ -183,7 +183,7 @@ json_again_check <- function() {
     structure(if (length(seen$users) == 1L) "Here it is: {not json" else "{\"a\": 1}",
               usage = list(tokens = c(input = 1, output = 1, cached = 0), sec = 1, usd = 0.5))
   }, envir = globalenv())
-  j = call_json(list(), "judge", "system", "question", "k")
+  j = call_json(list(), "plan", "system", "question", "k")
   identical(j$a, 1L) && attr(j, "usage")$usd == 1 && length(seen$users) == 2L && grepl("not one valid JSON", seen$users[2], fixed = TRUE)
 }
 ok("a reply that is not valid JSON is asked for once more, and both calls are counted", json_again_check())
@@ -235,9 +235,9 @@ ok("persona: every answer and advice request opens with it; it claims no degree 
 ok("a source from a course file is shown by its kind, never by its title or path", local({
   c1 = list(title = "Homework 1: X", pages = "p. 2", heading = "", description = "d", text = "t", markdown = "data/markdown/SURV752_assignment_A_hw1.md")
   h = paste(card_head(c1), as.character(card_content(c1)))
-  identical(card_head(c1), "Exercise, p. 2") && !grepl("Homework|SURV|Text file", h) &&
+  identical(card_head(c1), "Worked example, p. 2") && !grepl("Homework|SURV|Text file", h) &&
     identical(source_title("data/markdown/sampling_book_index.md", "Sampling"), "Sampling") &&
-    identical(source_title("data/markdown/private_SURV1_lecture_a.md", "T"), "Lecture notes")
+    identical(source_title("data/markdown/private_SURV1_lecture_a.md", "T"), "Notes")
 }))
 
 # A small PDF with text, made here; and a Word file when a zip program is at hand.
@@ -913,6 +913,150 @@ local({
        grepl("href=\"https://example.test/x\"", good, fixed = TRUE) && grepl("href=\"https://example.test/y\"", good, fixed = TRUE) &&
        grepl("href=\"mailto:a@example.test\"", good, fixed = TRUE))
   ok("our own pages under www/ keep their HTML", grepl("<details>", md_page("<details><summary>More</summary>x</details>"), fixed = TRUE))
+})
+
+# ---- a link or a formula cannot carry a handler; "<" in code -------------------------------------------------
+
+local({
+  links = map_chr(c("[click](https://x \"$\\bad{\" onmouseover=alert(1) x=\"}$\")",
+                    "[click](https://x/$\\bad{\"onmouseover=\"alert(1)\"x=\"}$)"), render_md)
+  ok("a formula KaTeX cannot read, inside a link's title or address, gives no event handler", !any(grepl("onmouseover", links, fixed = TRUE)))
+  # not a link's attribute, so only the escaping protects it: the class of a "~~~" fence
+  h = render_md("~~~ $\\bad{\"onmouseover=\"alert(1)$\ny\n~~~")
+  ok("a formula KaTeX cannot read is put back with its quotes escaped", grepl("&quot;onmouseover", h, fixed = TRUE) && !grepl("\"onmouseover", h, fixed = TRUE))
+  ok("no held formula is left in a link's address", grepl("href=\"https://x/\"", render_md("[c](https://x/$a$)"), fixed = TRUE))
+  code = map_chr(c("~~~\nd <- 1\n~~~", "Text.\n\n    d <- 1", "A `d <- 1\ne` span."), render_md)
+  ok("\"<\" in a ~~~ fence, indented code or a two-line span shows as typed, escaped once",
+     all(grepl("d &lt;- 1", code, fixed = TRUE)) && !any(grepl("&amp;lt;", code, fixed = TRUE)))
+  ok("a formula still renders", grepl("<math", render_md("$x^2$"), fixed = TRUE))
+})
+
+# ---- how a reply ended; what a failed call says; the role's own key; the profile's format ---------------------
+
+local({
+  old = options(ellmer_max_tries = 1L)
+  on.exit(options(old))
+  body_of = function(text, why, format = "anthropic") {
+    b = scripted_body(say(text), 1, format)
+    if (format == "anthropic") {
+      b$stop_reason = why
+      if (is.null(text)) b$content = list()
+      if (identical(text, "")) b$content = list(list(type = "thinking", thinking = "h", signature = "s"))
+    } else b$choices[[1]]$finish_reason = why
+    function(req) httr2::response_json(body = b)
+  }
+  # ellmer warns of a refused or cut-off reply; the warning is expected here
+  one = function(text, why, kind = "answer", profile = "home", format = "anthropic")
+    tryCatch(as.character(suppressWarnings(mocked(call_model(call_model_for(profile, kind), kind, "s", "hello", chat_key), body_of(text, why, format)))),
+             error = function(e) paste("ERROR", conditionMessage(e)))
+  stops = function(x, word) startsWith(x, "ERROR") && grepl(word, x, fixed = TRUE)
+  ok("a refusal with no text is an error", stops(one(NULL, "refusal"), "declined"))
+  ok("a reply cut at its limit while still thinking is an error", stops(one("", "max_tokens"), "length limit"))
+  ok("a finished reply with no text is an error", stops(one(NULL, "end_turn"), "empty reply"))
+  half = one("Half\n\n```r\nx <- 1", "max_tokens")
+  ok("a cut-off answer is kept, its open code block closed, and says it was cut short",
+     identical(half, paste0("Half\n\n```r\nx <- 1\n```\n\n", CUT_SHORT)) && endsWith(one("Half\n\n~~~\ny", "max_tokens"), paste0("y\n~~~\n\n", CUT_SHORT)) &&
+       identical(one("Whole.", "end_turn"), "Whole."))
+  n = 0L
+  p = tryCatch(suppressWarnings(mocked(plan_question("What is raking?", "home", chat_key), function(req) { n <<- n + 1L; body_of("{\"intents\": [", "max_tokens")(req) })),
+               error = conditionMessage)
+  ok("a cut-off plan is an error and is not asked again", identical(p, "The model reached its length limit before it finished its reply.") && n == 1L)
+
+  held = MODEL_PROFILES
+  held$work = modifyList(held$work, list(format = "openai", base_url = "https://work.example.test/v1",
+    worker = list(id = "work-small"), adviser = list(id = "work-large"), manager = list(id = "work-middle")))
+  with_stub("MODEL_PROFILES", held, {
+    cut = one("Half", "length", profile = "work", format = "openai")
+    ok("an OpenAI-style \"length\" reply is treated the same",
+       endsWith(cut, CUT_SHORT) && stops(one("Half", "length", "plan", "work", "openai"), "length limit") &&
+         stops(one("", "content_filter", profile = "work", format = "openai"), "declined"))
+  })
+
+  keyword = search_library(con, plan$queries, question = plan$question, mode = "keyword", rerank = FALSE)$passages$passage_id
+  rr = suppressWarnings(mocked(suppressMessages(search_library(con, plan$queries, question = plan$question, mode = "keyword", rerank = TRUE, profile = "home", key = chat_key)),
+                               body_of("{\"best\": [\"P3\", \"P1\"]}", "max_tokens")))
+  ok("a cut-off re-ranking keeps the search order and says why",
+     !rr$reranked && identical(rr$passages$passage_id, keyword) && grepl("length limit", rr$rerank_note, fixed = TRUE))
+
+  turns = 0L
+  ag = suppressWarnings(with_stub("RERANK", FALSE, with_stub("RETRIEVAL_MODE", "agent", with_stub("query_embedder", function(profile, key) NULL,
+    mocked(suppressMessages(agent_gather(mem, plan, "home", chat_key)), function(req) {
+      turns <<- turns + 1L
+      body_of("{\"action\": \"search\", \"kind\": \"passages\", \"query\": \"variance of the ratio estimator\"}", if (turns == 1L) "end_turn" else "max_tokens")(req)
+    })))))
+  ok("a cut-off manager reply ends the search loop with its reason, keeping what was found",
+     turns == 2L && ag$retrieval$agent$stop == "manager_failed" && grepl("length limit", ag$retrieval$note, fixed = TRUE) && nrow(ag$sources) > 0L)
+
+  whole = check_answer("The variance is approximated by linearization [S1].", g)
+  marked = check_answer(finished_text("The variance is approximated by linearization [S1].", "max_tokens", "answer"), g)
+  ok("the line saying a reply was cut short is not counted as an uncited statement", marked$uncited == 0L && marked$words == whole$words)
+
+  k = 0L
+  long = list(pages = rep(strrep("jackknife ", 20000), 4), paged = TRUE)
+  read_with = function(cut_first) { k <<- 0L; with_stub("call_model", function(m, kind, system, user, key, schema = NULL) {
+    k <<- k + 1L
+    structure(if (cut_first && k == 1L) finished_text("Part.", "max_tokens", "report") else "Summary.", usage = list(sec = 0, usd = 0))
+  }, read_report(long, "home", "k"))$text }
+  ok("a report with a part that was cut short says so after the parts are combined",
+     identical(read_with(TRUE), paste0("Summary.\n\n", PART_CUT)) && identical(read_with(FALSE), "Summary."))
+
+  secret = "cannot parse input: Respondent 0012345 income 45210"
+  failed = function(status, text) tryCatch({
+    mocked(call_model(call_model_for("home", "answer"), "answer", "s", "Respondent 0012345", chat_key), function(req)
+      httr2::response(status_code = status, headers = list("content-type" = "application/json"), body = charToRaw(text)))
+    "no error"
+  }, error = conditionMessage)
+  json_error = function(m) sprintf("{\"type\": \"error\", \"error\": {\"type\": \"x\", \"message\": \"%s\"}}", m)
+  e400 = failed(400L, json_error(secret))
+  ok("a refused request's error gives the status and none of the endpoint's words", grepl("HTTP 400", e400, fixed = TRUE) && !grepl("0012345|45210|cannot parse", e400))
+  garbled = failed(200L, secret)
+  ok("a reply that cannot be read gives none of its text in the error", identical(garbled, "The call to the model failed."))
+  ok("a refused feature still says which setting to change",
+     grepl("json = \"prompt\"", failed(400L, json_error("response_format is not supported: Respondent 0012345")), fixed = TRUE))
+
+  held = MODEL_PROFILES
+  held$home$worker = modifyList(held$home$worker, list(format = "openai", base_url = "https://other.example.test/v1", key_env = "SURVAI_OTHER_KEY"))
+  Sys.setenv(SURVAI_OTHER_KEY = "other-key-not-real")
+  with_stub("MODEL_PROFILES", held, invisible(mocked(call_model(call_model_for("home", "plan"), "plan", "s", "hello", "pasted-key-not-real"), body_of("ok", "stop", "openai"))))
+  Sys.unsetenv("SURVAI_OTHER_KEY")
+  ok("a role on an endpoint of its own sends its own key, not the pasted one",
+     identical(header(seen$requests[[1]], "authorization"), "Bearer other-key-not-real"))
+
+  held = MODEL_PROFILES
+  held$home$format = "Anthropic"
+  msg = with_stub("MODEL_PROFILES", held, tryCatch({ profile_model("home", "postdoc"); "" }, error = conditionMessage))
+  ok("a mistyped format is refused, naming the profile and the two words allowed",
+     grepl("'home'", msg, fixed = TRUE) && grepl("'anthropic' or 'openai'", msg, fixed = TRUE))
+  filled = MODEL_PROFILES
+  filled$work = modifyList(filled$work, list(format = "openai", base_url = "https://work.example.test/v1",
+    interviewer = list(id = "a"), postdoc = list(id = "a"), faculty = list(id = "a"), worker = list(id = "a"),
+    adviser = list(id = "a"), manager = list(id = "a"), embed = list(id = "e")))
+  ok("the three profiles' formats are accepted", with_stub("MODEL_PROFILES", filled,
+     all(map_lgl(names(filled), function(p) length(map(c(PROFILE_CHAT_ROLES, "embed"), function(r) profile_model(p, r))) == 7L))))
+})
+
+# ---- what a source is called; keys; the day's limit -----------------------------------------------------------
+
+local({
+  course = paste0("data/markdown/private_SURV1_", c("lecture", "assignment", "lab", "slides", "reading", "syllabus"), "_a.md")
+  ok("a course file is called by the library's neutral words for its kind",
+     identical(source_title(course, rep("T", 6)), c("Notes", "Worked example", "Worked example", "Notes", "Reading", LIBRARY_KIND_OTHER)))
+  d = con$t$docs
+  shown = source_title(d$markdown, d$title)[!is.na(str_match(basename(d$markdown), STORE_FILE_RX)[, 1])]
+  ok("no course file in the store is shown as lecture notes, exercise, lab exercise or slides",
+     length(shown) > 0L && all(shown %in% c(LIBRARY_KINDS, LIBRARY_KIND_OTHER)))
+})
+local({
+  own = setdiff(c("app.R", list.files("R", full.names = TRUE)), file.path("R", c("shell.R", "llm.R")))
+  lines = grep("Sys.getenv(", unlist(map(own, readLines, warn = FALSE)), fixed = TRUE, value = TRUE)
+  ok("keys are read from the environment only through profile_key()", all(grepl("SURVAI_PROFILE|EST_STORE_DIR|^profile_key <-", lines)))
+  f = tempfile(fileext = ".txt")
+  with_stub("daily_file", function(day = NULL) f, with_stub("CALLS_PER_DAY", 5L, with_stub("CALLS_PER_WINDOW", NA_integer_, {
+    add_calls(3L, "day-test")
+    ok("the daily cap counts every session's calls in one file and stops a question that would pass it",
+       calls_today() == 3L && is.null(call_limit_note(2L, "other")) && grepl("today", call_limit_note(3L, "other")))
+  })))
+  forget_calls("day-test")
 })
 
 # ---- which processes keep the vectors -------------------------------------------------------------------------

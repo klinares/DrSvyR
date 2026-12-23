@@ -34,7 +34,6 @@ STORE_FACT_EXPANSION <- character()
 
 # Sources a user is not shown the text of: the textbook and the two books.
 STORE_BOOK_PREFIXES <- c("practools/practical_tools_textbook", "sampling/", "tidysurvey/")
-STORE_BOOK_TYPES <- c("book", "textbook")
 # The kind of a document in its file name, for an export without doc_type.
 STORE_FILE_RX <- "^(?:private_)?SURV[0-9]+_([a-z]+)_"
 
@@ -202,7 +201,7 @@ store_is_book <- function(store, passage_ids) {
                  sub("#[^#]*$", "", aliases$alias_id[aliases$passage_id == id]))
     by_name <- any(purrr::map_lgl(STORE_BOOK_PREFIXES, function(p) any(startsWith(doc_ids, p))))
     by_type <- "doc_type" %in% names(docs) &&
-      any(tolower(docs$doc_type[docs$id %in% doc_ids]) %in% STORE_BOOK_TYPES)
+      any(tolower(docs$doc_type[docs$id %in% doc_ids]) %in% BOOK_TYPES)
     by_name || by_type
   })
 }

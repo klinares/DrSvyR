@@ -164,7 +164,7 @@ render_md <- function(text, formulas = NULL, open_input = NULL, math = TRUE, raw
     disp = kind %in% c("display", "bracket")
     str_replace_all(txt, regex(MATH_RX[[kind]]), function(m) map_chr(m, function(one) {
       html = kx(str_match(one, regex(MATH_RX[[kind]]))[, 2], disp)
-      tk = hold(if (is.na(html)) as.character(htmltools::htmlEscape(one)) else html)
+      tk = hold(if (is.na(html)) as.character(htmltools::htmlEscape(one, attribute = TRUE)) else html)
       if (disp) paste0("\n\n", tk, "\n\n") else tk
     }))
   }, .init = text)
@@ -173,6 +173,10 @@ render_md <- function(text, formulas = NULL, open_input = NULL, math = TRUE, raw
   html = commonmark::markdown_html(text, extensions = TRUE)
   if (!raw) {
     html = str_remove_all(html, "<img[^>]*>")
+    # No held formula inside a link's address or title.
+    html = str_replace_all(html, "(?:href|title)=\"[^\"]*\"", function(m) str_remove_all(m, "HOLDTOKEN\\d+Z"))
+    # commonmark escapes code itself, so "<" was escaped twice there.
+    html = str_replace_all(html, "(?s)<code[^>]*>.*?</code>", function(m) str_replace_all(m, fixed("&amp;lt;"), "&lt;"))
     html = str_replace_all(html, "(?i)href=\"(?!https?:|mailto:|#)[^\"]*\"", "href=\"#\"")
   }
   if (!is.null(open_input)) html = str_replace_all(html, "S(\\d+)(?=[^<>]*\\])", function(s) open_link(open_input, s, str_remove(s, "^S")))

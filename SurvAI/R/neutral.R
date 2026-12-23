@@ -73,12 +73,10 @@ library_line <- function(passages) {
           ifelse(passages$show_text %in% FALSE, " (reference only)", ""))
 }
 
-# A source's document as the user sees it. A file named for a course (SURVnnn_kind_...) is shown by its
-#   kind only, never by its title or path, which name the course, the assignment or its author. Display
-#   only: ids, citations and the search are untouched.
-COURSE_FILE_RX <- "^(?:private_)?SURV[0-9]+_([a-z]+)_"
-COURSE_KIND_LABELS <- c(lecture = "Lecture notes", assignment = "Exercise", lab = "Lab exercise")
+# A source's document as the user sees it. A file named for a course (STORE_FILE_RX, R/store_read.R) is
+# shown by its kind only, in the words of LIBRARY_KINDS, never by its title or path, which name the
+# course, the assignment or its author. Display only: ids, citations and the search are untouched.
 source_title <- function(markdown, title) {
-  kind <- str_match(basename(markdown), COURSE_FILE_RX)[, 2]
-  dplyr::if_else(is.na(kind), title, dplyr::coalesce(unname(COURSE_KIND_LABELS[kind]), "Teaching material"))
+  kind <- str_match(basename(markdown), STORE_FILE_RX)[, 2]
+  dplyr::if_else(is.na(kind), title, dplyr::coalesce(unname(LIBRARY_KINDS[kind]), LIBRARY_KIND_OTHER))
 }

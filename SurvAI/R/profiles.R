@@ -8,7 +8,7 @@
 PROFILE_CHAT_ROLES <- c("interviewer", "postdoc", "faculty", "worker", "adviser", "manager")
 
 # The profile entry each kind of ExpeRt's calls uses (R/pipeline.R, R/agent.R).
-LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", judge = "adviser", report = "adviser", convert = "worker", label = "worker", skill = "worker", manager = "manager")
+LLM_ROLE <- c(plan = "worker", rerank = "worker", answer = "adviser", report = "adviser", manager = "manager")
 
 # A Claude model is never called through OpenRouter.
 refuse_claude_openrouter <- function(m) {
@@ -36,6 +36,9 @@ profile_model <- function(profile = MODEL_PROFILE, role) {
          paste(ifelse(unset %in% own, paste0(role, "$", unset), unset), collapse = ", "),
          " in MODEL_PROFILES in app.R.", call. = FALSE)
   refuse_claude_openrouter(m)
+  # Compared as written everywhere else, so a mistyped format would send one profile to two APIs.
+  if (!isTRUE(m$format %in% c("anthropic", "openai")))
+    stop("The '", profile, "' profile has format '", m$format, "' in MODEL_PROFILES (app.R): it must be 'anthropic' or 'openai'.", call. = FALSE)
   m
 }
 

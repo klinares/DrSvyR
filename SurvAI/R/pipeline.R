@@ -5,7 +5,7 @@
 #   the key is passed to each call as credentials and never kept. Which model a kind of call uses is
 #   R/profiles.R's. Function definitions and constants only.
 
-LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, judge = 6000L, report = 32000L, convert = 8000L, label = 8000L, skill = 8000L, manager = 4000L)   # thinking counts against these
+LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, report = 32000L, manager = 4000L)   # thinking counts against these
 LLM_TIMEOUT_S <- 600
 INTENTS <- c("formula", "code", "advice", "concept")
 MODES <- c("lookup", "advice")   # lookup: the answer is in the library; advice: a situation to weigh (www/pipeline/advise.md)
@@ -51,17 +51,42 @@ chat_usage <- function(chat, m, t0) {
   list(tokens = tok, sec = as.numeric(difftime(Sys.time(), t0, units = "secs")), usd = sum(tok[c("input", "output")] * m$price[c("input", "output")]) / 1e6)
 }
 
-# A failed call's message with the key removed. When the endpoint refuses a feature, say which of the
-#   profile's three settings to change (app.R): nothing is switched off silently.
-call_error <- function(e, key) {
-  msg = gsub(key, "[key]", conditionMessage(e), fixed = TRUE)
+# What a failed call says. The endpoint's own words are never passed on, since they can quote the request
+#   (and so a report's lines or what was typed) into the page or a log: the text is worded from the error's
+#   class and HTTP status (role_call_failure(), R/roles.R), else it is one fixed sentence. When the endpoint
+#   refuses a feature, say which of the profile's three settings to change (app.R): nothing is switched off
+#   silently. The hint is chosen from the original message, which is not shown.
+call_error <- function(e) {
+  msg = role_call_failure(e) %||% "The call to the model failed."
   hint = c("response_format|json_schema|structured" = "set json = \"prompt\"", "reasoning|effort" = "set effort = NULL")
-  h = hint[map_lgl(names(hint), function(rx) grepl(rx, msg, ignore.case = TRUE))]
+  h = hint[map_lgl(names(hint), function(rx) grepl(rx, conditionMessage(e), ignore.case = TRUE))]
   if (length(h)) paste0(msg, "\nIf the endpoint does not support this, ", paste(h, collapse = " or "), " in this profile in app.R.") else msg
+}
+
+# Why the reply ended, in the endpoint's own word; NULL when it does not say.
+finish_reason <- function(chat) tryCatch({
+  js = S7::prop(chat$last_turn(), "json")
+  js$stop_reason %||% js$choices[[1]]$finish_reason
+}, error = function(e) NULL)
+
+CUT_SHORT <- "**This reply was cut short at its length limit: the end is missing.**"
+# The text of a finished call. A refusal, an empty reply, and a cut-off reply R must parse all stop; a
+#   cut-off text is kept, its open code block closed, and says so.
+finished_text <- function(txt, why, kind) {
+  txt = paste(as.character(txt), collapse = "\n")
+  cut = isTRUE(why %in% c("max_tokens", "length", "model_context_window_exceeded"))
+  if (isTRUE(why %in% c("refusal", "content_filter"))) stop("The model declined to answer this.", call. = FALSE)
+  if (cut && (!kind %in% c("answer", "report") || !nzchar(str_trim(txt))))
+    stop("The model reached its length limit before it finished its reply.", call. = FALSE)
+  if (!nzchar(str_trim(txt))) stop("The model sent an empty reply.", call. = FALSE)
+  if (!cut) return(txt)
+  open = keep(c("```", "~~~"), function(f) str_count(txt, paste0("(?m)^\\s*", f)) %% 2L == 1L)
+  paste0(txt, paste0("\n", open, recycle0 = TRUE, collapse = ""), "\n\n", CUT_SHORT)
 }
 
 # One call: the reply text with attribute usage.
 call_model <- function(m, kind, system, user, key, schema = NULL) {
+  key = role_key(m, key)   # a role on an endpoint of its own sends its own key, never the pasted one
   # retrieve.R is guarded and sends the passages' own headings and text to the re-ranking; its reply
   #   is ids only, so cleaning the request changes nothing else.
   if (identical(kind, "rerank")) user = neutral_text(user)
@@ -69,8 +94,8 @@ call_model <- function(m, kind, system, user, key, schema = NULL) {
   t0 = Sys.time()
   old = options(ellmer_timeout_s = getOption("survai_timeout_s", LLM_TIMEOUT_S))   # the agent loop shortens it (R/agent.R)
   on.exit(options(old), add = TRUE)
-  txt = tryCatch(chat$chat(user), error = function(e) stop(call_error(e, key), call. = FALSE))
-  structure(as.character(txt), usage = chat_usage(chat, m, t0))
+  txt = tryCatch(chat$chat(user), error = function(e) stop(call_error(e), call. = FALSE))
+  structure(finished_text(txt, finish_reason(chat), kind), usage = chat_usage(chat, m, t0))
 }
 
 parse_json_reply <- function(txt) {
@@ -139,7 +164,7 @@ add_usage <- function(a, b) if (is.null(a)) b else list(calls = usage_calls(a) +
 
 usage_calls <- function(u) if (is.null(u)) 0L else u$calls %||% 1L
 
-# One call whose reply must be a JSON object (the plan, the judges): the parsed reply with attribute
+# One call whose reply must be a JSON object (the plan): the parsed reply with attribute
 #   usage, asked for once more when the reply is not valid JSON; the usage counts both calls.
 call_json <- function(m, kind, system, user, key, schema = NULL) {
   r = call_model(m, kind, system, user, key, schema)

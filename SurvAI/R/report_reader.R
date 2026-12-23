@@ -21,6 +21,8 @@ PART_NOTE <- paste("This is part %d of %d of the report (pages %d to %d). Fill t
 COMBINE_NOTE <- paste("Below are summaries of the parts of one report, each in the same structure. Combine them into one,",
                       "keeping every page number; an item is \"not stated\" only when no part states it.")
 
+PART_CUT <- "**A part of this report was read only partly, at the reply's length limit: this summary may miss points.**"
+
 # What to look up in the library for a report: the topics its own text names, most mentioned first. No call.
 REPORT_TOPICS <- c(
   "multistage cluster sample design effect" = "multi-?stage|cluster|primary sampling unit|\\bPSUs?\\b",
@@ -70,5 +72,9 @@ read_report <- function(rep, profile = MODEL_PROFILE, key = profile_key(profile)
 ---
 
 "), last_user), key)))
-  list(text = as.character(rs[[length(rs)]]), gathered = lib, calls = length(rs), usd = sum(map_dbl(rs, function(r) attr(r, "usage")$usd %||% NA_real_)))
+  text = as.character(rs[[length(rs)]])
+  # A part that was cut short is not seen in the combined summary, so it is said there.
+  if (!str_detect(text, fixed(CUT_SHORT)) && any(map_lgl(rs, function(r) str_detect(r, fixed(CUT_SHORT)))))
+    text = paste0(text, "\n\n", PART_CUT)
+  list(text = text, gathered = lib, calls = length(rs), usd = sum(map_dbl(rs, function(r) attr(r, "usage")$usd %||% NA_real_)))
 }

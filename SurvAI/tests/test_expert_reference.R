@@ -1,7 +1,9 @@
 # test_expert_reference.R: ExpeRt's engine asks the models exactly what it asked from its old folder
 # (tests/expert_reference.json: hashes, counts, model ids and kinds, recorded there before the move,
 # with the three rewordings of the system texts and without the fields json and schema), and, with the
-# cleaner on, no request names where the library's material comes from. No model and no network.
+# cleaner on, no request names where the library's material comes from.
+# The three answer requests' hashes and lengths were recorded again when the sources' labels became
+# LIBRARY_KINDS' words (only the label at the head of a source's line differs). No model and no network.
 # Run from inside SurvAI/:  Rscript --no-init-file tests/test_expert_reference.R
 
 Sys.unsetenv(c("SURVAI_PROFILE", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "SURVAI_EMBED_API_KEY", "SURVAI_WORK_API_KEY"))
@@ -83,9 +85,18 @@ assign("neutral_text", as_is, envir = globalenv())
 raw_bodies <- with_settings(sent(questions))
 assign("neutral_text", cleaner, envir = globalenv())
 
-kind_of <- function(b) b$max_tokens
-ok("2. the requests cover the plan, the re-ranking, the answer, the report and the manager",
-   setequal(unname(LLM_MAX_TOKENS[c("plan", "rerank", "answer", "report", "manager")]), map_dbl(clean_bodies, kind_of)))
+# Which call a request is, from how its system text starts: the report's starts with the persona too, so it
+# is looked for first, anywhere in the text.
+kind_of <- function(b) {
+  system <- paste(map_chr(b$system, "text"), collapse = "\n")
+  head_of <- function(file) substr(read_md(file.path(PIPELINE_DIR, file)), 1, 60)
+  if (grepl(head_of("report.md"), system, fixed = TRUE)) return("report")
+  first <- c(plan = "plan.md", rerank = "rerank.md", manager = "manager.md", answer = "persona.md")
+  names(first)[map_lgl(first, function(file) startsWith(system, head_of(file)))][1]
+}
+covered <- function(bodies) setequal(c("plan", "rerank", "answer", "report", "manager"), map_chr(bodies, kind_of))
+ok("2. the requests cover the plan, the re-ranking, the answer, the report and the manager", covered(clean_bodies))
+ok("2. without the manager's requests that check fails", !covered(discard(clean_bodies, function(b) identical(kind_of(b), "manager"))))
 found <- unique(hits(strings(clean_bodies)))
 if (length(found)) cat("found:", paste(head(found, 10), collapse = " | "), "\n")
 cat("requests scanned:", length(clean_bodies), "| names found without the cleaner:", length(hits(strings(raw_bodies))), "\n")
