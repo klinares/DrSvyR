@@ -68,6 +68,9 @@ app folder, so each tool holds its own copy.
 7. A chat `set` whose value fails its check, or is not the analyst's own words on a verbatim field, is not applied.
 8. Methodology is the last page and is `method_ui()`.
 9. The chat is `mod_chat_ui()` from the shared file (shinychat), with one append behind `md_text()`; no tool file draws a chat or appends to one.
+   The one exception: a tool whose tab has a sub-tab with a chat of its own names the one `R/` file that draws it,
+   `APP_OWN_CHAT <- "tool_<name>.R"`. Only that file may call shinychat, and it does its own escaping. While
+   that chat shows, `www/drsvyr.css` hides the side chat; the tool writes no code for it.
 10. A message the tool's own turn takes is not sent to the interviewer; one it leaves is, once.
 11. What a tool's R says through `chat_tell()`, and its suggestions, reach the chat escaped.
 12. Text sent by pressing a suggestion, or by `chat_send()`, is not the analyst's own words.

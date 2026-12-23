@@ -127,6 +127,22 @@ ok("rule 9 fails when the shared chat sends a reply without escaping it",
 ok("rule 9 fails when the shared chat appends in a second place",
    fails(broken("R/chat.R", sub1('      say(if (msg %in% shiny::isolate(state$chat_offered)) "suggestion" else "you", msg)',
                                  '      say("you", msg)\n      shinychat::chat_append("chat", msg)')), "9"))
+# The one exception to rule 9 (APP_OWN_CHAT): a copy with a chat of its own in R/tool_ask.R. Each case
+#   after the first changes one thing in that copy.
+own_chat = function(declared = '"tool_ask.R"', second = "") broken("R/tool_template.R",
+  function(t) paste0(t, "\n# a chat of its own\n", if (!is.null(declared)) paste0("APP_OWN_CHAT <- ", declared, "\n"), second),
+  add = list(file = "R/tool_ask.R", text = 'ask_ui <- function(id) shinychat::chat_ui(NS(id)("chat"))'))
+ok("every rule passes on a copy whose one declared file draws a chat of its own",
+   local({ r = contract_check(own_chat(), template_dir = TEMPLATE); nrow(r) == 17L && all(r$ok) }))
+ok("rule 9 fails when that file is not declared", fails(own_chat(declared = NULL), "9"))
+ok("rule 9 fails when a second file calls shinychat beside the declared one",
+   fails(own_chat(second = 'ask_clear <- function() shinychat::chat_clear("ask")'), "9"))
+ok("rule 9 fails when the declaration names a missing file", fails(own_chat(declared = '"tool_nowhere.R"'), "9"))
+ok("rule 9 fails when the declaration names app.R, a shared file or two files",
+   all(purrr::map_lgl(c('"app.R"', '"chat.R"', 'c("tool_ask.R", "tool_template.R")'), function(d) fails(own_chat(declared = d), "9"))))
+ok("the element www/drsvyr.css looks for, to hide the side chat, is the one this shinychat draws",
+   any(grepl(":has(> .main shiny-chat-container", readLines("www/drsvyr.css", warn = FALSE), fixed = TRUE)) &&
+     grepl("<shiny-chat-container", as.character(shinychat::chat_ui("x")), fixed = TRUE))
 ok("rule 10 fails when the tool's own turn is passed over and its message goes to the interviewer",
    fails(broken("R/chat.R", sub1("if (is.function(own) && is.null(state$change_pending)) {", "if (FALSE) {")), "10"))
 ok("rule 10 fails when a message the tool's own turn took goes to the interviewer as well",

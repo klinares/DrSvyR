@@ -80,6 +80,13 @@ Three, in this order, built by `app_shell()`:
 Around all three, the same in every tool: the bar, the theme, and
 the chat docked on the right.
 
+One exception (Kevin, 2026-12-23), for a tool with a sub-tab that is a chat of its own (SurvAI's
+Ask, whose answers hold formulas and R code the interviewer's escaping would show as plain marks).
+The tool names the one `R/` file that draws it, `APP_OWN_CHAT <- "tool_<name>.R"`, and rule 9 lets
+that file, and no other, call shinychat. While that chat is on screen the shared stylesheet hides
+the side chat; on every other sub-tab and page the side chat is there as before. The contract test
+does not check how the declared file escapes what it shows: the manager reads that file for it.
+
 ### 4.2 Start here
 
 Built by the shared `start_page()`. Four cards, fixed headings, fixed order and layout:
