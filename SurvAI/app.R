@@ -22,6 +22,10 @@ APP_NAME <- "Surv_estimatoR"
 APP_TAGLINE <- "Means and proportions that respect the sample design."
 APP_MAX_UPLOAD_MB <- 200
 
+# The library build/copy_store.R copies into data/store. A rebuilt one has another version and is
+# accepted by changing this line.
+STORE_VERSION <- "fc5eaf6dd2d536649dd22cc59553ea43"
+
 options(shiny.maxRequestSize = APP_MAX_UPLOAD_MB * 1024^2, bitmapType = "cairo")
 
 # The models per profile. A profile names its format ("anthropic" or "openai"), its base_url (ending
@@ -89,7 +93,7 @@ local({
 
 # The copied search code reads these three from the global environment.
 list2env(list(MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE, RETRIEVAL_MODE = "keyword",
-              RERANK = FALSE), envir = globalenv())
+              RERANK = FALSE, STORE_VERSION = STORE_VERSION), envir = globalenv())
 
 # The roles' skills, and no user or project skill folder.
 options(btw.skills.paths = normalizePath(file.path("www", "skills"), winslash = "/", mustWork = FALSE))
@@ -100,6 +104,10 @@ purrr::walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE), method =
 
 # The interviewer's model, from the profile. A chosen profile that is not filled in stops the app here.
 assign("APP_LLM", profile_chat_llm(MODEL_PROFILE), envir = globalenv())
+
+# The library is checked here and read at its first use. A bare call: tests/contract.R evaluates only
+# app.R's assignments, so it needs no library.
+store_check()
 
 local({
   p = fields_problems(APP_FIELDS)

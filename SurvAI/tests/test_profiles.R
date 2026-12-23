@@ -175,8 +175,9 @@ ok("6. it stops on a name that is no profile and lists them",
 # ---- 7. the files ----------------------------------------------------------------------------------
 
 files <- list.files(".", recursive = TRUE, all.files = TRUE)
-# llm.R is shared and still names its own default; this file holds the pattern.
-scanned <- setdiff(files, c("R/llm.R", "tests/test_profiles.R"))
+# llm.R is shared and still names its own default; this file holds the pattern. data/ is the library's
+# copy, not the tool's text.
+scanned <- setdiff(files[!startsWith(files, "data/")], c("R/llm.R", "tests/test_profiles.R"))
 text_of <- function(f) readLines(f, warn = FALSE, skipNul = TRUE)
 named <- keep(scanned, function(f) any(grepl("opus|sonnet-5-5|sonnet 5\\.5", text_of(f),
                                              ignore.case = TRUE, useBytes = TRUE)))

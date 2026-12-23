@@ -32,19 +32,18 @@ ok("a declaration gives its facts and claims nothing it does not declare",
                         fpc = "yes", mode = "unknown", sample_type = "probability")))
 ok("the facts do not widen the search by default", identical(STORE_FACT_EXPANSION, character()))
 
-# ---- the library tool on store/export/full -------------------------------------------------------
+# ---- the library tool on data/store --------------------------------------------------------------
 
-export <- "../store/export/full"
+Sys.unsetenv("EST_STORE_DIR")
+export <- store_dir()
 if (!file.exists(file.path(export, "meta.rds"))) {
-  cat("SKIPPED: no", export, "(build it in store/); the library tool was not run against it\n")
+  cat("SKIPPED: no", export, "(run build/copy_store.R); the library tool was not run against it\n")
 } else {
   data(api, package = "survey")
   apistrat$secret_name <- sprintf("ZQXRESPONDENT%04d", seq_len(nrow(apistrat)))
   secret <- apistrat$secret_name[7]
 
-  Sys.unsetenv("EST_STORE_DIR")
-  ok("store_dir() prefers the built export to the old one",
-     dir.exists("data/store") || store_dir() == export)
+  ok("store_dir() is data/store", export == "data/store")
   store <- store_open(export)
   ok("it has sections", store_has_sections(store))
 

@@ -56,9 +56,8 @@ ok("the exact contrast sentence is in faculty.md",
 if (exists("CONTRAST_WARNING")) ok("CONTRAST_WARNING in R/ is the same sentence", identical(CONTRAST_WARNING, contrast))
 
 # ---- the passages behind the skills exist, and no book text is quoted ------------------
-store_path <- purrr::detect(c(Sys.getenv("EST_STORE_DIR"), "data/store", "../SurvAI_Expert/data/store/mem/full"),
-                            \(d) nzchar(d) && file.exists(file.path(d, "passages.rds")))
-ok("a store export is there", !is.null(store_path))
+store_path <- store_dir()
+ok("a store export is there", file.exists(file.path(store_path, "passages.rds")))
 passages <- readRDS(file.path(store_path, "passages.rds"))
 
 sources <- utils::read.csv("tests/fixtures/skill_sources.csv", colClasses = "character")

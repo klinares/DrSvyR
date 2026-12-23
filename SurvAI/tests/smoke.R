@@ -30,7 +30,7 @@ invisible(list2env(list(RETRIEVAL_MODE = "keyword", RERANK = FALSE),
 options(btw.skills.paths = normalizePath("www/skills", winslash = "/"))
 # new_state() as app.R defines it.
 purrr::walk(purrr::keep(as.list(parse("app.R")), function(e) {
-  is.call(e) && identical(deparse(e[[2]]), "new_state")
+  is.call(e) && identical(e[[1]], as.name("<-")) && identical(deparse(e[[2]]), "new_state")
 }), eval, envir = globalenv())
 
 ok("app code never turns the reviewer off",

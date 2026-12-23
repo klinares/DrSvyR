@@ -22,10 +22,22 @@ still has S7 0.2.2, start R with the side library first, for example by setting
 `R_LIBS=C:/Users/keval/AppData/Local/R/win-library/4.6-s7fix` (or `.libPaths()` in the console).
 The tests add it themselves when the folder exists. `app.R` does not.
 
-The library of methods passages is read from the first of: `EST_STORE_DIR`, `data/store`,
-`../store/export/full`, the old `../SurvAI_Expert/data/store/mem/full`. Only `data/store` travels
-with a published app, so copy `store/export/full` there before publishing. The run log names the
-folder and the store version.
+**The library.** The app reads one copy of the store, `data/store`, which travels with a published
+app and is not in git. Make it, and remake it after `store/` is rebuilt, with one command from inside
+this folder:
+
+```
+Rscript --no-init-file build/copy_store.R
+```
+
+It copies `../store/export/full` and `../store/catalog/vocabulary.csv`, writes `files.csv` (each file's
+size and md5) and checks the copies against the originals. At start the app checks the file names,
+the sizes and the version, and stops with one sentence when one is wrong. The version it accepts is
+`STORE_VERSION` in `app.R`; after a rebuild the copy script prints the line to put there.
+`tests/test_store_copy.R` checks the md5s. `EST_STORE_DIR`, when set, names another folder, held to
+the same check at start. The tests read `data/store` too, so run the command once before them. The run
+log names the folder and the store version. Without an embedding key the store's vectors are dropped
+after loading.
 
 On the `store/` export a search returns whole sections, and the roles pass the declared design facts
 (weights, strata, clusters, replicates, fpc, sample type; mode is not recorded). The facts are logged
@@ -82,6 +94,7 @@ it is needed, and a postdoc that words a reason differently gets the results jud
 | Path | What it holds |
 |---|---|
 | `app.R` | settings, packages, sources `R/`, state, page, server |
+| `build/` | `copy_store.R`, which makes `data/store`; not published |
 | `R/` | functions and constants only. `shell.R`, `fields.R`, `chat.R`, `llm.R`, `report.R` are the template's, byte for byte; `tool_run.R` is the live run, `run_estimator.R` the run's steps, `roles.R` the two agents |
 | `www/` | styles, the interviewer's reflex file, `roles/` (the two system prompts), `skills/` |
 | `tests/` | the tests, their scripted chat, `cases/` (planted right and wrong designs), `fixtures/` |

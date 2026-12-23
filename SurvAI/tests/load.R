@@ -15,14 +15,21 @@ suppressPackageStartupMessages({
   library(tibble)
 })
 
+# Every test reads the app's own copy of the library, unless EST_STORE_DIR names a folder.
+if (!nzchar(Sys.getenv("EST_STORE_DIR")) && !file.exists("data/store/files.csv")) {
+  stop("Run build/copy_store.R once: the tests read data/store.", call. = FALSE)
+}
+
 invisible(lapply(sort(list.files("R", pattern = "[.]R$", full.names = TRUE), method = "radix"),
                  sys.source, envir = globalenv()))
 
-# The models, as app.R sets them: its MODEL_PROFILES and MODEL_PROFILE, then APP_LLM from the profile.
+# The models, as app.R sets them: its MODEL_PROFILES and MODEL_PROFILE, then APP_LLM from the profile;
+# and its STORE_VERSION. The search is by words and nothing is re-ranked.
 invisible(lapply(Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-")) && is.symbol(e[[2]]) &&
-                          as.character(e[[2]]) %in% c("MODEL_PROFILES", "MODEL_PROFILE"),
+                          as.character(e[[2]]) %in% c("MODEL_PROFILES", "MODEL_PROFILE", "STORE_VERSION"),
                         as.list(parse("app.R"))), eval, envir = globalenv()))
 assign("APP_LLM", profile_chat_llm(MODEL_PROFILE), envir = globalenv())
+invisible(list2env(list(RETRIEVAL_MODE = "keyword", RERANK = FALSE), envir = globalenv()))
 
 ok <- function(label, cond) {
   if (!isTRUE(cond)) stop("FAILED: ", label, call. = FALSE)

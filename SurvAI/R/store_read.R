@@ -6,18 +6,20 @@
 # TWO FORMATS. The export that store/ builds (export/full: sections, themes, doc_type) is searched by the
 # store's own library_search(), copied byte for byte from ../store/R with design_facts.R, support.R and
 # search_log.R, and its map www/design_facts.csv: Connect uploads this folder only, so nothing is
-# sourced from ../store. The old export is searched as before. A published app needs the export in
-# data/store.
+# sourced from ../store. The old export is searched as before. The app reads the copy in data/store,
+# which build/copy_store.R makes, and no other folder unless EST_STORE_DIR names one; store_check()
+# holds either to the same test at start.
 # A later export may add files, tables' columns and tags; only what memory.R reads is required.
 # THE LIMITS. The logged question has data values removed only as far as gate_text() can without the
 # data (runs of 7 or more digits). A store is read once per R process: a rebuilt export is picked up
 # after a restart.
+# THE VECTORS are most of a store's memory. store_open() drops them when no search can use them.
 
 STORE_CACHE <- new.env(parent = emptyenv())
 STORE_LOG_FILE <- "retrieval.jsonl"
 STORE_EXPORT_IN_APP <- "data/store"
-STORE_EXPORT_BUILT <- "../store/export/full"
-STORE_EXPORT_BESIDE <- "../SurvAI_Expert/data/store/mem/full"
+STORE_FILE_LIST <- "files.csv"
+STORE_VOCAB <- "vocabulary.csv"
 STORE_DESIGN_MAP <- "www/design_facts.csv"
 STORE_SECTION_FILES <- c("sections.rds", "passage_section.rds", "themes.rds")
 
@@ -61,9 +63,49 @@ STORE_FACT_PHRASES <- list(
 
 store_dir <- function() {
   env <- Sys.getenv("EST_STORE_DIR")
-  if (nzchar(env)) return(env)
-  if (dir.exists(STORE_EXPORT_IN_APP)) return(STORE_EXPORT_IN_APP)
-  if (file.exists(file.path(STORE_EXPORT_BUILT, "meta.rds"))) STORE_EXPORT_BUILT else STORE_EXPORT_BESIDE
+  if (nzchar(env)) env else STORE_EXPORT_IN_APP
+}
+
+# NULL when the folder holds the whole library of this version, else the first thing wrong, in a few
+# words with no path. Only files.csv and meta.rds are read; the md5s are build/copy_store.R's and
+# tests/test_store_copy.R's to check.
+store_problem <- function(dir, version) {
+  if (!dir.exists(dir)) return("the folder is missing")
+  list_file <- file.path(dir, STORE_FILE_LIST)
+  if (!file.exists(list_file)) return(paste(STORE_FILE_LIST, "is missing"))
+  listed <- tryCatch(utils::read.csv(list_file), error = function(e) NULL)
+  if (!all(c("file", "bytes") %in% names(listed))) return(paste(STORE_FILE_LIST, "cannot be read"))
+  needed <- c(paste0(MEMORY_TABLES, ".rds"), "meta.rds", STORE_SECTION_FILES, "theme_alias.rds",
+              STORE_VOCAB, paste0(MEMORY_VECTORS, ".f32"), paste0(MEMORY_VECTORS, "_ids.rds"))
+  unlisted <- setdiff(needed, listed$file)
+  if (length(unlisted)) return(paste(unlisted[1], "is not in", STORE_FILE_LIST))
+  size <- file.size(file.path(dir, listed$file))
+  bad <- which(is.na(size) | size != listed$bytes)
+  if (length(bad)) {
+    return(paste(listed$file[bad[1]], if (is.na(size[bad[1]])) "is missing" else "has the wrong size"))
+  }
+  meta <- tryCatch(readRDS(file.path(dir, "meta.rds")), error = function(e) NULL)
+  if (!identical(as.character(meta$version), version)) return("it is another version of the library")
+  NULL
+}
+
+# Stops the app's start in one sentence when the library cannot be used. No full path is printed.
+store_check <- function(dir = store_dir(), version = STORE_VERSION) {
+  problem <- store_problem(dir, version)
+  if (!is.null(problem)) {
+    stop("The library in data/store cannot be used (", problem,
+         "): run build/copy_store.R from the SurvAI folder and start again.", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# Whether any search of this process can use the vectors: not a keyword search, and not without an
+# embed role and the key its calls need (its own where it names one, else the key pasted in the app).
+vectors_wanted <- function(profile = MODEL_PROFILE, mode = RETRIEVAL_MODE) {
+  if (identical(mode, "keyword")) return(FALSE)
+  m <- tryCatch(profile_model(profile, "embed"), error = function(e) NULL)
+  if (is.null(m)) return(FALSE)
+  is.null(m$key_env) || nzchar(profile_key(var = m$key_env))
 }
 
 # TRUE for an export with sections, themes and doc_type, which library_search() needs.
@@ -75,12 +117,11 @@ store_has_sections <- function(store) {
 store_label <- function(store) {
   at <- function(path) normalizePath(path, winslash = "/", mustWork = FALSE)
   env <- Sys.getenv("EST_STORE_DIR")
-  known <- c(STORE_EXPORT_IN_APP, STORE_EXPORT_BUILT, STORE_EXPORT_BESIDE)
-  hit <- known[at(known) == at(store$dir)]
+  hit <- STORE_EXPORT_IN_APP[at(STORE_EXPORT_IN_APP) == at(store$dir)]
   where <- if (nzchar(env) && at(env) == at(store$dir)) {
     "the folder named in EST_STORE_DIR"
   } else if (length(hit)) {
-    hit[1]
+    hit
   } else {
     paste("a folder called", basename(store$dir))
   }
@@ -106,7 +147,16 @@ store_design_facts <- function(decl) {
 
 store_open <- function(dir = store_dir()) {
   key <- normalizePath(dir, winslash = "/", mustWork = FALSE)
-  if (is.null(STORE_CACHE[[key]])) assign(key, memory_store(key), envir = STORE_CACHE)
+  if (is.null(STORE_CACHE[[key]])) {
+    store <- memory_store(key)
+    # A store's vectors are decided once per process, when its folder is first read. With no
+    # dimensions, mem_vectors_meta() is NULL and the search goes by words.
+    if (!vectors_wanted()) {
+      store$vec <- NULL
+      store$meta["dimensions"] <- list(NULL)
+    }
+    assign(key, store, envir = STORE_CACHE)
+  }
   STORE_CACHE[[key]]
 }
 

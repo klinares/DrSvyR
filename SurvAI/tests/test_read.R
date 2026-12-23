@@ -22,10 +22,7 @@ ok("no name is defined twice in R/", !anyDuplicated(defined))
 
 export <- file.path(original, "data/store/mem/full")
 Sys.unsetenv("EST_STORE_DIR")
-built <- "../store/export/full"
-ok("with no data/store, store_dir() takes the store/ export, else the SurvAI_Expert one",
-   dir.exists("data/store") ||
-     store_dir() == if (file.exists(file.path(built, "meta.rds"))) built else export)
+ok("store_dir() is data/store", store_dir() == "data/store")
 Sys.setenv(EST_STORE_DIR = "somewhere/else")
 ok("store_dir() takes EST_STORE_DIR first", store_dir() == "somewhere/else")
 Sys.unsetenv("EST_STORE_DIR")
