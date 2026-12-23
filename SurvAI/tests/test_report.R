@@ -36,7 +36,7 @@ passages <- tibble(
   title = c("Practical Tools for Designing and Weighting Survey Samples", "Variance lecture"),
   heading_path = c("Chapter 3 > Stratified sampling", "Week 4"),
   ref = library_ref(c("practools/practical_tools_textbook#0001", "course/lecture#0002")),
-  kind = c("Textbook", "Lecture notes"),
+  kind = c("Textbook", "Notes"),
   pages = c("pp. 41-43", "p. 12"), show_text = c(FALSE, TRUE),
   text = c("BOOKPASSAGETEXT never shown", "LECTUREPASSAGETEXT never shown"))
 
@@ -178,7 +178,7 @@ ok("the store version row is filled with an unversioned export",
 ok("a passage is named by ref, kind and pages only: no text, title, heading or id",
    !grepl("PASSAGETEXT", html) &&
      grepl(paste0(passages$ref[1], ": Textbook, pp. 41-43 (reference only)"), text, fixed = TRUE) &&
-     grepl(paste0(passages$ref[2], ": Lecture notes, p. 12"), text, fixed = TRUE) &&
+     grepl(paste0(passages$ref[2], ": Notes, p. 12"), text, fixed = TRUE) &&
      !grepl("Practical Tools for Designing|Variance lecture|Chapter 3|Week 4|practools/|course/lecture",
             text))
 ok("counts in the document: compared and not given",

@@ -4,27 +4,46 @@
 # the models' replies are not cleaned. Also the short neutral references by which passages are named.
 # Definitions only.
 
-PRIVATE_PATH_PART <- "(?:UMD|jpsm|SURV(?:Meth)?[ _-]?[0-9]{3}|Linares|homework|midterm)"
+PRIVATE_PATH_PART <- "(?:UMD|jpsm|SURV(?:Meth)?[ _-]?[0-9]{3}|Linares|(?:homework|midterm)[A-Za-z0-9_./\\\\-]*\\.[A-Za-z0-9])"
 NEUTRAL_RULES <- c(
   # Institutions first, so that the rules below do not see them; places (the state) are kept.
-  "(?i)(?:https?://)?[A-Za-z0-9.-]*(?<![A-Za-z])(?:umich|umd)\\.[^\\s\"'()<>\\[\\]]*" = "a web page",
-  "(?i)(?<![A-Za-z])(?:the )?U(?:niversity|niv\\.?|\\.)? of (?:[0-9]+ )*(?:Maryland|Michigan)(?:(?:,? |-)(?:College Park|Ann Arbor))?(?![A-Za-z])" = "the university",
-  "(?<![A-Za-z])(?:U\\. ?)?Michigan(?= (?:Program in|Institute for|SRC|Surveys of Consumers|Daily Data))" = "the university",
+  "(?i)[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\\.)*(?:umd|umich)\\.edu" = "[email]",
+  "(?i)(?:https?://)?[A-Za-z0-9.-]*(?<![A-Za-z])(?:umich|umd)\\.(?=[A-Za-z])[^\\s\"'()<>\\[\\]]*" = "a web page",
+  "(?i)https?://[^\\s\"'()<>\\[\\]]*%s[^\\s\"'()<>\\[\\]]*" = "a web page",
+  "(?i)(?<![A-Za-z])(?:the\\s+)?U(?:niversity|niv\\.?|\\.)?\\s+of\\s+(?:[0-9]+\\s+)*(?:Maryland|Michigan)(?:(?:,?\\s+(?:at\\s+)?|-)(?:College Park|Ann Arbor))?(?![A-Za-z])" = "the university",
+  "(?<![A-Za-z.])U(?:\\. ?| |-)(?:Maryland|Mich(?:igan)?)(?![A-Za-z])" = "the university",
+  "(?<![A-Za-z])Michigan(?= (?:Program in|Institute for|SRC|Surveys of Consumers|Daily Data))" = "the university",
   "(?<=Academia: )At Michigan" = "At a University",
   "(?<![A-Za-z])U-M(?![A-Za-z])|(?<![A-Za-z])(?i:umich)(?![A-Za-z])" = "the university",
   "(?i)(?<![A-Za-z])(?:MPSDS|IPSDS)(?:[ _-]?[0-9]{3})?(?![A-Za-z0-9])" = "survey",
   "(?i)(?<![A-Za-z])(?:coursework|course materials?)(?![A-Za-z])" = "study material",
-  "(?i)([\"'])(?=[^\"'\n]*[/\\\\])(?=[^\"'\n]*%s)[^\"'\n]*?\\.([A-Za-z0-9]{1,8})\\1" = "\\1my_data.\\2\\1",
-  "(?i)([\"'])(?=[^\"'\n]*[/\\\\])(?=[^\"'\n]*%s)[^\"'\n]*\\1" = "\\1my_folder\\1",
+  # Two course codes with a slash between them are not a path.
+  "(?i)(?<![A-Za-z])SURV(?:METH)?(?:[ _-]?[0-9]{3})?[\\\\ ]*/ ?SURV(?:METH)?[ _-]?[0-9]{3}(?![0-9])" = "survey",
+  "(?i)(?<![A-Za-z0-9])([\"'])(?=[^\"'\n]*[/\\\\])(?=[^\"'\n]*%s)[^\"'\n]*?\\.([A-Za-z0-9]{1,8})\\1" = "\\1my_data.\\2\\1",
+  "(?i)(?<![A-Za-z0-9])([\"'])(?=[^\"'\n]*[/\\\\])(?=[^\"'\n]*%s)[^\"'\n]*\\1" = "\\1my_folder\\1",
   "(?i)(?:[A-Za-z]:|~)?(?:[A-Za-z0-9_.-]*[/\\\\])+(?=[A-Za-z0-9_./\\\\-]*%s)[A-Za-z0-9_./\\\\-]+" = "my_folder",
-  "([\"'])(?:[A-Za-z]:|~)[/\\\\]+(?:Users|repos|OneDrive)[^\"'\n]*?\\.([A-Za-z0-9]{1,8})\\1" = "\\1my_data.\\2\\1",
+  "(?<![A-Za-z0-9])([\"'])(?:[A-Za-z]:|~)[/\\\\]+(?:Users|repos|OneDrive)[^\"'\n]*?\\.([A-Za-z0-9]{1,8})\\1" = "\\1my_data.\\2\\1",
   "(?<![A-Za-z])(?:[A-Za-z]:|~)[/\\\\]+(?:Users|repos|OneDrive)[^\\s\"')]*" = "my_folder",
   "(?i)(?:Kevin[ _]+)?Linares(?:,? +(?:MA|MS|PhD)\\b)*|\\bKevin\\b" = "the analyst",
-  "(?i)University of Maryland|Joint Program in Survey Methodology" = "the university",
-  "(?<![A-Za-z])(?:UMD|JPSM)(?![A-Za-z])|(?i:jpsm)(?=[_/])" = "the university",
-  "(?i)(?<![A-Za-z])SURV(?:Meth)?[ _-]?[0-9]{3}(?![0-9])" = "survey",
-  "(?<![A-Za-z])(?:[Hh]omework|HOMEWORK|HW|hw)[ _#-]*(?=[0-9])|(?<![A-Za-z])(?:[Aa]ssignment|ASSIGNMENT)[ _#-]*(?=[0-9])" = "exercise_",
-  "(?i)(?<![A-Za-z])(?:homeworks?|(?:midterms?|mid-terms?)(?! election))(?![A-Za-z])|(?<![A-Za-z])final exam(?![A-Za-z])" = "exercise")
+  "(?i)Joint Program in Survey Method(?:ology|s)" = "the university",
+  "(?<![A-Za-z])(?:UMD|(?i:jpsm))(?![A-Za-z])|(?i:jpsm)(?=[_/])" = "the university",
+  "(?i)(?<![A-Za-z])SURV(?:Meth)?[ _-]?[0-9]{3}(?![0-9])|(?<![A-Za-z])SurvMeth(?![A-Za-z])" = "survey",
+  # Exams, class web sites and class work by name.
+  "(?i)(?<![A-Za-z])(?:(?:mid-?term|final|practice|take-home)\\s+)*exams?[ _#-]*[0-9]{1,2}(?![0-9])(?!\\s*(?:%|percent|minutes?|hours?|days?|weeks?|months?|years?|times?))" = "exercise",
+  "(?i)(?<![A-Za-z])(?:mid-?term|final|practice|take-home)\\s+exams?(?![A-Za-z])" = "exercise",
+  "(?i:(?<![A-Za-z])the\\s+)?(?<![A-Za-z])(?:ELMS|Canvas(?!\\s+(?:the|each|every|all)\\s+(?:area|block|segment|neighbo|housing|street)))(?:\\s+(?:site|page))?(?![A-Za-z])" = "the web site",
+  "(?i)(?<![A-Za-z])turn in (?:this|your) (?:assignment|homework)(?![A-Za-z])" = "Save your work",
+  "(?i)(?<![A-Za-z])final projects?(?![A-Za-z])(?!\\s+(?:data|report|budget))" = "project",
+  "(?i)(?<![A-Za-z])(?:course\\s+)?syllab(?:us|uses|i)(?![A-Za-z])" = "outline",
+  "(?<![A-Za-z])(?:[Hh]omework|HOMEWORK|HW|hw)[ _#-]*(?=[0-9])|(?<![A-Za-z])(?i:homework )?(?i:(?<!random )(?<!treatment )(?<!group )(?<!condition )(?<!cluster )(?<!interviewer )assignment)[ _#-]*(?=[1-9])" = "exercise_",
+  "(?i)(?<![A-Za-z])homeworks?(?![A-Za-z])" = "assigned work",
+  "(?i)(?<![A-Za-z])mid[ -]?terms?(?![A-Za-z])(?![ -](?:and presidential|presidential|congress|election|electorate|vote|voting|turnout|campaign|cycle|poll|house|senate))" = "exercise",
+  # Who taught it.
+  "(?i:(?<![A-Za-z])instructors?):[* ]*[A-Z][A-Za-z'-]+(?: (?!Email|Office|Phone)[A-Z][A-Za-z.'-]*){1,3}" = "",
+  "(?<![A-Za-z])Instructors?\\s+\\*\\*[^*\n]+\\*\\*[^\n]*" = "",
+  "(?<![A-Za-z])Office: [0-9]+ ISR(?: \\([0-9-]+\\))?" = "",
+  "(?:\\*\\*)?(?<![A-Za-z])[A-Z][a-z]+(?: [A-Z]\\.)? (?!(?:Study|Survey|Panel|Center|Institute|Program|Department|School|Consumers|Library|Data|Research|Press)\\b)[A-Z][A-Za-z'-]+(?:, Ph\\.D\\.)?(?:\\*\\*)? \\(the university\\)(?:\\*\\*)?" = "the author",
+  "(?i)(?<![A-Za-z])(the)\\s+the university" = "\\1 university")
 
 neutral_text <- function(x) {
   if (!length(x)) return(x)
@@ -41,8 +60,8 @@ library_ref <- function(ids) {
   sprintf("lib-%s", chartr("0123456789", "ghijklmnop", substr(hex, 1, 8)))
 }
 
-LIBRARY_KINDS <- c(lecture = "Lecture notes", assignment = "Exercise", lab = "Lab exercise",
-                   reading = "Reading", slides = "Slides", book = "Book", textbook = "Textbook")
+LIBRARY_KINDS <- c(lecture = "Notes", assignment = "Worked example", lab = "Worked example",
+                   reading = "Reading", slides = "Notes", book = "Book", textbook = "Textbook")
 LIBRARY_KIND_OTHER <- "Library passage"
 
 # One line per passage (columns ref, kind, pages, show_text): no title and no heading. Pages are
