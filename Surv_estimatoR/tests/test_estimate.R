@@ -237,21 +237,54 @@ ok("step 3: 5% with 1.8% to 10.7% held",
 ok("and 95% with 89.3% to 98.2% shown with the complement note",
    says(ruled(0.95, 100, limits = c(0.893, 0.982)), "shown",
         "the complement of this figure may be unreliable"))
+few <- function(df) sprintf(paste("caution, the margin of error is likely too small: only %d",
+                                  "degrees of freedom (sampled clusters minus strata)"), df)
 ok("step 5: 7 df to review",
    says(ruled(0.5, 100, df = 7, limits = c(0.4, 0.6)), "review",
-        "few clusters: the standard error is itself uncertain"))
+        paste("few clusters: the standard error is itself uncertain;", few(7L))))
 ok("steps 4 and 5 print both notes",
    ruled(0, 50, df = 5)$note == paste("none observed among 50 sampled cases;",
-                                      "few clusters: the standard error is itself uncertain"))
+                                      "few clusters: the standard error is itself uncertain;",
+                                      few(5L)))
 ok("no degrees of freedom is held", says(ruled(0.5, 100, df = 0, limits = c(0.4, 0.6)), "held",
                                          "no degrees of freedom"))
 ok("means: under 30 held, under 8 df review, else shown",
    ruled(10, 29, stat = "mean", limits = c(9, 11))$status == "held" &&
      ruled(10, 30, df = 7, stat = "mean", limits = c(9, 11))$status == "review" &&
      ruled(10, 30, df = 8, stat = "mean", limits = c(9, 11))$status == "shown")
+# The few-clusters caution: a note only, and no number or status moves.
+by_df <- function(df) ruled(10, 30, df = df, stat = "mean", limits = c(9, 11))
+ok("14 and 15 degrees of freedom are cautioned and shown, 30 is not",
+   says(by_df(14), "shown", few(14L)) && says(by_df(15), "shown", few(15L)) &&
+     says(by_df(30), "shown", ""))
+schools <- new.env()
+utils::data("api", package = "survey", envir = schools)
+school_rows <- function(data, ...) {
+  decl <- decl_new(sampling = "probability", weight = "pw", weight_sums_to = "population",
+                   fpc = "fpc", variance_method = "taylor_fpc", ...)
+  estimate_request(data, decl, list(id = "c", variable = "api00", stat = "mean"))
+}
+raw_15 <- school_rows(schools$apiclus1, cluster = "dnum", answers = list(all_taken = "yes"),
+                      evidence = list(all_taken = "user"))
+ruled_15 <- apply_report_rules(raw_15)
+ok("15 districts: 14 degrees of freedom, cautioned",
+   ruled_15$df == 14 && ruled_15$status == "shown" && grepl(few(14L), ruled_15$note, fixed = TRUE))
+moved <- c("estimate", "se", "ci_low", "ci_high", "moe", "df", "n_eff")
+ok("the caution changes no number", identical(ruled_15[moved], raw_15[moved]))
+ok("the stratified school sample is not cautioned",
+   !grepl("likely too small", apply_report_rules(school_rows(schools$apistrat,
+                                                             strata = "stype"))$note) &&
+     is.null(rules_caution_line(apply_report_rules(school_rows(schools$apistrat,
+                                                               strata = "stype")))))
+ok("the model's table carries the caution",
+   grepl(few(14L), gate_estimates(ruled_15)$note, fixed = TRUE))
+ok("the page carries the caution above the table",
+   grepl("Caution, the margin of error is likely too small: only 14 degrees",
+         as.character(panel_estimates(ruled_15, TRUE, FALSE)), fixed = TRUE))
 ok("applying the rules twice changes nothing",
    identical(apply_report_rules(g), g) &&
-     identical(apply_report_rules(ruled(0, 50, df = 5)), ruled(0, 50, df = 5)))
+     identical(apply_report_rules(ruled(0, 50, df = 5)), ruled(0, 50, df = 5)) &&
+     identical(apply_report_rules(ruled_15), ruled_15))
 
 ok("request_hash() is stable and changes with the request",
    request_hash(list(req("api00"))) == request_hash(list(req("api00"))) &&

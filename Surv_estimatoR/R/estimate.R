@@ -21,6 +21,8 @@ EST_OPS <- c(">=", ">", "<=", "<", "==", "in")
 EST_STATS <- c("mean", "proportion")
 EST_MAX_GROUPS <- 50L
 EST_OVERALL <- "Overall"
+EST_OP_WORDS <- c(">=" = "at least", ">" = "above", "<=" = "at most", "<" = "below",
+                  "==" = "equal to", "in" = "one of")
 # gate_estimates() reads a group of this name, in any case, as the overall row.
 EST_RESERVED <- c("overall", "all")
 # A standard error this small (for a mean, relative to it) is rounding noise.
@@ -145,6 +147,19 @@ est_outcome <- function(data, request) {
   if (is.logical(x)) return(as.numeric(x))
   if (est_is_number(x) && all(est_numbers(x) %in% c(0, 1, NA))) return(est_numbers(x))
   est_stop("A proportion needs an event that says which answers count as yes.")
+}
+
+# The event a proportion counts: the one asked, or for a yes or no column asked without
+# one, what est_outcome() counts (1, or TRUE). NULL for a mean.
+est_event <- function(data, request) {
+  if (!identical(as.character(unlist(request$stat)), "proportion")) return(NULL)
+  if (length(request$event)) return(request$event)
+  list(op = "==", value = if (is.logical(est_column(data, request$variable))) "TRUE" else 1)
+}
+
+est_share_label <- function(variable, event) {
+  paste("Share with", variable, EST_OP_WORDS[[as.character(unlist(event$op))]],
+        paste(as.character(unlist(event$value)), collapse = ", "))
 }
 
 # TRUE for a row in the domain. A row with no answer to a domain question is not.
@@ -306,7 +321,13 @@ estimate_request <- function(data, decl, request) {
   coded <- est_label_note(est_column(data, request$variable), asked$stat)
   id <- data_id(data)
   label <- as.character(unlist(request$label))
-  if (!length(label)) label <- as.character(unlist(request$variable))
+  if (!length(label)) {
+    label <- if (asked$stat == "proportion") {
+      est_share_label(as.character(unlist(request$variable)), est_event(data, request))
+    } else {
+      as.character(unlist(request$variable))
+    }
+  }
   purrr::list_rbind(unname(purrr::imap(asked$rows, function(rows, group) {
     g <- est_group(design, asked$y, rows, asked$stat)
     i <- est_interval(g, asked$stat)

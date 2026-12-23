@@ -37,7 +37,7 @@ library(tibble)
 
 # Called as pkg::fn() in R/. A missing one stops the app here, by name.
 APP_PACKAGES <- c("btw", "commons", "digest", "ellmer", "frontmatter", "ggplot2", "haven", "htmltools",
-                  "httr2", "jsonlite", "pdftools", "rlang", "S7", "shinychat", "survey", "tidyr", "yaml")
+                  "httr2", "jsonlite", "pdftools", "readr", "rlang", "S7", "shinychat", "survey", "tidyr", "yaml")
 
 local({
   missing = purrr::discard(APP_PACKAGES, requireNamespace, quietly = TRUE)

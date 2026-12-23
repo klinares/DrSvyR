@@ -330,12 +330,12 @@ shiny::testServer(app, {
   hedged <- c("Yes, most of them.", "Yes, a sample of schools in each district", "yes, about 80 percent",
               "Was everyone in each district taken?")
   before <- state$chat_log
-  for (reply in hedged) {
+  purrr::walk(hedged, function(reply) {
     state$chat_log <- NULL
     field_clear(state, APP_FIELDS, "all_taken", "test")
     say(state, reply, taken)
     ok(paste("chat: not a yes:", reply), refused(state, "all_taken", "yes"))
-  }
+  })
   state$chat_log <- before
   field_clear(state, APP_FIELDS, "all_taken", "test")
   session$flushReact()
@@ -468,6 +468,146 @@ shiny::testServer(app, {
      state$run$estimates$status == "review" && !grepl("+/-", page, fixed = TRUE))
   session$setInputs(`tool-show_review` = TRUE)
   ok("and shows them after", grepl("+/-", html(output, "tool-result"), fixed = TRUE))
+})
+
+# --- the event of a proportion: honoured or refused, in both entry orders ----------
+yes_no <- api$apiclus1
+# awards, not sch.wide: there the effective n is below the actual n, so the cap of kg_interval() does not
+# bind and svyciprop(method = "beta") is the same interval.
+yes_no$bin <- as.integer(yes_no$awards == "Yes")
+yes_no$flag <- yes_no$awards == "Yes"
+yes_no_design <- survey::svydesign(ids = ~dnum, weights = ~pw, fpc = ~fpc, data = yes_no)
+
+start_yes_no <- function(session, state) {
+  session$flushReact()
+  state$files <- c(state$files, list(yesno = yes_no))
+  propose(state, list(data = "yesno", report = "no technical report",
+                      description = "A sample of California schools."))
+}
+finish <- function(session, state) {
+  press(session)
+  propose(state, apiclus1_design)
+  press(session)
+  propose(state, list(figures_choice = "none exists"))
+  press(session)
+}
+orders <- list(
+  "event before variable" = function(variable, event) list(stat = "proportion", event = event, variable = variable),
+  "variable before event" = function(variable, event) list(variable = variable, stat = "proportion", event = event))
+cases <- list(list(variable = "bin", event = "== 0", value = 0), list(variable = "bin", event = "== 1", value = 1),
+              list(variable = "flag", event = "== FALSE", value = FALSE),
+              list(variable = "flag", event = "== TRUE", value = TRUE))
+
+purrr::iwalk(orders, function(order, order_name) {
+  purrr::walk(cases, function(case) {
+    shiny::testServer(app, {
+      start_yes_no(session, state)
+      propose(state, order(case$variable, case$event))
+      summary_rows <- approval_rows(APP_FIELDS, state, "request", est_summary)
+      finish(session, state)
+      what <- paste(case$variable, "equal to", sub("== ", "", case$event))
+      hit <- stats::as.formula(paste0("~I(as.numeric(", case$variable, " == ", case$value, "))"))
+      direct <- survey::svymean(hit, yes_no_design)
+      interval <- survey::svyciprop(hit, yes_no_design, method = "beta")
+      got <- state$run$estimates
+      name <- paste0(order_name, ", ", case$variable, " ", case$event, ": ")
+      ok(paste0(name, "estimate and SE equal survey::svymean()"), same_as(got, direct))
+      ok(paste0(name, "estimate and interval equal survey::svyciprop()"),
+         isTRUE(all.equal(got$estimate, as.numeric(interval)[1])) &&
+           isTRUE(all.equal(c(got$ci_low, got$ci_high), as.numeric(attr(interval, "ci")))))
+      ok(paste0(name, "Approve, the result row and the page name the event"),
+         identical(summary_rows$value[summary_rows$id %in% "event"], paste("waiting for your Approve:", case$event)) &&
+           identical(got$label, paste("Share with", what)) &&
+           grepl(paste("Share with", what), html(output, "tool-result"), fixed = TRUE))
+      request <- fld_request(state)
+      sentence <- estrep_request(new.env(), request, got, fld_data(state))
+      ok(paste0(name, "the report's sentence names it"),
+         identical(paste(sentence, collapse = ""), paste0("Share of cases with ", what, ".")))
+    })
+  })
+})
+
+shiny::testServer(app, {
+  start_yes_no(session, state)
+  propose(state, list(variable = "bin", stat = "proportion"))
+  press(session)
+  ok("a proportion of a 0/1 column is not approved without its event",
+     !holds(state, "request") && !approval_ready(APP_FIELDS, state, "request"))
+  ok("variable first: an event that does not fit a 0/1 column is refused in words",
+     length(set(state, "event", "== Yes")) > 0 && grepl("0 or 1", paste(set(state, "event", "== 2"), collapse = " ")))
+})
+
+purrr::walk(c("== Yes", "== 2"), function(event) {
+  shiny::testServer(app, {
+    start_yes_no(session, state)
+    propose(state, list(stat = "proportion", event = event, variable = "bin"))
+    press(session)
+    ok(paste("event first: Approve refuses the event", event, "for a 0/1 column"),
+       !holds(state, "request") && is.null(state$run))
+  })
+})
+
+shiny::testServer(app, {
+  start_yes_no(session, state)
+  propose(state, list(variable = "sch.wide", stat = "proportion", event = "== No"))
+  finish(session, state)
+  propose(state, list(variable = "bin"))
+  press(session)
+  ok("an event left over from another column gives no estimate, and R says why",
+     is.null(state$run$estimates) && grepl("A condition does not fit its column", state$run$problem, fixed = TRUE))
+})
+
+# A request with no event, as code outside the app may make one, still names what it counted.
+local({
+  request <- list(id = "r1", variable = "bin", stat = "proportion", event = NULL, domain = list(), by = character())
+  decl <- decl_new(sampling = "probability", weight = "pw", strata = character(), cluster = "dnum",
+                   nest = FALSE, fpc = "fpc", variance_method = "taylor_fpc", documented = list(),
+                   answers = list(all_taken = "yes"), evidence = list(all_taken = "user"))
+  row <- estimate_request(yes_no, decl, request)
+  ok("with no event and no label, the row and the report say 'equal to 1'",
+     identical(row$label, "Share with bin equal to 1") &&
+       identical(paste(estrep_request(new.env(), request, row, yes_no), collapse = ""),
+                 "Share of cases with bin equal to 1."))
+})
+
+# A failed comparison names the event too.
+shiny::testServer(app, {
+  start_yes_no(session, state)
+  propose(state, list(variable = "bin", stat = "proportion", event = "== 0"))
+  press(session)
+  propose(state, apiclus1_design)
+  press(session)
+  propose(state, list(figures_choice = "I have published figures",
+                      figure_1 = list(estimate = "99.0", unit = "percent", source = "a test", page = "1")))
+  press(session)
+  ok("a failed comparison shows no estimate and names the event",
+     attr(state$run$match, "status") == "failed" && is.null(state$run$estimates) &&
+       grepl("Share with bin equal to 0", html(output, "tool-result"), fixed = TRUE) &&
+       identical(attr(state$run$match, "figures")$request[[1]]$label, "Share with bin equal to 0"))
+})
+
+shiny::testServer(app, {
+  start_yes_no(session, state)
+  propose(state, list(stat = "proportion", event = "== 0", variable = "api00"))
+  set(state, "stat", "mean")
+  session$flushReact()
+  ok("event then mean: the event is removed, not kept unused",
+     identical(field_slot(state, "event")$status, "empty"))
+  ok("mean then event: refused", length(set(state, "event", "== 0")) > 0)
+})
+
+# A figure with a standard error and no estimate is refused, not dropped.
+shiny::testServer(app, {
+  session$flushReact()
+  approve_request(state, session)
+  approve_design(state, session)
+  propose(state, list(figures_choice = "I have published figures"))
+  do.call(session$setInputs, stats::setNames(as.list(c("", "23.542", "no")),
+                                             paste0("tool-figure_1_", c("estimate", "se", "withdrawn"))))
+  session$setInputs(`tool-set_figure_1` = 1)
+  press(session)
+  ok("a standard error with no estimate sets no figure and approves nothing",
+     identical(field_slot(state, "figure_1")$status, "empty") && !holds(state, "figures"))
 })
 
 nhanes <- Sys.getenv("EST_NHANES",

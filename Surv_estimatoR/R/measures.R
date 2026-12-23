@@ -76,7 +76,11 @@ calc_description <- function(state, stat) {
   })
   lines <- purrr::imap_chr(requests, function(r, id) {
     label <- as.character(unlist(r$label))
-    if (!length(label)) label <- as.character(unlist(r$variable))
+    if (!length(label)) {
+      event <- est_event(state$data, r)
+      label <- as.character(unlist(r$variable))
+      if (!is.null(event)) label <- est_share_label(label, event)
+    }
     paste0(id, ": ", calc_label(label[1], state$data, state$decl, r))
   })
   paste0(

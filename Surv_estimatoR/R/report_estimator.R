@@ -40,8 +40,6 @@ ESTREP_FLAT_SHARE <- paste(
   "the standard error is zero because this share does not vary under the declared design; the",
   "interval is based on the number of cases and is deliberately cautious.")
 ESTREP_PACKAGES <- c("survey", "haven", "ggplot2", "htmltools", "digest", "commons", "ellmer", "btw")
-ESTREP_OPS <- c(">=" = "at least", ">" = "above", "<=" = "at most", "<" = "below",
-                "==" = "equal to", "in" = "one of")
 ESTREP_TABLE_STYLE <- "border-collapse:collapse; font-size:14px; width:100%; margin-bottom:0.8rem;"
 ESTREP_TH_STYLE <- "text-align:left; border-bottom:1px solid #999; padding:4px 6px; vertical-align:bottom;"
 ESTREP_TD_STYLE <- "border-bottom:1px solid #ddd; padding:4px 6px; vertical-align:top;"
@@ -191,18 +189,16 @@ estrep_model <- function(scan, part, text, waiting) {
 }
 
 estrep_condition <- function(part) {
-  paste(as.character(unlist(part$var)), ESTREP_OPS[[as.character(unlist(part$op))]],
+  paste(as.character(unlist(part$var)), EST_OP_WORDS[[as.character(unlist(part$op))]],
         paste(as.character(unlist(part$value)), collapse = ", "))
 }
 
-estrep_request <- function(scan, request, row) {
+estrep_request <- function(scan, request, row, data) {
   variable <- row$variable[1]
   what <- if (row$stat[1] == "mean") {
     paste("Mean of", variable)
-  } else if (length(request$event)) {
-    paste("Share of cases with", estrep_condition(c(list(var = variable), request$event)))
   } else {
-    paste("Share of cases with", variable)
+    paste("Share of cases with", estrep_condition(c(list(var = variable), est_event(data, request))))
   }
   domain <- if (length(request$domain)) {
     paste(", among cases with",
@@ -310,6 +306,7 @@ estrep_results <- function(scan, ctx, estimates) {
     rows$se[flat] <- 0
     if (!percent) rows$moe[flat] <- 0
     printed <- estrep_printed(rows, ctx)
+    caution <- rules_caution_line(rows[printed, ])
     header <- c("Group", if (percent) "Estimate (%)" else "Estimate",
                 if (percent) "Margin of error (points)" else "Margin of error",
                 if (percent) "95% interval (%)" else "95% interval",
@@ -325,7 +322,8 @@ estrep_results <- function(scan, ctx, estimates) {
     }
     htmltools::tagList(
       htmltools::tags$h3(label),
-      estrep_p(estrep_request(scan, request, rows)),
+      estrep_p(estrep_request(scan, request, rows, ctx[["data"]])),
+      if (!is.null(caution)) estrep_p(style = "font-weight:700;", caution),
       estrep_table(header, estrep_estimate_rows(rows, printed, digits)),
       estrep_p(style = "font-size:13px;", if (percent) {
         paste("Percentages have one decimal. The margin of error of a percentage is the larger",

@@ -155,6 +155,11 @@ tl_watch <- function(state, seen) {
     }
     seen$cluster <- cluster
   }
+  # A mean has no event: one already given is removed aloud, never ignored.
+  if (identical(fld_now(state, "stat"), "mean") && !identical(field_slot(state, "event")$status, "empty")) {
+    tl_forget(state, "event", "a mean has no event",
+              "The event is removed: a mean has none. For the share it names, choose proportion.")
+  }
   if (fld_fpc_outdated(state)) {
     tl_forget(state, "fpc", "the number of stages changed",
               "The number of stages changed: name the population size columns again, one per stage, or none.")
@@ -282,12 +287,13 @@ mod_tool_server <- function(id, state, live_chat = function() NULL) {
 
 method_limits <- function() {
   tags$ul(
-    tags$li("Results are not reviewed: this version runs no faculty review and makes no report."),
+    tags$li("With a key, a faculty agent reviews the design and the results, and the report needs both",
+            "approvals. With no key, results are marked 'Not reviewed' and there is no report."),
     tags$li("Means and proportions only, with Taylor linearisation. Replicate weights are refused."),
     tags$li("A matching published estimate says nothing about the standard error. If the documents state no",
             "counts and no figure is published, no check here can find a cluster variable that was left out."),
     tags$li("Sampling error only: nothing here covers coverage, nonresponse or measurement error."),
-    tags$li("Failed comparisons are kept for this session and this file only."))
+    tags$li("Failed comparisons are kept for this session and count against every file used in it."))
 }
 
 method_page <- function() {
@@ -299,5 +305,6 @@ method_page <- function() {
              "producer built into the weight."),
       method_limits()),
     tested = tags$p("The app's fields, approvals and published-figure comparison are tested with no model",
-                    "call, on the public school samples of the R survey package. No live model has been tested."))
+                    "call, on the public school samples of the R survey package. The agents' steps are tested with",
+                    "scripted replies only: no live model has been tested."))
 }

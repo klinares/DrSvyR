@@ -179,7 +179,9 @@ role_library_tool <- function(ctx, record) {
         if (is.null(ctx$store)) {
           "The library is not available."
         } else {
-          found <- store_search(ctx$store, query, k = ROLE_PASSAGES, log_dir = ctx$log_dir)
+          found <- store_search(ctx$store, query, store_design_facts(ctx$decl), k = ROLE_PASSAGES,
+                                log_dir = ctx$log_dir, role = record,
+                                clean = function(x) role_clean_one(x, ctx, "model"))
           ctx[[record]] <- union(ctx[[record]], found$passage_id)
           seen <- found[c("passage_id", "title", "heading_path", "pages", "show_text")]
           ctx$passages <- dplyr::distinct(dplyr::bind_rows(ctx$passages, seen),
@@ -187,7 +189,8 @@ role_library_tool <- function(ctx, record) {
           if (!nrow(found)) {
             "No passage was found."
           } else {
-            paste(sprintf("passage id: %s\n%s | %s | pages %s%s\n%s", found$passage_id,
+            section <- if ("section_id" %in% names(found)) paste0("\nsection id: ", found$section_id) else ""
+            paste(sprintf("passage id: %s%s\n%s | %s | pages %s%s\n%s", found$passage_id, section,
                           found$title, found$heading_path, found$pages,
                           ifelse(found$show_text, "", paste0("\n", ROLE_BOOK_MARK)), found$text),
                   collapse = "\n\n")

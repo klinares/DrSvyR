@@ -22,13 +22,23 @@ still has S7 0.2.2, start R with the side library first, for example by setting
 `R_LIBS=C:/Users/keval/AppData/Local/R/win-library/4.6-s7fix` (or `.libPaths()` in the console).
 The tests add it themselves when the folder exists. `app.R` does not.
 
-The library of methods passages is read from `data/store` when that folder exists, else from
-`../SurvAI_Expert/data/store/mem/full` (or `EST_STORE_DIR`). Only the first travels with a
-published app.
+The library of methods passages is read from the first of: `EST_STORE_DIR`, `data/store`,
+`../store/export/full`, the old `../SurvAI_Expert/data/store/mem/full`. Only `data/store` travels
+with a published app, so copy `store/export/full` there before publishing. The run log names the
+folder and the store version.
+
+On the `store/` export a search returns whole sections, and the roles pass the declared design facts
+(weights, strata, clusters, replicates, fpc, sample type; mode is not recorded). The facts are logged
+but do not widen the search: `STORE_FACT_EXPANSION` in `R/store_read.R` is empty, because the
+store's evaluation showed no gain. `R/library_search.R`, `design_facts.R`, `support.R`,
+`search_log.R` and `www/design_facts.csv` are byte-identical copies from `store/`; change them there
+and copy. `tests/test_store.R` checks this.
 
 ## Using it
 
-1. Choose the data file and the report, say what to estimate, and press Approve.
+1. Choose the data file and the report, say what to estimate, and press Approve. A proportion
+   always needs its **event**, the answers that are counted (`== 1`, `== Yes`, `>= 240`), also for a
+   0/1 or TRUE/FALSE column; the result and the report name it.
 2. With a key, press **Propose the design**. The page names the step in progress. **Stop** acts
    between steps: the step in progress finishes first.
 3. Read the reviewer's verdict on bias and on variance. The proposal sits in the design fields
@@ -38,6 +48,10 @@ published app.
    Approve. R compares, estimates, and the reviewer judges the results.
 5. Read the margin of error first. The report can be downloaded only when the faculty reviewer
    has approved both the design and the results of what is on the page.
+
+Below 30 degrees of freedom (sampled clusters minus strata) R adds a caution, on the page, in the
+reviewer's table and in the report, that the margin of error is likely too small. No number is
+changed. The threshold (`FEW_CLUSTERS_DF` in `R/report_rules.R`) is provisional.
 
 With no key, fill the design in by hand. R's steps run at once, the result is marked
 **Not reviewed**, and there is no report.
@@ -79,9 +93,15 @@ All from inside `Surv_estimatoR/`. None calls a model.
 ```
 Rscript --no-init-file tests/smoke.R        # the contract, the fields, the whole app path
 Rscript --no-init-file tests/test_run.R     # one area; the same for the other test_*.R
+Rscript --no-init-file tests/run_cases.R    # every case, three times, reviewer on and off, scored by R
 Rscript --no-init-file tests/run_faults.R   # planted wrong designs, scored by R
 Rscript --no-init-file tests/coverage.R     # interval coverage, long; writes tests/coverage.csv
 ```
+
+`run_cases.R` prints two tables with separate totals: what R computed, and what the scripted
+replies set. It writes `results.csv` and `trace.jsonl` to `--out <folder>` (default: a temporary
+folder, removed when R ends) and exits 1 when a check of the first table fails. `--replies live`
+makes paid calls and also needs `EST_LIVE=yes`, `--out` and a key; it has never been run.
 
 The NHANES parts read a course file outside the repository (or `EST_NHANES`). Without it they
 print SKIPPED; they do not pass.

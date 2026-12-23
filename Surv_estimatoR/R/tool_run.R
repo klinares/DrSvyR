@@ -661,9 +661,11 @@ panel_estimates <- function(estimates, show_review, reviewed) {
   rows <- purrr::map(seq_len(nrow(estimates)), function(i) {
     panel_row(estimates[i, ], show_review, label)
   })
+  caution <- rules_caution_line(estimates)
   tagList(
     tags$p(class = "estimator-label", label),
     tags$p(class = "small text-muted", "The margin of error comes first: 95 percent, from sampling only."),
+    if (!is.null(caution)) tags$p(class = "text-warning fw-bold", caution),
     panel_table(c("Group", "Margin of error", "Estimate", "Interval", "Standard error", "Cases",
                   "Missing", "Degrees of freedom", "Status", "Note"), rows))
 }
@@ -692,9 +694,9 @@ panel_result <- function(run, stale, show_review) {
     if (!is.null(stale)) tags$p(class = "text-warning", stale),
     if (!is.null(run$sentence)) tags$p(class = "estimator-notice", run$sentence),
     if (!is.null(run$problem)) tags$p(class = "text-warning", run$problem),
+    if (!is.null(run$estimates) || NROW(run$match)) tags$p(tags$strong(run$label), tags$br(),
+                                                           paste0("About: ", run$population, ".")),
     panel_figures(run$match),
-    if (!is.null(run$estimates)) tags$p(tags$strong(run$label), tags$br(),
-                                        paste0("About: ", run$population, ".")),
     if (!is.null(run$estimates)) panel_estimates(run$estimates, show_review, isTRUE(run$reviewed)))
   app_card("Result", "", body, if (is.null(stale)) "open" else "stale")
 }

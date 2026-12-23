@@ -434,4 +434,15 @@ ok("an issue is printed with how it was settled",
      grepl("the design was changed and a later review approved it", text) &&
      !grepl("NOT REVIEWED", text))
 
+# --- few clusters -------------------------------------------------------------------
+
+ok("the 15-district report cautions above the table and in the notes",
+   any(clus$estimates$df < 30) &&
+     grepl("Caution, the margin of error is likely too small: only [0-9]+ degrees of freedom",
+           seen(write_report(clus, "few_clusters.html"))) &&
+     grepl("caution, the margin of error is likely too small: only [0-9]+ degrees of freedom",
+           seen(write_report(clus, "few_clusters.html"))))
+ok("the stratified report carries no such caution",
+   !grepl("likely too small: only", seen(write_report(ctx, "no_caution.html")), fixed = TRUE))
+
 cat("All checks passed.\n")

@@ -2,6 +2,11 @@
 # store (R/memory.R and R/retrieve.R, copied from SurvAI_Expert byte for byte): no embedding, no
 # re-ranking, no key, no database, no network. Every search can be logged as one JSON line that holds
 # ids and scores and never passage text.
+# TWO FORMATS. The export that store/ builds (export/full: sections, themes, doc_type) is searched by the
+# store's own library_search(), copied byte for byte from ../store/R with design_facts.R, support.R and
+# search_log.R, and its map www/design_facts.csv: Connect uploads this folder only, so nothing is
+# sourced from ../store. The old export is searched as before. A published app needs the export in
+# data/store.
 # A later export may add files, tables' columns and tags; only what memory.R reads is required.
 # THE LIMITS. The logged question has data values removed only as far as gate_text() can without the
 # data (runs of 7 or more digits). A store is read once per R process: a rebuilt export is picked up
@@ -10,7 +15,18 @@
 STORE_CACHE <- new.env(parent = emptyenv())
 STORE_LOG_FILE <- "retrieval.jsonl"
 STORE_EXPORT_IN_APP <- "data/store"
+STORE_EXPORT_BUILT <- "../store/export/full"
 STORE_EXPORT_BESIDE <- "../SurvAI_Expert/data/store/mem/full"
+STORE_DESIGN_MAP <- "www/design_facts.csv"
+STORE_SECTION_FILES <- c("sections.rds", "passage_section.rds", "themes.rds")
+
+# Whether the design facts widen the search: character() searches with the question alone;
+# c("tags", "phrases") adds the facts' theme tags and search phrases (on the old export, which has no
+# themes, only "phrases" does anything). Off, because on the 29 written test questions with a fact
+# neither helped beyond chance (hit@6: question alone 0.21, tags 0.24, phrases 0.24, both 0.17; 1
+# better and 4 worse with both, p = 0.375). The labels of those questions are unchecked. The facts are
+# passed and logged either way.
+STORE_FACT_EXPANSION <- character()
 
 # Sources a user is not shown the text of: the textbook and the two books.
 STORE_BOOK_PREFIXES <- c("practools/practical_tools_textbook", "sampling/", "tidysurvey/")
@@ -43,12 +59,51 @@ STORE_FACT_PHRASES <- list(
 store_dir <- function() {
   env <- Sys.getenv("EST_STORE_DIR")
   if (nzchar(env)) return(env)
-  if (dir.exists(STORE_EXPORT_IN_APP)) STORE_EXPORT_IN_APP else STORE_EXPORT_BESIDE
+  if (dir.exists(STORE_EXPORT_IN_APP)) return(STORE_EXPORT_IN_APP)
+  if (file.exists(file.path(STORE_EXPORT_BUILT, "meta.rds"))) STORE_EXPORT_BUILT else STORE_EXPORT_BESIDE
+}
+
+# TRUE for an export with sections, themes and doc_type, which library_search() needs.
+store_has_sections <- function(store) {
+  "doc_type" %in% names(store$t$docs) && all(file.exists(file.path(store$dir, STORE_SECTION_FILES)))
+}
+
+# Which folder was read, in words for the run log: never a full path, which can name a person.
+store_label <- function(store) {
+  at <- function(path) normalizePath(path, winslash = "/", mustWork = FALSE)
+  env <- Sys.getenv("EST_STORE_DIR")
+  known <- c(STORE_EXPORT_IN_APP, STORE_EXPORT_BUILT, STORE_EXPORT_BESIDE)
+  hit <- known[at(known) == at(store$dir)]
+  where <- if (nzchar(env) && at(env) == at(store$dir)) {
+    "the folder named in EST_STORE_DIR"
+  } else if (length(hit)) {
+    hit[1]
+  } else {
+    paste("a folder called", basename(store$dir))
+  }
+  paste0(where, if (store_has_sections(store)) " (with sections)" else " (old format, no sections)")
+}
+
+# What a design declaration says about the survey, as the store's fixed list of facts. NULL, or a
+# part the declaration leaves empty, is "unknown": only what is declared is claimed. The estimator
+# records no mode of interview.
+store_design_facts <- function(decl) {
+  if (is.null(decl)) return(list())
+  yes <- function(x) if (length(x)) "yes" else "unknown"
+  none <- identical(decl$answers$no_design_documented, "yes")
+  part <- function(x) if (length(x)) "yes" else if (none) "no" else "unknown"
+  list(weights = yes(decl$weight),
+       strata = part(decl$strata),
+       cluster = part(decl$cluster),
+       replicates = if (isTRUE(decl$replicate_weights)) "yes" else "unknown",
+       fpc = yes(decl$fpc),
+       mode = "unknown",
+       sample_type = if (decl$sampling %in% c("probability", "nonprobability")) decl$sampling else "unknown")
 }
 
 store_open <- function(dir = store_dir()) {
   key <- normalizePath(dir, winslash = "/", mustWork = FALSE)
-  if (is.null(STORE_CACHE[[key]])) assign(key, memory_store(dir), envir = STORE_CACHE)
+  if (is.null(STORE_CACHE[[key]])) assign(key, memory_store(key), envir = STORE_CACHE)
   STORE_CACHE[[key]]
 }
 
@@ -117,12 +172,48 @@ store_log <- function(log_dir, entry) {
   writeLines(enc2utf8(as.character(line)), con, useBytes = TRUE)
 }
 
-store_search <- function(store, question, design_facts = list(), k = 6L, log_dir = NULL) {
+# One row per section of the store's own search. passage_id is the best passage found in it, which is
+# what the roles cite; text is the whole section. Of a book only the reference is for a user.
+store_search_sections <- function(store, question, facts, k, log_dir, use, clean, role) {
+  found <- library_search(store, question, facts = facts, k = k, unit = "section", use = use,
+                          log_dir = log_dir, clean = clean, role = role, tool = "Surv_estimatoR",
+                          session = tools::file_path_sans_ext(STORE_LOG_FILE),
+                          design_map = if (length(facts)) read_design_facts(STORE_DESIGN_MAP))
+  rows <- seq_len(nrow(found))
+  # A passage anywhere in the section that stands for a duplicate in a book hides the section too.
+  members <- readRDS(file.path(store$dir, "passage_section.rds"))
+  book <- purrr::map_lgl(found$section_id, function(id) {
+    any(store_is_book(store, members$passage_id[members$section_id == id]))
+  })
+  tibble::tibble(
+    passage_id = purrr::map_chr(found$passage_ids, function(ids) as.character(ids[1])),
+    title = as.character(found$title),
+    heading_path = as.character(found$heading),
+    pages = as.character(found$pages),
+    score = as.numeric(found$score),
+    support = as.numeric(found$support),
+    show_text = found$show_text & !book,
+    text = as.character(found$text),
+    section_id = as.character(found$section_id),
+    passage_ids = found$passage_ids,
+    reference = purrr::map_chr(rows, function(i) citation(found[i, ])))
+}
+
+# On the store's export the rows are sections and three columns follow: section_id, passage_ids and
+# reference. use and role: see STORE_FACT_EXPANSION and the log. clean is applied to the logged question.
+store_search <- function(store, question, design_facts = list(), k = 6L, log_dir = NULL,
+                         use = STORE_FACT_EXPANSION,
+                         clean = function(x) gate_text(x, origin = "model"), role = "") {
   if (!is.character(question) || length(question) != 1 || is.na(question) ||
       !nzchar(trimws(question))) {
     stop("store_search() needs one question in words.", call. = FALSE)
   }
   phrases <- store_fact_phrases(design_facts)
+  if (store_has_sections(store)) {
+    return(store_search_sections(store, question, purrr::compact(as.list(design_facts)), k, log_dir,
+                                 use, clean, role))
+  }
+  if (!"phrases" %in% use) phrases <- character()
   found <- search_library(store, phrases, k = c(passages = k, formulas = 0L, code = 0L),
                           question = question, tags = list(), profile = NULL, key = "",
                           mode = "keyword", rerank = FALSE)$passages
@@ -141,7 +232,7 @@ store_search <- function(store, question, design_facts = list(), k = 6L, log_dir
     store_log(log_dir, list(
       at = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
       store_version = store_version(store),
-      question = gate_text(question, origin = "model"),
+      question = clean(question),
       facts = stats::setNames(facts, as.character(names(facts))),
       ids = I(result$passage_id),
       scores = I(result$score),

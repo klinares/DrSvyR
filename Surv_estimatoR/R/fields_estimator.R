@@ -35,8 +35,9 @@ APP_TAB <- "Estimates"
 START_WHAT <- paste(
   "Means and proportions from your survey file, with a margin of error that respects its sample design.",
   "You say what to estimate, how the sample was drawn and which figures were published.",
-  "R checks every answer and computes every number. In this version the results are not reviewed",
-  "and there is no report.")
+  "R checks every answer and computes every number. With a key, a faculty agent reviews the design",
+  "and the results; a report needs both approved. With no key, results are marked 'Not reviewed',",
+  "without a report.")
 START_STEPS_TEXT <- c(
   "Paste a key above, or choose Fill in by hand on the Estimates tab.",
   "Give the file, the question and the design, and press Approve under each of R's summaries.",
@@ -428,10 +429,20 @@ fld_check_stat <- function(value, state) {
   }
 }
 
-fld_applies_event <- function(state) {
-  if (identical(fld_now(state, "stat"), "mean")) return(FALSE)
-  variable <- fld_now(state, "variable")
-  is.null(variable) || !fld_is_binary(fld_data(state)[[variable]])
+# Every proportion names what it counts, a 0/1 or TRUE/FALSE column included: a silent
+# default could report the complement of what was asked.
+fld_applies_event <- function(state) !identical(fld_now(state, "stat"), "mean")
+
+# A condition that fits, and on a 0/1 column does not name a number it cannot hold.
+fld_event_problem <- function(column, op, value) {
+  problem <- fld_condition_problem(column, op, value)
+  if (length(problem)) return(problem)
+  if (!is.logical(column) && fld_is_binary(column) && op %in% c("==", "in") && is.numeric(value) &&
+      !all(value %in% c(0, 1))) {
+    "This column holds only 0 and 1: after == or in, write 0 or 1."
+  } else {
+    character(0)
+  }
 }
 
 fld_check_event <- function(value, state) {
@@ -439,9 +450,9 @@ fld_check_event <- function(value, state) {
   column <- if (!is.null(variable)) fld_data(state)[[variable]]
   event <- fld_parse_event(value, column)
   if (is.null(event)) {
-    return("Write the event as an operator and a value, such as >= 500, == Yes or in A, B.")
+    return("Write the event as an operator and a value, such as == 1, >= 500, == Yes or in A, B.")
   }
-  if (!is.null(column)) fld_condition_problem(column, event$op, event$value)
+  if (!is.null(column)) fld_event_problem(column, event$op, event$value)
 }
 
 fld_check_by <- function(value, state) {
@@ -457,13 +468,18 @@ fld_check_domain <- function(value, state) {
   fld_conditions_problem(value, fld_data(state))
 }
 
-fld_stat_word <- function(stat) if (identical(stat, "mean")) "Mean" else "Proportion"
-
 # Who the estimate is about, in words, from the conditions.
 fld_population <- function(state, get = field_value) {
   conditions <- as.character(unlist(get(state, "domain")))
   if (!length(conditions)) return("everyone in the file")
   paste("only cases with", paste(conditions, collapse = " and "))
+}
+
+# What is estimated, in words; a proportion names the event it counts.
+fld_what <- function(variable, stat, event) {
+  if (stat == "mean") paste("Mean of", variable)
+  else if (is.null(event)) paste("Share with", variable, "(event not given)")
+  else est_share_label(variable, event)
 }
 
 # The one request of this version, from the fields; NULL until it can be made.
@@ -472,12 +488,11 @@ fld_request <- function(state, get = field_value) {
   variable <- get(state, "variable")
   stat <- get(state, "stat")
   if (is.null(data) || is.null(variable) || is.null(stat)) return(NULL)
-  text <- if (stat == "proportion" && !fld_is_binary(data[[variable]])) get(state, "event")
+  text <- if (stat == "proportion") get(state, "event")
   event <- if (!is.null(text)) fld_parse_event(text, data[[variable]])
   domain <- unname(purrr::map(as.character(unlist(get(state, "domain"))), fld_parse_condition, data = data))
   by <- fld_columns(get(state, "by"))
-  label <- paste(c(fld_stat_word(stat), "of", variable,
-                   if (!is.null(event)) paste(unlist(text), collapse = " "),
+  label <- paste(c(fld_what(variable, stat, event),
                    if (length(domain)) paste0("(", paste(unlist(get(state, "domain")), collapse = "; "), ")"),
                    if (length(by)) paste("by", paste(by, collapse = ", "))), collapse = " ")
   list(id = "r1", variable = variable, stat = stat, event = event, domain = domain, by = by, label = label)
@@ -491,9 +506,9 @@ fld_request_problems <- function(state) {
   data <- fld_data(state)
   column <- data[[request$variable]]
   c(if (request$stat == "mean") fld_mean_problem(data, request$variable),
-    if (request$stat == "proportion" && !fld_is_binary(column)) {
+    if (request$stat == "proportion") {
       if (is.null(request$event)) "The event does not say which answers count as yes."
-      else fld_condition_problem(column, request$event$op, request$event$value)
+      else fld_event_problem(column, request$event$op, request$event$value)
     },
     if (length(field_value(state, "domain"))) fld_conditions_problem(field_value(state, "domain"), data),
     fld_by_problem(state, data, request$by))
@@ -657,7 +672,7 @@ fld_figure_row <- function(value, id, base, data) {
       unname(purrr::map(fld_group_conditions(group), fld_parse_condition, data = data))
     }
   }
-  request$label <- paste(fld_stat_word(request$stat), "of", request$variable)
+  request$label <- fld_what(request$variable, request$stat, request$event)
   tibble::tibble(
     figure_id = id, request = list(request), published_estimate = text("estimate"),
     published_se = text("se"), unit = text("unit"), source = text("source"), page = text("page"),
@@ -766,7 +781,8 @@ APP_FIELDS <- list(
             "choice", fld_check_stat, choices = function(state) FLD_STATS, required = TRUE,
             example = fld_fixed("proportion")),
   fld_gated("event", "request", "request", "Event",
-            "Which answers count as yes? Write an operator and a value.",
+            paste("Which answers count as yes? Write an operator and a value, such as == 1 or == 0 for",
+                  "a column of 0 and 1."),
             "text", fld_check_event, required = TRUE, verbatim = FALSE, applies = fld_applies_event,
             example = fld_fixed(">= 500")),
   fld_gated("by", "request", "request", "Group column",
@@ -871,6 +887,7 @@ est_approved <- function(stage, state) {
   switch(stage,
     request = "Approved. Next is the sample design.",
     design = "Approved. Next are the published figures.",
-    figures = "Approved. R's result is on the Estimates tab. It is not reviewed.",
+    figures = paste("Approved. See the Estimates tab: a result there says whether it was reviewed.",
+                    "With no key there is no review and no report."),
     "Approved.")
 }

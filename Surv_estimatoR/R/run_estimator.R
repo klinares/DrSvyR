@@ -692,6 +692,7 @@ run_set_data <- function(ctx, data, dictionary = ctx$dictionary, chunks = ctx$ch
   ctx$data_id <- data_id(data)
   ctx$dictionary <- dictionary
   ctx$chunks <- chunks
+  run_note_store(ctx)
   run_set_status(ctx)
   invisible(ctx)
 }
@@ -720,6 +721,20 @@ run_methods <- function(ctx) {
   ctx$set_decl <- function(decl) run_set_decl(ctx, decl)
   ctx$stop <- function() run_stop(ctx)
   ctx$resume <- function() run_resume(ctx)
+  invisible(ctx)
+}
+
+# Which library the run reads, in its log. Written as it is, not through gate_text(): it holds a fixed
+# folder name and the store's version, and no value of the data.
+run_note_store <- function(ctx) {
+  value <- if (is.null(ctx$store)) {
+    "no library was opened"
+  } else {
+    paste0(store_label(ctx$store), ", version ", ctx$store_version)
+  }
+  ctx$log <- c(ctx$log, list(list(
+    time = format(Sys.time(), "%H:%M:%S"), label = "Knowledge library", value = value, by = "R",
+    gated = TRUE, event = "library", after_results = !is.null(ctx$estimates))))
   invisible(ctx)
 }
 
@@ -753,6 +768,7 @@ est_context <- function(data, dictionary, chunks, store, requests, figures = NUL
     ctx$set_figures(figures, choice)
     ctx$log <- list()
   }
+  run_note_store(ctx)
   run_set_status(ctx)
   ctx
 }
