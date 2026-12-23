@@ -22,7 +22,7 @@ CONTRACT_RULES <- c(
   "6" = "every field has ask, check and gated, and a gated field is not applied without Approve, pressed on the strip (a gated own_box field that another field of its stage needs is confirmed by the analyst's own material, not by Approve, and is not driven)",
   "7" = "a chat set whose value fails its check, or is not the analyst's own words on a verbatim field, is not applied",
   "8" = "Methodology is the last page and is method_ui()",
-  "9" = "the chat is mod_chat_ui() from the shared file, with one append behind md_text(), and no tool file draws or appends to a chat",
+  "9" = "the chat is mod_chat_ui() from the shared file, with one append behind md_text(), and no tool file draws or appends to a chat, except the one named in APP_OWN_CHAT",
   "10" = "a message the tool's own turn takes is not sent to the interviewer, and one it leaves is, once; with no own turn the interviewer answers",
   "11" = "what a tool's R says through chat_tell(), and its suggestions, reach the chat escaped, through the one append",
   "12" = "text sent by pressing a suggestion, or by chat_send(), is not the analyst's own words, trimmed or not: the verbatim check does not count it",
@@ -266,7 +266,10 @@ CHAT_DRAWS <- c("chat_ui", "chat_mod_ui", "chat_mod_server", "chat_app", "chat_a
                 "chat_clear", "chat_restore", "chat_set_greeting", "markdown_stream", "output_markdown_stream",
                 "update_chat_user_input")
 
+# The one exception to rule 9: a tool with a chat of its own on a sub-tab names the one R/ file that draws it,
+#   APP_OWN_CHAT <- "tool_<name>.R". Where that chat shows, www/drsvyr.css hides the side chat.
 rule_9 <- function(t) {
+  own = t$env$APP_OWN_CHAT
   ui = purrr::detect(as.list(t$app), function(e) call_name(e) %in% c("<-", "=") && identical(as.character(e[[2]]), "ui"))
   shell = if (!is.null(ui)) find_calls(ui[[3]], "app_shell")
   chat = if (length(shell)) call_arg(shell[[1]], "chat", 99)
@@ -282,12 +285,14 @@ rule_9 <- function(t) {
       a = call_arg(cl, "content", 1)
       is.symbol(a) || call_name(a) %in% c("chat_markdown", "md_text")
     }))) "R/chat.R sends chat_show() something that is not from chat_markdown() or md_text().",
+    if (!is.null(own) && !isTRUE(own %in% setdiff(basename(tool_files(t$dir)), "app.R")))
+      "APP_OWN_CHAT does not name one of the tool's own files in R/.",
     unlist(purrr::map(tool_files(t$dir), function(f) {
       exprs = as.list(parse(f, keep.source = FALSE))
       defs = purrr::keep(exprs, function(e)
         call_name(e) %in% c("<-", "=") && is.symbol(e[[2]]) && as.character(e[[2]]) %in% c("mod_chat_ui", "mod_chat_server", "chat_show", "md_text"))
       used = unique(purrr::map_chr(purrr::keep(all_calls(exprs), function(cl) call_name(cl) %in% CHAT_DRAWS), call_name))
-      c(if (length(used)) paste0(basename(f), " calls shinychat's ", paste(used, collapse = ", ")),
+      c(if (length(used) && !identical(basename(f), own)) paste0(basename(f), " calls shinychat's ", paste(used, collapse = ", ")),
         if (length(defs)) paste0(basename(f), " defines its own ", paste(purrr::map_chr(defs, function(e) as.character(e[[2]])), collapse = ", ")))
     })))
 }
