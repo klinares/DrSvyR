@@ -2,7 +2,7 @@
 # embedder and a stubbed re-ranking, advice, the report reader, agent mode, the model route and the
 # raw-HTML rules. No model and no network: every call is stubbed or answered by a mocked request.
 # Run from inside SurvAI/:  Rscript --no-init-file tests/test_expert.R
-# The page's own checks are tests/test_expert_page.R's (not yet written: the page comes next).
+# The page's own checks are tests/test_expert_page.R's.
 
 Sys.unsetenv(c("SURVAI_PROFILE", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "SURVAI_EMBED_API_KEY", "SURVAI_WORK_API_KEY"))
 source("tests/load.R")

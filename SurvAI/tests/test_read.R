@@ -161,7 +161,7 @@ long <- doc_read(txt_path, name = "my report.txt")
 ok("a long text is cut into chunks of bounded size with nothing lost",
    nrow(long) > 3 && max(nchar(long$text)) <= DOC_CHUNK_CHARS &&
      length(words(long$text)) == 200 * 6 + 800 && long$chunk_id[1] == "my_report.txt#c001")
-ok_error("an unsupported file type is refused", doc_read(file.path(tempdir(), "x.docx")), "not supported")
+ok_error("an unsupported file type is refused", doc_read(file.path(tempdir(), "x.rtf")), "not supported")
 empty <- file.path(tempdir(), "empty.md")
 invisible(file.create(empty))
 ok_error("an empty document is refused", doc_read(empty), "No text")

@@ -1,14 +1,16 @@
-# doc_read.R: reading an uploaded report. A technical report (.md, .txt, .pdf) as chunks with their
-# heading and page, and a small keyword search over them, for EstimatoR; a PDF or Word file as whole
-# pages, for ExpeRt. No model and no network.
+# doc_read.R: reading an uploaded report. A technical report (.md, .txt, .pdf, .docx) as chunks with their
+# heading and page, and a small keyword search over them, for EstimatoR (which also takes a Word file);
+# a PDF or Word file as whole pages, for ExpeRt. No model and no network.
 # THE LIMITS. A PDF has no marked headings: a short line standing alone is taken as one, so `heading`
 # from a PDF is a guess (every line is also in `text`, so nothing is lost by a wrong guess). Tables are
-# run together into lines of text. A word hyphenated across two lines stays split. A scanned PDF has
-# no text and is refused. Numbers are not searched.
+# run together into lines of text (a Word file's are read cell by cell, and its headings are guessed the
+# same way). A word hyphenated across two lines stays split. A scanned PDF has no text and is refused.
+# Numbers are not searched.
 
 DOC_CHUNK_CHARS <- 1500L
 DOC_HEADING_CHARS <- 80L
-DOC_TYPES <- c("md", "txt", "pdf")
+DOC_TYPES <- c("md", "txt", "pdf", "docx")
+REPORT_UPLOAD_TYPES <- c("pdf", "docx")   # what both upload boxes take for a technical report
 
 doc_squash <- function(x) trimws(gsub("[[:space:]]+", " ", x))
 
@@ -55,11 +57,36 @@ doc_pdf_pages <- function(path) {
   pages <- doc_pdf_text(path)
   if (is.null(pages)) stop("The PDF could not be read.", call. = FALSE)
   purrr::imap(pages, function(page, number) {
-    lines <- strsplit(page, "\r?\n")[[1]]
-    headings <- doc_squash(lines[doc_pdf_headings(lines)])
-    doc_blocks(lines, markdown = FALSE) |>
-      dplyr::mutate(is_heading = text %in% headings, page = as.integer(number))
+    doc_plain_blocks(strsplit(page, "\r?\n")[[1]]) |> dplyr::mutate(page = as.integer(number))
   }) |> purrr::list_rbind()
+}
+
+# Blocks of lines that mark no headings, with a short line standing alone taken as one.
+doc_plain_blocks <- function(lines) {
+  headings <- doc_squash(lines[doc_pdf_headings(lines)])
+  doc_blocks(lines, markdown = FALSE) |> dplyr::mutate(is_heading = text %in% headings)
+}
+
+# The text of a Word file, one string per paragraph that has any, or NULL when it cannot be opened.
+doc_word_paragraphs <- function(path) {
+  dir <- tempfile()
+  on.exit(unlink(dir, recursive = TRUE))
+  xml <- tryCatch(suppressWarnings(utils::unzip(path, files = "word/document.xml", exdir = dir)),
+                  error = function(e) character())
+  if (!length(xml) || !file.exists(xml)) return(NULL)
+  x <- xml2::read_xml(xml)
+  ns <- xml2::xml_ns(x)
+  paras <- purrr::map_chr(xml2::xml_find_all(x, ".//w:p", ns), function(p) {
+    paste(xml2::xml_text(xml2::xml_find_all(p, ".//w:t", ns)), collapse = "")
+  })
+  paras[nzchar(doc_squash(paras))]
+}
+
+# A Word file has no pages: each paragraph is a block.
+doc_word_blocks <- function(path) {
+  paras <- doc_word_paragraphs(path)
+  if (is.null(paras)) stop("The Word file could not be opened.", call. = FALSE)
+  doc_plain_blocks(as.vector(rbind(paras, rep("", length(paras))))) |> dplyr::mutate(page = NA_integer_)
 }
 
 # A block too long for one chunk, cut at sentence ends, and a sentence too long cut between words.
@@ -84,10 +111,10 @@ doc_fill <- function(sizes, max_chars = DOC_CHUNK_CHARS) {
 doc_read <- function(path, name = basename(path)) {
   type <- tolower(tools::file_ext(path))
   if (!type %in% DOC_TYPES) {
-    stop("The document type is not supported: use .md, .txt or .pdf.", call. = FALSE)
+    stop("The document type is not supported: use .md, .txt, .pdf or .docx.", call. = FALSE)
   }
   if (!file.exists(path)) stop("The document was not found.", call. = FALSE)
-  blocks <- if (type == "pdf") doc_pdf_pages(path) else doc_text_pages(path, type == "md")
+  blocks <- switch(type, pdf = doc_pdf_pages(path), docx = doc_word_blocks(path), doc_text_pages(path, type == "md"))
   if (!nrow(blocks) || !any(nzchar(blocks$text))) {
     stop("No text could be read from the document. A PDF may be a scan.", call. = FALSE)
   }
@@ -145,14 +172,8 @@ report_text <- function(path, name) {
     return(list(pages = p, paged = TRUE, note = NULL))
   }
   if (ext == "docx") {
-    dir = tempfile()
-    xml = tryCatch(utils::unzip(path, files = "word/document.xml", exdir = dir), error = function(e) character())
-    if (!length(xml) || !file.exists(xml)) return(list(pages = character(), paged = FALSE, note = "This Word file could not be opened."))
-    x = xml2::read_xml(xml)
-    ns = xml2::xml_ns(x)
-    paras = map_chr(xml2::xml_find_all(x, ".//w:p", ns), function(p) paste(xml2::xml_text(xml2::xml_find_all(p, ".//w:t", ns)), collapse = ""))
-    unlink(dir, recursive = TRUE)
-    paras = paras[nzchar(str_squish(paras))]
+    paras = doc_word_paragraphs(path)
+    if (is.null(paras)) return(list(pages = character(), paged = FALSE, note = "This Word file could not be opened."))
     if (!length(paras)) return(list(pages = character(), paged = FALSE, note = "This Word file has no text."))
     grp = cumsum(c(0, utils::head(cumsum(nchar(paras)), -1)) %/% WORD_PAGE_CHARS)
     return(list(pages = map_chr(split(paras, grp), paste, collapse = "\n"), paged = FALSE, note = NULL))

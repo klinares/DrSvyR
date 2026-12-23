@@ -1,15 +1,21 @@
-# tool_estimator.R: the Estimates tab (its boxes and cards), the two upload
-# observers, the hand controls of the map fields, and the Methodology page. What
-# is run after the approvals is tool_run.R's. Match attempts are kept in
+# tool_estimator.R: the EstimatoR sub-tab (its boxes and cards), the two upload
+# observers, the hand controls of the map fields, and EstimatoR's limits for the
+# Methodology page. What is run after the approvals is tool_run.R's. Match attempts are kept in
 # state$attempts, which is not a field, so Start over does not clear them.
 # Function definitions and constants only.
 
 TL_OPERATORS <- c("", ">=", ">", "<=", "<", "==", "in")
 TL_CONDITION_NAMES <- c("condition_one", "condition_two", "condition_three")
 
+# What the data box takes, and what each box says to any other file. survey_read() reads more (tests and
+# console); the box does not offer it. The report box takes REPORT_UPLOAD_TYPES (R/doc_read.R).
+TL_DATA_TYPES <- c("sav", "dta")
+TL_WRONG_DATA <- "Upload the data as an SPSS (.sav) or Stata (.dta) file."
+TL_WRONG_REPORT <- "Upload the technical report as a PDF or Word (.docx) file."
+
 mod_tool_ui <- function(id) {
   ns <- NS(id)
-  tool_tab(APP_TOOL,
+  tagList(
     div(class = "ws-strip",
         tags$span("Fill the fields by chat or by hand, then press Approve under R's summary in the chat.")),
     uiOutput(ns("cards")),
@@ -196,13 +202,13 @@ tl_cards <- function(state, ns, fns) {
   waits <- "Waits for the data file."
   tagList(
     app_card(APP_CARDS[["data"]], "Which file to work with. It stays in this session and is removed with it.",
-             tagList(fileInput(ns("upload_data"), "Upload a survey file (sas7bdat, xpt, sav, dta or csv)",
-                               accept = paste0(".", SURVEY_EXTENSIONS), width = "100%"),
+             tagList(fileInput(ns("upload_data"), "Upload a survey file (SPSS .sav or Stata .dta)",
+                               accept = paste0(".", TL_DATA_TYPES), width = "100%"),
                      one("data")),
              card_state("data", APP_FIELDS, state)),
     app_card(APP_CARDS[["report"]], "What the producer says about the sample.",
-             tagList(fileInput(ns("upload_report"), "Upload the report (md, txt or pdf)",
-                               accept = paste0(".", DOC_TYPES), width = "100%"),
+             tagList(fileInput(ns("upload_report"), "Upload the report (PDF or Word)",
+                               accept = paste0(".", REPORT_UPLOAD_TYPES), width = "100%"),
                      one("report")),
              card_state("report", APP_FIELDS, state)),
     hand_route(fns, state, has_key = isTRUE(state$key_ok), cards = tagList(
@@ -231,9 +237,11 @@ mod_tool_server <- function(id, state, live_chat = function() NULL) {
     session$onSessionEnded(function() unlink(uploaded$paths))
 
     # Reads an upload from the session's temporary folder, keeps what was read
-    # under the file's name and chooses it in its box.
-    take <- function(upload, read, slot, field, refused) {
+    # under the file's name and chooses it in its box. A file of another type is
+    # refused unread: the accept attribute alone does not stop one.
+    take <- function(upload, types, wrong, read, slot, field, refused) {
       uploaded$paths <- c(uploaded$paths, upload$datapath)
+      if (!tolower(tools::file_ext(upload$name)) %in% types) return(showNotification(wrong, type = "warning"))
       value <- gate_try(read(upload$datapath), "read the file")
       if (inherits(value, "est_refusal")) return(showNotification(refused, type = "warning"))
       kept <- state[[slot]]
@@ -246,12 +254,12 @@ mod_tool_server <- function(id, state, live_chat = function() NULL) {
       tl_propose(state, field, name)
     }
     observeEvent(input$upload_data, {
-      take(input$upload_data, survey_read, "files", "data",
+      take(input$upload_data, TL_DATA_TYPES, TL_WRONG_DATA, survey_read, "files", "data",
            "That file could not be read as a survey file.")
     })
     observeEvent(input$upload_report, {
       name <- input$upload_report$name
-      take(input$upload_report, function(path) doc_read(path, name = name), "reports", "report",
+      take(input$upload_report, REPORT_UPLOAD_TYPES, TL_WRONG_REPORT, function(path) doc_read(path, name = name), "reports", "report",
            "That report could not be read. A scanned PDF has no text.")
     })
 
@@ -294,17 +302,4 @@ method_limits <- function() {
             "counts and no figure is published, no check here can find a cluster variable that was left out."),
     tags$li("Sampling error only: nothing here covers coverage, nonresponse or measurement error."),
     tags$li("Failed comparisons are kept for this session and count against every file used in it."))
-}
-
-method_page <- function() {
-  method_ui(
-    what = tags$p("Estimates of means and proportions under a declared complex sample design. The analyst",
-                  "declares the design and approves it; R checks it and computes every number."),
-    addresses = tagList(
-      tags$p("On the representation side of total survey error: sampling error, and the adjustment the",
-             "producer built into the weight."),
-      method_limits()),
-    tested = tags$p("The app's fields, approvals and published-figure comparison are tested with no model",
-                    "call, on the public school samples of the R survey package. The agents' steps are tested with",
-                    "scripted replies only: no live model has been tested."))
 }

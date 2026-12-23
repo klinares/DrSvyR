@@ -1,14 +1,15 @@
-# Surv_estimatoR -- design-based means and proportions from a survey file, one of
-# the apps in the DrSvyR repository.
-#   Run:     shiny::runApp("Surv_estimatoR")
-#   Publish: rsconnect::deployApp("Surv_estimatoR", appName = "Surv_estimatoR")
+# Surv_AI -- one page of two parts for survey work, one of the apps in the DrSvyR repository:
+#   ExpeRt, which answers survey methodology questions from a library (a chat), and EstimatoR,
+#   which computes design-based means and proportions from a survey file.
+#   Run:     shiny::runApp("SurvAI")
+#   Publish: rsconnect::deployApp("SurvAI", appName = "SurvAI")
 #
-# Started from template/. Three pages: Start here, Estimates, Methodology. The chat
-#   is docked on the right and fills the fields of APP_FIELDS; R checks each value,
-#   the analyst approves each stage, and R computes every number.
+# Three pages: Start here, Surv_AI (the two sub-tabs), Methodology. The interview chat is docked on
+#   the right and fills EstimatoR's fields (APP_FIELDS): R checks each value, the analyst approves
+#   each stage, and R computes every number. ExpeRt has a chat of its own and none of the fields.
 #     R/           function definitions and constants only, sourced below. Shared
 #                  with template/: shell.R, fields.R, chat.R, llm.R, report.R.
-#     www/         drsvyr.css (shared), estimator.css, reflexes/, roles/, skills/
+#     www/         drsvyr.css (shared), survai.css, methodology.md, pipeline/, reflexes/, roles/, skills/
 # Which models answer is MODEL_PROFILES below, and SURVAI_PROFILE picks one. The interviewer's is
 #   put in APP_LLM, in place of the one in R/llm.R.
 
@@ -17,9 +18,9 @@
 
 APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
-APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/tree/main/Surv_estimatoR"
-APP_NAME <- "Surv_estimatoR"
-APP_TAGLINE <- "Means and proportions that respect the sample design."
+APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/tree/main/SurvAI"
+APP_NAME <- "Surv_AI"
+APP_TAGLINE <- "Answers on survey methodology, and estimates with an honest margin of error."
 APP_MAX_UPLOAD_MB <- 200
 
 # The library build/copy_store.R copies into data/store. A rebuilt one has another version and is
@@ -178,7 +179,7 @@ new_state <- function() reactiveValues(
   fields = fields_init(APP_FIELDS), log = list(), chat_log = list(),
   files = rlang::set_names(list(fld_example_data()), FLD_EXAMPLE_DATA),
   reports = rlang::set_names(list(fld_example_report()), FLD_EXAMPLE_REPORT),
-  attempts = list(), run = NULL, key_ok = FALSE, results_shown = FALSE)
+  attempts = list(), run = NULL, key_ok = FALSE, results_shown = FALSE, calls = 0L)
 
 
 # ---- 5. layout ---------------------------------------------------------------
@@ -190,8 +191,8 @@ ui <- app_shell(
   chat = mod_chat_ui("chat"),
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
-    nav_panel(APP_TAB, mod_tool_ui("tool")),
-    nav_panel("Methodology", method_page())))
+    nav_panel(APP_TAB, mod_survai_ui("expert", "tool")),
+    nav_panel("Methodology", methodology_ui("methodology"))))
 
 
 # ---- 6. server ---------------------------------------------------------------
@@ -208,6 +209,10 @@ server <- function(input, output, session) {
   mod_chat_server("chat", state, APP_FIELDS, tool_facts, stages = APP_STAGE_NAMES,
                   approved = est_approved, summary_extra = est_summary)
   mod_tool_server("tool", state, live_chat)
+  # ExpeRt is given the session's state for its call count only; the library is read when first needed.
+  mod_expert_server("expert", state, store_open())
+  methodology_server("methodology", store_open())
+  session$onSessionEnded(function() forget_calls(session$token))
 }
 
 

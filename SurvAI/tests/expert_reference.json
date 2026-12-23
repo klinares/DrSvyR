@@ -1,7 +1,7 @@
 {
   "lookup": {
     "plan_request": {
-      "system": "c10b35d3691f00994f4a983f76b23b7c",
+      "system": "132c3ff6b295023f198599cbf73e8480",
       "user": "d37bc333f3f736cfb9b848b028911550"
     },
     "gathered": {
@@ -60,7 +60,7 @@
   },
   "lookup_followup": {
     "plan_request": {
-      "system": "c10b35d3691f00994f4a983f76b23b7c",
+      "system": "132c3ff6b295023f198599cbf73e8480",
       "user": "163455d1b404e3fdf46bd2c227cebf42"
     },
     "gathered": {
@@ -119,7 +119,7 @@
   },
   "advice": {
     "plan_request": {
-      "system": "c10b35d3691f00994f4a983f76b23b7c",
+      "system": "132c3ff6b295023f198599cbf73e8480",
       "user": "ffbbe4452d401b4645ac8762303091f6"
     },
     "gathered": {
@@ -212,7 +212,7 @@
     {
       "model": "claude-haiku-5-5",
       "kind": "plan",
-      "system": "2c5518b70a286d570dc3d5f387295c41",
+      "system": "645b0f2fcc8b8b7db57321bb12231472",
       "user": "d37bc333f3f736cfb9b848b028911550",
       "user_chars": 73
     }

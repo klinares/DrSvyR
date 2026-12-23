@@ -1,0 +1,55 @@
+/* survai.css: the styles of the tool's own page (tool_tab()): the ExpeRt sub-tab (.survai-expert)
+   and EstimatoR's (.estimator-*). Every selector is under .app-tool-survai; the shared look is
+   www/drsvyr.css. */
+
+/* EstimatoR uses the full width; ExpeRt is a column of text. */
+.app-tool-survai .survai-expert { max-width: 900px; margin: 0 auto; padding-top: 0.5rem; }
+.app-tool-survai .survai-note { margin-bottom: 0.5rem; }
+
+/* EstimatoR */
+.app-tool-survai .estimator-table { overflow-x: auto; }
+.app-tool-survai .estimator-table td { vertical-align: top; }
+.app-tool-survai .estimator-label { font-weight: 600; margin-bottom: 0.25rem; }
+.app-tool-survai .estimator-notice { margin-bottom: 0.5rem; }
+.app-tool-survai .estimator-download { margin-bottom: 1rem; }
+
+/* the chat fills the page under the sub-tabs and the note; the row under it holds the upload and two buttons */
+.app-tool-survai .survai-chat { height: calc(100vh - 270px); min-height: 420px; }
+.app-tool-survai .survai-chat shiny-chat-container { height: 100%; }
+.app-tool-survai .survai-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.app-tool-survai .survai-calls { margin-left: auto; }
+.app-tool-survai .survai-upload .shiny-input-container { width: auto; margin: 0; }
+.app-tool-survai .survai-upload input[type="text"], .app-tool-survai .survai-upload .progress { display: none; }
+.app-tool-survai .survai-upload .btn { font-size: 0.875rem; padding: 0.25rem 0.6rem; border-radius: 4px; }
+.app-tool-survai .survai-upload label.control-label { display: none; }
+
+/* the answer: code, formulas, sources, the check's flags and the dotted underline of uncited text */
+.app-tool-survai .survai-code { background: var(--bs-tertiary-bg); padding: 8px 10px; border-radius: 4px; font-size: 88%; overflow-x: auto; }
+.app-tool-survai .tok-com { color: #8b98a5; font-style: italic; }
+.app-tool-survai .tok-str { color: #99c794; }
+.app-tool-survai .tok-fn { color: #6cb6ff; }
+.app-tool-survai .tok-kw { color: #ed6f7d; font-weight: 600; }
+.app-tool-survai .survai-formula { margin: 0.6em 0; overflow-x: auto; }
+.app-tool-survai .survai-source-list { margin-top: 1em; }
+.app-tool-survai .survai-sources { list-style: none; padding-left: 0; margin-top: 0.5em; }
+.app-tool-survai .survai-sources li { margin-bottom: 2px; }
+.app-tool-survai .survai-flags { font-size: 90%; color: #fac863; }
+.app-tool-survai .survai-uncited { text-decoration: underline dotted; text-decoration-color: var(--bs-secondary-color); text-underline-offset: 3px; }
+.app-tool-survai .survai-mode-line { margin-top: 0.75em; }
+
+/* a note of the tool's own */
+.app-tool-survai .survai-warn { background: rgba(250, 200, 99, 0.08); border-left: 3px solid #fac863; padding: 8px 12px; margin: 12px 0; font-size: 90%; }
+
+/* a block of R code with its Copy button */
+.app-tool-survai .survai-code-wrap { position: relative; }
+.app-tool-survai .survai-copy { position: absolute; top: 4px; right: 4px; }
+
+/* narrow screens */
+@media (max-width: 575.98px) {
+  .app-tool-survai .survai-formula, .app-tool-survai .survai-code { font-size: 85%; }
+  .app-tool-survai .survai-chat { height: calc(100vh - 320px); }
+}
+
+/* headings inside a message: a little larger than the text */
+.app-tool-survai .survai-answer h1, .app-tool-survai .survai-answer h2, .app-tool-survai .survai-answer h3,
+.app-tool-survai .survai-answer h4 { font-size: 1.1rem; font-weight: 600; margin: 1rem 0 0.4rem; }

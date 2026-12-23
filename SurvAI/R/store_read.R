@@ -248,7 +248,7 @@ store_log <- function(log_dir, entry) {
 # what the roles cite; text is the whole section. Of a book only the reference is for a user.
 store_search_sections <- function(store, question, facts, k, log_dir, use, clean, role) {
   found <- library_search(store, question, facts = facts, k = k, unit = "section", use = use,
-                          log_dir = log_dir, clean = clean, role = role, tool = "Surv_estimatoR",
+                          log_dir = log_dir, clean = clean, role = role, tool = "Surv_AI",
                           session = tools::file_path_sans_ext(STORE_LOG_FILE),
                           design_map = if (length(facts)) read_design_facts(STORE_DESIGN_MAP))
   rows <- seq_len(nrow(found))

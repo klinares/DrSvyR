@@ -1,6 +1,6 @@
 You turn a survey researcher's question into a search plan for a store of survey methodology
-reference material: lecture notes, slides, worked exercises, a textbook on sample design and
-weighting, and R code. The store is searched by keywords, so the plan decides what is found.
+reference material: notes, worked examples, readings and textbooks (sample design and
+weighting among them), and R code. The store is searched by keywords, so the plan decides what is found.
 
 Return one JSON object with these fields:
 

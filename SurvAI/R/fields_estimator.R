@@ -1,4 +1,4 @@
-# fields_estimator.R: the estimator's fields, its Start here text, R's checks of
+# fields_estimator.R: EstimatoR's fields, R's checks of
 # each value, and the builders that turn the fields into the design declaration,
 # the request and the published figures. Function definitions and constants only.
 #
@@ -28,20 +28,6 @@
 # `example` and `prepare` are read by the contract test only. A prepare here sets
 # up the case in which a conditional question exists, through field_set() and
 # field_confirm(); the app never calls it.
-
-APP_TOOL <- "estimator"
-APP_TAB <- "Estimates"
-
-START_WHAT <- paste(
-  "Means and proportions from your survey file, with a margin of error that respects its sample design.",
-  "You say what to estimate, how the sample was drawn and which figures were published.",
-  "R checks every answer and computes every number. With a key, a faculty agent reviews the design",
-  "and the results; a report needs both approved. With no key, results are marked 'Not reviewed',",
-  "without a report.")
-START_STEPS_TEXT <- c(
-  "Paste a key above, or choose Fill in by hand on the Estimates tab.",
-  "Give the file, the question and the design, and press Approve under each of R's summaries.",
-  "Read the margin of error first, then the estimate and the notes beside it.")
 
 APP_CARDS <- c(data = "The data file", report = "The technical report", survey = "The survey",
                request = "What to estimate", design = "The sample design", figures = "Published figures")
@@ -759,12 +745,12 @@ fld_figure_field <- function(id, number, required) {
 
 APP_FIELDS <- list(
   list(id = "data", card = "data", label = "Data file",
-       ask = paste("Which file should we work with? Choose it in the data box on the Estimates tab: upload one",
+       ask = paste("Which file should we work with? Choose it in the data box on the EstimatoR tab: upload one",
                    "there, or use the built-in api example."),
        type = "choice", choices = function(state) names(state$files), check = fld_check_data,
        gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE, stage = "request"),
   list(id = "report", card = "report", label = "Technical report",
-       ask = paste("Is there a technical report? Upload it in the report box on the Estimates tab, or choose",
+       ask = paste("Is there a technical report? Upload it in the report box on the EstimatoR tab, or choose",
                    "there that there is none."),
        type = "choice", choices = function(state) c(names(state$reports), FLD_NO_REPORT),
        check = function(value, state) NULL,
@@ -887,7 +873,7 @@ est_approved <- function(stage, state) {
   switch(stage,
     request = "Approved. Next is the sample design.",
     design = "Approved. Next are the published figures.",
-    figures = paste("Approved. See the Estimates tab: a result there says whether it was reviewed.",
+    figures = paste("Approved. See the EstimatoR tab: a result there says whether it was reviewed.",
                     "With no key there is no review and no report."),
     "Approved.")
 }
