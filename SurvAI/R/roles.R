@@ -777,3 +777,100 @@ role_faculty <- function(ctx, stage, make_chat) {
                     request_hash = NA_character_, match_id = NA_character_),
     list(reviewer = reviewer, at = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")))
 }
+
+# --- the goal -------------------------------------------------------------------
+# What the analyst said they want, mapped to columns of the file. The reader only picks and
+# explains: R sets the statistic and the event unless the words ask otherwise, and the analyst
+# approves. It runs on the postdoc's model.
+
+ROLE_GOAL_COLUMNS <- 10L       # columns read_categories() reads at once
+ROLE_GOAL_CATEGORIES <- 30L    # more answers than this are not a codebook
+
+# The codebook labels of one column. Never an identifier, a design column or a text value.
+role_codebook <- function(data, name) {
+  x <- data[[name]]
+  if (is.null(x)) return("there is no such column")
+  said <- tolower(c(name, find_label(x)))
+  if (any(grepl(paste(FIND_PATTERNS, collapse = "|"), said, perl = TRUE))) {
+    return("a design column, not read")
+  }
+  labels <- if (inherits(x, "haven_labelled")) {
+    names(attr(x, "labels", exact = TRUE))
+  } else if (is.factor(x)) {
+    levels(x)
+  }
+  if (gate_is_identifier(x) || (is.factor(x) && nlevels(x) > length(x) / 2)) {
+    return("an identifier, not read")
+  }
+  if (!length(labels)) return("no category labels")
+  if (length(labels) > ROLE_GOAL_CATEGORIES) return("too many answers to read")
+  paste(labels, collapse = " | ")
+}
+
+role_categories_tool <- function(ctx) {
+  ellmer::tool(
+    function(columns) {
+      role_tool_run({
+        asked <- utils::head(as.character(unlist(columns)), ROLE_GOAL_COLUMNS)
+        paste(paste0(asked, ": ", purrr::map_chr(asked, role_codebook, data = ctx$data)), collapse = "\n")
+      }, "read_categories")
+    },
+    name = "read_categories",
+    description = paste("The codebook's category labels of up to ten columns. No values, and nothing of",
+                        "identifier or design columns."),
+    arguments = list(columns = ellmer::type_array(ellmer::type_string(), "Column names.")))
+}
+
+role_goal_type <- function() {
+  words <- function(description) ellmer::type_array(ellmer::type_string(), description)
+  ellmer::type_object(
+    columns = words("Names of the columns to estimate, as list_columns gives them."),
+    stat = ellmer::type_enum(c(FLD_STATS, ""), "Empty unless the words ask for a mean or a proportion."),
+    event = ellmer::type_string("Empty unless the words name the answer that counts."),
+    by = ellmer::type_string("The column to break the estimates down by, or empty."),
+    domain = words("Who the estimate is about, as 'column operator value'; empty for everyone."),
+    reasons = words("One short sentence for each column, in the same order: why it matches the words."),
+    question = ellmer::type_string("Empty unless the words cannot be mapped to columns."))
+}
+
+# list(columns, stat, event, by, domain, reasons, question), or NULL when there is none to use.
+role_goal <- function(data, words, make_chat) {
+  ctx <- list(data = data, dictionary = NULL, decl = NULL, requests = NULL)
+  tryCatch({
+    prompt <- readLines(file.path(ROLE_PROMPT_DIR, "goal.md"), encoding = "UTF-8", warn = FALSE)
+    chat <- make_chat("postdoc", paste(prompt, collapse = "\n"))
+    chat$register_tools(list(role_columns_tool(ctx), role_categories_tool(ctx)))
+    used <- new.env(parent = emptyenv())
+    used$calls <- 0L
+    chat$on_tool_request(function(request) {
+      used$calls <- used$calls + 1L
+      if (used$calls > ROLE_MAX_TOOL_CALLS) {
+        ellmer::tool_reject("The limit on tool calls is reached. Answer with what you have.")
+      }
+    })
+    task <- paste(c("Map the analyst's words to columns of the data file.", "", "THE ANALYST'S WORDS", words),
+                  collapse = "\n")
+    role_goal_read(role_converse(chat, task, "Now give the answer in the fields asked for.",
+                                 role_goal_type())$reply, ctx)
+  }, error = function(e) NULL)
+}
+
+# The reply, kept to what the file holds; a model's words are cleaned.
+role_goal_read <- function(raw, ctx) {
+  if (!is.list(raw)) return(NULL)
+  named <- as.character(unlist(raw$columns))
+  reasons <- as.character(unlist(raw$reasons))
+  keep <- which(named %in% names(ctx$data) & !duplicated(named))
+  keep <- keep[!purrr::map_lgl(named[keep], function(name) gate_is_identifier(ctx$data[[name]]))]
+  by <- role_string(raw$by)
+  question <- role_string(raw$question)
+  if (!length(keep) && is.null(question)) return(NULL)
+  list(columns = named[keep],
+       stat = role_string(raw$stat), event = role_string(raw$event),
+       by = if (!is.null(by) && by %in% names(ctx$data)) by,
+       domain = as.character(unlist(raw$domain)),
+       reasons = purrr::map_chr(keep, function(i) {
+         if (i > length(reasons)) "" else role_clean_one(reasons[i], ctx, "model")
+       }),
+       question = if (!length(keep)) role_clean_one(question, ctx, "model"))
+}

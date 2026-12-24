@@ -27,6 +27,8 @@ PANEL_STEP_MS <- 250
 PANEL_MAX_AT_ONCE <- 12L
 PANEL_STOP_LABEL <- "Stop (the step in progress finishes first)"
 PANEL_WHY <- "the postdoc's proposal, reviewed by the faculty"
+PANEL_FIND_WORDS <- paste0("(?i)^\\s*(please\\s+|can you\\s+|could you\\s+)?(find|search|look for|identify|work out)\\b",
+                           ".*\\b(weight|strat|cluster|design)")
 PANEL_NO_KEY <- paste(
   "There is no key, so no design can be proposed and nothing is reviewed. Fill in the sample design",
   "by hand: R then computes, and the result is marked 'Not reviewed'.")
@@ -162,6 +164,7 @@ panel_unmark <- function(live) {
   live$hand <- NULL
   live$hand_by <- NULL
   live$replaced <- NULL
+  live$told <- NULL
   invisible(live)
 }
 
@@ -471,7 +474,89 @@ panel_advance <- function(state, live, rs, depth = 0L) {
   rs$running <- owed && !is.null(live$make_chat)
   rs$now <- if (rs$running) PANEL_STEPS[[run_next(live$ctx)]]
   rs$tick <- shiny::isolate(rs$tick) + 1L
+  if (!owed) panel_tell_question(state, live)
   invisible()
+}
+
+# A question the run waits on is also said in the chat, once. A question from R's checks is said in
+# the checks' `chat` words: its own text is the card's, which can name a stratum.
+panel_tell_question <- function(state, live) {
+  question <- live$ctx$question
+  if (is.null(question) || is.null(live$make_chat)) return(invisible())
+  key <- digest::digest(question)
+  if (identical(key, live$told)) return(invisible())
+  live$told <- key
+  checks <- live$ctx$checks
+  stops <- if (identical(live$ctx$blocked$source, "r") && NROW(checks)) checks$chat[checks$action == "STOP"]
+  said <- if (length(stops)) stops else question$explain
+  chat_tell(state, list("The run stopped on a question.", paste(c(said, question$ask), collapse = " "),
+                        "Answer here in the chat or on the tab."))
+}
+
+# --- what starts and moves the run ----------------------------------------------
+
+panel_propose <- function(state, live, rs) {
+  panel_repropose(state, live)
+  panel_sync(state, live)
+  panel_advance(state, live, rs)
+}
+
+# FALSE when the run did not take the answer; ctx$message says why.
+panel_answer <- function(state, live, rs, typed) {
+  if (!isTRUE(live$ctx$answer(live$ctx$question$id, typed))) return(FALSE)
+  live$written <- NULL
+  panel_advance(state, live, rs)
+  TRUE
+}
+
+# The values the reader of the goal picked, each through the field's own check. The statistic is left
+# to each column's type and every answer is counted, unless the words asked otherwise.
+panel_write_goal <- function(state, goal) {
+  put <- function(id, value) field_set(state, APP_FIELDS, id, value, by = "chat")
+  problems <- put("variable", goal$columns)
+  if (length(problems)) return(problems)
+  put("stat", if (isTRUE(goal$stat %in% FLD_STATS)) goal$stat else FLD_STATS[1])
+  event <- if (field_applies(fld_field("event"), state)) {
+    if (!is.null(goal$event) && length(put("event", goal$event))) put("event", FLD_EVERY)
+    else if (is.null(goal$event)) put("event", FLD_EVERY)
+  }
+  by <- if (!is.null(goal$by)) put("by", goal$by)
+  domain <- if (length(goal$domain)) {
+    conditions <- utils::head(goal$domain, 3L)
+    put("domain", as.list(stats::setNames(conditions, paste0("condition_", c("one", "two", "three"))[seq_along(conditions)])))
+  }
+  c(event, by, domain)
+}
+
+# The first message about the goal: the reader picks the columns, and the postdoc starts.
+panel_read_goal <- function(state, live, rs, make_chat) {
+  goal <- role_goal(fld_data(state), analyst_words(state), make_chat)
+  if (is.null(goal)) return(NULL)
+  if (!length(goal$columns)) return(list(text = goal$question))
+  problems <- c(panel_write_goal(state, goal), fld_request_problems(state, panel_get(state)))
+  if (length(problems)) return(list(text = paste(unique(problems), collapse = " ")))
+  panel_propose(state, live, rs)
+  why <- ifelse(nzchar(goal$reasons), paste0(" (", sub("[.]+$", "", goal$reasons), ")"), "")
+  list(text = paste0("Columns chosen: ", paste0(goal$columns, why, collapse = ", "), ". ",
+                     "I am now finding the sample design in your file; R's summary comes next."))
+}
+
+# What the tool does with a chat message itself (mod_chat_server(own =)). NULL leaves the message to
+# the interviewer. No message approves anything.
+panel_turn <- function(msg, who, state, live, rs, make_chat) {
+  if (!identical(who, "you") || is.null(make_chat) || is.null(fld_data(state))) return(NULL)
+  if (isTRUE(rs$running)) return(list(text = paste0(rs$now, ". Send that again when this step is done.")))
+  if (!is.null(live$ctx$question) && !grepl("[?]\\s*$", msg)) {
+    return(list(text = if (panel_answer(state, live, rs, msg)) "I have passed that answer to the run."
+                       else live$ctx$message))
+  }
+  if (is.null(fld_now(state, "variable"))) return(panel_read_goal(state, live, rs, make_chat))
+  if (grepl(PANEL_FIND_WORDS, msg, perl = TRUE) && panel_filled(state)) {
+    panel_propose(state, live, rs)
+    return(list(text = paste("I am looking in your file for the weight, the strata and the clusters again.",
+                             "R's summary comes next.")))
+  }
+  NULL
 }
 
 # --- showing the run ------------------------------------------------------------
@@ -804,9 +889,7 @@ run_panel_server <- function(input, output, session, state, live_chat) {
       return()
     }
     if (is.null(live_chat())) return(showNotification(PANEL_NO_KEY, type = "warning"))
-    panel_repropose(state, live)
-    panel_sync(state, live)
-    panel_advance(state, live, rs)
+    panel_propose(state, live, rs)
   })
   observeEvent(input$stop, {
     if (is.null(live$ctx)) return()
@@ -828,12 +911,12 @@ run_panel_server <- function(input, output, session, state, live_chat) {
     if (is.null(live$ctx) || is.null(live$ctx$question)) return()
     typed <- trimws(input$answer_text %||% "")
     if (!nzchar(typed)) return(showNotification("Type an answer first.", type = "warning"))
-    if (!isTRUE(live$ctx$answer(live$ctx$question$id, typed))) {
-      return(showNotification(live$ctx$message, type = "warning"))
-    }
-    live$written <- NULL
-    panel_advance(state, live, rs)
+    if (!panel_answer(state, live, rs, typed)) showNotification(live$ctx$message, type = "warning")
   })
+
+  state$plan_turn <- function(msg, who) {
+    shiny::isolate(panel_turn(msg, who, state, live, rs, live_chat()))
+  }
 
   has_key <- function() {
     state$key_ok

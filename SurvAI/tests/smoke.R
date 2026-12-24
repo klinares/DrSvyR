@@ -44,7 +44,7 @@ server_with <- function(live_chat) {
   function(input, output, session) {
     state <- new_state()
     mod_chat_server("chat", state, APP_FIELDS, tool_facts, stages = APP_STAGE_NAMES,
-                    approved = est_approved, summary_extra = est_summary)
+                    approved = est_approved, summary_extra = est_summary, own = est_own)
     mod_tool_server("tool", state, live_chat)
   }
 }
@@ -297,6 +297,125 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
      identical(live$ctx$decl$design_id, id) && run_design_passed(live$ctx) && s$left() == 0 &&
        sum(purrr::map_chr(live$ctx$verdicts, "stage") == "design") == 1L && !is.null(download(output)))
 }))
+
+# ---- the goal said in the chat ------------------------------------------------------------------
+
+data(api, package = "survey")
+items <- apiclus1
+codes <- c("Very" = 1, "Somewhat" = 2, "A little" = 3, "Not at all" = 4)
+purrr::iwalk(c(item_a = 1L, item_b = 2L, item_c = 3L, item_d = 5L), function(step, name) {
+  items[[name]] <<- haven::labelled(as.numeric((seq_len(nrow(items)) * step) %/% 3L %% 4L + 1L), codes)
+})
+say_to_chat <- function(session, text) {
+  session$setInputs(`chat-chat_user_input` = text)
+  session$flushReact()
+}
+use_items <- function(state, session) {
+  state$files <- c(state$files, list(items = items))
+  propose(state, list(data = "items"))
+  session$flushReact()
+}
+said <- function(state) paste(purrr::map_chr(state$chat_log, function(m) paste(m$text, collapse = " ")),
+                              collapse = "\n")
+summaries <- function(state) {
+  purrr::keep(purrr::map_chr(state$chat_log, function(m) paste(m$text, collapse = " ")), startsWith, SUMMARY_HEAD)
+}
+times <- function(text, words) length(strsplit(paste0(text, " "), words, fixed = TRUE)[[1]]) - 1L
+reader <- function(columns) {
+  list(say_tools(list_columns = list()), say("Read."),
+       say_reply(list(columns = as.list(columns), stat = "", event = "", by = "", domain = list(),
+                      reasons = as.list(paste("Asked for as", columns)), question = "")))
+}
+assumed <- proposal(list(
+  fpc = list(), variance_method = "taylor_wr", report_chunks = list(),
+  documented = list(n_cases = "", n_strata = "", n_clusters = ""),
+  answers = list(all_taken = "not_known", no_design_documented = "not_known", weight_only_reason = ""),
+  evidence = list(n_cases = list(), n_strata = list(), n_clusters = list(), all_taken = list(),
+                  no_design_documented = list(), weight_only_reason = list()),
+  reasons = list("The weight pw and the cluster dnum are assumed from the file, not documented.")))
+
+# With no report the proposal must cite a library passage that its own search returned.
+asked_of_library <- "variance estimation when the sample design is not documented"
+cited <- library_ref(store_search(store_open(), asked_of_library, store_design_facts(NULL),
+                                  k = ROLE_PASSAGES)$passage_id[1])
+searching <- c(list(say_tools(search_library = list(query = asked_of_library))),
+               postdoc(`[[<-`(assumed, "passages", list(cited))))
+columns <- paste0("item_", c("a", "b", "c", "d"))
+s <- script(reader(columns), searching, verdict(), interpretation, verdict())
+s$run(shiny::testServer(server_with(function() s$make_chat), {
+  session$flushReact()
+  use_items(state, session)
+  say_to_chat(session, "How did people answer the four items?")
+  ok("the reader picks the columns, and R sets the statistic and the event",
+     identical(fld_columns(fld_now(state, "variable")), columns) &&
+       identical(fld_now(state, "stat"), "by column type") && identical(fld_now(state, "event"), "every answer") &&
+       identical(s$tools(1), c("list_columns", "read_categories")) && grepl("Columns chosen: item_a", said(state)))
+  turn(session, 6)
+  ok("the postdoc starts without a button, and the whole design is proposed",
+     identical(field_slot(state, "weight")$status, "proposed") && identical(fld_now(state, "cluster"), "dnum") &&
+       is.null(state$run$estimates))
+  ok("one summary is shown", length(summaries(state)) == 1L)
+  press(session)
+  turn(session, 8)
+  ok("one Approve gives sixteen estimates and a reviewed report",
+     holds(state, "plan") && nrow(state$run$estimates) == 16L && isTRUE(state$run$reviewed) &&
+       s$left() == 0 && !is.null(download(output)))
+}))
+
+s <- script(postdoc(), verdict())
+s$run(shiny::testServer(server_with(function() s$make_chat), {
+  session$flushReact()
+  fill_request(state, session)
+  say_to_chat(session, "find the design variables")
+  turn(session, 4)
+  ok("asking to find the design starts the postdoc, never the interviewer",
+     identical(s$roles, c("postdoc", "faculty")) && s$left() == 0 && is.null(state$chat_calls) &&
+       identical(field_slot(state, "weight")$status, "proposed"))
+}))
+
+s <- script(postdoc(asking), postdoc(), verdict())
+s$run(shiny::testServer(server_with(function() s$make_chat), {
+  session$flushReact()
+  fill_request(state, session)
+  click(session, "propose")
+  turn(session, 4)
+  ok("the run's question is said in the chat once", times(said(state), "Were whole districts drawn first?") == 1L)
+  say_to_chat(session, "Yes, districts were drawn first.")
+  turn(session, 5)
+  ok("an answer in the chat reaches the run, which goes on",
+     identical(live_of(session)$ctx$answers$clusters, "Yes, districts were drawn first.") &&
+       s$left() == 0 && live_of(session)$ctx$status == "await_approval" && is.null(state$chat_calls))
+}))
+
+s <- script(postdoc(proposal(list(strata = list("cname")))))
+s$run(shiny::testServer(server_with(function() s$make_chat), {
+  session$flushReact()
+  fill_request(state, session)
+  click(session, "propose")
+  turn(session, 4)
+  counties <- unique(as.character(apiclus1$cname))
+  ok("a question from R's checks is said without a stratum code",
+     grepl("The run stopped on a question", said(state), fixed = TRUE) &&
+       grepl("S3", paste(live_of(session)$ctx$checks$check, collapse = " "), fixed = TRUE) &&
+       !any(purrr::map_lgl(counties, grepl, x = said(state), fixed = TRUE)))
+}))
+
+s <- script(list(say_status(400)))
+s$run(shiny::testServer(server_with(function() s$make_chat), {
+  session$flushReact()
+  use_items(state, session)
+  say_to_chat(session, "How did people answer the four items?")
+  ok("a reader that fails leaves the message to the interviewer",
+     is.null(fld_now(state, "variable")) && grepl("needs a key", said(state), fixed = TRUE))
+}))
+
+shiny::testServer(server_with(function() NULL), {
+  session$flushReact()
+  use_items(state, session)
+  say_to_chat(session, "How did people answer the four items?")
+  ok("with no key the hand route is named and nothing is filled",
+     is.null(fld_now(state, "variable")) && grepl("Fill in by hand", said(state), fixed = TRUE))
+})
 
 # ---- 5. Stop -----------------------------------------------------------------------------------
 

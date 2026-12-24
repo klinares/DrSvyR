@@ -457,6 +457,29 @@ ok("the '2 per stratum' sentence of the NHANES note arrives unchanged, in the ta
    grepl(sentence, s$text(1), fixed = TRUE) &&
      grepl(sentence, s$bodies[[2]]$messages[[length(s$bodies[[2]]$messages)]]$content, fixed = TRUE))
 
+# ---- the reader of the goal ----------------------------------------------------------------------
+
+goal_data <- data.frame(
+  who = sprintf("ZQXWHO%03d", 1:40), note = rep(c("ZQXNOTE one", "ZQXNOTE two"), 20),
+  strata = factor(rep(c("ZQXNORTH", "ZQXSOUTH"), 20)), age = rep(20:39, 2))
+goal_data$liked <- haven::labelled(rep(c(1, 2), 20), c("Yes" = 1, "No" = 2))
+reply <- list(columns = list("liked", "nowhere", "who"), stat = "", event = "", by = "nowhere", domain = list(),
+              reasons = list("It asks what they liked.", "No such column.", "An identifier."), question = "")
+s <- scripted_chat(list(say_tools(list_columns = list(),
+                                  read_categories = list(columns = list("liked", "who", "note", "strata", "age"))),
+                        say("Read."), say_reply(reply)))
+goal <- s$run(role_goal(goal_data, "What did people like?", s$make_chat))
+ok("the reader has two tools and no other", identical(s$tools(1), c("list_columns", "read_categories")))
+ok("an unknown column and an identifier are dropped, with their reasons",
+   identical(goal$columns, "liked") && identical(goal$reasons, "It asks what they liked.") && is.null(goal$by))
+ok("read_categories gives codebook labels only", grepl("liked: Yes | No", s$text(2), fixed = TRUE) &&
+     grepl("who: an identifier, not read", s$text(2), fixed = TRUE) &&
+     grepl("strata: a design column, not read", s$text(2), fixed = TRUE) &&
+     grepl("note: no category labels", s$text(2), fixed = TRUE))
+ok("no value of the data reaches the reader", !grepl("ZQX", s$text()))
+ok("a reply that cannot be used is none",
+   is.null(role_goal_read(list(columns = list("nowhere"), question = ""), list(data = goal_data))))
+
 # ---- the live constructor, never called ---------------------------------------------------------
 
 forbid <- function(req) stop("a request was sent")

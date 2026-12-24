@@ -200,7 +200,8 @@ server <- function(input, output, session) {
   mod_key_server("key", state, check = survai_key_check)
   mod_fields_server("fields", state, APP_FIELDS)
   mod_chat_server("chat", state, APP_FIELDS, tool_facts, stages = APP_STAGE_NAMES,
-                  approved = est_approved, summary_extra = est_summary, gate = role_chat_gate)
+                  approved = est_approved, summary_extra = est_summary, gate = role_chat_gate,
+                  own = est_own)
   mod_tool_server("tool", state, live_chat)
   # ExpeRt is given the session's state for its call count only; the library is read when first needed.
   mod_expert_server("expert", state, store_open())

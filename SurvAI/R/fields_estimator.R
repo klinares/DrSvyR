@@ -1061,6 +1061,13 @@ est_summary <- function(state, stage) {
     found$chat[found$action %in% c("WARN", "CLEARED", "STOP")])
 }
 
+# The shared chat's own-turn hook (mod_chat_server(own =)): the EstimatoR tab's server puts its turn
+# in state$plan_turn. NULL (the interviewer answers) when there is none yet.
+est_own <- function(msg, state, who) {
+  turn <- shiny::isolate(state$plan_turn)
+  if (is.function(turn)) turn(msg, who)
+}
+
 est_approved <- function(stage, state) {
   paste("Approved. R is computing: see the EstimatoR tab, where a result says whether it was reviewed",
         "(with no key there is no review and no report). A published figure from this same file can be",
