@@ -2,8 +2,8 @@
 # each value, and the builders that turn the fields into the design declaration,
 # the request and the published figures. Function definitions and constants only.
 #
-# Three stages, each with its own Approve: request, design, figures. The figures
-# come last, so that withdrawing one leaves the design's approval in force.
+# One stage, one Approve: the request, the design and any published figure are shown
+# together. A figure may be given or withdrawn later; the design and its review stand.
 #
 # A check's message is read by the chat's model and kept in the decision log, so
 # it names no value of the data: it uses the `chat` text of design_checks() or a
@@ -32,7 +32,7 @@
 APP_CARDS <- c(data = "The data file", report = "The technical report", survey = "The survey",
                request = "What to estimate", design = "The sample design", figures = "Published figures")
 
-APP_STAGE_NAMES <- c(request = "What to estimate", design = "The design", figures = "Published figures")
+APP_STAGE_NAMES <- c(plan = "What R will compute")
 
 FLD_NONE <- "none"
 FLD_NO_REPORT <- "no technical report"
@@ -585,27 +585,28 @@ fld_one_request_problem <- function(request, data) {
   fld_event_problem(data[[request$variable]], request$event$op, request$event$value)
 }
 
-# Whether the applied requests can be computed: the values may each have passed
-# and still not fit, when one was changed after another.
-fld_request_problems <- function(state) {
+# Whether the requests can be computed: the values may each have passed and still not
+# fit, when one was changed after another. get as in fld_decl(); the figures are
+# checked as applied.
+fld_request_problems <- function(state, get = field_value) {
   data <- fld_data(state)
-  variables <- fld_columns(field_value(state, "variable"))
-  stat <- field_value(state, "stat")
+  variables <- fld_columns(get(state, "variable"))
+  stat <- get(state, "stat")
   if (is.null(data) || !length(variables) || is.null(stat)) return(character(0))
-  requests <- fld_requests(state)
+  requests <- fld_requests(state, get)
   if (!length(requests)) return("A column has no answers to take shares of.")
   c(unique(unlist(purrr::map(requests, fld_one_request_problem, data = data))),
-    fld_size_problem(data, variables, stat, field_value(state, "event")),
-    if (length(field_value(state, "domain"))) fld_conditions_problem(field_value(state, "domain"), data),
-    fld_by_problem(state, data, requests[[1]]$by),
+    fld_size_problem(data, variables, stat, get(state, "event")),
+    if (length(get(state, "domain"))) fld_conditions_problem(get(state, "domain"), data),
+    fld_by_problem(state, data, requests[[1]]$by, get),
     fld_figure_problems(state))
 }
 
 # A group column that the approved design already uses.
-fld_by_problem <- function(state, data, by) {
+fld_by_problem <- function(state, data, by, get = field_value) {
   if (!length(by)) return(character(0))
   tryCatch({
-    decl <- fld_decl(state)
+    decl <- fld_decl(state, get, lenient = TRUE)
     purrr::walk(by, function(name) est_by_factor(data, decl, name))
     character(0)
   }, error = function(e) "Groups cannot be made from the cluster, weight or population size column.")
@@ -797,8 +798,7 @@ fld_chat_figure <- function(value, state) {
 }
 
 fld_applies_figure <- function(state) {
-  choice <- fld_now(state, "figures_choice")
-  is.null(choice) || identical(as.character(choice), names(FLD_CHOICE)[1])
+  identical(as.character(fld_now(state, "figures_choice")), names(FLD_CHOICE)[1])
 }
 
 fld_figures_choice <- function(state, get = field_value) {
@@ -886,6 +886,15 @@ fld_prepare_weight_only <- function(state) {
   purrr::walk(answered, fld_confirmed, state = state, value = FLD_NONE)
 }
 
+fld_prepare_figures <- function(state) fld_confirmed("figures_choice", state, names(FLD_CHOICE)[1])
+
+# A second or third figure is added to a first one.
+fld_prepare_more_figures <- function(state) {
+  fld_prepare_figures(state)
+  first <- fld_field(FLD_FIGURE_IDS[1])
+  fld_confirmed(first$id, state, first$example(state))
+}
+
 fld_prepare_count_reason <- function(state) fld_confirmed("counts", state, list(n_cases = "1"))
 
 # --- the fields ----------------------------------------------------------------
@@ -901,11 +910,12 @@ fld_gated <- function(id, card, stage, label, ask, type, check, ...) {
 
 fld_figure_field <- function(id, number, required) {
   fld_gated(
-    id, "figures", "figures", paste("Published figure", number),
+    id, "figures", "plan", paste("Published figure", number),
     paste("Type a published figure as printed: the estimate, its standard error, the unit, the source",
           "and page, how the variance was computed, and the group it describes."),
     "map", fld_check_figure, required = required, chat_check = fld_chat_figure,
     applies = fld_applies_figure,
+    prepare = if (id == FLD_FIGURE_IDS[1]) fld_prepare_figures else fld_prepare_more_figures,
     example = fld_fixed(list(estimate = "644.17", se = "23.542", unit = "value",
                              source = "survey package vignette", page = "2", variance_method = "taylor",
                              fpc_used = "yes", weight = "pw")))
@@ -916,87 +926,87 @@ APP_FIELDS <- list(
        ask = paste("Which file should we work with? Choose it in the data box on the EstimatoR tab: upload one",
                    "there, or use the built-in api example. If there is a technical report, add it in its box too."),
        type = "choice", choices = function(state) names(state$files), check = fld_check_data,
-       gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE, stage = "request"),
+       gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE, stage = "plan"),
   list(id = "report", card = "report", label = "Technical report",
        ask = paste("Is there a technical report? Upload it in the report box on the EstimatoR tab, or choose",
                    "there that there is none."),
        type = "choice", choices = function(state) c(names(state$reports), FLD_NO_REPORT),
        check = function(value, state) NULL,
-       gated = FALSE, needs = character(0), required = FALSE, own_box = TRUE, stage = "request"),
+       gated = FALSE, needs = character(0), required = FALSE, own_box = TRUE, stage = "plan"),
   list(id = "description", card = "survey", label = "Survey description",
        ask = "In a sentence or two, what is this survey: who was asked, when, and how were they selected?",
        type = "text", check = fld_check_description,
-       gated = FALSE, needs = character(0), required = FALSE, stage = "request"),
+       gated = FALSE, needs = character(0), required = FALSE, stage = "plan"),
 
-  fld_gated("variable", "request", "request", "Columns to estimate",
+  fld_gated("variable", "request", "plan", "Columns to estimate",
             "What do you want to estimate? Say it in your own words.",
             "columns", fld_check_variable, choices = fld_column_choices, required = TRUE,
             example = fld_fixed("api00")),
-  fld_gated("stat", "request", "request", "Mean or proportion", "Do you want a mean or a proportion?",
+  fld_gated("stat", "request", "plan", "Mean or proportion", "Do you want a mean or a proportion?",
             "choice", fld_check_stat, choices = function(state) FLD_STATS, required = TRUE,
             example = fld_fixed("proportion")),
-  fld_gated("event", "request", "request", "Event",
+  fld_gated("event", "request", "plan", "Event",
             paste("Which answers count as yes? Write every answer for one share per answer, or an operator",
                   "and a value, such as == 1 or == 0 for a column of 0 and 1."),
             "text", fld_check_event, required = TRUE, verbatim = FALSE, applies = fld_applies_event,
             example = fld_fixed(">= 500")),
-  fld_gated("by", "request", "request", "Group column",
+  fld_gated("by", "request", "plan", "Group column",
             "Should the estimate be broken down by the categories of a column?",
             "column", fld_check_by, choices = fld_column_or_none, required = FALSE),
-  fld_gated("domain", "request", "request", "Who the estimate is about",
+  fld_gated("domain", "request", "plan", "Who the estimate is about",
             "Is the estimate about everyone, or only some people, such as those of a certain age?",
             "map", fld_check_domain, required = FALSE,
             example = fld_fixed(list(condition_one = "api99 >= 200"))),
 
-  fld_gated("weight", "design", "design", "Weight column", "Which column holds the final survey weight?",
+  fld_gated("weight", "design", "plan", "Weight column", "Which column holds the final survey weight?",
             "column", fld_check_weight, choices = fld_column_choices, required = TRUE,
             example = fld_fixed("pw")),
-  fld_gated("strata", "design", "design", "Stratum column",
+  fld_gated("strata", "design", "plan", "Stratum column",
             "Was the sample drawn separately within groups (strata)? Name the column, or say none.",
             "columns", fld_check_columns("strata"), choices = fld_column_or_none, required = TRUE,
             example = fld_fixed(FLD_NONE)),
-  fld_gated("cluster", "design", "design", "Cluster columns, in stage order",
+  fld_gated("cluster", "design", "plan", "Cluster columns, in stage order",
             "Were whole groups, such as areas or schools, drawn first? Name the columns in order, or say none.",
             "columns", fld_check_columns("cluster"), choices = fld_column_or_none, required = TRUE,
             example = fld_fixed("dnum")),
-  fld_gated("nest", "design", "design", "Cluster codes start again in each stratum",
+  fld_gated("nest", "design", "plan", "Cluster codes start again in each stratum",
             "Do the cluster codes start again in each stratum? Say yes or no.",
             "choice", fld_check_nest, choices = function(state) c("no", "yes"), required = TRUE,
             applies = fld_applies_nest, example = fld_fixed("no")),
-  fld_gated("fpc", "design", "design", "Population size columns",
+  fld_gated("fpc", "design", "plan", "Population size columns",
             "Does a column hold the number in the population at each stage? Name them in order, or say none.",
             "columns", fld_check_columns("fpc"), choices = fld_column_or_none, required = TRUE,
             example = fld_fixed("fpc")),
-  fld_gated("counts", "design", "design", "Documented counts",
+  fld_gated("counts", "design", "plan", "Documented counts",
             paste("What numbers of cases, strata and first-stage clusters do the documents state?",
                   "If they state none, say so (entered as counts = not stated)."),
             "map", fld_check_counts, required = FALSE,
             chat_check = fld_chat_counts, example = fld_fixed(list(counts = FLD_NOT_STATED))),
-  fld_gated("sample_type", "design", "design", "Sample type",
+  fld_gated("sample_type", "design", "plan", "Sample type",
             "Was every stage of the sample drawn at random?",
             "choice", fld_check_sample_type,
             choices = function(state) c("probability", "nonprobability", "not_known"), required = TRUE,
             example = fld_fixed("probability")),
-  fld_gated("all_taken", "design", "design", "Everyone in each selected cluster taken",
+  fld_gated("all_taken", "design", "plan", "Everyone in each selected cluster taken",
             "Was everyone in each selected cluster taken?",
             "choice", fld_check_all_taken, choices = function(state) c("yes", "no", "not_known"),
             required = TRUE, applies = fld_applies_all_taken, chat_check = fld_chat_all_taken,
             example = fld_fixed("yes")),
-  fld_gated("weight_only_reason", "design", "design", "Why only a weight",
+  fld_gated("weight_only_reason", "design", "plan", "Why only a weight",
             "Only a weight is declared, with no strata and no clusters. In your own words, why go on with it?",
             "text", fld_check_reason, required = TRUE, applies = fld_applies_weight_only,
             prepare = fld_prepare_weight_only,
             example = fld_fixed("The documents describe a simple random sample.")),
-  fld_gated("count_difference_reason", "design", "design", "Why the counts differ",
+  fld_gated("count_difference_reason", "design", "plan", "Why the counts differ",
             "A count differs from the documents. In your own words, why?",
             "text", fld_check_reason, required = TRUE, applies = fld_applies_count_reason,
             prepare = fld_prepare_count_reason,
             example = fld_fixed("Some records were removed before release.")),
 
-  fld_gated("figures_choice", "figures", "figures", "Published figures",
+  fld_gated("figures_choice", "figures", "plan", "Published figures",
             "Has anyone published figures from this same file? Say you have them, none exists, or you did not look.",
-            "choice", function(value, state) NULL, choices = function(state) names(FLD_CHOICE),
-            required = TRUE, example = fld_fixed(names(FLD_CHOICE)[1])),
+            "choice", function(value, state) NULL, choices = function(state) names(FLD_CHOICE)[c(2, 3, 1)],
+            required = FALSE, example = fld_fixed(names(FLD_CHOICE)[2])),
   fld_figure_field(FLD_FIGURE_IDS[1], "one", TRUE),
   fld_figure_field(FLD_FIGURE_IDS[2], "two", FALSE),
   fld_figure_field(FLD_FIGURE_IDS[3], "three", FALSE))
@@ -1030,23 +1040,14 @@ tool_facts <- function(state) {
 est_summary <- function(state, stage) {
   data <- fld_data(state)
   if (is.null(data)) return(NULL)
-  if (stage == "request") {
-    return(c(data = paste0(field_value(state, "data"), ", ", nrow(data), " rows and ", ncol(data),
-                           " columns"),
-             domain = fld_population(state, fld_now)))
-  }
-  if (stage == "design") {
-    found <- fld_checks(state)
-    return(found$chat[found$action %in% c("WARN", "CLEARED", "STOP")])
-  }
-  NULL
+  found <- fld_checks(state)
+  c(data = paste0(field_value(state, "data"), ", ", nrow(data), " rows and ", ncol(data), " columns"),
+    domain = fld_population(state, fld_now),
+    found$chat[found$action %in% c("WARN", "CLEARED", "STOP")])
 }
 
 est_approved <- function(stage, state) {
-  switch(stage,
-    request = "Approved. Next is the sample design.",
-    design = "Approved. Next are the published figures.",
-    figures = paste("Approved. See the EstimatoR tab: a result there says whether it was reviewed.",
-                    "With no key there is no review and no report."),
-    "Approved.")
+  paste("Approved. R is computing: see the EstimatoR tab, where a result says whether it was reviewed",
+        "(with no key there is no review and no report). A published figure from this same file can be",
+        "given at any time.")
 }

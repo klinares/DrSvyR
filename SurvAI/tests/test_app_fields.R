@@ -69,31 +69,22 @@ approve_figures <- function(state, session, figure) {
   propose(state, list(figures_choice = "I have published figures", figure_1 = figure))
   press(session)
 }
+design_id_of <- function(session) session$userData$estimator_run$ctx$decl$design_id
 
 shiny::testServer(app, {
   session$flushReact()
-  # Each stage waits for the one before.
   propose(state, request_values)
-  set(state, "weight", "pw")
   propose(state, design_values)
-  propose(state, list(all_taken = "yes", figures_choice = "none exists"))
+  propose(state, list(all_taken = "yes"))
   session$flushReact()
-  ok("the stages are request, design, figures",
-     identical(fields_stages(APP_FIELDS), c("request", "design", "figures")))
-  ok("design and figures wait for the request",
-     approval_ready(APP_FIELDS, state, "request") && !approval_ready(APP_FIELDS, state, "design") &&
-       !approval_ready(APP_FIELDS, state, "figures"))
-  press(session)
-  ok("after the first Approve the design is next, and the figures still wait",
-     holds(state, "request") && !holds(state, "design") && approval_ready(APP_FIELDS, state, "design") &&
-       !approval_ready(APP_FIELDS, state, "figures"))
-  press(session)
-  ok("after the second, the figures", holds(state, "design") && !holds(state, "figures"))
-  ok("no estimate before the third Approve", is.null(state$run))
+  ok("there is one stage", identical(fields_stages(APP_FIELDS), "plan"))
+  ok("ready for its Approve with no published figure asked for",
+     approval_ready(APP_FIELDS, state, "plan") && !holds(state, "plan"))
+  ok("and no estimate before it", is.null(state$run))
   press(session)
   expected <- apply_report_rules(estimate_request(fld_data(state), fld_decl(state), fld_request(state)))
-  ok("an estimate appears after the Approves and equals estimate_request()",
-     holds(state, "figures") && identical(state$run$estimates, expected))
+  ok("one Approve gives the estimate, equal to estimate_request()",
+     holds(state, "plan") && identical(state$run$estimates, expected))
   page <- html(output, "tool-result")
   ok("it is on the page, labelled Not reviewed, margin of error before the estimate",
      grepl("Not reviewed", page, fixed = TRUE) && grepl("644.2", page, fixed = TRUE) &&
@@ -106,11 +97,11 @@ shiny::testServer(app, {
   propose(state, design_values)
   press(session)
   ok("a cluster and an fpc cannot be approved until 'everyone taken' is answered",
-     !holds(state, "design") && !approval_ready(APP_FIELDS, state, "design") &&
+     !holds(state, "plan") && !approval_ready(APP_FIELDS, state, "plan") &&
        length(set(state, "all_taken", "no")) > 0)
   propose(state, list(all_taken = "yes"))
   press(session)
-  ok("and can once it is", holds(state, "design"))
+  ok("and can once it is", holds(state, "plan"))
 })
 
 shiny::testServer(app, {
@@ -120,25 +111,23 @@ shiny::testServer(app, {
                       counts = list(counts = "not stated"), sample_type = "probability"))
   press(session)
   ok("a weight-only design cannot be approved without a reason",
-     !holds(state, "design") && !approval_ready(APP_FIELDS, state, "design"))
+     !holds(state, "plan") && !approval_ready(APP_FIELDS, state, "plan"))
   ok("the chat cannot give the reason",
      length(set(state, "weight_only_reason", "The design is surely simple random.", by = "chat")) > 0)
   propose(state, list(weight_only_reason = "The producer describes no strata and no clusters."))
   press(session)
-  ok("and can with the analyst's reason", holds(state, "design"))
+  ok("and can with the analyst's reason", holds(state, "plan"))
 })
 
 # No report and no counts: nothing is demanded, and R says the counts were not compared.
 shiny::testServer(app, {
   session$flushReact()
   propose(state, request_values[c("data", "variable", "stat")])
-  press(session)
-  ok("with no report and no description the request is approved", holds(state, "request"))
   propose(state, c(design_values[names(design_values) != "counts"], list(all_taken = "yes")))
   press(session)
   found <- fld_checks(state)
-  ok("with no report and no counts the design is approved, and C1 stays a warning",
-     holds(state, "design") && identical(found$action[found$check == "C1"], "WARN") &&
+  ok("with no report, no description and no counts it is approved, and C1 stays a warning",
+     holds(state, "plan") && identical(found$action[found$check == "C1"], "WARN") &&
        !length(fld_decl(state)$documented[!is.na(unlist(fld_decl(state)$documented))]))
 })
 
@@ -149,13 +138,12 @@ shiny::testServer(app, {
   flat$wt <- 1
   state$files <- c(state$files, list(flat = flat))
   propose(state, utils::modifyList(request_values, list(data = "flat")))
-  press(session)
   ok("a constant weight set by the chat is accepted",
      !length(set(state, "weight", "wt", by = "chat")))
   propose(state, c(design_values[!names(design_values) %in% c("weight", "counts", "fpc")], list(fpc = "none")))
   press(session)
   ok("and approved, with the warning that every case weighs the same",
-     holds(state, "design") && identical(field_value(state, "weight"), "wt") &&
+     holds(state, "plan") && identical(field_value(state, "weight"), "wt") &&
        "W6" %in% fld_checks(state)$check)
 })
 
@@ -165,10 +153,10 @@ shiny::testServer(app, {
   propose(state, utils::modifyList(design_values, list(counts = list(n_clusters = "40"))))
   propose(state, list(all_taken = "yes"))
   press(session)
-  ok("a count that differs from the document needs the analyst's reason", !holds(state, "design"))
+  ok("a count that differs from the document needs the analyst's reason", !holds(state, "plan"))
   propose(state, list(count_difference_reason = "Some districts were left out of the release."))
   press(session)
-  ok("and is approved with it", holds(state, "design"))
+  ok("and is approved with it", holds(state, "plan"))
 })
 
 # A typed figure reaches match_figures() as typed, through the hand control.
@@ -200,16 +188,17 @@ shiny::testServer(app, {
      attr(state$run$match, "status") == "failed" && is.null(state$run$estimates) &&
        !grepl("Margin of error", html(output, "tool-result")) && length(state$attempts) == 1L)
 
+  design_before <- design_id_of(session)
   set(state, "figure_1", c(wrong, list(withdrawn = "yes", reason = "I cannot explain it")))
   session$flushReact()
-  ok("withdrawing a figure leaves the design approval standing",
-     holds(state, "request") && holds(state, "design") && field_waiting(state, "figure_1") &&
-       is.null(state$run$estimates))
+  ok("withdrawing a figure leaves the approval standing while it waits",
+     holds(state, "plan") && field_waiting(state, "figure_1") && is.null(state$run$estimates))
   press(session)
   ok("after withdrawal with a reason the estimate appears with the notice",
      !is.null(state$run$estimates) && attr(state$run$match, "status") == "not_reproduced" &&
        grepl("tried and not reproduced (I cannot explain it)", html(output, "tool-result"), fixed = TRUE))
-  ok("and the design approval still stands", holds(state, "design"))
+  ok("and the design is the same one, still approved",
+     holds(state, "plan") && identical(design_id_of(session), design_before))
 
   session$setInputs(`chat-restart` = 1)
   session$setInputs(`chat-restart_yes` = 1)
@@ -260,11 +249,11 @@ shiny::testServer(app, {
   propose(state, utils::modifyList(design_values, list(counts = list(n_clusters = "40"))))
   propose(state, list(all_taken = "yes", count_difference_reason = "Some districts were left out."))
   press(session)
-  ok("a reason approves the difference it was given for", holds(state, "design"))
+  ok("a reason approves the difference it was given for", holds(state, "plan"))
   set(state, "counts", list(n_cases = "900", n_clusters = "15"))
   session$flushReact()
   ok("a new difference asks for a new reason",
-     is.null(field_value(state, "count_difference_reason")) && !approval_ready(APP_FIELDS, state, "design"))
+     is.null(field_value(state, "count_difference_reason")) && !approval_ready(APP_FIELDS, state, "plan"))
   set(state, "cluster", "snum")
   session$flushReact()
   ok("'everyone taken' is not carried to other cluster columns", identical(field_slot(state, "all_taken")$status, "empty"))
@@ -275,7 +264,7 @@ condition <- function(session, i, var, op, value) {
   typed <- list(var, op, value)
   do.call(session$setInputs, stats::setNames(typed, paste0("tool-domain_", c("var", "op", "value"), "_", i)))
 }
-rows_of <- function(state) approval_rows(APP_FIELDS, state, "request", est_summary)
+rows_of <- function(state) approval_rows(APP_FIELDS, state, "plan", est_summary)
 about <- function(state) rows_of(state)$value[rows_of(state)$id %in% "domain"]
 
 shiny::testServer(app, {
@@ -452,10 +441,10 @@ shiny::testServer(app, {
   ok("the second stage can be added", length(set(state, "cluster", c("dnum", "snum"))) == 0)
   session$flushReact()
   ok("the population size is then asked again and the design cannot be approved",
-     identical(field_slot(state, "fpc")$status, "empty") && !approval_ready(APP_FIELDS, state, "design"))
+     identical(field_slot(state, "fpc")$status, "empty") && !approval_ready(APP_FIELDS, state, "plan"))
   propose(state, list(fpc = c("fpc1", "fpc2")))
   press(session)
-  ok("two stages are approved", holds(state, "design"))
+  ok("two stages are approved", holds(state, "plan"))
   propose(state, list(figures_choice = "none exists"))
   press(session)
   direct <- survey::svymean(~api00, survey::svydesign(ids = ~dnum + snum, weights = ~pw, fpc = ~fpc1 + fpc2,
@@ -566,6 +555,7 @@ shiny::testServer(app, {
   session$flushReact()
   propose(state, list(data = "api example (apiclus1)", variable = "sch.wide", stat = "proportion",
                       event = "== Yes"))
+  propose(state, c(design_values, list(all_taken = "yes")))
   press(session)
   ok("one column with an ordinary event gives the request it gave before",
      identical(fld_requests(state), list(list(id = "r1", variable = "sch.wide", stat = "proportion",
@@ -620,7 +610,7 @@ purrr::iwalk(orders, function(order, order_name) {
     shiny::testServer(app, {
       start_yes_no(session, state)
       propose(state, order(case$variable, case$event))
-      summary_rows <- approval_rows(APP_FIELDS, state, "request", est_summary)
+      summary_rows <- approval_rows(APP_FIELDS, state, "plan", est_summary)
       finish(session, state)
       what <- paste(case$variable, "equal to", sub("== ", "", case$event))
       hit <- stats::as.formula(paste0("~I(as.numeric(", case$variable, " == ", case$value, "))"))
@@ -649,7 +639,7 @@ shiny::testServer(app, {
   propose(state, list(variable = "bin", stat = "proportion"))
   press(session)
   ok("a proportion of a 0/1 column is not approved without its event",
-     !holds(state, "request") && !approval_ready(APP_FIELDS, state, "request"))
+     !holds(state, "plan") && !approval_ready(APP_FIELDS, state, "plan"))
   ok("variable first: an event that does not fit a 0/1 column is refused in words",
      length(set(state, "event", "== Yes")) > 0 && grepl("0 or 1", paste(set(state, "event", "== 2"), collapse = " ")))
 })
@@ -658,9 +648,10 @@ purrr::walk(c("== Yes", "== 2"), function(event) {
   shiny::testServer(app, {
     start_yes_no(session, state)
     propose(state, list(stat = "proportion", event = event, variable = "bin"))
+    propose(state, apiclus1_design)
     press(session)
     ok(paste("event first: Approve refuses the event", event, "for a 0/1 column"),
-       !holds(state, "request") && is.null(state$run))
+       !holds(state, "plan") && is.null(state$run))
   })
 })
 
@@ -724,7 +715,7 @@ shiny::testServer(app, {
   session$setInputs(`tool-set_figure_1` = 1)
   press(session)
   ok("a standard error with no estimate sets no figure and approves nothing",
-     identical(field_slot(state, "figure_1")$status, "empty") && !holds(state, "figures"))
+     identical(field_slot(state, "figure_1")$status, "empty") && !holds(state, "plan"))
 })
 
 nhanes <- Sys.getenv("EST_NHANES",

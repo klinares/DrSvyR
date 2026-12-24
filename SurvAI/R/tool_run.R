@@ -1,11 +1,12 @@
 # tool_run.R: the live run on the EstimatoR tab. The fields are the analyst's; the run is one
 # est_context() per session, kept in step with them and moved by run_step().
 #
-# WHAT MOVES THE RUN. "Propose the design" (once the request is approved) starts the postdoc and
+# WHAT MOVES THE RUN. "Propose the design" (once the request is filled) starts the postdoc and
 # the faculty reviewer. The reviewed proposal is written into the design fields, so that only the
 # shared Approve applies it; ctx$approve() is called from that approved state and from nowhere else.
 # A design filled in or changed by hand goes to ctx$set_decl() once approved, and is reviewed again.
-# Approved published figures start the Match, the estimates and the results review.
+# The one Approve also settles the published figures, if any, and starts the Match, the estimates
+# and the results review. Nothing is estimated before it.
 #
 # WHAT IS NOT FORGOTTEN. "Propose the design" asks the postdoc again in the SAME context while the
 # data file and report are the same, so an earlier refusal of the results still holds. A new context
@@ -58,17 +59,26 @@ run_panel_ui <- function(ns) {
 
 # --- the fields, as the run reads them -----------------------------------------
 
-panel_stages_approved <- function(state) {
-  all(purrr::map_lgl(names(APP_STAGE_NAMES), function(s) approval_holds(state, APP_FIELDS, s)))
+# The analyst's Approve holds over the values in use.
+panel_approved <- function(state) approval_holds(state, APP_FIELDS, "plan")
+
+# Once approved, the run reads the applied values; before it, what is filled in.
+panel_get <- function(state) if (panel_approved(state)) field_value else fld_now
+
+panel_requests <- function(state) fld_requests(state, panel_get(state))
+
+# The request is filled and can be computed: the postdoc needs no Approve to start from it.
+panel_filled <- function(state) {
+  length(panel_requests(state)) > 0 && !length(fld_request_problems(state, panel_get(state)))
 }
 
-# The applied values of the three stages, as one short id.
+# The applied values, as one short id.
 panel_key <- function(state) {
   digest::digest(purrr::map(names(APP_STAGE_NAMES), function(s) approval_snapshot(APP_FIELDS, state, s)))
 }
 
 panel_design_ids <- function() {
-  purrr::map_chr(purrr::keep(APP_FIELDS, function(f) identical(field_stage(f), "design")), "id")
+  purrr::map_chr(purrr::keep(APP_FIELDS, function(f) identical(f$card, "design")), "id")
 }
 
 # The design fields that apply, read by get (fld_now or field_value).
@@ -178,7 +188,7 @@ panel_new <- function(state, live) {
   store <- gate_try(store_open(), "open the library")
   if (inherits(store, "est_refusal")) store <- NULL
   attempts <- shiny::isolate(state$attempts)
-  ctx <- est_context(data, NULL, chunks, store, fld_requests(state), attempts = attempts)
+  ctx <- est_context(data, NULL, chunks, store, panel_requests(state), attempts = attempts)
   ctx$verdicts <- purrr::map(live$refusals, function(v) {
     if (!identical(v$data_id, id)) v$note <- paste(c(PANEL_OTHER_VERDICT, v$note), collapse = " ")
     v
@@ -209,7 +219,7 @@ panel_set_decl <- function(ctx, decl, what) {
 # "Propose the design". The same file and report keep the context, with its answers, verdicts and
 # attempts; only the declaration is asked for again.
 panel_repropose <- function(state, live) {
-  approved <- if (approval_holds(state, APP_FIELDS, "design")) {
+  approved <- if (panel_approved(state)) {
     panel_design_values(state, field_value)
   }
   if (!panel_same_files(state, live)) {
@@ -235,7 +245,7 @@ panel_repropose <- function(state, live) {
 # TRUE when a failed proposal can be left for the design that is still approved.
 panel_can_restore <- function(state, live) {
   !is.null(live$before) && identical(live$ctx$blocked$source, "propose") &&
-    approval_holds(state, APP_FIELDS, "design") &&
+    panel_approved(state) &&
     identical(panel_design_values(state, field_value), live$before$values)
 }
 
@@ -275,30 +285,32 @@ panel_take_figures <- function(state, live) {
   invisible()
 }
 
-# Brings the run in step with what is approved. Nothing is computed here.
+# Brings the run in step with the fields. Nothing is computed here.
 panel_sync <- function(state, live) {
   live$problem <- NULL
-  if (!approval_holds(state, APP_FIELDS, "request")) return(invisible())
   data <- fld_data(state)
   if (is.null(data)) return(invisible())
   if (!is.null(live$ctx) &&
       (!identical(live$data_id, data_id(data)) || !identical(live$chunks, fld_chunks(state)))) {
     panel_drop(live)
   }
-  design <- approval_holds(state, APP_FIELDS, "design")
-  if (is.null(live$ctx) && !design) return(invisible())
-  problems <- fld_request_problems(state)
+  approved <- panel_approved(state)
+  if (is.null(live$ctx) && !approved) return(invisible())
+  problems <- fld_request_problems(state, panel_get(state))
   if (length(problems)) {
     live$problem <- paste(problems, collapse = " ")
     return(invisible())
   }
+  requests <- panel_requests(state)
+  if (!length(requests)) return(invisible())
   if (is.null(live$ctx)) panel_new(state, live)
-  requests <- fld_requests(state)
   if (!identical(request_hash(requests), request_hash(live$ctx$requests))) {
     live$ctx$set_requests(requests)
   }
-  if (design) panel_take_design(state, live)
-  if (approval_holds(state, APP_FIELDS, "figures")) panel_take_figures(state, live)
+  if (approved) {
+    panel_take_design(state, live)
+    panel_take_figures(state, live)
+  }
   invisible()
 }
 
@@ -331,13 +343,13 @@ panel_replaced <- function(ctx, hand, hand_by) {
   list(by = hand_by, labels = unname(purrr::map_chr(differ, function(id) fld_field(id)$label)))
 }
 
-# The run's approval is the analyst's: it is given only while the design stage's Approve holds over
+# The run's approval is the analyst's: it is given only while the Approve holds over
 # the values the run's design stands for, and never for a proposal not yet shown in the fields.
 panel_approve <- function(state, live) {
   ctx <- live$ctx
   if (run_status_now(ctx) != "await_approval") return(invisible())
   shown <- identical(live$from, "hand") || identical(live$written, ctx$decl$design_id)
-  if (shown && approval_holds(state, APP_FIELDS, "design") &&
+  if (shown && panel_approved(state) &&
       identical(panel_design_values(state, field_value), live$values)) {
     ctx$approve(ctx$decl$design_id)
   }
@@ -381,9 +393,9 @@ panel_label <- function(requests) {
   paste("Estimates of", paste(unique(purrr::map_chr(requests, "variable")), collapse = ", "))
 }
 
-# What the result card shows, once the figures stage is approved.
+# What the result card shows, once approved.
 panel_publish <- function(state, live) {
-  if (!approval_holds(state, APP_FIELDS, "figures")) return(invisible())
+  if (!panel_approved(state)) return(invisible())
   ctx <- live$ctx
   problem <- live$problem %||%
     if (!is.null(ctx) && isTRUE(ctx$blocked$source %in% c("match", "estimate"))) ctx$message
@@ -414,8 +426,8 @@ panel_can_step <- function(state, live) {
   if (live$closed || is.null(ctx) || !is.null(live$problem) || run_status_now(ctx) != "running") {
     return(FALSE)
   }
-  if (run_next(ctx) %in% PANEL_LATE_STEPS) return(panel_stages_approved(state))
-  approval_holds(state, APP_FIELDS, "request")
+  if (run_next(ctx) %in% PANEL_LATE_STEPS) return(panel_approved(state))
+  panel_filled(state)
 }
 
 panel_step <- function(state, live) {
@@ -567,8 +579,8 @@ panel_run_body <- function(ns, state, live, rs, has_key) {
 }
 
 panel_run_card <- function(ns, state, live, rs, has_key) {
-  if (!approval_holds(state, APP_FIELDS, "request")) {
-    return(app_card("The run", "Waits for your Approve of what to estimate, in the chat.", NULL, "waiting"))
+  if (!panel_approved(state) && !panel_filled(state)) {
+    return(app_card("The run", "Waits for the data file and what to estimate.", NULL, "waiting"))
   }
   app_card("The run", "", panel_run_body(ns, state, live, rs, has_key), "open")
 }
@@ -581,7 +593,7 @@ panel_report_reason <- function(state, live) {
   needs <- paste("It needs the faculty reviewer's approval of the design and of the results,",
                  "and results that are current.")
   if (is.null(ctx)) return(paste("Nothing has been run.", needs))
-  if (!panel_stages_approved(state) || !is.null(live$problem) ||
+  if (!panel_approved(state) || !is.null(live$problem) ||
       !identical(data_id(fld_data(state)), live$data_id)) {
     return(paste("A value changed, or an Approve does not hold.", needs))
   }
@@ -749,7 +761,7 @@ run_panel_server <- function(input, output, session, state, live_chat) {
 
   # Follows the fields and the approvals.
   observe({
-    purrr::walk(names(APP_STAGE_NAMES), function(s) approval_holds(state, APP_FIELDS, s))
+    panel_approved(state)
     panel_key(state)
     shiny::isolate({
       panel_sync(state, live)
@@ -776,10 +788,12 @@ run_panel_server <- function(input, output, session, state, live_chat) {
   })
 
   observeEvent(input$propose, {
-    if (!approval_holds(state, APP_FIELDS, "request") || isTRUE(rs$running)) return()
+    if (!panel_filled(state) || isTRUE(rs$running)) {
+      problems <- fld_request_problems(state, panel_get(state))
+      if (length(problems)) showNotification(paste(problems, collapse = " "), type = "warning")
+      return()
+    }
     if (is.null(live_chat())) return(showNotification(PANEL_NO_KEY, type = "warning"))
-    problems <- fld_request_problems(state)
-    if (length(problems)) return(showNotification(paste(problems, collapse = " "), type = "warning"))
     panel_repropose(state, live)
     panel_sync(state, live)
     panel_advance(state, live, rs)
@@ -827,10 +841,10 @@ run_panel_server <- function(input, output, session, state, live_chat) {
     # Another file voids everything computed from the one before.
     # With no file chosen (after Start over) the last result stays, out of date.
     if (is.null(run) || (!is.null(data) && !identical(run$data_id, data_id(data)))) {
-      return(app_card("Result", "Waits for your Approve of all three summaries, in the chat.", NULL, "waiting"))
+      return(app_card("Result", "Waits for your Approve of R's summary, in the chat.", NULL, "waiting"))
     }
     if (!is.null(run$estimates)) results_shown(state)
-    stale <- if (!panel_stages_approved(state) || !identical(run$key, panel_key(state))) {
+    stale <- if (!panel_approved(state) || !identical(run$key, panel_key(state))) {
       PANEL_STALE
     } else if (panel_behind(live, run)) {
       PANEL_EARLIER_RUN

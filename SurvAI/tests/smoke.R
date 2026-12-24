@@ -82,9 +82,10 @@ request_values <- function(variable = "api00") {
   list(data = "api example (apiclus1)", report = "api example description",
        description = "A cluster sample of California schools.", variable = variable, stat = "mean")
 }
-approve_request <- function(state, session, variable = "api00") {
+# The request filled in, with nothing approved: the postdoc can start from it.
+fill_request <- function(state, session, variable = "api00") {
   propose(state, request_values(variable))
-  press(session)
+  session$flushReact()
 }
 vignette <- list(estimate = "644.17", se = "23.542", unit = "value",
                  source = "survey package vignette", page = "2", variance_method = "taylor",
@@ -133,12 +134,12 @@ s <- script(postdoc(), verdict(), interpretation, verdict(),          # the full
 first_live <- NULL
 s$run(shiny::testServer(server_with(function() s$make_chat), {
   session$flushReact()
-  ok("before the request is approved there is no run",
+  ok("before the request is filled there is no run",
      !grepl("Propose the design", page(output, "run"), fixed = TRUE))
-  approve_request(state, session)
+  fill_request(state, session)
   live <- live_of(session)
   first_live <<- live
-  ok("approving the request starts nothing by itself",
+  ok("filling the request starts nothing by itself",
      is.null(live$ctx) && s$used == 0 &&
        grepl("Propose the design", page(output, "run"), fixed = TRUE))
   click(session, "propose")
@@ -159,18 +160,17 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
        identical(field_slot(state, "cluster")$status, "proposed") &&
        identical(field_slot(state, "counts")$value, list(n_cases = "183", n_clusters = "15")) &&
        identical(field_slot(state, "all_taken")$value, "yes") && is.null(live$unfilled))
-  ok("the run is not approved by the model", is.null(live$ctx$approval) && !holds(state, "design"))
+  ok("the run is not approved by the model", is.null(live$ctx$approval) && !holds(state, "plan"))
   ok("the page shows the verdict on bias and on variance and the explanation",
      grepl("On bias", page(output, "run")) && grepl("On variance", page(output, "run")) &&
        grepl("every school in them was taken", page(output, "run")))
-  press(session)
-  ok("the shared Approve applies it, and only then the run is approved",
-     holds(state, "design") && identical(field_value(state, "weight"), "pw") &&
-       identical(live$ctx$approval$design_id, live$ctx$decl$design_id) && !isTRUE(live$changed))
   turn(session, 3)
-  ok("nothing is estimated before the figures are approved",
+  ok("nothing is estimated before the Approve",
      is.null(live$ctx$estimates) && s$used == 4 && refused(output))
   approve_figures(state, session)
+  ok("the one Approve applies it, and only then the run is approved",
+     holds(state, "plan") && identical(field_value(state, "weight"), "pw") &&
+       identical(live$ctx$approval$design_id, live$ctx$decl$design_id) && !isTRUE(live$changed))
   turn(session, 8)
   ok("match, estimates, text and results review end in done",
      live$ctx$status == "done" && s$used == 7 &&
@@ -214,7 +214,7 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
   propose(state, list(counts = list(n_cases = "183")))
   session$flushReact()
   ok("a value waiting for Approve leaves the approved design in use",
-     holds(state, "design"))
+     holds(state, "plan"))
   press(session)
   ok("an edited design has a new id and no verdict yet",
      live$ctx$decl$design_id != design_id_before && !run_design_passed(live$ctx) &&
@@ -238,10 +238,9 @@ s <- script(postdoc(), verdict(), interpretation, list(say("Checked."), say("not
             verdict())
 s$run(shiny::testServer(server_with(function() s$make_chat), {
   session$flushReact()
-  approve_request(state, session)
+  fill_request(state, session)
   click(session, "propose")
   turn(session, 6)
-  press(session)
   approve_figures(state, session)
   turn(session, 8)
   ok("with no results verdict the download is refused",
@@ -262,7 +261,7 @@ asking <- proposal(list(questions = list(list(
 s <- script(postdoc(asking), postdoc(), verdict())
 s$run(shiny::testServer(server_with(function() s$make_chat), {
   session$flushReact()
-  approve_request(state, session)
+  fill_request(state, session)
   click(session, "propose")
   turn(session, 4)
   live <- live_of(session)
@@ -279,12 +278,32 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
        identical(field_slot(state, "weight")$status, "proposed"))
 }))
 
+# Withdrawing a figure that failed: one Approve, and the design and its review stand.
+s <- script(postdoc(), verdict(), interpretation, verdict())
+s$run(shiny::testServer(server_with(function() s$make_chat), {
+  session$flushReact()
+  fill_request(state, session)
+  click(session, "propose")
+  turn(session, 6)
+  wrong <- utils::modifyList(vignette, list(se = "9.000"))
+  approve_figures(state, session, wrong)
+  turn(session, 6)
+  live <- live_of(session)
+  id <- live$ctx$decl$design_id
+  ok("a failed figure withholds the estimates", is.null(state$run$estimates) && s$used == 4)
+  approve_figures(state, session, c(wrong, list(withdrawn = "yes", reason = "I cannot explain it")))
+  turn(session, 8)
+  ok("withdrawn and approved once: the same design, its review standing, and a report",
+     identical(live$ctx$decl$design_id, id) && run_design_passed(live$ctx) && s$left() == 0 &&
+       sum(purrr::map_chr(live$ctx$verdicts, "stage") == "design") == 1L && !is.null(download(output)))
+}))
+
 # ---- 5. Stop -----------------------------------------------------------------------------------
 
 s <- script(postdoc(), verdict())
 s$run(shiny::testServer(server_with(function() s$make_chat), {
   session$flushReact()
-  approve_request(state, session)
+  fill_request(state, session)
   click(session, "propose")
   turn(session)
   click(session, "stop")
@@ -307,12 +326,11 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
 
 shiny::testServer(server_with(function() NULL), {
   session$flushReact()
-  approve_request(state, session)
+  fill_request(state, session)
   ok("with no key there is no proposal button, and the page says why",
      !grepl("tool-propose", page(output, "run"), fixed = TRUE) &&
        grepl("There is no key", page(output, "run"), fixed = TRUE))
   propose(state, hand_design)
-  press(session)
   approve_figures(state, session)
   live <- live_of(session)
   ok("the hand route runs through run_step() with no model, at once",
@@ -327,9 +345,8 @@ shiny::testServer(server_with(function() NULL), {
 
 shiny::testServer(server_with(function() NULL), {
   session$flushReact()
-  approve_request(state, session)
+  fill_request(state, session)
   propose(state, hand_design)
-  press(session)
   approve_figures(state, session, utils::modifyList(vignette, list(se = "9.000")))
   ok("a failed comparison shows no estimate and is kept once",
      attr(state$run$match, "status") == "failed" && is.null(state$run$estimates) &&
@@ -339,9 +356,8 @@ shiny::testServer(server_with(function() NULL), {
   session$flushReact()
   ok("Start over ends the run and keeps the attempt",
      is.null(live_of(session)$ctx) && length(state$attempts) == 1L)
-  approve_request(state, session)
+  fill_request(state, session)
   propose(state, hand_design)
-  press(session)
   approve_figures(state, session)
   ok("the new context is given it",
      length(live_of(session)$ctx$attempts) == 1L &&
@@ -350,9 +366,7 @@ shiny::testServer(server_with(function() NULL), {
   # The same survey with one constant column added is another data id.
   state$files <- c(state$files, list(v2 = dplyr::mutate(fld_data(state), extra = 1)))
   propose(state, utils::modifyList(request_values(), list(data = "v2")))
-  press(session)
   propose(state, hand_design)
-  press(session)
   approve_figures(state, session)
   live <- live_of(session)
   ok("a changed file is still given the failed attempt",
@@ -374,11 +388,10 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
   to_results <- function() {
     click(session, "propose")
     turn(session, 6)
-    press(session)
     approve_figures(state, session)
     turn(session, 8)
   }
-  approve_request(state, session)
+  fill_request(state, session)
   to_results()
   live <- live_of(session)
   first <- live$ctx
@@ -399,7 +412,7 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
   session$setInputs(`chat-restart` = 1)
   session$setInputs(`chat-restart_yes` = 1)
   session$flushReact()
-  approve_request(state, session)
+  fill_request(state, session)
   to_results()
   ok("nor after Start over on the same file",
      s$left() == 0 && !identical(live$ctx, first) && live$ctx$blocked$source == "results" &&
@@ -410,11 +423,13 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
 
 s <- script(postdoc(), verdict(),                                        # first proposal
             verdict("revise"), postdoc(), verdict(),                     # the edit, sent back
+            interpretation, verdict(),                                   # approved: the results
             list(say_status(400)),                                       # propose again fails
-            interpretation, verdict())                                   # the approved one again
+            interpretation,                                              # the approved one again
+            interpretation, verdict())                                   # with a published figure
 s$run(shiny::testServer(server_with(function() s$make_chat), {
   session$flushReact()
-  approve_request(state, session)
+  fill_request(state, session)
   click(session, "propose")
   turn(session, 6)
   press(session)
@@ -427,6 +442,7 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
        grepl(fld_field("counts")$label, page(output, "run"), fixed = TRUE) &&
        identical(field_slot(state, "counts")$status, "proposed") && is.null(live$ctx$approval))
   press(session)
+  turn(session, 6)
   approved_id <- live$ctx$decl$design_id
   click(session, "propose")
   turn(session, 3)
@@ -457,7 +473,7 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
   utils::data("api", package = "survey", envir = api)
   state$files <- c(state$files, list(two_stage = tibble::as_tibble(api$apiclus2)))
   propose(state, utils::modifyList(request_values(), list(data = "two_stage")))
-  press(session)
+  session$flushReact()
   click(session, "propose")
   turn(session, 6)
   live <- live_of(session)
@@ -466,7 +482,7 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
        identical(field_slot(state, "fpc")$value, c("fpc1", "fpc2")) && is.null(live$unfilled))
   press(session)
   ok("and is approved under the same design id",
-     holds(state, "design") && run_approved(live$ctx) && !isTRUE(live$changed) && s$left() == 0)
+     holds(state, "plan") && run_approved(live$ctx) && !isTRUE(live$changed) && s$left() == 0)
 }))
 
 weight_only <- proposal(list(
@@ -484,7 +500,7 @@ reason_verdict <- function(weight_only_is) {
 s <- script(postdoc(weight_only), reason_verdict("accepted"), reason_verdict("not_accepted"))
 s$run(shiny::testServer(server_with(function() s$make_chat), {
   session$flushReact()
-  approve_request(state, session)
+  fill_request(state, session)
   click(session, "propose")
   turn(session, 6)
   live <- live_of(session)
@@ -510,7 +526,7 @@ b <- script(postdoc(), verdict())
 live_a <- NULL
 a$run(shiny::testServer(server_with(function() a$make_chat), {
   session$flushReact()
-  approve_request(state, session, "api00")
+  fill_request(state, session, "api00")
   click(session, "propose")
   turn(session, 6)
   live_a <<- live_of(session)
@@ -522,7 +538,7 @@ b$run(shiny::testServer(server_with(function() b$make_chat), {
   ok("a second session starts with no run, attempts or proposal",
      !identical(live, live_a) && is.null(live$ctx) && !length(state$attempts) &&
        identical(field_slot(state, "weight")$status, "empty"))
-  approve_request(state, session, "enroll")
+  fill_request(state, session, "enroll")
   click(session, "propose")
   turn(session, 6)
   ok("and has its own context, data binding and chats",
