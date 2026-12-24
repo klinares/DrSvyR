@@ -94,8 +94,8 @@ measure coverage, nonresponse or measurement error.
 ## How it was tested
 
 No live model has answered through this version. The scores below are from 27 November 2026, for an
-earlier version that searched by words only and used another model, Claude Sonnet 5.5. They may not
-hold for this one. The search used now, by words and then put in order by the model, has not been
+earlier version that searched by words only and used another model. They may not hold for this
+one. The search used now, by words and then put in order by the model, has not been
 scored.
 
 - The tool was tested on 103 questions written from documents in the library: 100 were searched and
