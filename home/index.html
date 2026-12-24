@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a2130">
+<title>DrSvyR: survey tools that respect the sample design</title>
+<style>
+  :root {
+    --bg:#1a2130; --bg-2:#202939; --surface:#252f41; --surface-2:#2d384c;
+    --line:rgba(255,255,255,.09); --line-2:rgba(255,255,255,.17);
+    --text:#eef1f6; --text-2:#bcc4d3; --muted:#8b95a8;
+    --accent:#f08a62; --accent-2:#8f9bff; --accent-3:#4fd1c5;
+    --grad:linear-gradient(100deg,#f08a62 0%,#e7799a 55%,#a3acf5 100%);
+    --font:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.65 var(--font); }
+  h1,h2,h3 { margin:0; letter-spacing:-0.01em; text-wrap:balance; }
+  p { margin:0; }
+  a { color:inherit; }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 2rem; }
+
+  .topnav { position:sticky; top:0; z-index:50; background:rgba(26,33,48,.82); backdrop-filter:blur(10px);
+            border-bottom:1px solid var(--line); }
+  .topnav .wrap { display:flex; gap:1.75rem; align-items:center; height:58px; font-size:15px; }
+  .mark { margin-right:auto; font-weight:700; text-decoration:none; }
+  .topnav a:not(.mark) { text-decoration:none; color:var(--text-2); }
+  .topnav a:not(.mark):hover { color:var(--accent); }
+
+  .hero { padding:5.5rem 0 4.5rem; }
+  .hero .wrap { display:grid; grid-template-columns:1fr auto; gap:3rem; align-items:center; }
+  .eyebrow { font-size:14px; color:var(--accent); font-weight:600; letter-spacing:.04em; margin-bottom:.75rem; }
+  .hero h1 { font-size:38px; font-weight:650; line-height:1.15; max-width:36rem; }
+  .hero h1 span { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lead { color:var(--text-2); max-width:40rem; margin-top:1.1rem; font-size:17px; }
+  .hero img { width:220px; height:220px; object-fit:cover; border-radius:20px; border:1px solid var(--line-2); }
+  .actions { display:flex; flex-wrap:wrap; gap:.75rem; margin-top:1.75rem; }
+
+  .btn { display:inline-block; padding:.65rem 1.3rem; border-radius:999px; background:var(--text); color:var(--bg);
+         font-weight:600; text-decoration:none; transition:transform .2s; }
+  .btn:hover { transform:translateY(-2px); }
+  .btn.ghost { background:transparent; color:var(--text); border:1px solid var(--line-2); }
+  .btn.ghost:hover { border-color:var(--accent); }
+  a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+
+  .band { padding:4.5rem 0; }
+  .band.alt { background:var(--bg-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .head { margin-bottom:2rem; }
+  .head h2 { font-size:24px; font-weight:650; }
+  .head p { color:var(--muted); margin-top:.4rem; max-width:44rem; }
+
+  .feature { background:var(--surface); border:1px solid var(--line-2); border-radius:18px; padding:2rem; }
+  .feature h3 { font-size:22px; font-weight:650; }
+  .feature > p { color:var(--text-2); margin-top:.5rem; max-width:46rem; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:1.5rem; }
+  .part { background:var(--surface-2); border-radius:14px; padding:1.25rem 1.4rem; }
+  .part h4 { margin:0; font-size:17px; font-weight:650; }
+  .how { color:var(--muted); font-size:14px; margin-top:1.25rem; }
+  .how code { background:var(--bg); padding:.1rem .4rem; border-radius:6px; font-size:13px;
+              font-family:ui-monospace,Consolas,monospace; color:var(--text-2); }
+
+  .lab { font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--accent-3);
+         margin-top:.9rem; }
+  .lab + p { color:var(--text-2); font-size:15px; }
+
+  .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:1rem; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:1.4rem;
+          display:flex; flex-direction:column; }
+  .card h3 { font-size:18px; font-weight:650; }
+  .card .tag { font-size:12px; color:var(--muted); border:1px solid var(--line-2); border-radius:999px;
+               padding:.05rem .6rem; margin-left:.5rem; font-weight:500; vertical-align:middle; white-space:nowrap; }
+  .card .more { margin-top:auto; padding-top:1.1rem; font-size:15px; color:var(--accent); text-decoration:none;
+                font-weight:600; }
+  .card .more:hover { text-decoration:underline; }
+
+  .rules { display:grid; grid-template-columns:repeat(2, 1fr); gap:1rem 2.5rem; }
+  .rules h3 { font-size:17px; font-weight:650; }
+  .rules p { color:var(--text-2); font-size:15px; margin-top:.25rem; }
+
+  footer { border-top:1px solid var(--line); padding:1.75rem 0 3rem; color:var(--muted); font-size:14px; }
+
+  @media (max-width: 860px) {
+    .hero .wrap { grid-template-columns:1fr; }
+    .hero img { width:140px; height:140px; }
+    .hero h1 { font-size:30px; }
+    .pair, .grid, .rules { grid-template-columns:1fr; }
+    .topnav .wrap { gap:1rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } .btn { transition:none; } }
+</style>
+</head>
+<body>
+
+<nav class="topnav" aria-label="Sections">
+  <div class="wrap">
+    <a class="mark" href="#top">DrSvyR</a>
+    <a href="#survai">Surv_AI</a>
+    <a href="#tools">Specialized tools</a>
+    <a href="#design">How it was designed</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">Tools for complex survey data</p>
+      <h1>Survey estimates whose margin of error <span>respects how the sample was drawn</span></h1>
+      <p class="lead">DrSvyR is a set of tools for survey analysts. Every margin of error comes from the strata,
+        clusters and weights of the survey, not from a simple random sampling default. R computes every number,
+        and you approve every decision.</p>
+      <div class="actions">
+        <a class="btn" href="http://localhost:8795">Open Surv_AI</a>
+        <a class="btn ghost" href="#tools">See the other tools</a>
+      </div>
+    </div>
+    <img src="../images/drsvyr.jpeg" alt="DrSvyR logo">
+  </div>
+</header>
+
+<section class="band alt" id="survai">
+  <div class="wrap">
+    <div class="head">
+      <h2>Surv_AI</h2>
+      <p>The main tool: a survey methodology expert and an estimator on one page, sharing one library.</p>
+    </div>
+    <div class="feature">
+      <h3>Ask an expert, then get estimates you can defend</h3>
+      <p>Paste one key and work in two tabs. The agents search a library of survey methodology and read your
+        file's column names and labels, so they find what they can before they ask you anything.</p>
+      <div class="pair">
+        <div class="part">
+          <h4>ExpeRt</h4>
+          <p class="lab">The gap</p>
+          <p>Methodology advice is scattered across textbooks and reports, and a general chatbot answers without
+            saying what it relied on.</p>
+          <p class="lab">What it does</p>
+          <p>Answers survey methodology questions with formulas and R code, advises on a survey you describe, and
+            summarizes a technical report you upload as PDF or Word.</p>
+        </div>
+        <div class="part">
+          <h4>EstimatoR</h4>
+          <p class="lab">The gap</p>
+          <p>Analysts often run weighted estimates with no strata or clusters, which makes the margin of error
+            too small.</p>
+          <p class="lab">What it does</p>
+          <p>You say once what you want to estimate from an SPSS or Stata file. It proposes the columns and the
+            sample design with reasons, a reviewer checks them, and R computes means and proportions after you
+            press Approve.</p>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="http://localhost:8795">Open Surv_AI</a>
+        <a class="btn ghost" href="../SurvAI/README.md">Read how it works</a>
+      </div>
+      <p class="how">Surv_AI runs on this computer for now, so the button works only while it is started. From the
+        repository folder, run <code>shiny::runApp("SurvAI", port = 8795)</code> in R.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="tools">
+  <div class="wrap">
+    <div class="head">
+      <h2>Specialized tools</h2>
+      <p>Each one is a self-contained folder that runs on its own.</p>
+    </div>
+    <div class="grid">
+      <article class="card">
+        <h3>svysegment</h3>
+        <p class="lab">The gap</p>
+        <p>Respondent typologies are usually fitted as if the sample were simple random, so comparisons between
+          groups look more certain than they are.</p>
+        <p class="lab">What it does</p>
+        <p>Finds respondent types in a battery of questions with a weighted latent class model, and compares them
+          across groups with design-based intervals.</p>
+        <a class="more" href="../svysegment/README.md">Read about svysegment</a>
+      </article>
+      <article class="card">
+        <h3>QuestionR <span class="tag">In development</span></h3>
+        <p class="lab">The gap</p>
+        <p>Wording, response options and question order cause measurement error that is cheap to fix before
+          fieldwork and costly after.</p>
+        <p class="lab">What it does</p>
+        <p>Drafts survey items and reviews a questionnaire. Every output is labelled a first draft or an expert
+          review, never a pretest.</p>
+        <a class="more" href="../QuestionR/README.md">Read about QuestionR</a>
+      </article>
+      <article class="card">
+        <h3>chaRt <span class="tag">In development</span></h3>
+        <p class="lab">The gap</p>
+        <p>Charts made in a hurry break basic visualization rules, and the numbers in their captions drift from
+          the data.</p>
+        <p class="lab">What it does</p>
+        <p>Turns a data file into publishable charts that follow written rules, refined by chat. R checks every
+          number in a headline against the chart's data.</p>
+        <a class="more" href="../chaRt/README.md">Read about chaRt</a>
+      </article>
+      <article class="card">
+        <h3>inteRn</h3>
+        <p class="lab">The gap</p>
+        <p>General coding assistants read your data to help you, which respondent-level survey files cannot
+          allow.</p>
+        <p class="lab">What it does</p>
+        <p>An AI coding assistant for RStudio. It sees the names, types and labels of your objects, never their
+          values, and asks before it runs code or writes a file.</p>
+        <a class="more" href="../inteRn/README.md">Read about inteRn</a>
+      </article>
+      <article class="card">
+        <h3>template</h3>
+        <p class="lab">The gap</p>
+        <p>Each new tool would otherwise rebuild the chat, the checks and the report, and drift from the
+          others.</p>
+        <p class="lab">What it does</p>
+        <p>The starting point for a new tool and a small working one, a weighted count. It holds the shared chat,
+          fields, report and the rules every tool is tested against.</p>
+        <a class="more" href="../template/README.md">Read about the template</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="design">
+  <div class="wrap">
+    <div class="head">
+      <h2>How it was designed</h2>
+      <p>The same rules hold in every tool.</p>
+    </div>
+    <div class="rules">
+      <div>
+        <h3>R computes every number</h3>
+        <p>A language model proposes, explains and reviews. It never types an estimate; R checks every number it
+          writes against what R computed.</p>
+      </div>
+      <div>
+        <h3>The design comes first</h3>
+        <p>Strata, clusters and weights are settled before anything is estimated, and a design is never chosen to
+          make a standard error smaller.</p>
+      </div>
+      <div>
+        <h3>Your data stays with you</h3>
+        <p>Respondent-level values never reach a model, a log or this repository. Models see column names, labels
+          and R's summaries.</p>
+      </div>
+      <div>
+        <h3>You make the decisions</h3>
+        <p>Each tool shows one summary of what it will do, with reasons, and nothing runs until you approve
+          it.</p>
+      </div>
+      <div>
+        <h3>Agents find before they ask</h3>
+        <p>They work out what they can from your file, your words and the library, and ask only what those
+          cannot settle.</p>
+      </div>
+      <div>
+        <h3>Plain labels on every result</h3>
+        <p>A result says whether it was reviewed, and an assumed design is marked as assumed.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">DrSvyR. Tools for analysing complex survey data.</div>
+</footer>
+
+</body>
+</html>
