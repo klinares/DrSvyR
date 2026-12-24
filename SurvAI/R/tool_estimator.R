@@ -17,7 +17,7 @@ mod_tool_ui <- function(id) {
   ns <- NS(id)
   tagList(
     div(class = "ws-strip",
-        tags$span("Fill the fields by chat or by hand, then press Approve under R's summary in the chat.")),
+        tags$span("Say in the chat what you want to estimate, or fill the fields by hand, then press Approve under R's summary.")),
     uiOutput(ns("cards")),
     run_panel_ui(ns))
 }

@@ -150,6 +150,12 @@ ExpeRt:
 
 EstimatoR computes means and proportions from your file under the sample design you approve.
 
+You say once what you want to estimate. The columns, the statistic and the design are proposed from
+your file and the library, shown in one summary with reasons, and nothing is computed until you
+press Approve. With no technical report the design is assumed from the file's column names, labels
+and structure, and is marked as assumed. The counts of cases, strata and clusters that R reads from
+your file are not documented counts: they cannot confirm that the design is right.
+
 ExpeRt does not see or run your data. You make the decisions: for those that carry weight, check
 its advice with a methodologist.
 

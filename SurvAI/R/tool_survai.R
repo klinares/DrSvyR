@@ -17,7 +17,7 @@ START_WHAT <- paste(
 START_STEPS_TEXT <- c(
   "Paste your API key; without one you can still fill in EstimatoR by hand, and its results are marked 'Not reviewed'.",
   "On ExpeRt, type a question or describe your survey, and upload its technical report if you want a summary.",
-  "On EstimatoR, give the file, the question and the design, press Approve under each of R's summaries, and read the margin of error first.")
+  "On EstimatoR, choose the file, say what you want to estimate, check R's summary, press Approve, and read the margin of error first.")
 
 # ---- the tool's page ------------------------------------------------------------------------------
 # ExpeRt and EstimatoR as sub-tabs. The ids are those of the two modules.

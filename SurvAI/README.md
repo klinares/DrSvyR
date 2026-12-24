@@ -77,24 +77,29 @@ optional finite population correction). Replicate weights are refused.
 The data box takes SPSS (`.sav`) and Stata (`.dta`) files. The report box takes PDF and Word
 (`.docx`). The chat on the right fills the fields.
 
-1. Choose the data file and the report, say what to estimate, and press Approve. A proportion
-   always needs its **event**, the answers that are counted (`== 1`, `== Yes`, `>= 240`), also for a
-   0/1 or TRUE/FALSE column; the result and the report name it.
-2. With a key, press **Propose the design**. The page names the step in progress. **Stop** acts
-   between steps: the step in progress finishes first.
-3. Read the reviewer's verdict on bias and on variance. The proposal sits in the design fields
-   and nothing is applied until you press Approve. A value you change gives a new design id, and
-   the design is reviewed again before there can be a report.
-4. Give the published figures (or say there are none, or that you did not look) and press
-   Approve. R compares, estimates, and the reviewer judges the results.
+1. Choose the data file, and the technical report if there is one. Say in the chat, in your own
+   words, what you want to estimate. With a key, the columns are picked from your words and the
+   postdoc starts: you are asked only what the file and the library cannot settle.
+2. R looks for the weight, stratum and cluster columns by their names, labels and structure, checks
+   the combinations, and never chooses by a standard error. The page names the step in progress.
+   **Stop** acts between steps: the step in progress finishes first.
+3. R shows one summary: the columns and what is computed for each (the share of each answer for
+   categories, a mean for numbers), the design and why, what was counted in the file, and what to
+   look at twice. With no technical report the design is **assumed from the file**, and the summary
+   and the report say so. Counts read from the file are never treated as documented counts.
+4. Press **Approve**, once. No estimate is computed before it. A value you change gives a new design
+   id, and the design is reviewed again before there can be a report.
 5. Read the margin of error first. The report can be downloaded only when the faculty reviewer
    has approved both the design and the results of what is on the page.
+
+Published figures from the same file are optional and can be given at any time; R then compares
+them with its own, and the estimates wait if one is not reproduced.
 
 Below 30 degrees of freedom (sampled clusters minus strata) R adds a caution, on the page, in the
 reviewer's table and in the report, that the margin of error is likely too small. No number is
 changed. The threshold (`FEW_CLUSTERS_DF` in `R/report_rules.R`) is provisional.
 
-With no key, fill the design in by hand. R's steps run at once, the result is marked
+With no key, fill the columns and the design in by hand and press Approve. R's steps run at once, the result is marked
 **Not reviewed**, and there is no report. A changed request voids the results review but not the
 design review. A changed data file or report starts the run again.
 
