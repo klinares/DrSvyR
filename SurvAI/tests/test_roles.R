@@ -479,6 +479,12 @@ ok("read_categories gives codebook labels only", grepl("liked: Yes | No", s$text
 ok("no value of the data reaches the reader", !grepl("ZQX", s$text()))
 ok("a reply that cannot be used is none",
    is.null(role_goal_read(list(columns = list("nowhere"), question = ""), list(data = goal_data))))
+score_data <- tibble(score = 401:440, kind = rep(c("a", "b"), 20), code = sprintf("ZQX%02d", 1:40))
+read <- role_goal_read(list(columns = list("score", "kind", "code"), by = "kind", question = ""),
+                       list(data = score_data))
+ok("a whole number with many values is kept, a text identifier is not",
+   identical(read$columns, c("score", "kind")))
+ok("a breakdown by a chosen column is dropped", is.null(read$by))
 
 # ---- the live constructor, never called ---------------------------------------------------------
 

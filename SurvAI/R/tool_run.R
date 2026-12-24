@@ -518,7 +518,11 @@ panel_write_goal <- function(state, goal) {
   put <- function(id, value) field_set(state, APP_FIELDS, id, value, by = "chat")
   problems <- put("variable", goal$columns)
   if (length(problems)) return(problems)
-  put("stat", if (isTRUE(goal$stat %in% FLD_STATS)) goal$stat else FLD_STATS[1])
+  # A mean asked for in words holds only when every chosen column is one of numbers.
+  data <- fld_data(state)
+  fits <- !identical(goal$stat, "mean") ||
+    all(purrr::map_chr(goal$columns, function(name) fld_column_stat(data[[name]])) == "mean")
+  put("stat", if (isTRUE(goal$stat %in% FLD_STATS) && fits) goal$stat else FLD_STATS[1])
   event <- if (field_applies(fld_field("event"), state)) {
     if (!is.null(goal$event) && length(put("event", goal$event))) put("event", FLD_EVERY)
     else if (is.null(goal$event)) put("event", FLD_EVERY)

@@ -861,8 +861,13 @@ role_goal_read <- function(raw, ctx) {
   named <- as.character(unlist(raw$columns))
   reasons <- as.character(unlist(raw$reasons))
   keep <- which(named %in% names(ctx$data) & !duplicated(named))
-  keep <- keep[!purrr::map_lgl(named[keep], function(name) gate_is_identifier(ctx$data[[name]]))]
-  by <- role_string(raw$by)
+  # A text column that identifies records is dropped, as the field's own check refuses it. A whole
+  # number with many values (a score, an age) is kept.
+  keep <- keep[!purrr::map_lgl(named[keep], function(name) {
+    gate_is_text(ctx$data[[name]]) && gate_is_identifier(ctx$data[[name]])
+  })]
+  by <- setdiff(role_string(raw$by), named[keep])
+  by <- if (length(by)) by
   question <- role_string(raw$question)
   if (!length(keep) && is.null(question)) return(NULL)
   list(columns = named[keep],
