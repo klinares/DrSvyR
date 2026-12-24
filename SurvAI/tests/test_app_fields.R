@@ -675,6 +675,52 @@ shiny::testServer(app, {
   x <- typed(paste("Only", data$cname[[1]]))
   ok("the category labels of a column asked about are kept",
      identical(x$entry$text, paste("Only", data$cname[[1]])))
+  set(state, "description", paste0("Pilot; the case of ", school, " number 1234567, was dropped."))
+  x <- typed("What next?")
+  ok("a school name and a long number typed on a card are not in the prompt",
+     grepl("Pilot; the case of [removed] number [removed], was dropped.", x$prompt, fixed = TRUE) &&
+       !grepl(school, x$prompt, fixed = TRUE) && !grepl("1234567", x$prompt, fixed = TRUE))
+  assign("llm_json", live, envir = globalenv())
+})
+
+# Ordinary answers must get through, on the built-in example and on a file with a row number and
+# text columns whose values are words people answer with.
+shiny::testServer(app, {
+  session$flushReact()
+  live <- llm_json
+  reply <- list(type = "explain", text = "Noted.")
+  assign("llm_json", function(prompt, ...) reply, envir = globalenv())
+  state$key_ok <- TRUE
+  typed <- function(text) {
+    session$setInputs(`chat-chat_user_input` = text)
+    mine <- purrr::keep(state$chat_log, function(m) identical(m$who, "you"))
+    utils::tail(mine, 1L)[[1]]
+  }
+  kept <- function(texts) all(purrr::map_lgl(texts, function(text) {
+    entry <- typed(text)
+    identical(entry$text, text) && is.null(entry$note)
+  }))
+  answers <- c("none", "mean", "not stated", "yes", "no", "The survey was done in 2016.", "It has 6000 cases.")
+  propose(state, request_values)
+  session$flushReact()
+  ok("on the built-in example, ordinary answers, a year and a case count get through", kept(answers))
+  reply <- list(type = "set", text = "Proposed.", field = "counts", value = list(n_cases = "1023"))
+  entry <- typed("The documents say 1023 cases.")
+  ok("a documented count that is also a value of an identifier column gets through, and is accepted",
+     identical(entry$text, "The documents say 1023 cases.") && 1023 %in% fld_data(state)$snum &&
+       identical(field_slot(state, "counts")$status, "proposed") && identical(field_slot(state, "counts")$value$n_cases, "1023"))
+  reply <- list(type = "explain", text = "Noted.")
+  state$files$rows <- data.frame(id = 1:6000,
+                                 region = rep(c("North", "South", "None"), 2000),
+                                 sex = rep(c("Male", "Female"), 3000),
+                                 answer = rep(c("Yes", "No", "Not stated", "Mean"), 1500))
+  set(state, "data", "rows")
+  session$flushReact()
+  ok("and on a file with a row number and text categories",
+     kept(c(answers, "The published mean is 4512 with standard error 23.5.")))
+  entry <- typed("Only region == North, case 1234567.")
+  ok("a category of a column not yet named, and a run of seven digits, are still removed",
+     identical(entry$text, "Only region == [removed], case [removed]."))
   assign("llm_json", live, envir = globalenv())
 })
 

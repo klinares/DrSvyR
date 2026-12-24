@@ -112,19 +112,21 @@ role_clean <- function(x, ctx, origin) {
 
 role_clean_one <- function(x, ctx, origin) paste(role_clean(x, ctx, origin), collapse = " ")
 
-# The side chat's gate (mod_chat_server(gate =)): role_clean() on what the analyst typed, against
-# the data file in use and what has been named so far, proposed or applied. With no file, only
-# gate_text()'s digit rule acts.
+# The side chat's gate (mod_chat_server(gate =)): gate_text() on what the analyst typed, and on the
+# chat's FIELDS and LAST, against the data file in use and what has been named so far, proposed or
+# applied. Kept besides role_clean()'s category labels: the answers the fields accept, and whole
+# numbers of up to six digits (runs of seven or more are removed). With no file, only gate_text()'s
+# digit rule acts.
 role_chat_gate <- function(text, state) {
   data <- fld_data(state)
   named <- function(id) fld_columns(fld_now(state, id))
   domain <- purrr::compact(purrr::map(as.character(unlist(fld_now(state, "domain"))),
                                       fld_parse_condition, data = data))
-  role_clean(text, list(
-    data = data,
-    requests = list(list(variable = named("variable"), by = named("by"), domain = domain)),
-    decl = list(weight = named("weight"), strata = named("strata"), cluster = named("cluster"))),
-    "user")
+  ctx <- list(data = data, requests = list(list(variable = named("variable"), by = named("by"), domain = domain)))
+  numbers <- unlist(regmatches(text, gregexpr("(?<![0-9])[0-9]{1,6}(?![0-9])", text, perl = TRUE)))
+  answers <- unlist(purrr::map(APP_FIELDS, field_choices, state = state))
+  gate_text(text, data, "user", keep = c(role_categories(ctx), answers, FLD_NOT_STATED, numbers),
+            identifiers = c(named("weight"), named("strata"), named("cluster")))
 }
 
 # --- prompts ------------------------------------------------------------------
