@@ -5,7 +5,8 @@
 # The three answer requests' hashes and lengths were recorded again when the sources' labels became
 # LIBRARY_KINDS' words (only the label at the head of a source's line differs), and the four plan requests'
 # system hashes again when the plan's instructions came to call the library "notes, worked examples,
-# readings and textbooks" (only that sentence differs). No model and no network.
+# readings and textbooks" (only that sentence differs). The short report's request was recorded again when
+# R came to send a PDF's text as markdown (headings marked, blank lines between). No model and no network.
 # Run from inside SurvAI/:  Rscript --no-init-file tests/test_expert_reference.R
 
 Sys.unsetenv(c("SURVAI_PROFILE", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "SURVAI_EMBED_API_KEY", "SURVAI_WORK_API_KEY"))
