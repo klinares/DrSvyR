@@ -245,7 +245,7 @@ img[src$=".svg"] { background: #fff; border-radius: var(--radius-md); padding: 0
 .bslib-sidebar-layout > .collapse-toggle { color: var(--cobalt-muted); }
 /* A tool's own chat (APP_OWN_CHAT, tests/contract.R), while it shows, takes the side chat's place. */
 .bslib-sidebar-layout:has(> .main shiny-chat-container:not(.tab-pane:not(.active) *)) { grid-template-columns: minmax(0, 1fr); }
-.bslib-sidebar-layout:has(> .main shiny-chat-container:not(.tab-pane:not(.active) *)) > :is(.sidebar, .collapse-toggle) { display: none; }
+.bslib-sidebar-layout:has(> .main shiny-chat-container:not(.tab-pane:not(.active) *)) > :is(.sidebar, .collapse-toggle, .bslib-sidebar-resize-handle) { display: none; }
 .ws-chat-title { font-size: 0.95rem; color: var(--cobalt-bright); }
 .ws-mark { outline: 2px solid var(--cobalt-yellow); background: var(--bs-warning-bg-subtle); }
 /* The interview (mod_chat_ui(interview = TRUE)): Start over in the header, and the strip under
