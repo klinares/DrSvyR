@@ -178,6 +178,22 @@ forget_calls(first$token)
 ok("3. forgetting one session's calls empties its count and no other", calls_made(first$token) == 0L && calls_made(second$token) == 1L)
 purrr::walk(list(first, second), function(s) s$close())
 
+# The key in force is taken out of an error that is shown and of the conversation on paper.
+shiny::testServer(mod_expert_server, args = list(state = app$new_state(), con = store_open(),
+                                                 asker = function(...) stop("refused for ", KEY)), {
+  set_session_key(KEY, session$token)
+  session$setInputs(chat_user_input = "A question.")
+  session$flushReact()
+  error <- utils::tail(turns(), 1L)[[1]]$result$error
+  ok("3. an error from the call is shown with the key taken out",
+     grepl("refused for [key]", error, fixed = TRUE) && !grepl(KEY, error, fixed = TRUE))
+  paper <- tempfile(fileext = ".html")
+  conversation_html(paper, list(list(who = "you", text = paste("My key is", KEY))), session$token)
+  written <- paste(readLines(paper, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+  ok("3. the conversation on paper has the key taken out of a turn's text",
+     grepl("My key is [key]", written, fixed = TRUE) && !grepl(KEY, written, fixed = TRUE))
+})
+
 # ---- 4. ExpeRt's upload --------------------------------------------------------------------------
 
 stopifnot("a zip program is needed to write the Word fixture" = nzchar(Sys.which("zip")))
