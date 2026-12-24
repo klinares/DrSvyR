@@ -484,6 +484,21 @@ flaky = function(system_prompt, user, key) { n <<- n + 1L; if (n == 1L) "no json
 ok("llm_json() asks once more after a reply with no JSON", identical(llm_json("p", "s", "k", complete = flaky)$field, "data") && n == 2L)
 n = 0L
 refused = function(system_prompt, user, key) { n <<- n + 1L; rlang::abort("HTTP 401", class = "llm_client_error") }
+# A failed call's error gives the status and none of the reply's words, which can quote the prompt.
+llm_failed = function(status, body) {
+  httr2::local_mocked_responses(function(req)
+    httr2::response(status_code = status, headers = list("content-type" = "application/json"), body = charToRaw(body)))
+  tryCatch({ llm_complete("s", "RESPONDENT 123-45-6789", "k"); "no error" }, error = conditionMessage)
+}
+local({
+  quoted = "{\"type\": \"error\", \"error\": {\"type\": \"x\", \"message\": \"cannot parse RESPONDENT 123-45-6789\"}}"
+  said = purrr::map_chr(c(400L, 401L, 404L, 529L), llm_failed, body = quoted)
+  said = c(said, llm_failed(200L, "RESPONDENT 123-45-6789"))
+  ok("a failed call's error has the status and none of the endpoint's words",
+     !any(grepl("RESPONDENT|123-45|cannot parse|no error", said)) &&
+       all(purrr::map2_lgl(c("HTTP 400", "HTTP 401", "HTTP 404", "HTTP 529"), said[1:4], grepl, fixed = TRUE)) &&
+       identical(said[5], "The call to the model failed."))
+})
 ok("a refused request is not sent again", inherits(tryCatch(llm_json("p", "s", "k", complete = refused), error = function(e) e), "error") && n == 1L)
 ok("the number check accepts a figure given, or as a percentage, and nothing else",
    !length(unknown_numbers("207.0 and 31%", "sum 207.04, share 0.312")) && identical(unknown_numbers("208", "207.04"), "208"))

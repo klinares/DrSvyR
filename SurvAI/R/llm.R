@@ -148,11 +148,15 @@ llm_complete <- function(system_prompt, user, key, cfg = APP_LLM) {
   reply = tryCatch(chat$chat(user, echo = "none"), error = function(e) {
     resp = e$resp %||% root_cause(e)$resp
     status = if (is.null(resp)) NA_integer_ else httr2::resp_status(resp)
-    why = tryCatch(jsonlite::fromJSON(httr2::resp_body_string(resp))$error$message,
-                   error = function(e2) NULL) %||% conditionMessage(root_cause(e))
-    rlang::abort(paste0("The endpoint refused the request for ", cfg$model,
-                        if (!is.na(status)) paste0(" (HTTP ", status, ")"), ": ",
-                        substr(gsub(key, "[key]", why, fixed = TRUE), 1, 300)),
+    # Never the endpoint's words or the error's own message: either can quote what was sent.
+    why = if (is.na(status)) {
+      if (inherits(e, "httr2_failure")) "The endpoint could not be reached, or it timed out." else "The call to the model failed."
+    } else if (status %in% c(401, 403)) paste0("The key was rejected (HTTP ", status, ").")
+    else if (status == 429) "The endpoint is refusing more requests for now (HTTP 429)."
+    else paste0("The call to the model failed (HTTP ", status, ").",
+                if (status == 404) paste0(" The endpoint did not find ", cfg$model, ", or the address is wrong."),
+                if (status >= 500) " The service failed.")
+    rlang::abort(why,
                  class = if (!is.na(status) && status >= 400 && status < 500 && status != 429) "llm_client_error")
   })
   turn = utils::tail(chat$get_turns(), 1)[[1]]

@@ -1014,6 +1014,13 @@ local({
   ok("a refused feature still says which setting to change",
      grepl("json = \"prompt\"", failed(400L, json_error("response_format is not supported: Respondent 0012345")), fixed = TRUE))
 
+  e = list(base_url = "http://127.0.0.1:9", id = "m", dimensions = NA, max_chars = 100L, batch = 1L)
+  embedded = tryCatch(mocked(embed_texts("Respondent 0012345", e, "k"), function(req)
+    httr2::response(status_code = 200L, headers = list("content-type" = "application/json"), body = charToRaw(json_error(secret)))),
+    error = conditionMessage)
+  ok("an embedding reply with no vectors gives the status and none of the endpoint's words",
+     grepl("Embedding call failed: 0 vectors for 1 texts (HTTP 200).", embedded, fixed = TRUE) && !grepl("0012345|45210|cannot parse", embedded))
+
   held = MODEL_PROFILES
   held$home$worker = modifyList(held$home$worker, list(format = "openai", base_url = "https://other.example.test/v1", key_env = "SURVAI_OTHER_KEY"))
   Sys.setenv(SURVAI_OTHER_KEY = "other-key-not-real")

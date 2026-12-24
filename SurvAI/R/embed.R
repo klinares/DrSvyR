@@ -28,10 +28,13 @@ embed_batch <- function(texts, e, key, per_minute, tries, timeout) {
     httr2::req_retry(max_tries = tries, retry_on_failure = TRUE,
                      is_transient = function(resp) httr2::resp_status(resp) %in% c(429L, 500L, 502L, 503L, 504L)) |>
     httr2::req_throttle(capacity = burst, fill_time_s = burst * 60 / per_minute, realm = "survai-embed")
-  j = tryCatch(httr2::resp_body_json(httr2::req_perform(req), check_type = FALSE),
-               error = function(err) stop("Embedding call failed: ", gsub(key, "[key]", conditionMessage(err), fixed = TRUE), call. = FALSE))
+  resp = tryCatch(httr2::req_perform(req),
+                  error = function(err) stop("Embedding call failed: ", gsub(key, "[key]", conditionMessage(err), fixed = TRUE), call. = FALSE))
+  # Never the endpoint's words, nor a parser's (it quotes the reply): either can quote what was sent.
+  j = tryCatch(httr2::resp_body_json(resp, check_type = FALSE),
+               error = function(err) stop("Embedding call failed: the reply could not be read (HTTP ", httr2::resp_status(resp), ").", call. = FALSE))
   if (length(j$data) != length(texts))
-    stop("Embedding call failed: ", j$error$message %||% sprintf("%d vectors for %d texts", length(j$data), length(texts)), call. = FALSE)
+    stop("Embedding call failed: ", sprintf("%d vectors for %d texts (HTTP %d).", length(j$data), length(texts), httr2::resp_status(resp)), call. = FALSE)
   d = j$data[order(map_dbl(seq_along(j$data), function(i) j$data[[i]]$index %||% (i - 1)))]
   v = do.call(rbind, map(d, function(x) as.numeric(unlist(x$embedding))))
   if (!is.na(e$dimensions %||% NA) && ncol(v) != e$dimensions)

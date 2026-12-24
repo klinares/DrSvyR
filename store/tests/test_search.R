@@ -33,6 +33,17 @@ q1 <- "how do I estimate the variance of a mean from a stratified cluster sample
 gold <- gold_questions("tests/gold.csv", store$t$docs$id)
 some <- c(q1, gold$question[seq(1, nrow(gold), by = 10)])
 
+# ---- a failed embedding call says nothing the endpoint said --------------------------------------------------
+
+embed_failed <- function(body) {
+  httr2::local_mocked_responses(function(req)
+    httr2::response(status_code = 200L, headers = list("content-type" = "application/json"), body = charToRaw(body)))
+  stops(embed_texts("RESPONDENT 123-45-6789", list(base_url = "http://127.0.0.1:9", id = "m", dimensions = NA, max_chars = 100L, batch = 1L), "k"))
+}
+said <- map_chr(c("{\"error\": {\"message\": \"cannot embed RESPONDENT 123-45-6789\"}}", "RESPONDENT 123-45-6789"), embed_failed)
+check(all(str_detect(said, "Embedding call failed: .*HTTP 200")) && !any(str_detect(said, "RESPONDENT|123-45|cannot embed")),
+      "a failed embedding call gives the status and none of the endpoint's words")
+
 # ---- mode, calls and columns --------------------------------------------------------------------------------
 
 res <- library_search(store, q1)
