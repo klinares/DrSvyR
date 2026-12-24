@@ -271,8 +271,13 @@ shiny::testServer(methodology_server, args = list(con = store_open()), {
        !grepl("{{", page, fixed = TRUE) && !grepl("[TSE figure]", page, fixed = TRUE) && !grepl("[What it does figure]", page, fixed = TRUE) &&
        grepl("graduate-level", page))
   ok("6. the sources of error, what EstimatoR does not cover, and the old scores marked as an earlier version's",
-     grepl("Coverage", cards[2]) && grepl("It does not\\s+measure coverage", cards[2]) && grepl("earlier version of ExpeRt", cards[3]) &&
+     grepl("Coverage", cards[2]) && grepl("It does not\\s+measure coverage", cards[2]) && grepl("an\\s+earlier version", cards[3]) &&
        grepl("39 of the 40", cards[3]) && grepl("93% of 103", cards[3]) && grepl("no live model has been tested", cards[3]) && grepl("Limits", cards[4]))
+  ok("6. the scores are said to be for a version that searched by words only, with their bad news",
+     grepl("searched by words only", cards[3]) && grepl("91 statements", cards[3]) && grepl("No live model", cards[3]) &&
+       grepl("method was misstated", cards[3]) && grepl("17% of the time", cards[3]))
+  ok("6. the page claims neither that formulas are never retyped nor that every statement has its passage",
+     !grepl("never\\s+retyped", page) && !grepl("each\\s+statement\\s+comes\\s+from", page))
   clean("6. Methodology names no university, course or person", page, VOICE_OURS)
 })
 method_html <- as.character(methodology_ui("methodology"))

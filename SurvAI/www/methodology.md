@@ -12,7 +12,8 @@ Survey methodology material was turned into a library, and every passage, formul
 in it was catalogued by the source of error and the survey step it concerns. When you ask ExpeRt a
 question, it searches that library and writes its answer from what it finds. When you describe a
 situation, it lays out your options, what each does to the sources of error, and what it would do,
-and it marks its own judgment as such. Formulas are shown exactly as they appear in the library.
+and it marks its own judgment as such. A formula shown on its own line is copied from the library. A
+short formula inside a sentence is written by the model: check it.
 
 ## What is in the library
 
@@ -21,8 +22,7 @@ areas: applied sampling, survey estimation, measurement error, and data science 
 found data. It holds notes, worked examples, readings and textbooks, among them a textbook on
 sample design and weighting and open books on survey analysis.
 
-Each document was split into short passages. Every passage keeps the page it came from, so that
-each statement in an answer can be traced to the original.
+Each document was split into short passages. Most passages keep the page they came from.
 
 <details><summary>More detail</summary>
 
@@ -47,10 +47,10 @@ each statement in an answer can be traced to the original.
    says the same thing in other words is found too. When the search by meaning is not set up, the
    library is searched by words only. The language model then reads the best passages found and puts
    the most relevant first.
-3. The answer is written from what was found, and each statement is tied to the passage it came
-   from.
-4. The answer is checked before you see it: every source it points to must exist, every formula
-   must come from the library, and any code must be valid.
+3. The answer is written from what was found. The model is told to tie each statement to a passage
+   and to label anything else "Not from the library". It does not always do so.
+4. R then checks the answer and adds a note under it when it points to a source or a formula that
+   was not found, or when its R code does not run as written. The answer is still shown.
 
 <details><summary>More detail</summary>
 
@@ -60,8 +60,8 @@ each statement in an answer can be traced to the original.
   is always part of the search, because it often matches the original document best.
 - At most two passages are taken from any one document, so that one long document does not crowd
   out the others.
-- Formulas are never retyped by the writer of the answer. It names the formula it wants, and the
-  exact formula from the library is put in its place.
+- A formula shown on its own line is copied from the library. A short formula inside a sentence is
+  written by the model: check it.
 - When a formula is shown, a short example in R that computes it follows, built from the worked
   examples in the library.
 - A question usually takes three calls to the language model: one to plan the search, one to put
@@ -93,21 +93,27 @@ measure coverage, nonresponse or measurement error.
 
 ## How it was tested
 
-The figures below are for an earlier version of ExpeRt, which searched by words and by meaning. The
-answers of this version have not been graded again.
+No live model has answered through this version. The scores below are from 27 November 2026, for an
+earlier version that searched by words only and used another model, Claude Sonnet 5.5. They may not
+hold for this one. The search used now, by words and then put in order by the model, has not been
+scored.
 
 - The tool was tested on 103 questions written from documents in the library: 100 were searched and
   40 answered in full.
 - 39 of the 40 answers (98%) were judged correct and 1 incorrect.
-- Every citation pointed to a real passage, and every formula shown came from the library rather
-  than being typed by the model.
+- Every citation pointed to a real passage, and every formula shown on its own line came from the
+  library rather than being typed by the model.
+- In the 40 answers the grader counted 91 statements that the passages given did not support.
 - For 90% of the questions, the document the question was written from was among the first 10
   passages found.
 - Advice was tested on 12 situations of the kind analysts bring. It passed 11: it raised at least
   three quarters of the points a survey methodologist would raise, and gave none of the advice
   marked as wrong.
+- In 2 of the 12 pieces of advice a method was misstated.
 - Searching by words alone, the document a question was written from was among the first 10 found
   for 93% of 103 questions, and first for 60%.
+- A harder set of 36 written questions found a right section among the first six 17% of the time,
+  searching by words alone.
 
 <details><summary>More detail</summary>
 
@@ -133,15 +139,21 @@ replies only: no live model has been tested.
 
 ## What it does for you
 
+ExpeRt:
+
 [What it does figure]
+
+EstimatoR computes means and proportions from your file under the sample design you approve.
 
 ExpeRt does not see or run your data. You make the decisions: for those that carry weight, check
 its advice with a methodologist.
 
 ## How it keeps answers accurate
 
-- ExpeRt answers from the library: each statement comes from a passage it found.
-- Formulas are copied from the library exactly. They are never retyped.
+- ExpeRt is told to answer from the library. In the test above, some statements were not supported
+  by the passages found.
+- A formula shown on its own line is copied from the library. A short formula inside a sentence is
+  written by the model: check it.
 - If the library does not cover your question, it says so.
 - Anything it adds from outside the library is labelled "Not from the library".
 
@@ -173,3 +185,5 @@ advice for each case and asks. Describe your survey in your message and it will 
   decision that carries weight.
 - The summary of an uploaded report takes its facts from the report only; its last section, on how
   to read the design, uses the library. A scanned report with no text layer cannot be read.
+- The tool does one thing at a time: while a question or a design step waits for the model, everyone
+  using the same copy waits.
