@@ -144,6 +144,40 @@ shiny::testServer(mod_expert_server, args = list(state = app$new_state(), con = 
 })
 ok("3. two sessions, one copy of the library", length(ls(STORE_CACHE)) == 1L)
 
+# Two sessions at once, each with its own key, conversation and count. testServer() cannot be nested, so
+# each is a mock session of its own with ExpeRt's module running in it.
+asked_of <- new.env()
+recording <- function(name) function(question, profile, key, ..., context, on_stage) {
+  asked_of[[name]] <- c(asked_of[[name]], list(list(question = question, key = key, turns = context$turns)))
+  list(reply = paste("Reply to", name), calls = 1L)
+}
+open_session <- function(name) {
+  session <- shiny::MockShinySession$new()
+  shiny::withReactiveDomain(session, mod_expert_server("expert", app$new_state(), store_open(), asker = recording(name)))
+  session
+}
+ask_of <- function(session, text) { session$setInputs(`expert-chat_user_input` = text); session$flushReact() }
+first <- open_session("first")
+set_session_key("first-key", first$token)
+ask_of(first, "A first question.")
+second <- open_session("second")
+ok("3. a second session starts with no key and a count of 0",
+   !identical(second$token, first$token) && is.null(session_key(second$token)) && calls_made(second$token) == 0L)
+ask_of(second, "Another question.")
+ok("3. it is not answered with the first session's key", is.null(asked_of$second) && calls_made(second$token) == 0L)
+set_session_key("second-key", second$token)
+ask_of(second, "Another question, again.")
+ok("3. with its own key it sends that key and none of the first conversation",
+   identical(asked_of$second[[1]]$key, "second-key") && !length(asked_of$second[[1]]$turns))
+ask_of(first, "id 12345678 again")
+follow_up <- asked_of$first[[2]]
+ok("3. the first session's follow-up is gated and carries its own earlier turn only",
+   identical(follow_up$question, "id [removed] again") && identical(follow_up$key, "first-key") && length(follow_up$turns) == 1L &&
+     identical(follow_up$turns[[1]]$question, "A first question.") && calls_made(first$token) == 2L && calls_made(second$token) == 1L)
+forget_calls(first$token)
+ok("3. forgetting one session's calls empties its count and no other", calls_made(first$token) == 0L && calls_made(second$token) == 1L)
+purrr::walk(list(first, second), function(s) s$close())
+
 # ---- 4. ExpeRt's upload --------------------------------------------------------------------------
 
 stopifnot("a zip program is needed to write the Word fixture" = nzchar(Sys.which("zip")))
