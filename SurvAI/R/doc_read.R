@@ -174,7 +174,19 @@ doc_search <- function(chunks, query, k = 3L) {
 WORD_PAGE_CHARS <- 3000L      # a Word file has no pages: its paragraphs are grouped into parts this long
 REPORT_MIN_CHARS <- 200L      # less text than this in a PDF: taken to be a scan
 
-# list(pages = text per page, paged = TRUE for a PDF, note = a message when there is no text)
+# Lines as markdown, so that a model is sent no more than the words: the spaces that lay a PDF page
+# out are squeezed to one, a blank line is not repeated, and with headings = TRUE a short line standing
+# alone is marked "## ". The lines stay lines, so the rows of a table stay apart.
+report_markdown <- function(lines, headings) {
+  text <- doc_squash(lines)
+  head <- headings & doc_pdf_headings(lines)
+  text[head] <- paste("##", text[head])
+  blank <- !nzchar(text)
+  trimws(paste(text[!(blank & c(TRUE, utils::head(blank, -1)))], collapse = "\n"))
+}
+
+# list(pages = markdown per page, paged = TRUE for a PDF, note = a message when there is no text).
+# A Word file's paragraphs are set apart by a blank line; its headings are not marked.
 report_text <- function(path, name) {
   ext = tolower(tools::file_ext(name))
   if (ext == "pdf") {
@@ -183,14 +195,15 @@ report_text <- function(path, name) {
     p = as.character(doc_pdf_text(path))
     if (sum(nchar(str_squish(p))) < REPORT_MIN_CHARS)
       return(list(pages = character(), paged = TRUE, note = "This PDF has no text layer (it looks like a scan), so it cannot be read here."))
-    return(list(pages = p, paged = TRUE, note = NULL))
+    return(list(pages = map_chr(strsplit(p, "\r?\n"), report_markdown, headings = TRUE), paged = TRUE, note = NULL))
   }
   if (ext == "docx") {
     paras = doc_word_paragraphs(path)
     if (is.null(paras)) return(list(pages = character(), paged = FALSE, note = "This Word file could not be opened, or is too large."))
     if (!length(paras)) return(list(pages = character(), paged = FALSE, note = "This Word file has no text."))
     grp = c(0, utils::head(cumsum(nchar(paras)), -1)) %/% WORD_PAGE_CHARS
-    return(list(pages = map_chr(split(paras, grp), paste, collapse = "\n"), paged = FALSE, note = NULL))
+    return(list(pages = map_chr(split(paras, grp), function(g) report_markdown(as.vector(rbind(g, "")), headings = FALSE)),
+                paged = FALSE, note = NULL))
   }
   list(pages = character(), paged = FALSE, note = "Upload a PDF or a Word (.docx) file.")
 }

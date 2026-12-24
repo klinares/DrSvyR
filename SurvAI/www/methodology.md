@@ -184,7 +184,8 @@ advice for each case and asks. Describe your survey in your message and it will 
 - ExpeRt does not see or run your data. Example code uses the column names you give it, and you run
   it yourself.
 - Do not paste or upload respondent records into ExpeRt. Long runs of digits in what you type are
-  taken out before a model sees it; the pages of an uploaded report are sent as they are.
+  taken out before a model sees it. R takes the text out of an uploaded report and sends all of
+  it, with nothing removed.
 - What you type to EstimatoR's interviewer has names and codes found in your chosen file, and runs
   of seven or more digits, taken out before a model sees it. A category label passes when you name
   its column on the same line, as in "only region == North". Short codes and numbers of up to six

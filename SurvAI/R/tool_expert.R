@@ -18,7 +18,7 @@ EXAMPLES <- c("What is the design effect from unequal weighting?",
               "Only 12% of my sample answered. Can I still use the results?")
 PLACEHOLDER <- "Ask a question, or describe your survey"
 EXPERT_NOTE <- paste(
-  "I answer survey methodology questions and read technical reports (PDF or Word), which are sent to the model as they are.",
+  "I answer survey methodology questions and read technical reports (PDF or Word): R takes out the text and sends all of it to the model.",
   "Please do not paste or upload respondent records here: data files belong in EstimatoR.")
 EXPERT_UPLOAD_REFUSAL <- "I read technical reports only, as PDF or Word (.docx) files; a data file belongs in EstimatoR, on the other sub-tab."
 EXPERT_GATED_NOTE <- paste(

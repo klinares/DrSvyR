@@ -313,4 +313,11 @@ local({
      sprintf("%.2f %.3f", stats::coef(m), survey::SE(m)) == "644.17 23.542")
 })
 
+# A report page goes to the model as markdown, not as the page was laid out.
+page <- c("", "", "Sample design", "", "Stratum      n     N", "  1         30   250", "", "", "The end.")
+ok("a PDF page: spaces squeezed, blank lines not repeated, a heading marked, table rows on their own lines",
+   identical(report_markdown(page, headings = TRUE), "## Sample design\n\nStratum n N\n1 30 250\n\nThe end."))
+ok("a Word part: the same, with no heading marked",
+   identical(report_markdown(page, headings = FALSE), "Sample design\n\nStratum n N\n1 30 250\n\nThe end."))
+
 cat("All checks passed.\n")
