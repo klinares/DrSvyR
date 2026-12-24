@@ -300,6 +300,11 @@ restart_said <- function(msg) grepl(RESTART_WORDS, msg, perl = TRUE)
 # A message that only says approve: R answers it, with no model call. A message can never approve.
 APPROVE_WORDS <- "(?i)^\\s*(yes,?\\s+)?(i\\s+)?(approve|approved|confirm|confirmed)(\\s+(it|this|that|all|them|these|the\\s+\\w+))?\\s*[.!]*\\s*$"
 approve_said <- function(msg) grepl(APPROVE_WORDS, msg, perl = TRUE)
+
+# The gate every typed message passes unless the tool gives its own: a run of seven or
+#   more digits could identify a respondent. A total written with commas passes.
+chat_gate <- function(text) gsub("[0-9]{7,}", "[removed]", text)
+CHAT_GATED_NOTE <- "Something in your message was taken out before it was sent, in case it identified a respondent. If it was a total, write it with commas, for example 12,500,000."
 APPROVE_IS_BUTTON <- "To approve, press the green Approve button under this conversation. Typing cannot approve."
 APPROVE_NOT_YET <- "There is nothing to approve yet. R shows its summary, with the Approve button, once it has"
 
@@ -343,6 +348,11 @@ mod_chat_ui <- function(id) {
 #   as before; a function, evidence(state) returns the values a reply's numbers
 #   must be found in, in place of all of those. The retry and "No usable reply"
 #   are the same either way.
+# gate, optional, is what of a typed message may be used: gate(text, state) returns the
+#   text a model may see; NULL is chat_gate(). It runs first, so the log, the tool's own
+#   turn, the evidence and the prompt hold only what it returned. When it changed the
+#   message, R says CHAT_GATED_NOTE, with no model call: the note is kept on the
+#   analyst's own entry in state$chat_log, so it comes between no question and its answer.
 # The interview (T8), the only flow:
 #   - R posts its summary of a stage (approval_rows()) once for each new set of rows
 #     of a stage that is ready and not approved (approval_pending()), through
@@ -361,7 +371,7 @@ mod_chat_ui <- function(id) {
 # summary_extra, optional: summary_extra(state, stage) returns words for the
 #   summary (approval_rows()).
 mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL, evidence = NULL,
-                            stages = NULL, approved = NULL, summary_extra = NULL) {
+                            stages = NULL, approved = NULL, summary_extra = NULL, gate = NULL) {
   if (!is.null(stages) && !identical(names(stages), fields_stages(fields)))
     stop("mod_chat_server(stages =) must be named by the stages of APP_FIELDS, in their order: ",
          paste(fields_stages(fields), collapse = ", "), call. = FALSE)
@@ -416,9 +426,17 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
                if (!is.null(nx)) field_ask(nx, state)))
     })
     observeEvent(input$chat_user_input, {
-      msg = trimws(input$chat_user_input %||% "")
-      if (!nzchar(msg)) return(say("chat", "Type an answer or a question."))
-      say(if (msg %in% shiny::isolate(state$chat_offered)) "suggestion" else "you", msg)
+      typed = trimws(input$chat_user_input %||% "")
+      if (!nzchar(typed)) return(say("chat", "Type an answer or a question."))
+      # The gate comes first. If it fails, nothing of the message is used, and R's error,
+      #   which could quote it, is not shown.
+      msg = tryCatch(if (is.null(gate)) chat_gate(typed) else gate(typed, state), error = function(e) NULL)
+      if (is.null(msg)) return(say("chat", paste0(CHAT_R_ERROR, "the message could not be checked.")))
+      changed = !identical(msg, typed)
+      # A pressed suggestion stays one even when the gate changed it: it is not the analyst's words.
+      who = if (any(c(typed, msg) %in% shiny::isolate(state$chat_offered))) "suggestion" else "you"
+      log_show(list(who = who, text = msg, note = if (changed) CHAT_GATED_NOTE, kind = NULL),
+               if (changed) chat_markdown(CHAT_GATED_NOTE))
       # Whatever goes wrong in R ends in a message, so shinychat's box, which
       #   stays locked until the chat answers, is never left locked.
       tryCatch(answer(msg), error = function(e)

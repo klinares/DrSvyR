@@ -125,8 +125,8 @@ ok("rule 9 fails when the shared chat sends a reply without escaping it",
    fails(broken("R/chat.R", sub1('if (!is.null(shown)) chat_show(shown, session)',
                                  'if (!is.null(shown)) chat_show(paste(entry$text, entry$note), session)')), "9"))
 ok("rule 9 fails when the shared chat appends in a second place",
-   fails(broken("R/chat.R", sub1('      say(if (msg %in% shiny::isolate(state$chat_offered)) "suggestion" else "you", msg)',
-                                 '      say("you", msg)\n      shinychat::chat_append("chat", msg)')), "9"))
+   fails(broken("R/chat.R", sub1('      changed = !identical(msg, typed)\n',
+                                 '      changed = !identical(msg, typed)\n      shinychat::chat_append("chat", msg)\n')), "9"))
 # The one exception to rule 9 (APP_OWN_CHAT): a copy with a chat of its own in R/tool_ask.R. Each case
 #   after the first changes one thing in that copy.
 own_chat = function(declared = '"tool_ask.R"', second = "") broken("R/tool_template.R",
@@ -1055,5 +1055,36 @@ iv_drive(replies = list(list(type = "ask", text = "Which value?", field = "conte
 # Item 7: the contract test states its one limit.
 ok("tests/contract.R states that it cannot prove the computing code uses only applied values",
    any(grepl("ITS ONE LIMIT", readLines("tests/contract.R", warn = FALSE))))
+
+# The gate on what is typed: a run of seven or more digits never leaves R.
+gate_drive = function(messages, gate = NULL) {
+  ask = replay(list(list(type = "explain", text = "Noted.")))
+  out = NULL
+  testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = ask, gate = gate), {
+    session$flushReact()
+    purrr::walk(messages, function(m) session$setInputs(chat_user_input = m))
+    out <<- list(log = state$chat_log, calls = attr(ask, "count")())
+  })
+  out
+}
+d = gate_drive("Case 1234567 is in it.")
+typed_entry = d$log[[2]]
+ok("a typed run of seven digits reaches the model and the log as [removed]",
+   d$calls == 1L && grepl("Case [removed] is in it.", last_prompt, fixed = TRUE) && !grepl("1234567", last_prompt, fixed = TRUE) &&
+     identical(typed_entry$text, "Case [removed] is in it.") && !any(grepl("1234567", unlist(d$log), fixed = TRUE)))
+ok("R says once that something was taken out, on the analyst's own entry, and the answer follows",
+   length(d$log) == 3L && identical(typed_entry$who, "you") && identical(typed_entry$note, CHAT_GATED_NOTE) &&
+     identical(typed_entry$shown, md_text(CHAT_GATED_NOTE)) && identical(d$log[[3]]$text, "Noted."))
+d = gate_drive(c("About 12,500,000 people.", "Code 123456."))
+ok("a total written with commas, and six digits, are left as typed, with no note",
+   identical(d$log[[2]]$text, "About 12,500,000 people.") && identical(d$log[[4]]$text, "Code 123456.") &&
+     is.null(d$log[[2]]$shown) && is.null(d$log[[4]]$shown) && grepl("Code 123456.", last_prompt, fixed = TRUE))
+d = gate_drive("Alameda, case 1234567.", gate = function(text, state) sub("Alameda", "[removed]", text, fixed = TRUE))
+ok("a tool's own gate is used in place of the default",
+   identical(d$log[[2]]$text, "[removed], case 1234567.") && grepl("[removed], case 1234567.", last_prompt, fixed = TRUE))
+d = gate_drive("Alameda", gate = function(text, state) stop("bad ", text))
+ok("a gate that fails ends in one message, with nothing of what was typed logged or sent",
+   d$calls == 0L && length(d$log) == 2L && !any(grepl("Alameda", unlist(d$log), fixed = TRUE)) &&
+     identical(d$log[[2]]$text, paste0(CHAT_R_ERROR, "the message could not be checked.")))
 
 cat("\nAll checks passed.\n")
