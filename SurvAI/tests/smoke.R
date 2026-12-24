@@ -1,11 +1,11 @@
 # The app end to end, with scripted replies only: no model and no network.
-# Run from inside Surv_estimatoR/: Rscript --no-init-file tests/smoke.R
+# Run from inside SurvAI/: Rscript --no-init-file tests/smoke.R
 # 1. The contract test (all 17 rules) and tests/test_app_fields.R.
-# 2. The live run, driven with shiny::testServer(): the chat module's Approve, the Estimates tab
+# 2. The live run, driven with shiny::testServer(): the chat module's Approve, the EstimatoR tab
 #    and a scripted postdoc and faculty. The clock is testServer's (session$elapse), so each turn
 #    of the event loop is one call.
 # NOT covered here: what a browser draws, real models, streaming.
-stopifnot("Run from inside Surv_estimatoR/" = file.exists("app.R") && file.exists("tests/smoke.R"))
+stopifnot("Run from inside SurvAI/" = file.exists("app.R") && file.exists("tests/smoke.R"))
 local({
   side <- "C:/Users/keval/AppData/Local/R/win-library/4.6-s7fix"
   if (dir.exists(side)) .libPaths(c(side, .libPaths()))

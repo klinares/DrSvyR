@@ -1,5 +1,5 @@
 # test_design.R: the declaration, the verifying of documented counts, R's checks
-# and the design object. No model is called. From inside Surv_estimatoR/:
+# and the design object. No model is called. From inside SurvAI/:
 #   Rscript --no-init-file tests/test_design.R
 
 source("tests/load.R")

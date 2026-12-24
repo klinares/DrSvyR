@@ -1,6 +1,6 @@
 # test_measures.R: the approved calculations as commons measures. No model is
 # called: the agent's replies are scripted and its address is dead. From inside
-# Surv_estimatoR/:
+# SurvAI/:
 #   Rscript --no-init-file tests/test_measures.R
 
 source("tests/load.R")

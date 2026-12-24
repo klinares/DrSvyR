@@ -1,5 +1,5 @@
 # test_skills.R: the agent skills and role prompts in www/. No model is called.
-# Run from inside Surv_estimatoR/: Rscript --no-init-file tests/test_skills.R
+# Run from inside SurvAI/: Rscript --no-init-file tests/test_skills.R
 source("tests/load.R")
 
 skill_names <- c("choose-variance-estimator", "explain-then-ask", "review-bias-variance",

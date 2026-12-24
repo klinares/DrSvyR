@@ -1,6 +1,6 @@
 # score_cases.R: how tests/run_cases.R runs one case and scores it in R. Definitions only:
 # source tests/load.R, tests/scripted_chat.R and tests/faults.R first, from inside
-# Surv_estimatoR/. score_live_gate() alone needs none of them.
+# SurvAI/. score_live_gate() alone needs none of them.
 #
 # Every scored item is one row: table ("1" computed by R, "2" set by the script or measured on
 # the model), source, measure, case, repeat, reviewer, pass (NA for information), value

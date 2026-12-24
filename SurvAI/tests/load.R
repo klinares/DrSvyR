@@ -1,4 +1,4 @@
-# load.R: what every test starts with. Run from inside Surv_estimatoR/:
+# load.R: what every test starts with. Run from inside SurvAI/:
 #   source("tests/load.R")
 
 local({

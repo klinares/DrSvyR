@@ -1,4 +1,4 @@
-# test_read.R: the store reader, the document reader and the fixtures. Run from inside Surv_estimatoR/:
+# test_read.R: the store reader, the document reader and the fixtures. Run from inside SurvAI/:
 #   Rscript --no-init-file tests/test_read.R
 # No model and no network.
 

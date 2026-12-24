@@ -1,5 +1,5 @@
 # test_roles.R: the postdoc and faculty roles with scripted replies. No model and no network.
-# Run from inside Surv_estimatoR/: Rscript --no-init-file tests/test_roles.R
+# Run from inside SurvAI/: Rscript --no-init-file tests/test_roles.R
 
 source("tests/load.R")
 source("tests/scripted_chat.R")

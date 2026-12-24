@@ -1,4 +1,4 @@
-# Planted wrong designs, scored by R. No model is called. From inside Surv_estimatoR/:
+# Planted wrong designs, scored by R. No model is called. From inside SurvAI/:
 #   Rscript --no-init-file tests/run_faults.R [--out <folder>]
 # Prints the tables and writes fault_table.csv, fault_totals.csv, match_power.csv,
 # match_power_totals.csv, one_figure.csv and one_figure_totals.csv to the folder

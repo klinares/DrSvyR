@@ -1,5 +1,5 @@
 # test_gate.R: shared files, data reading, the dictionary and the microdata gate.
-# No model is called. From inside Surv_estimatoR/:
+# No model is called. From inside SurvAI/:
 #   Rscript --no-init-file tests/test_gate.R
 
 source("tests/load.R")

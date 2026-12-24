@@ -1,5 +1,5 @@
 # The planted wrong designs. No model is called. Runs run_faults.R once and checks
-# what it printed against the CSV files it wrote. From inside Surv_estimatoR/:
+# what it printed against the CSV files it wrote. From inside SurvAI/:
 #   Rscript --no-init-file tests/test_faults.R
 source("tests/load.R")
 source("tests/faults.R")

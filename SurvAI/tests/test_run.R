@@ -1,5 +1,5 @@
 # The run from proposal to HTML report, with scripted replies only. No model and no network.
-# Run from inside Surv_estimatoR/: Rscript --no-init-file tests/test_run.R
+# Run from inside SurvAI/: Rscript --no-init-file tests/test_run.R
 source("tests/load.R")
 source("tests/scripted_chat.R")
 source("tests/faults.R")

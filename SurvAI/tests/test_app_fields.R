@@ -1,5 +1,5 @@
 # The app that opens: the contract, the fields' three stages, R's checks and the
-# hand route. No model is called. Run from inside Surv_estimatoR/:
+# hand route. No model is called. Run from inside SurvAI/:
 #   Rscript --no-init-file tests/test_app_fields.R
 local({
   side <- "C:/Users/keval/AppData/Local/R/win-library/4.6-s7fix"

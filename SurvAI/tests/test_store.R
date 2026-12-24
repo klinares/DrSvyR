@@ -1,4 +1,4 @@
-# test_store.R: the library tool against the export store/ builds. Run from inside Surv_estimatoR/:
+# test_store.R: the library tool against the export store/ builds. Run from inside SurvAI/:
 #   Rscript --no-init-file tests/test_store.R
 # No model and no network. The search part is skipped, with a message, when the export is absent.
 

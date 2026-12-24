@@ -1,4 +1,4 @@
-# Match. No model is called. Run from inside Surv_estimatoR/:
+# Match. No model is called. Run from inside SurvAI/:
 #   Rscript --no-init-file tests/test_match.R
 source("tests/load.R")
 

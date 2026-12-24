@@ -1,5 +1,5 @@
 # test_estimate.R: estimates, intervals, margins of error, the design contrast
-# and the report rules. No model is called. From inside Surv_estimatoR/:
+# and the report rules. No model is called. From inside SurvAI/:
 #   Rscript --no-init-file tests/test_estimate.R
 
 source("tests/load.R")

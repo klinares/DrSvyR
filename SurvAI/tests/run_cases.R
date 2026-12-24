@@ -1,4 +1,4 @@
-# The one command. From inside Surv_estimatoR/:
+# The one command. From inside SurvAI/:
 #   Rscript --no-init-file tests/run_cases.R [--out <folder>]
 # Every case of tests/cases/ and one ambiguous case, three times, with the faculty reviewer on
 # and off, through run_design(), run_estimates() and run_report(). Prints two tables with

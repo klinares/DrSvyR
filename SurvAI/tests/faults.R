@@ -1,6 +1,6 @@
 # faults.R: wrong designs planted on purpose, and who notices them: a named check,
 # Match, or nobody. No model is called. Definitions only: source tests/load.R
-# first, from inside Surv_estimatoR/. run_faults.R prints the two tables,
+# first, from inside SurvAI/. run_faults.R prints the two tables,
 # test_faults.R checks them.
 #
 #   fault_read_cases(dir)         the cases of tests/cases/*.yaml

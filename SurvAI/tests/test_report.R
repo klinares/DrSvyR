@@ -1,4 +1,4 @@
-# The HTML report, from contexts built by hand. No model is called. Run from inside Surv_estimatoR/:
+# The HTML report, from contexts built by hand. No model is called. Run from inside SurvAI/:
 #   Rscript --no-init-file tests/test_report.R
 # EST_REPORT_EXAMPLE=<folder> also keeps the reports there, to be looked at.
 source("tests/load.R")

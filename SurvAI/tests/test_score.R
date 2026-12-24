@@ -1,5 +1,5 @@
 # The scorer of tests/run_cases.R: that it records a miss as a miss. No model and no network
-# (one request goes to a dead local port). Run from inside Surv_estimatoR/:
+# (one request goes to a dead local port). Run from inside SurvAI/:
 #   Rscript --no-init-file tests/test_score.R
 # Takes some minutes: it runs a few cases through the command, then plays the replies back.
 source("tests/load.R")
