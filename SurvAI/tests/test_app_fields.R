@@ -128,6 +128,37 @@ shiny::testServer(app, {
   ok("and can with the analyst's reason", holds(state, "design"))
 })
 
+# No report and no counts: nothing is demanded, and R says the counts were not compared.
+shiny::testServer(app, {
+  session$flushReact()
+  propose(state, request_values[c("data", "variable", "stat")])
+  press(session)
+  ok("with no report and no description the request is approved", holds(state, "request"))
+  propose(state, c(design_values[names(design_values) != "counts"], list(all_taken = "yes")))
+  press(session)
+  found <- fld_checks(state)
+  ok("with no report and no counts the design is approved, and C1 stays a warning",
+     holds(state, "design") && identical(found$action[found$check == "C1"], "WARN") &&
+       !length(fld_decl(state)$documented[!is.na(unlist(fld_decl(state)$documented))]))
+})
+
+# A constant weight is a self-weighting file: R warns and the chat may set it.
+shiny::testServer(app, {
+  session$flushReact()
+  flat <- fld_example_data()
+  flat$wt <- 1
+  state$files <- c(state$files, list(flat = flat))
+  propose(state, utils::modifyList(request_values, list(data = "flat")))
+  press(session)
+  ok("a constant weight set by the chat is accepted",
+     !length(set(state, "weight", "wt", by = "chat")))
+  propose(state, c(design_values[!names(design_values) %in% c("weight", "counts", "fpc")], list(fpc = "none")))
+  press(session)
+  ok("and approved, with the warning that every case weighs the same",
+     holds(state, "design") && identical(field_value(state, "weight"), "wt") &&
+       "W6" %in% fld_checks(state)$check)
+})
+
 shiny::testServer(app, {
   session$flushReact()
   approve_request(state, session)

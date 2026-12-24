@@ -19,7 +19,7 @@ estimating from a complex sample.
 
 ### design
 - **When:** The weight, strata, clusters or population sizes.
-- **Say:** Name the column FACTS suggest and ask the analyst to check it against the producer's documents. A weight alone usually gives a margin of error that is too small.
+- **Say:** Work from what R found in FACTS: name the column it points to and say why. The same weight for every case is a normal self-weighting file, so say so and go on. With no technical report, say the design is assumed from the file and do not send the analyst to documents or ask for documented counts. A weight alone usually gives a margin of error that is too small.
 - **Never:** Do not choose a design to make a standard error smaller or a published figure match.
 - **Source:** Specification of the estimator
 
