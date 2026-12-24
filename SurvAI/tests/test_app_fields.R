@@ -655,13 +655,17 @@ shiny::testServer(app, {
   data <- fld_example_data()
   school <- data$sname[[1]]
   district <- data$dname[[1]]
-  x <- typed(paste0("The column cname says ", data$cname[[1]], " for ", school, " in ", district, ", case 1234567."))
+  x <- typed(paste0("The county is ", data$cname[[1]], " for ", school, " in ", district, ", case 1234567."))
   ok("with a data file, values of text and identifier columns and a long number reach the model as [removed]",
-     identical(x$entry$text, "The column cname says [removed] for [removed] in [removed], case [removed].") &&
+     identical(x$entry$text, "The county is [removed] for [removed] in [removed], case [removed].") &&
        grepl(x$entry$text, x$prompt, fixed = TRUE) &&
        !any(purrr::map_lgl(c(data$cname[[1]], school, district, "1234567"), grepl, x = x$prompt, fixed = TRUE)))
   ok("R says so, on the analyst's own entry", identical(x$entry$note, CHAT_GATED_NOTE) &&
        identical(x$entry$shown, md_text(CHAT_GATED_NOTE)))
+  x <- typed(paste("Keep cname", data$cname[[1]], "and sname", school))
+  ok("a line naming two columns keeps the category of one and not the names in the other, which identify",
+     grepl(paste("Keep cname", data$cname[[1]], "and sname"), x$entry$text, fixed = TRUE) &&
+       !grepl(school, x$entry$text, fixed = TRUE) && !grepl(school, x$prompt, fixed = TRUE))
   x <- typed("Is api00 the right column, or cname?")
   ok("column names are kept, with no note",
      identical(x$entry$text, "Is api00 the right column, or cname?") && is.null(x$entry$note))
@@ -719,8 +723,16 @@ shiny::testServer(app, {
   ok("and on a file with a row number and text categories",
      kept(c(answers, "The published mean is 4512 with standard error 23.5.")))
   entry <- typed("Only region == North, case 1234567.")
-  ok("a category of a column not yet named, and a run of seven digits, are still removed",
-     identical(entry$text, "Only region == [removed], case [removed]."))
+  ok("a category is kept on a line that names its column; a run of seven digits is still removed",
+     identical(entry$text, "Only region == North, case [removed]."))
+  entry <- typed("Only the North ones.\nWhat is in region and sex?")
+  ok("a category on a line that does not name its column is removed",
+     identical(entry$text, "Only the [removed] ones.\nWhat is in region and sex?"))
+  set(state, "cluster", "region")
+  ok("and so is a category of a column named as the cluster",
+     identical(typed("Only region == North")$text, "Only region == [removed]"))
+  ok("the gate gives one string for each it was given, an empty one too",
+     identical(role_chat_gate(c("", "sex Male\nFemale", "Male"), state), c("", "sex Male\n[removed]", "[removed]")))
   assign("llm_json", live, envir = globalenv())
 })
 

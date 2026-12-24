@@ -186,8 +186,9 @@ advice for each case and asks. Describe your survey in your message and it will 
 - Do not paste or upload respondent records into ExpeRt. Long runs of digits in what you type are
   taken out before a model sees it; the pages of an uploaded report are sent as they are.
 - What you type to EstimatoR's interviewer has names and codes found in your chosen file, and runs
-  of seven or more digits, taken out before a model sees it; short codes and numbers of up to six
-  digits pass, so do not type a respondent's details.
+  of seven or more digits, taken out before a model sees it. A category label passes when you name
+  its column on the same line, as in "only region == North". Short codes and numbers of up to six
+  digits pass too, so do not type a respondent's details.
 - It knows only what is in the library. When the passages found do not cover a point, it says so.
 - It can be wrong. Check what matters against a textbook or a methodologist, especially before a
   decision that carries weight.

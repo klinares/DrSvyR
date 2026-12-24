@@ -115,18 +115,32 @@ role_clean_one <- function(x, ctx, origin) paste(role_clean(x, ctx, origin), col
 # The side chat's gate (mod_chat_server(gate =)): gate_text() on what the analyst typed, and on the
 # chat's FIELDS and LAST, against the data file in use and what has been named so far, proposed or
 # applied. Kept besides role_clean()'s category labels: the answers the fields accept, and whole
-# numbers of up to six digits (runs of seven or more are removed). With no file, only gate_text()'s
-# digit rule acts.
+# numbers of up to six digits (runs of seven or more are removed). A line that names a column also
+# keeps that column's category labels ("Only region == North"), unless the column is the weight, a
+# stratum or a cluster; so the text is cleaned line by line, the lines naming the same columns
+# together. With no file, only gate_text()'s digit rule acts.
 role_chat_gate <- function(text, state) {
   data <- fld_data(state)
   named <- function(id) fld_columns(fld_now(state, id))
   domain <- purrr::compact(purrr::map(as.character(unlist(fld_now(state, "domain"))),
                                       fld_parse_condition, data = data))
-  ctx <- list(data = data, requests = list(list(variable = named("variable"), by = named("by"), domain = domain)))
+  asked <- list(variable = named("variable"), by = named("by"), domain = domain)
+  identifiers <- c(named("weight"), named("strata"), named("cluster"))
   numbers <- unlist(regmatches(text, gregexpr("(?<![0-9])[0-9]{1,6}(?![0-9])", text, perl = TRUE)))
   answers <- unlist(purrr::map(APP_FIELDS, field_choices, state = state))
-  gate_text(text, data, "user", keep = c(role_categories(ctx), answers, FLD_NOT_STATED, numbers),
-            identifiers = c(named("weight"), named("strata"), named("cluster")))
+  lines <- strsplit(text, "\n", fixed = TRUE)
+  flat <- unlist(lines)
+  if (!length(flat)) return(text)
+  columns <- purrr::map(strsplit(flat, "[^A-Za-z0-9_.]+"), function(words)
+    sort(setdiff(intersect(names(data), words), identifiers)))
+  same <- purrr::map_chr(columns, paste, collapse = "\n")
+  clean <- unsplit(purrr::map(split(seq_along(flat), same), function(i) {
+    ctx <- list(data = data, requests = list(asked, list(variable = columns[[i[1]]])))
+    gate_text(flat[i], data, "user", keep = c(role_categories(ctx), answers, FLD_NOT_STATED, numbers),
+              identifiers = identifiers)
+  }), same)
+  from <- factor(rep(seq_along(lines), lengths(lines)), levels = seq_along(lines))
+  unname(purrr::map_chr(split(clean, from), paste, collapse = "\n"))
 }
 
 # --- prompts ------------------------------------------------------------------
