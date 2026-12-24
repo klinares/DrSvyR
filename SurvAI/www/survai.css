@@ -2,6 +2,21 @@
    and EstimatoR's (.estimator-*). Every selector is under .app-tool-survai; the shared look is
    www/drsvyr.css. */
 
+/* The two sub-tabs, ExpeRt and EstimatoR: large buttons side by side, the open one filled. */
+.app-tool-survai .nav-underline {
+  gap: 0.5rem; padding: 0.35rem; margin-bottom: 1rem; border: 1px solid var(--cobalt-line);
+  border-radius: var(--radius-md); background: var(--cobalt-card);
+}
+.app-tool-survai .nav-underline .nav-item { flex: 1 1 0; }
+.app-tool-survai .nav-underline .nav-link {
+  width: 100%; text-align: center; font-size: 1.15rem; font-weight: 600; padding: 0.6rem 1rem;
+  color: var(--cobalt-text); border: 1px solid transparent; border-radius: var(--radius-sm);
+}
+.app-tool-survai .nav-underline .nav-link:hover { color: var(--cobalt-bright); background: var(--cobalt-hover); }
+.app-tool-survai .nav-underline .nav-link.active {
+  color: var(--cobalt-bright); background: var(--cobalt-accent); border-color: var(--cobalt-accent-2);
+}
+
 /* EstimatoR uses the full width; ExpeRt is a column of text. */
 .app-tool-survai .survai-expert { max-width: 900px; margin: 0 auto; padding-top: 0.5rem; }
 .app-tool-survai .survai-note { margin-bottom: 0.5rem; }
