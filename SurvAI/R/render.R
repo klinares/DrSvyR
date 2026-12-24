@@ -197,7 +197,7 @@ hide_sources <- function(answer) {
 
 # The answer as HTML, its sources not shown.
 render_answer <- function(answer, gathered)
-  list(html = render_md(hide_sources(answer), gathered$formulas), uncited_marked = 0L)
+  list(html = render_md(hide_sources(answer), gathered$formulas))
 
 # Each block of R code with a button that copies it.
 with_copy <- function(html) str_replace_all(html, "(?s)<pre class='survai-code'>.*?</pre>", function(m)

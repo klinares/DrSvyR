@@ -389,12 +389,12 @@ ask <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), c
 }
 
 # What ask() returns: the answer checked (against the sources as given),
-#   then its sources renumbered in citation order and rendered; $cited lists the cited sources.
+#   then its sources renumbered in citation order and rendered.
 ask_result <- function(question, plan, g, a, sec) {
   rn = renumber_sources(a, g)
   r = render_answer(rn$answer, rn$gathered)
   use = compact(list(plan = attr(plan, "usage"), answer = attr(a, "usage")))
   list(question = question, plan = plan, mode = plan$mode %||% "lookup", gathered = g, answer = as.character(a), checks = check_answer(a, g),
-       html = r$html, cited = rn$cited, retrieval = g$retrieval, sec = c(sec, answer = attr(a, "usage")$sec %||% NA_real_),
+       html = r$html, retrieval = g$retrieval, sec = c(sec, answer = attr(a, "usage")$sec %||% NA_real_),
        usd = sum(map_dbl(use, "usd"), g$retrieval$usd, na.rm = TRUE), calls = sum(map_int(use, usage_calls)) + (g$retrieval$calls %||% 0L))
 }
