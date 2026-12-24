@@ -343,6 +343,9 @@ panel_offer <- function(state, live) {
   live$proposal <- ctx$decl
   live$values <- panel_design_values(state, fld_now)
   live$changed <- FALSE
+  # What R's summary says of this proposal: why, who reviewed it, and the values that was about.
+  state$plan_notes <- list(reasons = ctx$decl$reasons, reviewed = run_design_passed(ctx), values = live$values,
+                           conflict = design_find(ctx$data)$conflict)
 }
 
 # What a proposal that follows the analyst's own design changes in the fields, or NULL.

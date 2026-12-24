@@ -1056,9 +1056,69 @@ est_summary <- function(state, stage) {
   data <- fld_data(state)
   if (is.null(data)) return(NULL)
   found <- fld_checks(state)
+  # The postdoc's notes, only while the design they were given for is the one shown.
+  notes <- state$plan_notes
+  if (!is.null(notes) && !identical(notes$values, panel_design_values(state, fld_now))) notes <- NULL
   c(data = paste0(field_value(state, "data"), ", ", nrow(data), " rows and ", ncol(data), " columns"),
     domain = fld_population(state, fld_now),
-    found$chat[found$action %in% c("WARN", "CLEARED", "STOP")])
+    est_column_lines(state, data),
+    paste("Why this design:", as.character(notes$reasons), recycle0 = TRUE),
+    if (isTRUE(notes$reviewed)) "The faculty reviewer approved this design.",
+    est_count_line(state, data),
+    found$chat[found$action %in% c("WARN", "CLEARED", "STOP")],
+    est_flags(state, data, found, notes))
+}
+
+# One line for each column: its name, its label and what is computed for it.
+est_column_lines <- function(state, data) {
+  stat <- as.character(fld_now(state, "stat") %||% FLD_STATS[1])
+  event <- fld_now(state, "event")
+  purrr::map_chr(fld_columns(fld_now(state, "variable")), function(name) {
+    x <- data[[name]]
+    mean <- fld_stat_of(stat, x) == "mean"
+    what <- if (mean) "mean" else if (is.null(event) || fld_is_every(event)) "share of each answer" else {
+      paste("share with", paste(unlist(event), collapse = " "))
+    }
+    why <- if (stat != FLD_STATS[1]) "as asked" else if (mean) "because it holds numbers" else {
+      if (inherits(x, "haven_labelled") || is.factor(x)) "because its answers are labelled categories"
+      else "because it holds categories"
+    }
+    label <- find_label(x)
+    paste0(name, if (nzchar(label)) paste0(" (", substr(label, 1L, FACTS_LABEL_CHARS), ")"), ": ", what, ", ", why)
+  })
+}
+
+# Counted from the file for the design shown. Never written as documented counts.
+est_count_line <- function(state, data) {
+  if (is.null(fld_now(state, "weight"))) return(NULL)
+  counts <- tryCatch(design_counts(data, fld_decl(state, fld_now, lenient = TRUE)), error = function(e) NULL)
+  if (is.null(counts) || is.na(counts$df)) return(NULL)
+  paste0("Counted in the file, not documented: ", counts$n_cases, " cases, ", counts$n_strata, " strata, ",
+         counts$n_clusters, " first-stage units, ", counts$df, " degrees of freedom")
+}
+
+# What is worth a second look: only a conflict or something absent.
+est_flags <- function(state, data, found, notes) {
+  variables <- fld_columns(fld_now(state, "variable"))
+  stat <- as.character(fld_now(state, "stat") %||% FLD_STATS[1])
+  columns <- purrr::map(variables, function(name) {
+    x <- data[[name]]
+    if (fld_stat_of(stat, x) != "mean") return(NULL)
+    if (inherits(x, "haven_labelled") || is.factor(x)) {
+      return(if (stat != FLD_STATS[1]) paste0("Check ", name, ": a mean of a labelled category"))
+    }
+    if (length(unique(x[!is.na(x)])) <= FLD_MAX_EVERY) {
+      paste0("Check ", name, ": a number with few values and no labels; ask for shares if they are codes")
+    }
+  })
+  c(if (is.null(fld_chunks(state)) && !is.null(fld_now(state, "weight"))) {
+      "No technical report: the design is assumed from the file's columns"
+    },
+    if ("W6" %in% found$check) "Every case weighs the same: check that this is the final weight",
+    if (length(notes$conflict)) {
+      paste0("More than one column could hold the strata (", paste(notes$conflict, collapse = ", "), ")")
+    },
+    unlist(columns))
 }
 
 # The shared chat's own-turn hook (mod_chat_server(own =)): the EstimatoR tab's server puts its turn

@@ -354,12 +354,25 @@ s$run(shiny::testServer(server_with(function() s$make_chat), {
   ok("the postdoc starts without a button, and the whole design is proposed",
      identical(field_slot(state, "weight")$status, "proposed") && identical(fld_now(state, "cluster"), "dnum") &&
        is.null(state$run$estimates))
-  ok("one summary is shown", length(summaries(state)) == 1L)
+  summary <- summaries(state)
+  ok("one summary is shown", length(summary) == 1L)
+  ok("it lists the four columns, the reason, the counts and that there is no report",
+     all(purrr::map_lgl(c(paste0(columns, ": share of each answer"), "assumed from the file, not documented",
+                          "Counted in the file, not documented: 183 cases", "No technical report",
+                          "faculty reviewer approved"), grepl, x = summary, fixed = TRUE)))
   press(session)
   turn(session, 8)
   ok("one Approve gives sixteen estimates and a reviewed report",
      holds(state, "plan") && nrow(state$run$estimates) == 16L && isTRUE(state$run$reviewed) &&
        s$left() == 0 && !is.null(download(output)))
+  ok("the report prints the reason the design was assumed",
+     any(grepl("assumed from the file, not documented", readLines(download(output), warn = FALSE), fixed = TRUE)))
+  ok("and the file's counts were never written as documented ones",
+     all(is.na(unlist(live_of(session)$ctx$decl$documented))))
+  propose(state, list(cluster = "none"))
+  session$flushReact()
+  ok("a cluster changed by hand takes the old reasons out of the summary",
+     !any(grepl("Why this design", est_summary(state, "plan"), fixed = TRUE)))
 }))
 
 s <- script(postdoc(), verdict())
