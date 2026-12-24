@@ -68,46 +68,18 @@ source_modal <- function(c, number = NULL)
 
 
 # ==== the call count ====
-# Calls are counted over the last CALLS_WINDOW_HOURS (app.R): the pipeline's and the report reader's.
+# The model calls a session has made: the pipeline's and the report reader's. Nothing limits them.
 #   The session's key is R/profiles.R's (session_key()).
 
 .sessions <- new.env(parent = emptyenv())
 
+add_calls <- function(n, token = session_token()) .sessions$calls[[token]] <- calls_made(token) + n
+calls_made <- function(token = session_token()) .sessions$calls[[token]] %||% 0L
 forget_calls <- function(token) .sessions$calls[[token]] <- NULL
-
-# Calls are recorded with their time; the count shown is for the whole session. With a daily cap
-#   (CALLS_PER_DAY) they are also written to a file of the day (UTC) in the folder that holds R's
-#   temporary folders, so every R process of the app on one machine counts against the same cap; a
-#   restart of the machine starts the count again.
-add_calls <- function(n, token = session_token(), per_day = CALLS_PER_DAY) {
-  if (!is.na(per_day)) cat(n, "\n", sep = "", file = daily_file(), append = TRUE)
-  .sessions$calls[[token]] <- c(.sessions$calls[[token]], rep(Sys.time(), n))
-}
-daily_file <- function(day = format(Sys.time(), "%Y-%m-%d", tz = "UTC")) file.path(dirname(tempdir()), paste0("survai_calls_", day, ".txt"))
-calls_today <- function(file = daily_file()) if (!file.exists(file)) 0L else sum(suppressWarnings(as.integer(readLines(file, warn = FALSE))), na.rm = TRUE)
-calls_made <- function(token = session_token()) length(.sessions$calls[[token]])
-calls_in_window <- function(token = session_token())
-  sum(.sessions$calls[[token]] > Sys.time() - CALLS_WINDOW_HOURS * 3600)
-
-# Model calls a question makes: the plan, the rerank when it is on, and the answer.
-calls_per_question <- function() 2L + isTRUE(RERANK)
 
 # Agent mode (RETRIEVAL_MODE, R/agent.R) makes a number of calls that varies; this is the most it can make: the plan,
 #   for each search the manager's turn asked twice and one rerank, and the answer (14 with 4 searches and RERANK).
 agent_max_calls <- function() 2L + AGENT_MAX_SEARCHES * (2L + isTRUE(RERANK))
-
-# The calls a question uses, in words: "3 model calls", or in agent mode "up to 14 model calls".
-calls_words <- function()
-  if (identical(RETRIEVAL_MODE, "agent")) paste0("up to ", agent_max_calls(), " model calls") else paste0(calls_per_question(), " model calls")
-
-# NULL when n more calls are allowed, else the message to show.
-call_limit_note <- function(n, token = session_token(), limit = CALLS_PER_WINDOW, per_day = CALLS_PER_DAY) {
-  if (!is.na(per_day) && calls_today() + n > per_day)
-    return("The assistant has answered as many questions as it can today. Please come back tomorrow.")
-  if (is.na(limit) || calls_in_window(token) + n <= limit) return(NULL)
-  sprintf("This session has used %d calls in the last %s hours, and the limit is %d per person. Wait a while and try again.",
-          calls_in_window(token), CALLS_WINDOW_HOURS, limit)
-}
 
 
 # ==== the answer ====
@@ -143,21 +115,20 @@ source_lines <- function(cited, open_input)
                 tags$span(class = "text-muted", paste0(" (", doc, ")")))
       })))
 
-# ask() for a session: checks the key and the call limit, counts the calls and shows the stages.
+# ask() for a session: checks the key, counts the calls and shows the stages.
 #   The result, list(error =) when it failed, or NULL when it was not run (a note says why, through
 #   notify(note, type), a notification).
-#   Calls: the limits are checked against the most a question can make, and the calls really made (the result's
-#   calls) are counted after it: one for a plain reply, and in agent mode a number that varies. When the question
-#   ends in an error, or in anything but a result, the maximum is counted.
+#   Calls: the calls really made (the result's calls) are counted after it: one for a plain reply, and in
+#   agent mode a number that varies. When the question ends in an error, or in anything but a result, the
+#   most it can make is counted.
 #   In agent mode each search is shown in the progress bar, as plain text (Shiny sets a progress message as text).
 ask_in_session <- function(session, state, question, asker, ...,
                            notify = function(note, type) showNotification(note, type = type, duration = if (type == "error") NULL else 5)) {
   key = session_key(session$token)
   if (is.null(key)) { notify(no_key_note(), "warning"); return(NULL) }
   agent = identical(RETRIEVAL_MODE, "agent")
-  most = if (agent) agent_max_calls() else calls_per_question()
-  note = call_limit_note(most, session$token)
-  if (!is.null(note)) { notify(note, "error"); return(NULL) }
+  # outside agent mode: the plan, the rerank when it is on, and the answer
+  most = if (agent) agent_max_calls() else 2L + isTRUE(RERANK)
   paid = FALSE
   on.exit(if (!paid) add_calls(most, session$token))
   state$calls = state$calls + 1L
@@ -305,10 +276,7 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
         return(say("This report is too long to summarise here. Upload the part on the sample design and weighting.", "survai-warn"))
       key = session_key(session$token)
       if (is.null(key)) return(say(no_key_note(), "survai-warn"))
-      n = report_calls(parts)
-      note = call_limit_note(n, session$token)
-      if (!is.null(note)) return(say(note, "survai-warn"))
-      add_calls(n, session$token)
+      add_calls(report_calls(parts), session$token)
       state$calls = state$calls + 1L
       x = withProgress(message = "Reading the report...", value = 0.5,
                        tryCatch(reader(rep, MODEL_PROFILE, key, con = con), error = function(e) list(error = gsub(key, "[key]", conditionMessage(e), fixed = TRUE))))
@@ -331,8 +299,7 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
     })
     output$calls = renderText({
       state$calls
-      paste0(calls_in_window(session$token), " model calls used in ExpeRt",
-             if (!is.na(CALLS_PER_WINDOW)) sprintf(" of %d", CALLS_PER_WINDOW), sprintf(" in %s hours", CALLS_WINDOW_HOURS))
+      paste0(calls_made(session$token), " model calls used in ExpeRt")
     })
     # It runs outside the session's reactive domain: the key is looked up by its token.
     output$download <- downloadHandler(

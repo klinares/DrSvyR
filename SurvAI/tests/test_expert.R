@@ -642,7 +642,7 @@ local({
   }
 })
 
-# The interface in agent mode: the progress bar, the call limits and the calls counted, with recorded model replies.
+# The interface in agent mode: the progress bar and the calls counted, with recorded model replies.
 local({
   tk = "token-agent-ui"
   set_session_key(KEY, tk)
@@ -650,17 +650,15 @@ local({
   stp = structure(plan, usage = list(tokens = c(input = 1, output = 1, cached = 0), sec = 0, usd = 0))
   ask_plan = function(question, profile, key, ...) ask(question, profile, key, plan = stp, ...)
   log = new.env()
-  # ask_in_session() as the app runs it (the session's calls already counted: used), the progress bar and the
-  #   notifications recorded: withProgress() and setProgress() are replaced for the run.
-  in_session = function(rec, asker = ask_plan, mode = "agent", limit = NA_integer_, used = 0L) {
-    log$msg = character(); log$val = numeric(); log$notes = list()
+  # ask_in_session() as the app runs it, the progress bar recorded: withProgress() and setProgress() are
+  #   replaced for the run.
+  in_session = function(rec, asker = ask_plan, mode = "agent") {
+    log$msg = character(); log$val = numeric()
     forget_calls(tk)
-    if (used > 0L) add_calls(used, tk)
     bar = function(value = NULL, message = NULL, ...) { log$msg = c(log$msg, message); log$val = c(log$val, value) }
-    notify = function(note, type) log$notes = c(log$notes, list(c(type, note)))
-    with_stub("CALLS_PER_WINDOW", limit, with_stub("withProgress", function(expr, message = NULL, value = NULL, ...) { bar(value, message); expr },
+    with_stub("withProgress", function(expr, message = NULL, value = NULL, ...) { bar(value, message); expr },
       with_stub("setProgress", bar, with_stub("MODEL_PROFILE", "home", agent_with(rec, with_stub("RETRIEVAL_MODE", mode,
-        ask_in_session(sess, list(calls = 0L), plan$question, asker, con = mem, notify = notify)), rerank = TRUE)))))
+        ask_in_session(sess, list(calls = 0L), plan$question, asker, con = mem)), rerank = TRUE))))
   }
   html_q = "<b>variance</b> of the ratio estimator & more"
   r = in_session(scripted(c(srch("passages", html_q), srch("formulas", "ratio estimator variance"), ANS)))
@@ -676,16 +674,7 @@ local({
   r5 = in_session(scripted(c(srch("passages", "variance of the ratio estimator"), ANS)), asker = watch)
   ok("agent mode: nothing is counted before the call, and a shorter question counts fewer (5)", during$n == 0L && r5$calls == 5L && calls_made(tk) == 5L)
 
-  # The limit is checked against the most the question can make, 14.
-  rec13 = scripted(ANS)
-  r13 = in_session(rec13, limit = 20L, used = 7L)
-  n13 = list(notes = log$notes, made = calls_made(tk))
-  r14 = in_session(scripted(c(srch("passages", "variance of the ratio estimator"), ANS)), limit = 20L, used = 6L)
-  ok("agent mode: with 20 allowed and 7 used (13 left, fewer than the 14 it may make) the question is refused, nothing is asked or counted; with 6 used (14 left) it is asked and its 5 counted",
-     is.null(r13) && length(rec13$calls) == 0L && length(n13$notes) == 1L && identical(n13$notes[[1]][[1]], "error") && n13$made == 7L &&
-       !is.null(r14) && r14$calls == 5L && calls_made(tk) == 11L && length(log$notes) == 0L)
-
-  # An error leaves the number unknown: the most is counted, so the caps are never undercounted.
+  # An error leaves the number unknown: the most is counted, so the count is never short.
   r_a = in_session(scripted(c(srch("passages", "variance of the ratio estimator"), ANS), answer = "FAIL"))
   ok("agent mode: a question that ends in an error (here the answer's call, after the searches) counts the most, 14, and its error shows no key",
      grepl("[key] was refused", r_a$error, fixed = TRUE) && !grepl(KEY, r_a$error, fixed = TRUE) && calls_made(tk) == 14L)
@@ -702,10 +691,6 @@ local({
   in_session(scripted(""), asker = plain, mode = "keyword")
   ok("default mode: the 3 calls made are counted after the question, once, no on_search is passed, and the bar shows the stages only",
      seen$during == 0L && calls_made(tk) == 3L && identical(seen$args, c("con")) && identical(log$msg, rep(STAGE_NOTE[["plan"]], 2)))
-  d_no = in_session(scripted(""), asker = plain, mode = "keyword", limit = 7L, used = 5L)
-  d_yes = in_session(scripted(""), asker = plain, mode = "keyword", limit = 7L, used = 4L)
-  ok("default mode: the limit is checked against 3: 4 left (7 allowed, 5 used) refuses, 3 left asks",
-     is.null(d_no) && !is.null(d_yes) && calls_made(tk) == 7L)
   forget_calls(tk)
 })
 
@@ -1042,7 +1027,7 @@ local({
      all(map_lgl(names(filled), function(p) length(map(c(PROFILE_CHAT_ROLES, "embed"), function(r) profile_model(p, r))) == 7L))))
 })
 
-# ---- what a source is called; keys; the day's limit -----------------------------------------------------------
+# ---- what a source is called; keys -----------------------------------------------------------
 
 local({
   course = paste0("data/markdown/private_SURV1_", c("lecture", "assignment", "lab", "slides", "reading", "syllabus"), "_a.md")
@@ -1057,13 +1042,6 @@ local({
   own = setdiff(c("app.R", list.files("R", full.names = TRUE)), file.path("R", c("shell.R", "llm.R")))
   lines = grep("Sys.getenv(", unlist(map(own, readLines, warn = FALSE)), fixed = TRUE, value = TRUE)
   ok("keys are read from the environment only through profile_key()", all(grepl("SURVAI_PROFILE|EST_STORE_DIR|^profile_key <-", lines)))
-  f = tempfile(fileext = ".txt")
-  with_stub("daily_file", function(day = NULL) f, with_stub("CALLS_PER_DAY", 5L, with_stub("CALLS_PER_WINDOW", NA_integer_, {
-    add_calls(3L, "day-test")
-    ok("the daily cap counts every session's calls in one file and stops a question that would pass it",
-       calls_today() == 3L && is.null(call_limit_note(2L, "other")) && grepl("today", call_limit_note(3L, "other")))
-  })))
-  forget_calls("day-test")
 })
 
 # ---- which processes keep the vectors -------------------------------------------------------------------------
