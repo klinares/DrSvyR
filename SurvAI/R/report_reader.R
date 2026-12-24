@@ -15,6 +15,10 @@ report_parts <- function(pages) {
   unname(split(seq_along(pages), map_int(grp, "g")))
 }
 
+# The characters count too: a single page longer than a part is still one part.
+report_too_long <- function(pages)
+  length(report_parts(pages)) > REPORT_MAX_PARTS || sum(nchar(pages)) > REPORT_MAX_PARTS * REPORT_MAX_CHARS
+
 report_calls <- function(parts) if (length(parts) == 1L) 1L else length(parts) + 1L
 
 PART_NOTE <- paste("This is part %d of %d of the report (pages %d to %d). Fill the structure from this part only, with page",

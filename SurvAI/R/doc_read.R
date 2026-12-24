@@ -68,8 +68,10 @@ doc_plain_blocks <- function(lines) {
   doc_blocks(lines, markdown = FALSE) |> dplyr::mutate(is_heading = text %in% headings)
 }
 
-# The text of a Word file, one string per paragraph that has any, or NULL when it cannot be read. A tab or
-# a line break becomes a space, so that numbers beside each other stay apart.
+# The text of a Word file, one string per paragraph that has any, or NULL when it cannot be read. A tab, a
+# line break, a paragraph of a text box, or the lower or raised part of an equation becomes a space, so
+# that numbers beside each other stay apart. A text box, which Word stores twice, is read once, with the
+# paragraph it hangs on.
 doc_word_paragraphs <- function(path) {
   dir <- tempfile()
   on.exit(unlink(dir, recursive = TRUE))
@@ -79,10 +81,13 @@ doc_word_paragraphs <- function(path) {
     size <- inside$Length[inside$Name == part]
     if (length(size) != 1L || size > DOC_WORD_MAX_BYTES) return(NULL)
     x <- xml2::read_xml(utils::unzip(path, files = part, exdir = dir))
+    xml2::xml_remove(xml2::xml_find_all(x, ".//*[local-name()='Fallback']"))
     ns <- xml2::xml_ns(x)
-    # Text as typed, a hyphen for Word's non-breaking hyphen, and a space for every tab or line break.
-    pieces <- ".//w:t | .//w:noBreakHyphen | .//w:tab[not(parent::w:tabs)] | .//w:ptab | .//w:br | .//w:cr"
-    paras <- purrr::map_chr(xml2::xml_find_all(x, ".//w:p", ns), function(p) {
+    # Text as typed (an equation's too), a hyphen for Word's non-breaking hyphen, and a space for the rest.
+    math <- "namespace-uri()='http://schemas.openxmlformats.org/officeDocument/2006/math'"
+    pieces <- paste(".//w:t | .//w:noBreakHyphen | .//w:tab[not(parent::w:tabs)] | .//w:ptab | .//w:br | .//w:cr | .//w:p",
+                    sprintf("| .//*[%s and (local-name()='t' or local-name()='num' or local-name()='den' or local-name()='sup' or local-name()='sub')]", math))
+    paras <- purrr::map_chr(xml2::xml_find_all(x, ".//w:p[not(ancestor::w:p)]", ns), function(p) {
       nodes <- xml2::xml_find_all(p, pieces, ns)
       kind <- xml2::xml_name(nodes)
       paste(ifelse(kind == "t", xml2::xml_text(nodes), ifelse(kind == "noBreakHyphen", "-", " ")), collapse = "")

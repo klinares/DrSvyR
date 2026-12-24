@@ -208,6 +208,25 @@ long_word <- docx_of(paste(rep(paste0("<w:p>", run(word(strrep("a", 299))), "</w
 ok("200 paragraphs of 299 characters make 20 pages of a Word file",
    length(report_text(long_word, "r.docx")$pages) == 20L)
 
+boxed <- local({
+  box <- paste0("<w:txbxContent><w:p>", run(word("15 PSUs")), "</w:p><w:p>", run(word("30")), "</w:p></w:txbxContent>")
+  docx_of(paste0('<w:p xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">', run(word("Before")),
+                 run(paste0('<mc:AlternateContent><mc:Choice Requires="wps">', box, "</mc:Choice><mc:Fallback>", box,
+                            "</mc:Fallback></mc:AlternateContent>")), "</w:p>"))
+})
+ok("a text box of a Word file is read once, its numbers apart",
+   identical(doc_squash(doc_word_paragraphs(boxed)), "Before 15 PSUs 30"))
+math_run <- function(x) paste0("<m:r><m:t>", x, "</m:t></m:r>")
+equation <- docx_of(paste0('<w:p xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">', run(word("n = ")),
+                           "<m:oMath>", math_run("1,200"), "<m:f><m:num>", math_run("3"), "</m:num><m:den>", math_run("40"),
+                           "</m:den></m:f></m:oMath></w:p>"))
+ok("the numbers of a Word equation are read, and a fraction's stay apart",
+   identical(doc_word_paragraphs(equation), "n = 1,200 3 40"))
+
+ok("one huge paragraph is too long for the report reader, and four full parts are not",
+   length(report_parts(strrep("x", 2e6))) == 1L && report_too_long(strrep("x", 2e6)) &&
+     !report_too_long(rep(strrep("x", 200000), 4)) && report_too_long(rep(strrep("x", 200000), 5)))
+
 # ---- fixtures -------------------------------------------------------------------------------------
 
 read_figures <- function(file) utils::read.csv(file.path(fixtures, file), colClasses = "character",

@@ -212,7 +212,7 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
       rep = report_text(path, name)
       if (!is.null(rep$note)) return(say(rep$note, "survai-warn"))
       parts = report_parts(rep$pages)
-      if (length(parts) > REPORT_MAX_PARTS)
+      if (report_too_long(rep$pages))
         return(say("This report is too long to summarise here. Upload the part on the sample design and weighting.", "survai-warn"))
       key = session_key(session$token)
       if (is.null(key)) return(say(no_key_note(), "survai-warn"))
