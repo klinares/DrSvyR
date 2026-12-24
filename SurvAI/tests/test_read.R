@@ -187,6 +187,10 @@ ok("a tab or a line break in a Word file keeps numbers apart, and a tab stop add
    identical(doc_word_paragraphs(tabbed), "Strata 15 45 next") && identical(doc_read(tabbed)$text, "Strata 15 45 next") &&
      identical(unname(report_text(tabbed, "r.docx")$pages), "Strata 15 45 next"))
 
+ranged <- docx_of(paste0("<w:p>", run(paste0(word("10"), "<w:noBreakHyphen/>", word("20"), '<w:ptab w:relativeTo="margin" w:alignment="right" w:leader="none"/>', word("7"))), "</w:p>"))
+ok("a non-breaking hyphen in a Word file stays a hyphen, and an aligned tab is a space",
+   identical(doc_word_paragraphs(ranged), "10-20 7"))
+
 malformed <- docx_of("<w:p><secretrow123></w:p>")
 refusal <- report_text(malformed, "r.docx")$note
 failed <- tryCatch(doc_read(malformed), error = conditionMessage)

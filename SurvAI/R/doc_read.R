@@ -80,10 +80,12 @@ doc_word_paragraphs <- function(path) {
     if (length(size) != 1L || size > DOC_WORD_MAX_BYTES) return(NULL)
     x <- xml2::read_xml(utils::unzip(path, files = part, exdir = dir))
     ns <- xml2::xml_ns(x)
-    pieces <- ".//w:t | .//w:tab[not(parent::w:tabs)] | .//w:br | .//w:cr"
+    # Text as typed, a hyphen for Word's non-breaking hyphen, and a space for every tab or line break.
+    pieces <- ".//w:t | .//w:noBreakHyphen | .//w:tab[not(parent::w:tabs)] | .//w:ptab | .//w:br | .//w:cr"
     paras <- purrr::map_chr(xml2::xml_find_all(x, ".//w:p", ns), function(p) {
       nodes <- xml2::xml_find_all(p, pieces, ns)
-      paste(ifelse(xml2::xml_name(nodes) == "t", xml2::xml_text(nodes), " "), collapse = "")
+      kind <- xml2::xml_name(nodes)
+      paste(ifelse(kind == "t", xml2::xml_text(nodes), ifelse(kind == "noBreakHyphen", "-", " ")), collapse = "")
     })
     paras[nzchar(doc_squash(paras))]
   }), error = function(e) NULL)
