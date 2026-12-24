@@ -388,7 +388,7 @@ ask <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), c
                                      search = as.numeric(difftime(t2, t1, units = "secs"))), open_input)
 }
 
-# What ask() and the app's ask_async() return: the answer checked (against the sources as given),
+# What ask() returns: the answer checked (against the sources as given),
 #   then its sources renumbered in citation order and rendered; $cited lists the cited sources.
 ask_result <- function(question, plan, g, a, sec, open_input = NULL) {
   rn = renumber_sources(a, g)

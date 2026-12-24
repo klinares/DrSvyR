@@ -92,8 +92,8 @@ STAGE_NOTE <- c(plan = "Planning the search...", search = "Searching the library
 MODE_LINE <- c(lookup = "Quick answer, written from the library.",
                advice = "Advice. Sentences beginning \"My assessment\" are the tool's own judgment; you decide.")
 
-# Plain notes for whatever check_answer() flagged. Sentences with no citation are shown by the
-#   dotted underline, not counted here.
+# Plain notes for whatever check_answer() flagged. Sentences with no citation are not counted here;
+#   the dotted underline that marks them shows only when sources do (SHOW_SOURCES).
 flag_notes <- function(ck) {
   n = function(k, one, many) if (k == 1) one else sprintf(many, k)
   c(if (length(ck$bad_cites)) "The answer points to a source that was not among those found.",

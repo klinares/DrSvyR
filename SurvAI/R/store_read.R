@@ -1,6 +1,6 @@
 # store_read.R: the one way into the knowledge store, for both parts of the tool: store_open() and what
 # is read from the store's folder. The estimator's search is a keyword search over an export of the
-# store (R/memory.R and R/retrieve.R, copied from SurvAI_Expert byte for byte): no embedding, no
+# store (R/memory.R and R/retrieve.R, copied from store/ byte for byte): no embedding, no
 # re-ranking, no key, no database, no network. Titles, headings and text leave through
 # neutral_text(); ids are the real ones. Every search can be logged as one JSON line that holds
 # ids and scores and never passage text.
