@@ -505,12 +505,17 @@ role_citation_problem <- function(raw, ctx) {
   NULL
 }
 
+# An answer settles its matter: a model otherwise asks the same thing again under another id.
+ROLE_ANSWERED <- paste("An answer settles its matter. Keep to it, and do not ask about the same matter again,",
+                       "under that id or another. A doubt that remains goes in reasons, starting \"For faculty:\".")
+
 # A declaration (decl_new, passed through decl_verify), or an "est_refusal".
 role_postdoc <- function(ctx, make_chat) {
   task <- paste(c(
     "Propose the survey design declaration for these estimates.",
     "", "Requests:", role_requests(ctx),
     "", "The user's answers so far, by question id:", role_answers(ctx),
+    ROLE_ANSWERED,
     role_issues_text(ctx),
     "", "Load your skill, search the report and the library, and run design_check before you finish."),
     collapse = "\n")

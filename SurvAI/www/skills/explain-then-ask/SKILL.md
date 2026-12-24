@@ -18,7 +18,12 @@ Ask only what the documents and the data dictionary cannot settle.
 Put it in `questions` as `id`, `explain`, `ask`. Use the answer's name as `id` when the question
 settles one (`all_taken`, `no_design_documented`, `weight_only_reason`, `count_difference_reason`),
 otherwise the field name (`weight`, `strata`, `cluster`, `fpc`). Ask the question that blocks the
-run first. Do not repeat one that has been answered.
+run first.
+
+An answer settles its matter. Do not ask about it again, under the same `id` or a new one, and do
+not ask the user to confirm it. If the documents still pull the other way (say they call a weight
+incorrect and the user says to use it as released), follow the user, and write the doubt in
+`reasons` starting "For faculty:".
 
 ## What the parts usually look like
 
