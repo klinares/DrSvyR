@@ -29,6 +29,15 @@ mod_survai_ui <- function(expert, estimator) {
       bslib::nav_panel("EstimatoR", mod_tool_ui(estimator))))
 }
 
+# ---- uploads ----------------------------------------------------------------------------------------
+# Whether an upload is one file of a type the box takes. Any other is removed unread: the accept
+#   attribute alone does not stop one.
+upload_taken <- function(upload, types) {
+  ok = length(upload$name) == 1L && tolower(tools::file_ext(upload$name)) %in% types
+  if (!ok) unlink(upload$datapath)
+  ok
+}
+
 # ---- Methodology ------------------------------------------------------------------------------------------------
 
 # The page text is www/methodology.md; {{LIBRARY_TABLE}} in it becomes the counts table below, and the

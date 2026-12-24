@@ -256,11 +256,8 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
 
     # A report: read as soon as it is uploaded. Any other file is refused unread and removed.
     observeEvent(input$file, {
+      if (!upload_taken(input$file, REPORT_UPLOAD_TYPES)) return(say(EXPERT_UPLOAD_REFUSAL, "survai-warn"))
       name = input$file$name
-      if (!tolower(tools::file_ext(name)) %in% REPORT_UPLOAD_TYPES) {
-        unlink(input$file$datapath)
-        return(say(EXPERT_UPLOAD_REFUSAL, "survai-warn"))
-      }
       keep_turn(who = "you", text = paste("Uploaded", name))
       show(tags$p("Uploaded ", tags$strong(name)), "user")
       tryCatch(read(input$file$datapath, name), error = function(e) {

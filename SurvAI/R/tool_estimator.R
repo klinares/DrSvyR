@@ -238,13 +238,10 @@ mod_tool_server <- function(id, state, live_chat = function() NULL) {
 
     # Reads an upload from the session's temporary folder, keeps what was read
     # under the file's name and chooses it in its box. A file of another type is
-    # refused unread: the accept attribute alone does not stop one.
+    # refused unread (upload_taken(), R/tool_survai.R).
     take <- function(upload, types, wrong, read, slot, field, refused) {
       uploaded$paths <- c(uploaded$paths, upload$datapath)
-      if (!tolower(tools::file_ext(upload$name)) %in% types) {
-        unlink(upload$datapath)
-        return(showNotification(wrong, type = "warning"))
-      }
+      if (!upload_taken(upload, types)) return(showNotification(wrong, type = "warning"))
       value <- gate_try(read(upload$datapath), "read the file")
       if (inherits(value, "est_refusal")) return(showNotification(refused, type = "warning"))
       kept <- state[[slot]]
