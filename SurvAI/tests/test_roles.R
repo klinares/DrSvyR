@@ -72,10 +72,19 @@ s <- scripted_chat(list(
                                     "Each type is a stratum."),
                      questions = list(list(id = "fpc", explain = paste("About", secret),
                                            ask = "Is this right?"))))))
-ctx <- new_ctx()
+ctx <- new_ctx(about = "File: apistrat marker")
 decl <- s$run(role_postdoc(ctx, s$make_chat))
 
 ok("every scripted reply was used", s$left() == 0)
+ok("the postdoc's task holds R's candidate columns and what is known of the survey",
+   grepl("R'S CANDIDATE COLUMNS", s$text(1), fixed = TRUE) && grepl("Weight candidates: pw", s$text(1), fixed = TRUE) &&
+     grepl("File: apistrat marker", s$text(1), fixed = TRUE))
+ctx_shown <- new_ctx(about = "File: apistrat marker")
+ctx_shown$decl <- decl
+task <- role_review_task(ctx_shown, "design")
+ok("and so does the faculty's task",
+   all(map_lgl(c("R'S CANDIDATE COLUMNS", "Weight candidates: pw", "File: apistrat marker"),
+               grepl, x = task, fixed = TRUE)) && !grepl("ZQXRESPONDENT", task))
 ok("the postdoc returns a declaration", !inherits(decl, "est_refusal") && startsWith(decl$design_id, "d-"))
 ok("it is the one proposed", decl$weight == "pw" && identical(decl$strata, "stype") &&
      decl$documented$n_cases == 200 && decl$documented$n_strata == 3 &&

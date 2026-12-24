@@ -6,7 +6,8 @@ description: Say plainly what is missing from the documents about the sample des
 # Explain, then ask
 
 The user knows the survey and the population. They may not know sampling words or R.
-Ask only what the documents and the data dictionary cannot settle.
+Ask only what the documents, the data dictionary, the library and R's findings cannot settle. Ask at
+most one question, and never for a count, for a column or about nesting.
 
 ## Form of each question
 
@@ -35,7 +36,8 @@ incorrect and the user says to use it as released), follow the user, and write t
 | Population size | How many units there were to draw from | The number of schools in the state | A count or a share for each stratum |
 
 These are examples of what to look for. A column that resembles one is not thereby that part.
-Name a column in a question only as a candidate for the user to confirm.
+With no technical report, a name or label that says what the column is, plus R's structure checks,
+is enough to assume it: declare it, write "assumed from the file, not documented", and do not ask.
 
 ## Example wording
 
@@ -78,4 +80,5 @@ the user to read code, choose a formula or pick between standard errors.
 ## If the user does not know
 
 Say what cannot be done without the fact, who could know it (the data producer, the sampling
-statistician, the technical report) and stop there. Never fill the gap with a likely guess.
+statistician, the technical report) and stop there. Never fill the gap with a likely guess; an
+assumed design as above is said to be assumed.

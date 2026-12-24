@@ -1,0 +1,144 @@
+# design_find.R: which columns of a file could be the weight, the strata and the clusters, found by
+# R from their names, labels and structure and tried with design_checks(). The text goes to a model
+# and into the chat: column names, reasons, counts and the `chat` text of checks only. Never the
+# `card` text, which can name a stratum code. Nothing here computes a standard error.
+# Function definitions and constants only.
+
+FIND_PATTERNS <- c(weight = "wt|weight|peso|ponder|factor de exp|^pw$",
+                   strata = "strat|estrat",
+                   cluster = "psu|upm|cluster|conglom|primary sampling")
+FIND_ROLE_WORDS <- c(weight = "Weight", strata = "Stratum", cluster = "Cluster")
+FIND_MAX <- 3L        # candidates kept for each role
+
+find_label <- function(x) {
+  label <- attr(x, "label", exact = TRUE)
+  if (is.character(label) && length(label) == 1L && !is.na(label)) label else ""
+}
+
+# A weight is numeric, complete and not negative; codes are complete, repeat and differ.
+find_fits <- function(x, role) {
+  if (role == "weight") {
+    if (!dchk_weight_usable(x)) return(FALSE)
+    w <- as.numeric(unclass(x))
+    return(all(is.finite(w)) && all(w >= 0) && any(w > 0))
+  }
+  code <- dchk_code(x)
+  !anyNA(code) && length(unique(code)) > 1L && anyDuplicated(code) > 0L
+}
+
+# Column names that say the role first, then those whose label does.
+find_candidates <- function(data, role, taken = character()) {
+  pattern <- FIND_PATTERNS[[role]]
+  named <- grepl(pattern, tolower(names(data)), perl = TRUE)
+  labelled <- grepl(pattern, tolower(purrr::map_chr(data, find_label)), perl = TRUE)
+  hit <- setdiff(c(names(data)[named], names(data)[!named & labelled]), taken)
+  as.character(utils::head(purrr::keep(hit, function(name) find_fits(data[[name]], role)), FIND_MAX))
+}
+
+# One combination through design_checks(). Cluster codes are taken to start again in each stratum
+# only where the check for a repeated code fires without it.
+find_try <- function(data, weight, strata, cluster) {
+  declared <- function(nest) {
+    decl_new(sampling = "probability", weight = weight, strata = strata, cluster = cluster, nest = nest)
+  }
+  decl <- declared(FALSE)
+  found <- design_checks(data, decl)
+  nest <- "S2" %in% found$check
+  if (nest) {
+    decl <- declared(TRUE)
+    found <- design_checks(data, decl)
+  }
+  list(weight = weight, strata = strata, cluster = cluster, nest = nest, checks = found,
+       counts = design_counts(data, decl), stops = sum(found$action == "STOP"))
+}
+
+# Every unit of `fine` lies inside one unit of `coarse`, and there are more of them.
+find_inside <- function(data, fine, coarse, strata, nest) {
+  stratum <- if (nest && length(strata)) dchk_code(data[[strata]]) else rep("", nrow(data))
+  key <- function(name) paste(stratum, dchk_code(data[[name]]), sep = DCHK_SEP)
+  pairs <- unique(data.frame(fine = key(fine), coarse = key(coarse)))
+  !anyDuplicated(pairs$fine) && length(unique(pairs$fine)) > length(unique(pairs$coarse))
+}
+
+# The candidates, and their combinations: one with a cluster before none (a cluster column is not
+# dropped to be rid of a finding: that would understate the margin of error), then by the number of
+# STOP findings, then a stratum before none (without it, codes that start again in each stratum
+# merge), then the coarser cluster. Never by a standard error.
+design_find <- function(data) {
+  weight <- find_candidates(data, "weight")
+  strata <- find_candidates(data, "strata", weight)
+  cluster <- find_candidates(data, "cluster", c(weight, strata))
+  none <- list(character())
+  tried <- if (length(weight)) {
+    grid <- expand.grid(w = seq_along(weight), s = seq_len(length(strata) + 1L),
+                        k = seq_len(length(cluster) + 1L))
+    purrr::pmap(grid, function(w, s, k) {
+      find_try(data, weight[w], c(as.list(strata), none)[[s]], c(as.list(cluster), none)[[k]])
+    })
+  } else {
+    list()
+  }
+  if (length(tried)) {
+    tried <- tried[order(purrr::map_lgl(tried, function(x) !length(x$cluster)),
+                         purrr::map_dbl(tried, "stops"),
+                         purrr::map_lgl(tried, function(x) !length(x$strata)),
+                         purrr::map_dbl(tried, function(x) x$counts$n_clusters))]
+  }
+  first <- if (length(tried)) tried[[1]]
+  pairs <- expand.grid(fine = cluster, coarse = cluster, stringsAsFactors = FALSE)
+  pairs <- pairs[pairs$fine != pairs$coarse, ]
+  inside <- if (nrow(pairs)) {
+    pairs[purrr::map2_lgl(pairs$fine, pairs$coarse, function(fine, coarse) {
+      find_inside(data, fine, coarse, first$strata, isTRUE(first$nest))
+    }), ]
+  } else {
+    pairs
+  }
+  passing <- purrr::keep(strata, function(name) {
+    any(purrr::map_lgl(tried, function(x) identical(x$strata, name) && x$stops == 0))
+  })
+  list(weight = weight, strata = strata, cluster = cluster, tried = tried, inside = inside,
+       conflict = if (length(passing) > 1L) passing else character(),
+       constant = as.character(purrr::keep(weight, function(name) length(unique(data[[name]])) == 1L)))
+}
+
+find_candidate_line <- function(data, found, role) {
+  columns <- found[[role]]
+  word <- FIND_ROLE_WORDS[[role]]
+  if (!length(columns)) return(paste0(word, ": no column's name or label says so, with a fitting structure."))
+  why <- purrr::map_chr(columns, function(name) {
+    by <- if (grepl(FIND_PATTERNS[[role]], tolower(name), perl = TRUE)) "its name says so" else "its label says so"
+    paste0(name, " (", by, if (name %in% found$constant) "; the same for every case: self-weighting", ")")
+  })
+  paste0(word, " candidates: ", paste(why, collapse = ", "), ".")
+}
+
+find_named <- function(x) if (length(x)) paste(x, collapse = ", ") else "none"
+
+find_combination_lines <- function(x) {
+  c(paste0("weight ", x$weight, "; strata ", find_named(x$strata), "; cluster ", find_named(x$cluster),
+           "; cluster codes start again in each stratum: ", if (x$nest) "yes" else "no", "."),
+    paste0("Counted in the file, not documented: ", x$counts$n_cases, " cases, ", x$counts$n_strata,
+           " strata, ", x$counts$n_clusters, " first-stage units, ", x$counts$df, " degrees of freedom."),
+    paste("-", x$checks$action, x$checks$chat, recycle0 = TRUE))
+}
+
+# What R found, one line a piece. It holds no value of a column.
+design_find_text <- function(data, found = design_find(data)) {
+  first <- if (length(found$tried)) found$tried[[1]]
+  # A stratum candidate left out of the first combination says why.
+  left <- unlist(purrr::map(setdiff(found$strata, first$strata), function(name) {
+    with <- purrr::detect(found$tried, function(x) identical(x$strata, name))
+    stops <- with$checks$chat[with$checks$action == "STOP"]
+    if (length(stops)) paste0("With ", name, " as strata: ", paste(stops, collapse = " "))
+  }))
+  c(purrr::map_chr(names(FIND_ROLE_WORDS), function(role) find_candidate_line(data, found, role)),
+    paste0("Every ", found$inside$fine, " unit lies inside one ", found$inside$coarse, " unit, so ",
+           found$inside$coarse, " is the earlier stage.", recycle0 = TRUE),
+    if (length(found$conflict)) {
+      paste0("Conflict: more than one stratum candidate passes R's checks (",
+             paste(found$conflict, collapse = ", "), "); the file does not settle which was used.")
+    },
+    if (!is.null(first)) c("R's first combination:", find_combination_lines(first)),
+    left)
+}

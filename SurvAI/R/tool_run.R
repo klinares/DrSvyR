@@ -205,6 +205,15 @@ panel_new <- function(state, live) {
   invisible(live)
 }
 
+# What the roles are told of the survey, cleaned as any text of the analyst's.
+panel_about <- function(state, ctx) {
+  description <- fld_now(state, "description")
+  words <- shiny::isolate(analyst_words(state))
+  role_clean(c(paste("File:", field_value(state, "data")),
+               if (!is.null(description)) paste("Description:", description),
+               if (length(words)) paste("The analyst wrote:", paste(words, collapse = " / "))), ctx, "user")
+}
+
 panel_other_attempts <- function(attempts, id) {
   sum(purrr::map_lgl(attempts, function(a) !identical(a$data_id, id)))
 }
@@ -237,6 +246,7 @@ panel_repropose <- function(state, live) {
     live$ctx$resume()
     panel_set_decl(live$ctx, NULL, "the postdoc was asked again")
   }
+  live$ctx$about <- panel_about(state, live$ctx)
   # A design already approved is not taken over the proposal now asked for.
   live$values <- approved
   invisible(live)

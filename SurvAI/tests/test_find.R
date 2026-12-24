@@ -1,0 +1,87 @@
+# test_find.R: R's candidate design columns. No model and no network.
+# Run from inside SurvAI/: Rscript --no-init-file tests/test_find.R
+
+source("tests/load.R")
+
+# A file shaped like a LAPOP one: a constant weight, strata, two nested cluster columns, and planted
+# values that may never appear in R's text.
+n <- 1600L
+lapop <- data.frame(
+  idnum = sprintf("ZQXID%05d", seq_len(n)),
+  wt = 1,
+  strata = rep(sprintf("ZQXSTRATUM%d", 1:4), each = n / 4),
+  upm = rep(sprintf("ZQXUPM%03d", 1:80), each = n / 80),
+  cluster = rep(sprintf("ZQXCLU%03d", 1:400), each = n / 400),
+  answer = rep(c("Yes", "No"), n / 2))
+
+clean <- function(text) !any(grepl("ZQX|standard error", text))
+found <- design_find(lapop)
+text <- design_find_text(lapop, found)
+first <- found$tried[[1]]
+ok("the weight, stratum and cluster columns are found by name",
+   identical(found$weight, "wt") && identical(found$strata, "strata") && setequal(found$cluster, c("upm", "cluster")))
+ok("the coarser cluster is the first stage",
+   identical(first$cluster, "upm") && identical(first$strata, "strata") && !first$nest && first$stops == 0)
+ok("R says which cluster column lies inside the other",
+   any(grepl("Every cluster unit lies inside one upm unit", text, fixed = TRUE)) &&
+     !any(grepl("Every upm unit lies", text, fixed = TRUE)))
+ok("a constant weight is called self-weighting", any(grepl("self-weighting", text, fixed = TRUE)) &&
+     any(grepl("W6:", text, fixed = TRUE)))
+ok("the counts are the file's, and said not to be documented ones",
+   any(grepl("Counted in the file, not documented: 1600 cases, 4 strata, 80 first-stage units, 76 degrees", text,
+             fixed = TRUE)))
+ok("the text holds no code, no value and no standard error", clean(text))
+
+labelled <- lapop[c("wt", "answer")]
+labelled$area <- lapop$strata
+attr(labelled$area, "label") <- "Estrato de muestreo"
+ok("a label finds a column its name does not", identical(design_find(labelled)$strata, "area") &&
+     any(grepl("area (its label says so)", design_find_text(labelled), fixed = TRUE)))
+
+two <- lapop
+two$estratopri <- rep(sprintf("ZQXREGION%d", 1:2), each = n / 2)
+got <- design_find(two)
+ok("two stratum candidates that both pass are reported as a conflict",
+   setequal(got$conflict, c("strata", "estratopri")) &&
+     any(grepl("Conflict: more than one stratum candidate", design_find_text(two, got), fixed = TRUE)) &&
+     clean(design_find_text(two, got)))
+
+# A cluster code that starts again in each stratum.
+repeated <- lapop
+repeated$upm <- rep(rep(sprintf("ZQXUPM%d", 1:20), each = n / 80), 4)
+repeated$cluster <- NULL
+got <- design_find(repeated)
+ok("codes that start again in each stratum are nested",
+   got$tried[[1]]$nest && identical(got$tried[[1]]$strata, "strata") && got$tried[[1]]$counts$n_clusters == 80 &&
+     clean(design_find_text(repeated, got)))
+
+# A stratum with one cluster: its STOP is said, and never a code.
+lonely <- lapop[c("wt", "strata", "upm")]
+lonely$strata[lonely$upm == "ZQXUPM001"] <- "ZQXALONE"
+got <- design_find(lonely)
+ok("a stratum candidate left out says why",
+   any(grepl("With strata as strata: S3:", design_find_text(lonely, got), fixed = TRUE)) &&
+     clean(design_find_text(lonely, got)))
+
+data(api, package = "survey")
+got <- design_find(apistrat)
+ok("apistrat: the weight is found, and no stratum is invented",
+   identical(got$weight, "pw") && !length(got$strata) && !length(got$cluster) &&
+     any(grepl("A1:", design_find_text(apistrat, got), fixed = TRUE)))
+
+plain <- data.frame(x = 1:50, y = rep(c("a", "b"), 25))
+got <- design_find(plain)
+ok("a file with no design columns says so",
+   !length(got$tried) && sum(grepl("no column's name or label says so", design_find_text(plain, got))) == 3L)
+
+path <- nhanes_path()
+if (!is.null(path)) {
+  nhanes <- survey_read(path)
+  got <- design_find(nhanes)
+  first <- got$tried[[1]]
+  ok("NHANES: the masked stratum and PSU columns, nested",
+     "WTMEC2YR" %in% got$weight && identical(first$strata, "SDMVSTRA") && identical(first$cluster, "SDMVPSU") &&
+       first$nest && first$stops == 0)
+}
+
+cat("All checks passed.\n")

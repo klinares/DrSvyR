@@ -45,7 +45,9 @@ No strata and no clusters. Set `weight_only` and state why in `bias` or `varianc
 - A count R could not find in its cited chunk has not been checked. Say so.
 - With no counts and no published figure, nothing can find a missing cluster variable. Read the
   report's sampling text with that in mind.
-- A cited passage must support the claim it is cited for. A column name supports nothing.
+- A cited passage must support the claim it is cited for. A column name alone supports nothing. With
+  no report, a name or label that says what the column is, with R's structure checks and the
+  assumption stated, supports an assumed design.
 
 ## The design_contrast table (stage "results" only)
 
@@ -64,8 +66,9 @@ A ratio near 1 is not evidence that the design is right; it cannot reveal a feat
 
 ## Decision
 
-- `approve`: the report supports each part of the declaration, R shows no open STOP, and remaining
-  limits are ones the report to the user can state.
+- `approve`: the report supports each part of the declaration (with no report: the design is an
+  assumed one, stated as such, with no unexplained conflict between candidate columns), R shows no
+  open STOP, and remaining limits are ones the report to the user can state.
 - `revise`: the documents answer the question and the proposal got it wrong or left it out. Name the
   field, the problem and the consequence ("bias", "variance" or "both").
 - `ask_user`: only the user can supply the missing fact. Say which fact.

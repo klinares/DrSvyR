@@ -1031,8 +1031,23 @@ tool_facts <- function(state) {
     paste0("- ", columns$name, ifelse(nzchar(columns$label), paste0(" (label: ", substr(columns$label, 1L, FACTS_LABEL_CHARS), ")"), ""),
            ": ", columns$type, ", missing ", columns$n_missing,
            ", distinct ", columns$n_distinct),
-    if (NROW(found)) c("R's checks of the design so far:", paste("-", found$action, found$chat))),
+    if (NROW(found)) c("R's checks of the design so far:", paste("-", found$action, found$chat)),
+    "R's candidate columns for the design, from names, labels and structure:",
+    design_find_text(data),
+    fld_stat_facts(state)),
     collapse = "\n")
+}
+
+# The statistic each chosen column gets by its type.
+fld_stat_facts <- function(state) {
+  variables <- fld_columns(fld_now(state, "variable"))
+  if (!length(variables)) return(NULL)
+  data <- fld_data(state)
+  c("The statistic R suggests for each chosen column:",
+    purrr::map_chr(variables, function(name) {
+      paste0("- ", name, ": ", if (fld_column_stat(data[[name]]) == "mean") "a mean, a column of numbers"
+             else "the share of each answer, its answers are categories")
+    }))
 }
 
 # --- the chat's summary and the line after Approve -----------------------------

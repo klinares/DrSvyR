@@ -509,6 +509,17 @@ role_citation_problem <- function(raw, ctx) {
 ROLE_ANSWERED <- paste("An answer settles its matter. Keep to it, and do not ask about the same matter again,",
                        "under that id or another. A doubt that remains goes in reasons, starting \"For faculty:\".")
 
+# What is known of the survey (the file's name, the description and the analyst's words, cleaned
+# when the run was made) and R's candidate columns.
+role_survey <- function(ctx) {
+  c("", "ABOUT THE SURVEY", if (length(ctx$about)) ctx$about else "(nothing is said)",
+    "Search the library for this survey by name.",
+    if (is.null(ctx$chunks) || !nrow(ctx$chunks)) {
+      "There is no technical report: search the library also for what to do when the design is not documented."
+    },
+    "", "R'S CANDIDATE COLUMNS", design_find_text(ctx$data))
+}
+
 # A declaration (decl_new, passed through decl_verify), or an "est_refusal".
 role_postdoc <- function(ctx, make_chat) {
   task <- paste(c(
@@ -517,6 +528,7 @@ role_postdoc <- function(ctx, make_chat) {
     "", "The user's answers so far, by question id:", role_answers(ctx),
     ROLE_ANSWERED,
     role_issues_text(ctx),
+    role_survey(ctx),
     "", "Load your skill, search the report and the library, and run design_check before you finish."),
     collapse = "\n")
   chat <- tryCatch(role_chat(ctx, "postdoc", make_chat), error = function(e) NULL)
@@ -684,6 +696,7 @@ role_review_task <- function(ctx, stage) {
               "\"user\" is the user's own word."),
     role_declaration_shown(ctx),
     "", "R'S FINDINGS", role_findings(ctx),
+    role_survey(ctx),
     "", "TECHNICAL REPORT", role_document(ctx),
     if (stage == "results") {
       c("", "ESTIMATES", role_estimates(ctx),
