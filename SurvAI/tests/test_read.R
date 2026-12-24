@@ -166,6 +166,44 @@ empty <- file.path(tempdir(), "empty.md")
 invisible(file.create(empty))
 ok_error("an empty document is refused", doc_read(empty), "No text")
 
+# ---- a Word file -----------------------------------------------------------------------------------
+
+stopifnot("a zip program is needed to write the Word fixtures" = nzchar(Sys.which("zip")))
+docx_of <- function(body) {
+  d <- tempfile(); dir.create(file.path(d, "word"), recursive = TRUE)
+  writeLines(paste0('<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>',
+                    body, "</w:body></w:document>"), file.path(d, "word", "document.xml"))
+  old <- setwd(d); on.exit(setwd(old))
+  utils::zip(file.path(d, "r.docx"), "word/document.xml", flags = "-q")
+  file.path(d, "r.docx")
+}
+run <- function(x) paste0("<w:r>", x, "</w:r>")
+word <- function(x) paste0("<w:t>", x, "</w:t>")
+
+tabbed <- docx_of(paste0('<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr>',
+                         run(paste0(word("Strata"), "<w:tab/>", word("15"), "<w:tab/>", word("45"), "<w:br/>", word("next"))),
+                         "</w:p>"))
+ok("a tab or a line break in a Word file keeps numbers apart, and a tab stop adds nothing",
+   identical(doc_word_paragraphs(tabbed), "Strata 15 45 next") && identical(doc_read(tabbed)$text, "Strata 15 45 next") &&
+     identical(unname(report_text(tabbed, "r.docx")$pages), "Strata 15 45 next"))
+
+malformed <- docx_of("<w:p><secretrow123></w:p>")
+refusal <- report_text(malformed, "r.docx")$note
+failed <- tryCatch(doc_read(malformed), error = conditionMessage)
+ok("malformed XML is refused in the tool's own words, not the parser's",
+   identical(refusal, "This Word file could not be opened, or is too large.") && identical(failed, "The Word file could not be opened."))
+
+ok("a Word file whose text is over the size limit is refused", local({
+  held <- DOC_WORD_MAX_BYTES
+  assign("DOC_WORD_MAX_BYTES", 100, envir = globalenv())
+  on.exit(assign("DOC_WORD_MAX_BYTES", held, envir = globalenv()))
+  is.null(doc_word_paragraphs(tabbed)) && !is.null(report_text(tabbed, "r.docx")$note)
+}))
+
+long_word <- docx_of(paste(rep(paste0("<w:p>", run(word(strrep("a", 299))), "</w:p>"), 200), collapse = ""))
+ok("200 paragraphs of 299 characters make 20 pages of a Word file",
+   length(report_text(long_word, "r.docx")$pages) == 20L)
+
 # ---- fixtures -------------------------------------------------------------------------------------
 
 read_figures <- function(file) utils::read.csv(file.path(fixtures, file), colClasses = "character",

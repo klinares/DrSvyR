@@ -241,7 +241,10 @@ mod_tool_server <- function(id, state, live_chat = function() NULL) {
     # refused unread: the accept attribute alone does not stop one.
     take <- function(upload, types, wrong, read, slot, field, refused) {
       uploaded$paths <- c(uploaded$paths, upload$datapath)
-      if (!tolower(tools::file_ext(upload$name)) %in% types) return(showNotification(wrong, type = "warning"))
+      if (!tolower(tools::file_ext(upload$name)) %in% types) {
+        unlink(upload$datapath)
+        return(showNotification(wrong, type = "warning"))
+      }
       value <- gate_try(read(upload$datapath), "read the file")
       if (inherits(value, "est_refusal")) return(showNotification(refused, type = "warning"))
       kept <- state[[slot]]

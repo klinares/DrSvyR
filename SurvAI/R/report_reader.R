@@ -4,6 +4,7 @@
 #   report describes, for the summary's section 9. Function definitions and constants only.
 
 REPORT_MAX_CHARS <- 300000L   # one call up to this; longer reports are split by pages
+REPORT_MAX_PARTS <- 4L         # a report that needs more parts than this is refused before any call
 
 # Pages grouped into parts of at most REPORT_MAX_CHARS characters (a longer single page is its own part).
 report_parts <- function(pages) {

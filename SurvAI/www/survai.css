@@ -19,7 +19,9 @@
 .app-tool-survai .survai-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
 .app-tool-survai .survai-calls { margin-left: auto; }
 .app-tool-survai .survai-upload .shiny-input-container { width: auto; margin: 0; }
-.app-tool-survai .survai-upload input[type="text"], .app-tool-survai .survai-upload .progress { display: none; }
+.app-tool-survai .survai-upload input[type="text"] { display: none; }
+/* Shiny writes an upload's error (a file too large) into its progress bar, so a bar with one stays */
+.app-tool-survai .survai-upload .progress:not(:has(.progress-bar-danger)) { display: none; }
 .app-tool-survai .survai-upload .btn { font-size: 0.875rem; padding: 0.25rem 0.6rem; border-radius: 4px; }
 .app-tool-survai .survai-upload label.control-label { display: none; }
 

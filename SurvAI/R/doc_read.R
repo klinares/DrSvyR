@@ -9,6 +9,7 @@
 
 DOC_CHUNK_CHARS <- 1500L
 DOC_HEADING_CHARS <- 80L
+DOC_WORD_MAX_BYTES <- 5e7   # a Word file's text, unpacked; more is refused
 DOC_TYPES <- c("md", "txt", "pdf", "docx")
 REPORT_UPLOAD_TYPES <- c("pdf", "docx")   # what both upload boxes take for a technical report
 
@@ -67,19 +68,25 @@ doc_plain_blocks <- function(lines) {
   doc_blocks(lines, markdown = FALSE) |> dplyr::mutate(is_heading = text %in% headings)
 }
 
-# The text of a Word file, one string per paragraph that has any, or NULL when it cannot be opened.
+# The text of a Word file, one string per paragraph that has any, or NULL when it cannot be read. A tab or
+# a line break becomes a space, so that numbers beside each other stay apart.
 doc_word_paragraphs <- function(path) {
   dir <- tempfile()
   on.exit(unlink(dir, recursive = TRUE))
-  xml <- tryCatch(suppressWarnings(utils::unzip(path, files = "word/document.xml", exdir = dir)),
-                  error = function(e) character())
-  if (!length(xml) || !file.exists(xml)) return(NULL)
-  x <- xml2::read_xml(xml)
-  ns <- xml2::xml_ns(x)
-  paras <- purrr::map_chr(xml2::xml_find_all(x, ".//w:p", ns), function(p) {
-    paste(xml2::xml_text(xml2::xml_find_all(p, ".//w:t", ns)), collapse = "")
-  })
-  paras[nzchar(doc_squash(paras))]
+  part <- "word/document.xml"
+  tryCatch(suppressWarnings({
+    inside <- utils::unzip(path, list = TRUE)
+    size <- inside$Length[inside$Name == part]
+    if (length(size) != 1L || size > DOC_WORD_MAX_BYTES) return(NULL)
+    x <- xml2::read_xml(utils::unzip(path, files = part, exdir = dir))
+    ns <- xml2::xml_ns(x)
+    pieces <- ".//w:t | .//w:tab[not(parent::w:tabs)] | .//w:br | .//w:cr"
+    paras <- purrr::map_chr(xml2::xml_find_all(x, ".//w:p", ns), function(p) {
+      nodes <- xml2::xml_find_all(p, pieces, ns)
+      paste(ifelse(xml2::xml_name(nodes) == "t", xml2::xml_text(nodes), " "), collapse = "")
+    })
+    paras[nzchar(doc_squash(paras))]
+  }), error = function(e) NULL)
 }
 
 # A Word file has no pages: each paragraph is a block.
@@ -173,9 +180,9 @@ report_text <- function(path, name) {
   }
   if (ext == "docx") {
     paras = doc_word_paragraphs(path)
-    if (is.null(paras)) return(list(pages = character(), paged = FALSE, note = "This Word file could not be opened."))
+    if (is.null(paras)) return(list(pages = character(), paged = FALSE, note = "This Word file could not be opened, or is too large."))
     if (!length(paras)) return(list(pages = character(), paged = FALSE, note = "This Word file has no text."))
-    grp = cumsum(c(0, utils::head(cumsum(nchar(paras)), -1)) %/% WORD_PAGE_CHARS)
+    grp = c(0, utils::head(cumsum(nchar(paras)), -1)) %/% WORD_PAGE_CHARS
     return(list(pages = map_chr(split(paras, grp), paste, collapse = "\n"), paged = FALSE, note = NULL))
   }
   list(pages = character(), paged = FALSE, note = "Upload a PDF or a Word (.docx) file.")

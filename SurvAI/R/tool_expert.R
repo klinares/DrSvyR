@@ -18,10 +18,12 @@ EXAMPLES <- c("What is the design effect from unequal weighting?",
               "Only 12% of my sample answered. Can I still use the results?")
 PLACEHOLDER <- "Ask a question, or describe your survey"
 EXPERT_NOTE <- paste(
-  "I answer survey methodology questions and read technical reports (PDF or Word). Please do not paste or upload",
-  "respondent records here: data files belong in EstimatoR.")
+  "I answer survey methodology questions and read technical reports (PDF or Word), which are sent to the model as they are.",
+  "Please do not paste or upload respondent records here: data files belong in EstimatoR.")
 EXPERT_UPLOAD_REFUSAL <- "I read technical reports only, as PDF or Word (.docx) files; a data file belongs in EstimatoR, on the other sub-tab."
-EXPERT_GATED_NOTE <- "Long runs of digits were taken out of your message before it was sent: do not paste respondent records here."
+EXPERT_GATED_NOTE <- paste(
+  "A number of seven or more digits was taken out of your message, in case it identified a respondent.",
+  "If it was a total, write it with commas, for example 12,500,000.")
 
 # The Copy buttons, listened for on the page: the chat draws its messages itself.
 APP_JS <- paste(
@@ -31,6 +33,13 @@ APP_JS <- paste(
   "  setTimeout(function() { b.textContent = 'Copy'; }, 1500); });")
 
 warn_box <- function(...) tags$div(class = "survai-warn", ...)
+
+# What an R error says to the log: its class and the failing function's name, never its message, which
+#   can quote what was typed or uploaded.
+log_failure <- function(e) {
+  call = conditionCall(e)
+  message("ExpeRt: ", class(e)[1], " in ", if (is.null(call)) "an unknown call" else deparse(call[[1]])[1])
+}
 
 # What a question says when there is no key.
 no_key_note <- function() "Paste your API key on Start here first."
@@ -246,7 +255,10 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
     observeEvent(input$chat_user_input, {
       q = str_trim(input$chat_user_input %||% "")
       # Whatever goes wrong ends in a message: shinychat's box stays locked until one comes.
-      tryCatch(answer(q), error = function(e) say(paste("Something went wrong, so there is no answer:", str_split_1(conditionMessage(e), "\n")[1]), "survai-warn"))
+      tryCatch(answer(q), error = function(e) {
+        log_failure(e)
+        say("Something went wrong in R, so there is no answer. Try again, or start a new conversation.", "survai-warn")
+      })
     })
     answer = function(q) {
       if (!nzchar(q)) return(say("Type a question."))
@@ -280,14 +292,20 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
       }
       keep_turn(who = "you", text = paste("Uploaded", name))
       show(tags$p("Uploaded ", tags$strong(name)), "user")
-      tryCatch(read(input$file$datapath, name), error = function(e) say(paste("The report could not be read:", str_split_1(conditionMessage(e), "\n")[1]), "survai-warn"))
+      tryCatch(read(input$file$datapath, name), error = function(e) {
+        log_failure(e)
+        say("The report could not be read.", "survai-warn")
+      })
     })
     read = function(path, name) {
       rep = report_text(path, name)
       if (!is.null(rep$note)) return(say(rep$note, "survai-warn"))
+      parts = report_parts(rep$pages)
+      if (length(parts) > REPORT_MAX_PARTS)
+        return(say("This report is too long to summarise here. Upload the part on the sample design and weighting.", "survai-warn"))
       key = session_key(session$token)
       if (is.null(key)) return(say(no_key_note(), "survai-warn"))
-      n = report_calls(report_parts(rep$pages))
+      n = report_calls(parts)
       note = call_limit_note(n, session$token)
       if (!is.null(note)) return(say(note, "survai-warn"))
       add_calls(n, session$token)
@@ -313,7 +331,7 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
     })
     output$calls = renderText({
       state$calls
-      paste0(calls_in_window(session$token), " model calls used",
+      paste0(calls_in_window(session$token), " model calls used in ExpeRt",
              if (!is.na(CALLS_PER_WINDOW)) sprintf(" of %d", CALLS_PER_WINDOW), sprintf(" in %s hours", CALLS_WINDOW_HOURS))
     })
     # It runs outside the session's reactive domain: the key is looked up by its token.

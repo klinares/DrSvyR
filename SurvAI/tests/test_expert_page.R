@@ -61,6 +61,9 @@ paths <- unlist(Filter(function(x) is.character(x) && length(x) == 1L && grepl("
 ok("1. every folder or file a constant in R/ names under www/ or data/ exists, and the figures",
    length(paths) >= 3L && all(file.exists(paths)) && all(file.exists(file.path("www", START_FIGURES))))
 
+ok("1. an upload's progress bar is hidden unless it shows an error",
+   any(grepl(".progress:not(:has(.progress-bar-danger)) { display: none; }", readLines("www/survai.css"), fixed = TRUE)))
+
 # ---- 2. Start here and the names ------------------------------------------------------------------
 
 start <- paste(c(START_WHAT, START_STEPS_TEXT), collapse = " ")
@@ -164,16 +167,39 @@ shiny::testServer(mod_expert_server, args = list(state = app$new_state(), con = 
   read <- new.env(); read$n <- 0L
   real <- report_text
   refused <- with_stub("report_text", function(path, name) { read$n <- read$n + 1L; real(path, name) }, {
-    purrr::map_lgl(c("sav", "dta", "csv", "xpt", "xlsx", "rds", "sas7bdat", "txt", "md"), function(e) {
+    out <- purrr::map_lgl(c("sav", "dta", "csv", "xpt", "xlsx", "rds", "sas7bdat", "txt", "md"), function(e) {
       f <- file_of(e)
       session$setInputs(file = up(f, paste0("data.", e)))
       session$flushReact()
       identical(utils::tail(turns(), 1L)[[1]]$text, EXPERT_UPLOAD_REFUSAL) && !file.exists(f)
     })
+    refused_reads <- read$n
+    session$setInputs(file = up(word_file(""), "EMPTY.DOCX"))
+    session$flushReact()
+    out
   })
   ok("4. any file that is not a PDF or Word is refused with the one sentence, removed and never read",
-     all(refused) && read$n == 0L && length(seen$bodies) == asked && state$calls == 0L)
+     all(refused) && refused_reads == 0L && read$n == 1L && length(seen$bodies) == asked && state$calls == 0L)
   ok("4. the sentence says data belongs in EstimatoR", grepl("data file belongs in EstimatoR", EXPERT_UPLOAD_REFUSAL, fixed = TRUE))
+  asked <- length(seen$bodies)
+  f <- word_file(rep(strrep("x", 200000), 5))
+  session$setInputs(file = up(f, "long.docx"))
+  session$flushReact()
+  ok("4. a report of more than four parts is refused: no request is made and no call is counted",
+     grepl("too long to summarise", utils::tail(turns(), 1L)[[1]]$text) && length(seen$bodies) == asked &&
+       state$calls == 0L && calls_made(session$token) == 0L)
+  marker <- function(...) stop("secretrow123 ", KEY, call. = TRUE)
+  logged <- character()
+  catching <- function(code) withCallingHandlers(code, message = function(m) { logged <<- c(logged, conditionMessage(m)); invokeRestart("muffleMessage") })
+  fixed_only <- function(text) identical(utils::tail(turns(), 1L)[[1]]$text, text)
+  catching(with_stub("report_text", marker, { session$setInputs(file = up(word_file("A report."), "bad.docx")); session$flushReact() }))
+  ok("4. an R error on an upload shows a fixed sentence", fixed_only("The report could not be read."))
+  catching(with_stub("gate_text", marker, { session$setInputs(chat_user_input = "secretrow123"); session$flushReact() }))
+  ok("4. an R error on a message shows a fixed sentence",
+     fixed_only("Something went wrong in R, so there is no answer. Try again, or start a new conversation."))
+  ok("4. neither the error's words nor the key reach the chat or the log, which names the failing function",
+     identical(trimws(logged), paste("ExpeRt: simpleError in", c("report_text", "gate_text"))) &&
+       !any(grepl("secretrow123", strings(turns()), fixed = TRUE)) && !any(grepl(KEY, strings(turns()), fixed = TRUE)))
   f <- word_file("The sample holds 12500000 households in strata.")
   drive({ session$setInputs(file = up(f, "report.docx")); session$flushReact() })
   ok("4. a Word report is read and summarised, and counted", identical(utils::tail(turns(), 1L)[[1]]$who, "report") && state$calls == 1L &&
@@ -197,24 +223,32 @@ with_stub("showNotification", function(ui, ...) said$x <- c(said$x, paste(as.cha
     read <- new.env(); read$n <- 0L
     real <- survey_read
     with_stub("survey_read", function(path) { read$n <- read$n + 1L; real(path) }, {
-      purrr::walk(list(file_of("csv"), xpt, file_of("sas7bdat"), file_of("xlsx"), file_of("rds")), function(f) {
+      others <- list(file_of("csv"), xpt, file_of("sas7bdat"), file_of("xlsx"), file_of("rds"))
+      purrr::walk(others, function(f) {
         session$setInputs(upload_data = up(f, paste0("survey.", tools::file_ext(f))))
         session$flushReact()
       })
       ok("5. the data box refuses csv, xpt, sas7bdat, xlsx and rds in one sentence, unread",
-         read$n == 0L && length(state$files) == 1L && identical(said$x, rep(TL_WRONG_DATA, 5L)))
+         read$n == 0L && length(state$files) == 1L && identical(said$x, rep(TL_WRONG_DATA, 5L)) && !any(file.exists(unlist(others))))
       session$setInputs(upload_data = up(sav, "survey.SAV"))
       session$flushReact()
       session$setInputs(upload_data = up(dta, "survey.dta"))
       session$flushReact()
     })
-    ok("5. it takes SPSS and Stata files", read$n == 2L && all(c("survey.SAV", "survey.dta") %in% names(state$files)) && nrow(state$files$survey.dta) == 183L)
+    upper <- tempfile(fileext = ".SAV")
+    invisible(file.copy(sav, upper))
+    session$setInputs(upload_data = up(upper, "UPPER.SAV"))
+    session$flushReact()
+    ok("5. it takes SPSS and Stata files, the extension in either case",
+       read$n == 2L && all(c("survey.SAV", "survey.dta", "UPPER.SAV") %in% names(state$files)) && nrow(state$files$survey.dta) == 183L)
     said$x <- NULL
-    purrr::walk(list(file_of("md", "Sample notes"), file_of("txt", "Sample notes"), file_of("csv")), function(f) {
+    notes <- list(file_of("md", "Sample notes"), file_of("txt", "Sample notes"), file_of("csv"))
+    purrr::walk(notes, function(f) {
       session$setInputs(upload_report = up(f, paste0("notes.", tools::file_ext(f))))
       session$flushReact()
     })
-    ok("5. the report box refuses md, txt and csv", length(state$reports) == 1L && identical(said$x, rep(TL_WRONG_REPORT, 3L)))
+    ok("5. the report box refuses md, txt and csv, and removes them",
+       length(state$reports) == 1L && identical(said$x, rep(TL_WRONG_REPORT, 3L)) && !any(file.exists(unlist(notes))))
     session$setInputs(upload_report = up(word_file(c("Sample design", "Schools were drawn in 15 districts.")), "design.docx"))
     session$flushReact()
     session$setInputs(upload_report = up(pdf_file, "design.pdf"))
