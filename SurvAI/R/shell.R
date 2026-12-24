@@ -48,7 +48,8 @@ app_shell <- function(name, tagline, logo, office, source_url,
                     tags$span(class = "d-inline-flex flex-column lh-sm",
                               tags$span(class = "app-name", name),
                               tags$span(class = "app-tagline d-none d-xxl-inline", tagline)))
-  bar = c(pages, list(
+  # A tool with no public source gives source_url = NULL and has no button.
+  bar = c(pages, if (!is.null(source_url)) list(
     bslib::nav_spacer(),
     bslib::nav_item(tags$a("Source code", href = source_url, target = "_blank",
                            rel = "noopener", class = "btn btn-outline-secondary btn-sm"))))

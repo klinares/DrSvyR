@@ -18,7 +18,7 @@
 
 APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
-APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/tree/main/SurvAI"
+APP_SOURCE_URL <- NULL       # no Source code button in this tool
 APP_NAME <- "Surv_AI"
 APP_TAGLINE <- "Answers on survey methodology, and estimates with an honest margin of error."
 APP_MAX_UPLOAD_MB <- 200

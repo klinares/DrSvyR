@@ -311,8 +311,8 @@ method <- xml2::xml_find_all(doc, "//div[contains(@class, 'tab-pane')][@data-val
 ok("2. the page has one Methodology panel, which alone may name sources", length(method) == 1)
 xml2::xml_remove(method)
 html <- as.character(doc)
-ok("2. the page holds its source link", grepl(app$APP_SOURCE_URL, html, fixed = TRUE))
-clean("2. the page names no source", gsub(app$APP_SOURCE_URL, "", html, fixed = TRUE), VOICE_OURS)
+ok("2. the page has no Source code button and no repository address", !grepl("Source code|github", html))
+clean("2. the page names no source", html, VOICE_OURS)
 
 # A course passage and a book passage of the first export, noted as a search would note them.
 if (length(runs)) {

@@ -73,7 +73,7 @@ ok("2. Start here is inside its limits and speaks of both sub-tabs",
 method <- pane("Methodology")
 ok("2. the page has one Methodology panel", length(method) == 1L)
 xml2::xml_remove(method)
-clean("2. nothing on the page outside Methodology names a source", gsub(app$APP_SOURCE_URL, "", as.character(doc), fixed = TRUE), VOICE_OURS)
+clean("2. nothing on the page outside Methodology names a source", as.character(doc), VOICE_OURS)
 clean("2. Start here names no source", start, VOICE_OURS)
 md <- list.files(c("www", PIPELINE_DIR), "[.]md$", full.names = TRUE)
 ok("2. the instructions and pages under www/ are read", all(c("www/methodology.md", "www/pipeline/plan.md") %in% md))
