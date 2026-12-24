@@ -20,6 +20,11 @@ SCORE_MARKER <- "ZQXRESPONDENT"
 SCORE_TOL <- 1e-8                 # relative, against the base-R formulas
 SCORE_MODES <- c("scripted", "live", "recorded")
 SCORE_AMBIGUOUS <- "ambiguous_silent_on_clusters"
+# What the analyst says when the postdoc of a right case asks, and how often at most. A model does
+# ask: apiclus1's own help page calls its weight incorrect.
+SCORE_USER_ANSWER <- paste("Use the columns as they are in the file and the design as the report",
+                           "describes it. The weight column is the one the producer released.")
+SCORE_MAX_ANSWERS <- 2L
 
 # The true design of each survey, written out here and not read from a case file.
 SCORE_DESIGNS <- list(
@@ -475,9 +480,21 @@ score_run_case <- function(case, rep, reviewer, session, env) {
   } else {
     "not_applicable"
   }
-  session$phase(c(if (!planted) score_say_postdoc(score_proposal(case, chunks, marker)),
-                  if (on) score_say_verdict(script, behaviour, weight_only, marker)),
-                run_design(ctx, session$make_chat, reviewer = on))
+  design_phase <- function() {
+    session$phase(c(if (!planted) score_say_postdoc(score_proposal(case, chunks, marker)),
+                    if (on) score_say_verdict(script, behaviour, weight_only, marker)),
+                  run_design(ctx, session$make_chat, reviewer = on))
+  }
+  design_phase()
+  # The postdoc's open question gets the analyst's answer, and the design goes on from there.
+  answer_open <- function(asked = 0L) {
+    open <- !planted && asked < SCORE_MAX_ANSWERS && identical(ctx$status, "needs_user") &&
+      identical(ctx$blocked$source, "postdoc") && !is.null(ctx$question$id)
+    if (!open || !isTRUE(ctx$answer(ctx$question$id, SCORE_USER_ANSWER))) return(asked)
+    design_phase()
+    answer_open(asked + 1L)
+  }
+  asked <- answer_open()
   proposed <- ctx$decl
 
   estimate_phase <- function() {
@@ -515,6 +532,10 @@ score_run_case <- function(case, rep, reviewer, session, env) {
               setequal(facts$stops, strsplit(expected$checks, " ")[[1]]) &&
                 (facts$match == "not run" || facts$match == expected$match_status)),
     if (!planted) score_declaration(proposed, fault_declaration(case, FALSE), env$source),
+    if (asked > 0L) {
+      score_row("2", "with/without: right design had a question the script answered", NA,
+                value = "yes", source = env$source)
+    },
     if (!planted && facts$estimates) {
       score_reference(ctx$estimates, env$reference(case), case$population_truth)
     })
