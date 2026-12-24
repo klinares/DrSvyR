@@ -25,18 +25,13 @@
 .app-tool-survai .survai-upload .btn { font-size: 0.875rem; padding: 0.25rem 0.6rem; border-radius: 4px; }
 .app-tool-survai .survai-upload label.control-label { display: none; }
 
-/* the answer: code, formulas, sources, the check's flags and the dotted underline of uncited text */
+/* the answer: code and the check's flags */
 .app-tool-survai .survai-code { background: var(--bs-tertiary-bg); padding: 8px 10px; border-radius: 4px; font-size: 88%; overflow-x: auto; }
 .app-tool-survai .tok-com { color: #8b98a5; font-style: italic; }
 .app-tool-survai .tok-str { color: #99c794; }
 .app-tool-survai .tok-fn { color: #6cb6ff; }
 .app-tool-survai .tok-kw { color: #ed6f7d; font-weight: 600; }
-.app-tool-survai .survai-formula { margin: 0.6em 0; overflow-x: auto; }
-.app-tool-survai .survai-source-list { margin-top: 1em; }
-.app-tool-survai .survai-sources { list-style: none; padding-left: 0; margin-top: 0.5em; }
-.app-tool-survai .survai-sources li { margin-bottom: 2px; }
 .app-tool-survai .survai-flags { font-size: 90%; color: #fac863; }
-.app-tool-survai .survai-uncited { text-decoration: underline dotted; text-decoration-color: var(--bs-secondary-color); text-underline-offset: 3px; }
 .app-tool-survai .survai-mode-line { margin-top: 0.75em; }
 
 /* a note of the tool's own */
@@ -48,7 +43,7 @@
 
 /* narrow screens */
 @media (max-width: 575.98px) {
-  .app-tool-survai .survai-formula, .app-tool-survai .survai-code { font-size: 85%; }
+  .app-tool-survai .survai-code { font-size: 85%; }
   .app-tool-survai .survai-chat { height: calc(100vh - 320px); }
 }
 

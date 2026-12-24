@@ -108,7 +108,6 @@ AGENT_MAX_SECONDS <- 120
 AGENT_MAX_USD <- 0.10        # known cost of the manager and the searches
 AGENT_MAX_TOKENS <- 60000    # the manager's own tokens; limits cost where a price is NA
 EMBED_PER_MINUTE <- 600      # embedding calls a minute
-SHOW_SOURCES <- FALSE        # whether answers show their citations; they are checked either way
 PIPELINE_DIR <- "www/pipeline"    # what ExpeRt's models are told
 
 
@@ -142,7 +141,7 @@ list2env(list(MODEL_PROFILES = MODEL_PROFILES, MODEL_PROFILE = MODEL_PROFILE, ST
               RETRIEVAL_MODE = RETRIEVAL_MODE, RERANK = RERANK, AGENT_MAX_SEARCHES = AGENT_MAX_SEARCHES,
               AGENT_MAX_SECONDS = AGENT_MAX_SECONDS, AGENT_MAX_USD = AGENT_MAX_USD,
               AGENT_MAX_TOKENS = AGENT_MAX_TOKENS, EMBED_PER_MINUTE = EMBED_PER_MINUTE,
-              SHOW_SOURCES = SHOW_SOURCES, PIPELINE_DIR = PIPELINE_DIR), envir = globalenv())
+              PIPELINE_DIR = PIPELINE_DIR), envir = globalenv())
 
 # The roles' skills, and no user or project skill folder.
 options(btw.skills.paths = normalizePath(file.path("www", "skills"), winslash = "/", mustWork = FALSE))

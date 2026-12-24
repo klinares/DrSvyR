@@ -49,24 +49,6 @@ greeting_message <- function()
   paste0(GREETING, "\n\n",
          paste0("- <span class=\"suggestion submit\">", EXAMPLES, "</span>", collapse = "\n"))
 
-# ---- the source card ------------------------------------------------------------------------------------------
-
-# What a source window shows: c is a row of an answer's cited sources.
-card_head <- function(c) paste(discard(c(neutral_text(source_title(c$markdown, c$title)), c$pages), function(x) !nzchar(x %||% "")), collapse = ", ")
-card_content <- function(c)
-  tagList(if (nzchar(c$heading)) tags$p(tags$strong(neutral_text(c$heading))), tags$p(tags$em(neutral_text(c$description))),
-          HTML(render_md(neutral_text(c$text))))
-
-# A passage in a window over the page, with a button that fills the screen with it.
-MAXIMIZE_JS <- paste("var d = this.closest('.modal-dialog'); d.classList.toggle('modal-fullscreen');",
-                     "this.textContent = d.classList.contains('modal-fullscreen') ? 'Restore' : 'Maximize';")
-source_modal <- function(c, number = NULL)
-  modalDialog(card_content(c), title = paste0(if (!is.null(number)) paste0(number, ". "), card_head(c)),
-              size = "l", easyClose = TRUE,
-              footer = tagList(tags$button(type = "button", class = "btn btn-outline-secondary", onclick = MAXIMIZE_JS, "Maximize"),
-                               modalButton("Close")))
-
-
 # ==== the call count ====
 # The model calls a session has made: the pipeline's and the report reader's. Nothing limits them.
 #   The session's key is R/profiles.R's (session_key()).
@@ -84,16 +66,14 @@ agent_max_calls <- function() 2L + AGENT_MAX_SEARCHES * (2L + isTRUE(RERANK))
 
 # ==== the answer ====
 # A question runs as ask() (plan, search, answer) under a progress bar. The answer is rendered with
-#   formulas from the library and its cited sources renumbered 1, 2, 3 in the order the answer cites
-#   them.
+#   formulas from the library; its sources are checked and not shown.
 
 STAGE_NOTE <- c(plan = "Planning the search...", search = "Searching the library...", answer = "Writing the answer...")
 
 MODE_LINE <- c(lookup = "Quick answer, written from the library.",
                advice = "Advice. Sentences beginning \"My assessment\" are the tool's own judgment; you decide.")
 
-# Plain notes for whatever check_answer() flagged. Sentences with no citation are not counted here;
-#   the dotted underline that marks them shows only when sources do (SHOW_SOURCES).
+# Plain notes for whatever check_answer() flagged. Sentences with no citation are not counted here.
 flag_notes <- function(ck) {
   n = function(k, one, many) if (k == 1) one else sprintf(many, k)
   c(if (length(ck$bad_cites)) "The answer points to a source that was not among those found.",
@@ -103,17 +83,6 @@ flag_notes <- function(ck) {
     if (length(ck$unverified)) paste0(n(length(ck$unverified), "1 function in the code is", "%d functions in the code are"),
                                        " not in the library's examples or in R itself: ", paste(ck$unverified, collapse = ", ")))
 }
-
-# The cited sources, one line each: number, description, document. Collapsed until opened.
-source_lines <- function(cited, open_input)
-  tags$details(class = "small survai-source-list",
-    tags$summary(sprintf("Sources (%d)", nrow(cited))),
-    tags$ol(class = "survai-sources",
-      pmap(list(cited$label, neutral_text(cited$description), neutral_text(source_title(cited$markdown, cited$title)), cited$pages), function(l, d, ti, pg) {
-        doc = paste(discard(c(ti, pg), function(x) !nzchar(x %||% "")), collapse = ", ")
-        tags$li(HTML(open_link(open_input, l, paste0("<strong>", str_remove(l, "^S"), ".</strong> ", htmltools::htmlEscape(d)))),
-                tags$span(class = "text-muted", paste0(" (", doc, ")")))
-      })))
 
 # ask() for a session: checks the key, counts the calls and shows the stages.
 #   The result, list(error =) when it failed, or NULL when it was not run (a note says why, through
@@ -149,36 +118,23 @@ ask_in_session <- function(session, state, question, asker, ...,
   r
 }
 
-# An answer as shown: the text, what the check flagged, the mode line and the sources.
-answer_view <- function(r, open_input) {
+# An answer as shown: the text, what the check flagged and the mode line.
+answer_view <- function(r) {
   if (is.null(r)) return(NULL)
   if (!is.null(r$error)) return(warn_box(tags$strong("The question could not be answered. "), r$error))
   notes = flag_notes(r$checks)
   tagList(HTML(with_copy(r$html)), if (length(notes)) tags$div(class = "survai-flags", map(notes, tags$div)),
-          tags$div(class = "small text-muted survai-mode-line", MODE_LINE[[r$mode %||% "lookup"]]),
-          if (SHOW_SOURCES && nrow(r$cited)) source_lines(r$cited, open_input))
-}
-
-# A cited source (S1, ...) of an answer opens in a window.
-open_source <- function(r, label) {
-  s = r$cited
-  if (is.null(s) || !label %in% s$label) return()
-  showModal(source_modal(as.list(s[s$label == label, ][1, ]), str_remove(label, "^S")))
+          tags$div(class = "small text-muted survai-mode-line", MODE_LINE[[r$mode %||% "lookup"]]))
 }
 
 # The report's summary as shown: rendered as an answer is, with what R's check flagged about its
-#   citations and code. The summary's facts about the report carry pages, not citations, so sentences
-#   without a citation are not marked.
-report_view <- function(x, name, open_input = NULL) {
+#   citations and code.
+report_view <- function(x, name) {
   g = x$gathered
-  body = if (is.null(g)) render_md(x$text) else {
-    rn = renumber_sources(x$text, g)
-    render_md(if (isTRUE(SHOW_SOURCES)) rn$answer else hide_sources(rn$answer), NULL, if (isTRUE(SHOW_SOURCES)) open_input)
-  }
+  body = render_md(if (is.null(g)) x$text else hide_sources(renumber_sources(x$text, g)$answer))
   bad = !is.null(g) && length(check_answer(x$text, g)$bad_cites) > 0
   tagList(tags$p(tags$strong("Summary of ", name)), HTML(with_copy(body)),
-          if (bad) tags$div(class = "survai-flags", "The summary points to a source that was not among those found."),
-          if (isTRUE(SHOW_SOURCES) && !is.null(g) && nrow(renumber_sources(x$text, g)$cited)) source_lines(renumber_sources(x$text, g)$cited, open_input))
+          if (bad) tags$div(class = "survai-flags", "The summary points to a source that was not among those found."))
 }
 
 
@@ -202,24 +158,15 @@ mod_expert_ui <- function(id) {
 #   a question or a report needs it.
 mod_expert_server <- function(id, state, con, asker = converse, reader = read_report) {
   moduleServer(id, function(input, output, session) {
-    ns = session$ns
     context = reactiveVal(NULL)
     # The conversation as shown, for the download: list(list(who, name, text, result, report), ...).
     turns = reactiveVal(list())
-    count = reactiveVal(0L)
     keep_turn = function(...) turns(c(isolate(turns()), list(list(...))))
     show = function(content, role = "assistant") shinychat::chat_append_message("chat", list(role = role, content = content), chunk = FALSE, session = session)
     # R's own words, as text: tags escape them.
     say = function(text, class = NULL) {
       keep_turn(who = "tool", text = text)
       show(tags$div(class = class, purrr::map(str_split_1(text, "\\n\\s*\\n"), tags$p)))
-    }
-    # The input a source link of this message sets, when sources are shown.
-    open_for = function() {
-      if (!isTRUE(SHOW_SOURCES)) return(list(id = NULL, listen = function(...) NULL))
-      count(isolate(count()) + 1L)
-      one = paste0("open", isolate(count()))
-      list(id = ns(one), listen = function(cited) observeEvent(input[[one]], open_source(list(cited = cited), input[[one]])))
     }
     observeEvent(TRUE, once = TRUE, show(greeting_message()))
 
@@ -238,20 +185,16 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
       keep_turn(who = "you", text = sent)
       if (nchar(q) > MESSAGE_MAX_CHARS) return(say(sprintf("That message is too long: keep it under %s characters.", format(MESSAGE_MAX_CHARS, big.mark = ","))))
       if (!identical(sent, q)) say(EXPERT_GATED_NOTE, "survai-warn")
-      link = open_for()
       refused = NULL
-      r = ask_in_session(session, state, sent, asker, con = con, context = context(), open_input = link$id, notify = function(note, type) refused <<- note)
+      r = ask_in_session(session, state, sent, asker, con = con, context = context(), notify = function(note, type) refused <<- note)
       if (is.null(r)) return(say(refused %||% "There is no answer.", "survai-warn"))
       if (!is.null(r$reply)) {
         context(add_turn(context(), sent, r$reply))
         return(say(r$reply))
       }
-      if (is.null(r$error)) {
-        context(add_turn(context(), sent, r$answer))
-        link$listen(r$cited)
-      }
+      if (is.null(r$error)) context(add_turn(context(), sent, r$answer))
       keep_turn(who = "answer", result = r)
-      show(tags$div(class = "survai-answer", answer_view(r, link$id)))
+      show(tags$div(class = "survai-answer", answer_view(r)))
     }
 
     # A report: read as soon as it is uploaded. Any other file is refused unread and removed.
@@ -278,14 +221,12 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
       x = withProgress(message = "Reading the report...", value = 0.5,
                        tryCatch(reader(rep, MODEL_PROFILE, key, con = con), error = function(e) list(error = hide_key(conditionMessage(e), key))))
       if (!is.null(x$error)) return(say(paste("The report could not be read:", x$error), "survai-warn"))
-      link = open_for()
-      if (!is.null(x$gathered)) link$listen(renumber_sources(x$text, x$gathered)$cited)
       # The summary is kept beside the last turns, whole, so questions about the report can follow.
       ctx = context() %||% list(turns = list())
       ctx$report = list(name = name, text = hide_sources(x$text))
       context(ctx)
       keep_turn(who = "report", name = name, report = x)
-      show(tags$div(class = "survai-answer", report_view(x, name, link$id)))
+      show(tags$div(class = "survai-answer", report_view(x, name)))
     }
 
     observeEvent(input$new, {
@@ -306,14 +247,13 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
 }
 
 # ==== the conversation on paper ====
-# The answer rendered again with no links (a link opens a source in the app, not on paper).
+# The answer rendered again for the download.
 answer_on_paper <- function(r) {
   if (!is.null(r$error)) return(tags$p("The question could not be answered: ", r$error))
   rn = renumber_sources(r$answer, r$gathered)
   notes = flag_notes(r$checks)
-  tagList(HTML(render_answer(rn$answer, rn$gathered, NULL)$html),
+  tagList(HTML(render_answer(rn$answer, rn$gathered)$html),
           if (length(notes)) tags$ul(purrr::map(notes, tags$li)),
-          if (isTRUE(SHOW_SOURCES) && nrow(rn$cited)) tagList(tags$p(tags$strong("Sources")), tags$ol(purrr::map2(rn$cited$description, source_title(rn$cited$markdown, rn$cited$title), function(d, ti) tags$li(d, " (", ti, ")")))),
           tags$p(tags$em(MODE_LINE[[r$mode %||% "lookup"]])))
 }
 

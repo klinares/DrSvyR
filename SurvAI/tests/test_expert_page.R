@@ -134,7 +134,7 @@ shiny::testServer(mod_expert_server, args = list(state = app$new_state(), con = 
   set_session_key(KEY, session$token)
   drive({ session$setInputs(chat_user_input = "How is the variance of a ratio estimator found?"); session$flushReact() })
   last <- utils::tail(turns(), 1L)[[1]]
-  shown <- as.character(answer_view(last$result, NULL))
+  shown <- as.character(answer_view(last$result))
   ok("3. the answer is shown with its formula as MathML, its code with a Copy button and the mode line",
      identical(last$who, "answer") && grepl("<math", shown) && grepl("survai-code", shown) && grepl("survai-copy", shown) &&
        grepl("Quick answer, written from the library", shown, fixed = TRUE))

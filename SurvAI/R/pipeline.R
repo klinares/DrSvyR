@@ -373,7 +373,7 @@ answer_question <- function(question, gathered, profile = MODEL_PROFILE, key = p
 #   on_stage("plan" | "search" | "answer") as each starts (the app's progress bar).
 #   on_search(text): in agent mode (RETRIEVAL_MODE, app.R), called just before each search with "Searching: <query>".
 ask <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), con = store_open(), plan = NULL, context = NULL,
-                my_data = NULL, pin = NULL, mode = NULL, gathered = NULL, open_input = NULL, on_stage = function(s) NULL,
+                my_data = NULL, pin = NULL, mode = NULL, gathered = NULL, on_stage = function(s) NULL,
                 on_search = function(text) NULL) {
   t0 = Sys.time()
   on_stage("plan")
@@ -385,14 +385,14 @@ ask <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), c
   on_stage("answer")
   a = answer_question(question, g, profile, key, context, my_data)
   ask_result(question, plan, g, a, c(plan = as.numeric(difftime(t1, t0, units = "secs")),
-                                     search = as.numeric(difftime(t2, t1, units = "secs"))), open_input)
+                                     search = as.numeric(difftime(t2, t1, units = "secs"))))
 }
 
 # What ask() returns: the answer checked (against the sources as given),
 #   then its sources renumbered in citation order and rendered; $cited lists the cited sources.
-ask_result <- function(question, plan, g, a, sec, open_input = NULL) {
+ask_result <- function(question, plan, g, a, sec) {
   rn = renumber_sources(a, g)
-  r = render_answer(rn$answer, rn$gathered, open_input)
+  r = render_answer(rn$answer, rn$gathered)
   use = compact(list(plan = attr(plan, "usage"), answer = attr(a, "usage")))
   list(question = question, plan = plan, mode = plan$mode %||% "lookup", gathered = g, answer = as.character(a), checks = check_answer(a, g),
        html = r$html, cited = rn$cited, retrieval = g$retrieval, sec = c(sec, answer = attr(a, "usage")$sec %||% NA_real_),

@@ -93,18 +93,6 @@ prose_units <- function(answer) {
        nfs = str_detect(t, NFS_RX), assess = str_detect(t, ASSESS_RX), all = s)
 }
 
-# The answer's uncited factual sentences wrapped in a dotted underline, before it is rendered.
-#   A sentence is marked where it stands on one line of the answer; one split across lines is not.
-mark_uncited <- function(answer) {
-  u = prose_units(answer)
-  bad = unique(u$text[!u$cited])
-  marked = reduce(bad, function(txt, s) {
-    if (!str_detect(txt, fixed(s))) return(txt)
-    sub(s, paste0("<span class=\"survai-uncited\">", s, "</span>"), txt, fixed = TRUE)
-  }, .init = as.character(answer))
-  list(text = marked, n = str_count(marked, fixed("survai-uncited")))
-}
-
 kx <- function(expr, display = FALSE)
   tryCatch(as.character(suppressWarnings(katex::katex_html(expr, displayMode = display, include_css = FALSE,
                                                            preview = FALSE, output = "mathml"))),
@@ -131,18 +119,13 @@ highlight_r <- function(code) {
   paste0("<pre class='survai-code'><code>", paste(map_chr(str_split_1(code, "\n"), line), collapse = "\n"), "</code></pre>")
 }
 
-open_link <- function(open_input, label, text) if (is.null(open_input)) text else
-  sprintf("<a href='#' class='survai-open' onclick=\"Shiny.setInputValue('%s', '%s', {priority: 'event'}); return false;\">%s</a>",
-          open_input, str_replace_all(htmltools::htmlEscape(label, attribute = TRUE), "'", "\\\\'"), text)
-
 # Markdown to HTML, server side. Formula tokens, then math, are swapped for placeholders before
 #   markdown runs, so markdown cannot mangle an underscore inside a formula; code is protected first
-#   so df$a + df$b is not math. formulas: a table with fid and latex (and label, the source S# the
-#   formula links to). math = FALSE (while an answer streams) leaves maths as typed and tokens as a
-#   note. open_input: the input a citation or a formula's "source" link sets. raw = TRUE (our own
-#   www/*.md only) keeps the text's HTML; otherwise only the underline span, <br> and <https:...>
-#   links stay, images are removed and a link goes to the web, an address or this page only.
-render_md <- function(text, formulas = NULL, open_input = NULL, math = TRUE, raw = FALSE) {
+#   so df$a + df$b is not math. formulas: a table with fid and latex. math = FALSE (while an answer
+#   streams) leaves maths as typed and tokens as a note. raw = TRUE (our own www/*.md only) keeps the text's HTML; otherwise only a bare span, <br>
+#   and <https:...> links stay, images are removed and a link goes to the web, an address or this
+#   page only.
+render_md <- function(text, formulas = NULL, math = TRUE, raw = FALSE) {
   text = as.character(text)
   env = new.env()
   env$m = list()
@@ -156,8 +139,6 @@ render_md <- function(text, formulas = NULL, open_input = NULL, math = TRUE, raw
     id = str_match(one, FORMULA_TOKEN_RX)[, 2]
     i = if (!is.null(formulas) && nrow(formulas)) match(id, formulas$fid) else NA
     html = if (!math) "<em class='text-muted'>[formula from the library]</em>" else if (is.na(i)) NA_character_ else kx(formulas$latex[i], TRUE)
-    if (math && !is.na(i) && !is.na(html) && "label" %in% names(formulas)) html = paste0("<div class='survai-formula'>", html,
-      "<div class='small text-end'>", open_link(open_input, formulas$label[i], paste("source", str_remove(formulas$label[i], "^S"))), "</div></div>")
     paste0("\n\n", hold(if (is.na(html)) paste0("<span class='text-danger'>", htmltools::htmlEscape(one), "</span>") else html), "\n\n")
   }))
   if (math) text = reduce(names(MATH_RX), function(txt, kind) {
@@ -168,7 +149,7 @@ render_md <- function(text, formulas = NULL, open_input = NULL, math = TRUE, raw
       if (disp) paste0("\n\n", tk, "\n\n") else tk
     }))
   }, .init = text)
-  if (!raw) text = str_replace_all(text, "<(?!/?span(?: class=\"survai-uncited\")?>|br ?/?>|https?://)", "&lt;")
+  if (!raw) text = str_replace_all(text, "<(?!/?span>|br ?/?>|https?://)", "&lt;")
   text = reduce2(ctok, code, function(a, tk, cd) sub(tk, cd, a, fixed = TRUE), .init = text)
   html = commonmark::markdown_html(text, extensions = TRUE)
   if (!raw) {
@@ -179,7 +160,6 @@ render_md <- function(text, formulas = NULL, open_input = NULL, math = TRUE, raw
     html = str_replace_all(html, "(?s)<code[^>]*>.*?</code>", function(m) str_replace_all(m, fixed("&amp;lt;"), "&lt;"))
     html = str_replace_all(html, "(?i)href=\"(?!https?:|mailto:|#)[^\"]*\"", "href=\"#\"")
   }
-  if (!is.null(open_input)) html = str_replace_all(html, "S(\\d+)(?=[^<>]*\\])", function(s) open_link(open_input, s, str_remove(s, "^S")))
   reduce2(names(env$m), unlist(env$m), function(a, tk, h) gsub(tk, h, gsub(paste0("<p>", tk, "</p>"), tk, a, fixed = TRUE), fixed = TRUE), .init = html)
 }
 
@@ -206,7 +186,7 @@ renumber_sources <- function(answer, gathered) {
   list(answer = txt, gathered = gathered, cited = cited)
 }
 
-# The answer without its sources showing (SHOW_SOURCES = FALSE): citations are removed, and a
+# The answer as shown, without its sources: citations are removed, and a
 #   "Check:" sentence that names sources by number speaks of "the passages" instead.
 hide_sources <- function(answer) {
   l = str_split_1(str_remove_all(as.character(answer), paste0("[ \t]*", CITE_RX)), "\n")
@@ -215,18 +195,9 @@ hide_sources <- function(answer) {
   paste(l, collapse = "\n")
 }
 
-# show: whether the sources show (SHOW_SOURCES in app.R). When they do, citations link to their
-#   passage, a formula has a source link and uncited sentences a dotted underline, with a legend;
-#   when they do not, none of that is shown.
-render_answer <- function(answer, gathered, open_input = NULL, show = SHOW_SOURCES) {
-  Fm = gathered$formulas
-  if (!show) return(list(html = render_md(hide_sources(answer), Fm, NULL), uncited_marked = 0L))
-  if (!is.null(Fm) && nrow(Fm)) Fm = Fm |> left_join(gathered$sources |> filter(kind == "formula") |> select(ref, label), by = c(fid = "ref"))
-  mk = mark_uncited(answer)
-  html = paste0(render_md(mk$text, Fm, open_input),
-                if (mk$n) "<p class='small text-muted'><span class='survai-uncited'>Dotted text</span> is not tied to a passage in the library.</p>" else "")
-  list(html = html, uncited_marked = mk$n)
-}
+# The answer as HTML, its sources not shown.
+render_answer <- function(answer, gathered)
+  list(html = render_md(hide_sources(answer), gathered$formulas), uncited_marked = 0L)
 
 # Each block of R code with a button that copies it.
 with_copy <- function(html) str_replace_all(html, "(?s)<pre class='survai-code'>.*?</pre>", function(m)

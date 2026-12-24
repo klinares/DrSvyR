@@ -37,14 +37,10 @@ ok("sources are renumbered in citation order, the formula's source counted where
      grepl("linearization [S1]", rn$answer, fixed = TRUE) && !anyDuplicated(rn$cited$passage_id) &&
      identical(rn$cited$label, paste0("S", seq_len(nrow(rn$cited)))))
 ok("a citation of a source that was not given shows as [?]", grepl("[?]", renumber_sources("A fact [S99].", g)$answer, fixed = TRUE))
-r <- render_answer(rn$answer, rn$gathered, "ask-open", show = TRUE)
-ok("sources shown: the stored formula as MathML, a numbered link to its source and the dotted-text legend",
-   grepl("<math", r$html) && grepl("source \\d", r$html) && !grepl("{{F:", r$html, fixed = TRUE) && grepl("Dotted text", r$html) &&
-     grepl(">1</a>]", r$html, fixed = TRUE))
-r0 <- render_answer(rn$answer, rn$gathered, "ask-open", show = FALSE)
-ok("sources hidden: the formula is shown, with no citation, no source link, no dotted text and no legend",
-   grepl("<math", r0$html) && !grepl("[S", r0$html, fixed = TRUE) && !grepl("survai-open", r0$html) && !grepl("source \\d", r0$html) &&
-     !grepl("survai-uncited|Dotted text", r0$html) && grepl("linearization.</p>", r0$html, fixed = TRUE))
+r0 <- render_answer(rn$answer, rn$gathered)
+ok("the answer as shown: the stored formula as MathML, with no citation",
+   grepl("<math", r0$html) && !grepl("{{F:", r0$html, fixed = TRUE) && !grepl("[S", r0$html, fixed = TRUE) &&
+     grepl("linearization.</p>", r0$html, fixed = TRUE))
 ok("sources hidden: a Check: sentence no longer names source numbers",
    identical(hide_sources("Check: S2 and S4 give different denominators [S2, S4]."), "Check: the passages give different denominators."))
 
@@ -160,7 +156,7 @@ ok("advice checks: the headings are found, the assessment is counted and not fla
      identical(check_answer(sub("## Options", "## Choices", advice), g_a)$headings_missing, "Options") &&
      !length(check_answer(advice, g)$headings_missing))
 ok("an advice answer renders, and the result records its mode",
-   local({ r = ask_result(plan_a$question, plan_a, g_a, advice, c(plan = 0, search = 0), "ask-open")
+   local({ r = ask_result(plan_a$question, plan_a, g_a, advice, c(plan = 0, search = 0))
            r$mode == "advice" && grepl("What I would do", r$html) && grepl("My assessment", r$html) }))
 ok("follow-ups keep the last three exchanges, oldest dropped; the older single exchange still reads",
    local({ cx = reduce(1:4, function(a, i) add_turn(a, paste("q", i), paste("a", i)), .init = NULL)
@@ -233,9 +229,7 @@ ok("persona: every answer and advice request opens with it; it claims no degree 
 
 
 ok("a source from a course file is shown by its kind, never by its title or path", local({
-  c1 = list(title = "Homework 1: X", pages = "p. 2", heading = "", description = "d", text = "t", markdown = "data/markdown/SURV752_assignment_A_hw1.md")
-  h = paste(card_head(c1), as.character(card_content(c1)))
-  identical(card_head(c1), "Worked example, p. 2") && !grepl("Homework|SURV|Text file", h) &&
+  identical(source_title("data/markdown/SURV752_assignment_A_hw1.md", "Homework 1: X"), "Worked example") &&
     identical(source_title("data/markdown/sampling_book_index.md", "Sampling"), "Sampling") &&
     identical(source_title("data/markdown/private_SURV1_lecture_a.md", "T"), "Notes")
 }))
@@ -891,10 +885,10 @@ local({
   tags = str_extract_all(h, "<[^>]+>")[[1]]
   ok("a reply's own HTML, event handlers, script links and remote images do not get through",
      !grepl("<img|<script|<iframe|<div", h) && !any(grepl("onerror|onclick", tags)) && !any(grepl("(?i)href=\"(?!https?:|mailto:|#)", tags, perl = TRUE)))
-  good = render_md(paste0("p < 0.05 holds.\n\n| a | b |\n|---|---|\n| one<br>two | 2 |\n\n<span class=\"survai-uncited\">Dotted.</span> ",
+  good = render_md(paste0("p < 0.05 holds.\n\n| a | b |\n|---|---|\n| one<br>two | 2 |\n\n<span>Spanned.</span> ",
                           "[web](https://example.test/x) <https://example.test/y> [mail](mailto:a@example.test)"))
-  ok("p < 0.05, <br> in a table, the underline span and web and mail links stay",
-     grepl("p &lt; 0.05", good, fixed = TRUE) && grepl("one<br>two", good, fixed = TRUE) && grepl("<span class=\"survai-uncited\">", good, fixed = TRUE) &&
+  ok("p < 0.05, <br> in a table, a bare span and web and mail links stay",
+     grepl("p &lt; 0.05", good, fixed = TRUE) && grepl("one<br>two", good, fixed = TRUE) && grepl("<span>Spanned.</span>", good, fixed = TRUE) &&
        grepl("href=\"https://example.test/x\"", good, fixed = TRUE) && grepl("href=\"https://example.test/y\"", good, fixed = TRUE) &&
        grepl("href=\"mailto:a@example.test\"", good, fixed = TRUE))
   ok("our own pages under www/ keep their HTML", grepl("<details>", md_page("<details><summary>More</summary>x</details>"), fixed = TRUE))

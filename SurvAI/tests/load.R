@@ -29,7 +29,7 @@ invisible(lapply(Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-"
                           as.character(e[[2]]) %in% c("MODEL_PROFILES", "MODEL_PROFILE", "STORE_VERSION",
                                                       "RETRIEVAL_MODE", "RERANK", "AGENT_MAX_SEARCHES",
                                                       "AGENT_MAX_SECONDS", "AGENT_MAX_USD", "AGENT_MAX_TOKENS",
-                                                      "EMBED_PER_MINUTE", "SHOW_SOURCES", "PIPELINE_DIR"),
+                                                      "EMBED_PER_MINUTE", "PIPELINE_DIR"),
                         as.list(parse("app.R"))), eval, envir = globalenv()))
 assign("APP_LLM", profile_chat_llm(MODEL_PROFILE), envir = globalenv())
 invisible(list2env(list(RETRIEVAL_MODE = "keyword", RERANK = FALSE), envir = globalenv()))
