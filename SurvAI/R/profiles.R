@@ -58,6 +58,9 @@ profile_ellmer_chat <- function(m, system, key, params, cache, api_args = list()
                                  params = params, api_args = api_args, echo = "none")
 }
 
+# A message or a text with the key taken out, before it is shown or written.
+hide_key <- function(x, key) if (nzchar(key %||% "")) gsub(key, "[key]", x, fixed = TRUE) else x
+
 # The key of a profile, from the environment variable it names (console, tests, build).
 profile_key <- function(profile = MODEL_PROFILE, var = MODEL_PROFILES[[profile]]$key_env) Sys.getenv(var %||% "")
 
@@ -117,12 +120,12 @@ ANTHROPIC_VERSION <- "2026-10-21"
 claude_key_check <- function(key, cfg, get = survai_get) {
   r = get(paste0(cfg$base_url, "/models/", cfg$model), key)
   if (is.na(r$status))
-    return(list(ok = FALSE, message = paste0("The Claude API could not be reached: ", substr(gsub(key, "[key]", r$error %||% "", fixed = TRUE), 1, 200))))
+    return(list(ok = FALSE, message = paste0("The Claude API could not be reached: ", substr(hide_key(r$error %||% "", key), 1, 200))))
   if (r$status == 401L) return(list(ok = FALSE, message = "The Claude API does not know this key: check that it was copied whole."))
   if (r$status == 404L)
     return(list(ok = FALSE, message = paste0("The key works, but the Claude API does not list ", cfg$model, ", the model this tool is set to use.")))
   if (r$status != 200L) {
-    why = substr(gsub(key, "[key]", r$body$error$message %||% "", fixed = TRUE), 1, 200)
+    why = substr(hide_key(r$body$error$message %||% "", key), 1, 200)
     return(list(ok = FALSE, message = paste0("The Claude API answered ", r$status, " for this key.", if (nzchar(why)) paste0(" It said: ", why))))
   }
   list(ok = TRUE, message = paste0("Connected to the Claude API. ", cfg$model, " is available."))

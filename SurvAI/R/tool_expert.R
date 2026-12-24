@@ -140,7 +140,7 @@ ask_in_session <- function(session, state, question, asker, ...,
     searches$n = searches$n + 1L
     setProgress(0.4 + 0.15 * min(searches$n, AGENT_MAX_SEARCHES) / (AGENT_MAX_SEARCHES + 1L), as.character(text))
   }
-  failed = function(e) list(error = gsub(key, "[key]", conditionMessage(e), fixed = TRUE))
+  failed = function(e) list(error = hide_key(conditionMessage(e), key))
   r = withProgress(message = STAGE_NOTE[["plan"]], value = 0, tryCatch(
     if (agent) asker(question, MODEL_PROFILE, key, ..., on_stage = stage, on_search = searching) else asker(question, MODEL_PROFILE, key, ..., on_stage = stage),
     error = failed))
@@ -276,7 +276,7 @@ mod_expert_server <- function(id, state, con, asker = converse, reader = read_re
       add_calls(report_calls(parts), session$token)
       state$calls = state$calls + 1L
       x = withProgress(message = "Reading the report...", value = 0.5,
-                       tryCatch(reader(rep, MODEL_PROFILE, key, con = con), error = function(e) list(error = gsub(key, "[key]", conditionMessage(e), fixed = TRUE))))
+                       tryCatch(reader(rep, MODEL_PROFILE, key, con = con), error = function(e) list(error = hide_key(conditionMessage(e), key))))
       if (!is.null(x$error)) return(say(paste("The report could not be read:", x$error), "survai-warn"))
       link = open_for()
       if (!is.null(x$gathered)) link$listen(renumber_sources(x$text, x$gathered)$cited)
@@ -337,7 +337,7 @@ conversation_html <- function(file, turns, token) {
   key = key_in_force(token)
   if (nzchar(key %||% "")) {
     txt = readLines(file, encoding = "UTF-8", warn = FALSE)
-    writeLines(gsub(key, "[key]", txt, fixed = TRUE), file, useBytes = TRUE)
+    writeLines(hide_key(txt, key), file, useBytes = TRUE)
   }
   invisible(file)
 }

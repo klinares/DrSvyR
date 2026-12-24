@@ -46,7 +46,7 @@ agent_token <- function() paste(sample(c(letters, 0:9), 20L, replace = TRUE), co
 # A message with the key removed, on one line.
 agent_scrub <- function(msg, key) {
   msg = str_squish(as.character(msg))
-  str_trunc(if (nzchar(key %||% "")) gsub(key, "[key]", msg, fixed = TRUE) else msg, 300L)
+  str_trunc(hide_key(msg, key), 300L)
 }
 
 # A query without case, spacing or punctuation, with its kind: two searches with the same one are the same search.
