@@ -50,7 +50,8 @@ Each document was split into short passages. Most passages keep the page they ca
 3. The answer is written from what was found. The model is told to tie each statement to a passage
    and to label anything else "Not from the library". It does not always do so.
 4. R then checks the answer and adds a note under it when it points to a source or a formula that
-   was not found, or when its R code does not run as written. The answer is still shown.
+   was not found, or when its R code is not valid R. R reads the code but does not run it. The answer
+   is still shown.
 
 <details><summary>More detail</summary>
 
@@ -110,10 +111,14 @@ scored.
   three quarters of the points a survey methodologist would raise, and gave none of the advice
   marked as wrong.
 - In 2 of the 12 pieces of advice a method was misstated.
+
+A later test of the present library's search alone, by words, with no model:
+
 - Searching by words alone, the document a question was written from was among the first 10 found
   for 93% of 103 questions, and first for 60%.
 - A harder set of 36 written questions found a right section among the first six 17% of the time,
-  searching by words alone.
+  searching by words alone. Those 36 questions and their right sections were drafted by a model and
+  not yet checked by a person.
 
 <details><summary>More detail</summary>
 
@@ -180,6 +185,9 @@ advice for each case and asks. Describe your survey in your message and it will 
   it yourself.
 - Do not paste or upload respondent records into ExpeRt. Long runs of digits in what you type are
   taken out before a model sees it; the pages of an uploaded report are sent as they are.
+- What you type to EstimatoR's interviewer has names and codes found in your chosen file, and runs
+  of seven or more digits, taken out before a model sees it; short codes and numbers of up to six
+  digits pass, so do not type a respondent's details.
 - It knows only what is in the library. When the passages found do not cover a point, it says so.
 - It can be wrong. Check what matters against a textbook or a methodologist, especially before a
   decision that carries weight.
