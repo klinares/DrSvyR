@@ -631,4 +631,51 @@ if (file.exists(nhanes)) {
   cat("SKIPPED: no NHANES file\n")
 }
 
+# --- the gate on what is typed in the side chat ------------------------------------
+# The app's own chat, with the model's call replaced by a script, so app.R's gate = is what runs.
+shiny::testServer(app, {
+  session$flushReact()
+  prompts <- character(0)
+  live <- llm_json
+  assign("llm_json", function(prompt, ...) {
+    prompts <<- c(prompts, prompt)
+    list(type = "explain", text = "Noted.")
+  }, envir = globalenv())
+  state$key_ok <- TRUE
+  typed <- function(text) {
+    session$setInputs(`chat-chat_user_input` = text)
+    mine <- purrr::keep(state$chat_log, function(m) identical(m$who, "you"))
+    list(entry = utils::tail(mine, 1L)[[1]], prompt = utils::tail(prompts, 1L))
+  }
+  x <- typed("Pilot, case 1234567.")
+  ok("with no data file, a run of seven digits is removed and a word is kept",
+     identical(x$entry$text, "Pilot, case [removed].") && !grepl("1234567", x$prompt, fixed = TRUE))
+  propose(state, request_values)
+  session$flushReact()
+  data <- fld_example_data()
+  school <- data$sname[[1]]
+  district <- data$dname[[1]]
+  x <- typed(paste0("The column cname says ", data$cname[[1]], " for ", school, " in ", district, ", case 1234567."))
+  ok("with a data file, values of text and identifier columns and a long number reach the model as [removed]",
+     identical(x$entry$text, "The column cname says [removed] for [removed] in [removed], case [removed].") &&
+       grepl(x$entry$text, x$prompt, fixed = TRUE) &&
+       !any(purrr::map_lgl(c(data$cname[[1]], school, district, "1234567"), grepl, x = x$prompt, fixed = TRUE)))
+  ok("R says so, on the analyst's own entry", identical(x$entry$note, CHAT_GATED_NOTE) &&
+       identical(x$entry$shown, md_text(CHAT_GATED_NOTE)))
+  x <- typed("Is api00 the right column, or cname?")
+  ok("column names are kept, with no note",
+     identical(x$entry$text, "Is api00 the right column, or cname?") && is.null(x$entry$note))
+  weight <- sprintf("%.7g", data$pw[[1]])
+  before <- typed(paste("One row holds", weight))$entry$text
+  set(state, "weight", "pw")
+  after <- typed(paste("One row holds", weight))$entry$text
+  ok("a value of the named weight column is removed once it is named",
+     identical(before, paste("One row holds", weight)) && identical(after, "One row holds [removed]"))
+  set(state, "by", "cname")
+  x <- typed(paste("Only", data$cname[[1]]))
+  ok("the category labels of a column asked about are kept",
+     identical(x$entry$text, paste("Only", data$cname[[1]])))
+  assign("llm_json", live, envir = globalenv())
+})
+
 cat("All checks passed.\n")

@@ -112,6 +112,21 @@ role_clean <- function(x, ctx, origin) {
 
 role_clean_one <- function(x, ctx, origin) paste(role_clean(x, ctx, origin), collapse = " ")
 
+# The side chat's gate (mod_chat_server(gate =)): role_clean() on what the analyst typed, against
+# the data file in use and what has been named so far, proposed or applied. With no file, only
+# gate_text()'s digit rule acts.
+role_chat_gate <- function(text, state) {
+  data <- fld_data(state)
+  named <- function(id) fld_columns(fld_now(state, id))
+  domain <- purrr::compact(purrr::map(as.character(unlist(fld_now(state, "domain"))),
+                                      fld_parse_condition, data = data))
+  role_clean(text, list(
+    data = data,
+    requests = list(list(variable = named("variable"), by = named("by"), domain = domain)),
+    decl = list(weight = named("weight"), strata = named("strata"), cluster = named("cluster"))),
+    "user")
+}
+
 # --- prompts ------------------------------------------------------------------
 
 role_skill_line <- function(name) {
