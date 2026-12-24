@@ -178,7 +178,7 @@ panel_new <- function(state, live) {
   store <- gate_try(store_open(), "open the library")
   if (inherits(store, "est_refusal")) store <- NULL
   attempts <- shiny::isolate(state$attempts)
-  ctx <- est_context(data, NULL, chunks, store, list(fld_request(state)), attempts = attempts)
+  ctx <- est_context(data, NULL, chunks, store, fld_requests(state), attempts = attempts)
   ctx$verdicts <- purrr::map(live$refusals, function(v) {
     if (!identical(v$data_id, id)) v$note <- paste(c(PANEL_OTHER_VERDICT, v$note), collapse = " ")
     v
@@ -293,7 +293,7 @@ panel_sync <- function(state, live) {
     return(invisible())
   }
   if (is.null(live$ctx)) panel_new(state, live)
-  requests <- list(fld_request(state))
+  requests <- fld_requests(state)
   if (!identical(request_hash(requests), request_hash(live$ctx$requests))) {
     live$ctx$set_requests(requests)
   }
@@ -375,6 +375,12 @@ panel_keep_refusals <- function(live) {
   invisible(live)
 }
 
+# What the result card is headed with: the request's label, or every column estimated.
+panel_label <- function(requests) {
+  if (length(requests) == 1L) return(requests[[1]]$label)
+  paste("Estimates of", paste(unique(purrr::map_chr(requests, "variable")), collapse = ", "))
+}
+
 # What the result card shows, once the figures stage is approved.
 panel_publish <- function(state, live) {
   if (!approval_holds(state, APP_FIELDS, "figures")) return(invisible())
@@ -384,7 +390,7 @@ panel_publish <- function(state, live) {
   match <- if (!is.null(ctx) && is.null(live$problem)) ctx$match
   if (is.null(match) && is.null(problem)) return(invisible())
   state$run <- list(
-    key = panel_key(state), data_id = data_id(fld_data(state)), label = fld_request(state)$label,
+    key = panel_key(state), data_id = data_id(fld_data(state)), label = panel_label(fld_requests(state)),
     population = fld_population(state), match = match,
     sentence = if (!is.null(match)) match_sentence(match),
     estimates = if (is.null(live$problem)) ctx$estimates, problem = problem,
@@ -657,15 +663,16 @@ panel_row <- function(row, show_review, label = PANEL_NOT_REVIEWED) {
 
 panel_estimates <- function(estimates, show_review, reviewed) {
   label <- if (reviewed) PANEL_REVIEWED else PANEL_NOT_REVIEWED
+  several <- length(unique(estimates$request_id)) > 1L
   rows <- purrr::map(seq_len(nrow(estimates)), function(i) {
-    panel_row(estimates[i, ], show_review, label)
+    c(if (several) list(estimates$label[i]), panel_row(estimates[i, ], show_review, label))
   })
   caution <- rules_caution_line(estimates)
   tagList(
     tags$p(class = "estimator-label", label),
     tags$p(class = "small text-muted", "The margin of error comes first: 95 percent, from sampling only."),
     if (!is.null(caution)) tags$p(class = "text-warning fw-bold", caution),
-    panel_table(c("Group", "Margin of error", "Estimate", "Interval", "Standard error", "Cases",
+    panel_table(c(if (several) "Estimate of", "Group", "Margin of error", "Estimate", "Interval", "Standard error", "Cases",
                   "Missing", "Degrees of freedom", "Status", "Note"), rows))
 }
 

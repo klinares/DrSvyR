@@ -41,10 +41,13 @@ FLD_EXAMPLE_REPORT <- "api example description"
 FLD_NOT_STATED <- "not stated"
 FLD_CHOICE <- c("I have published figures" = "figures", "none exists" = "none_exists",
                 "I did not look" = "did_not_look")
-FLD_STATS <- c("mean", "proportion")
+FLD_STATS <- c("by column type", "mean", "proportion")
+FLD_EVERY <- "every answer"     # an event: one share for each answer of the column
+FLD_MAX_EVERY <- 12L            # answers a column may have for "every answer"
+FLD_MAX_REQUESTS <- 24L         # estimates in one run; the text step has ROLE_MAX_TOOL_CALLS calls
 FLD_FIGURE_IDS <- c("figure_1", "figure_2", "figure_3")
 FLD_FIGURE_PARTS <- c("estimate", "se", "unit", "source", "page", "variance_method", "fpc_used",
-                      "weight", "group", "withdrawn", "reason")
+                      "weight", "group", "withdrawn", "reason", "variable", "event")
 FLD_COUNT_WORDS <- c(n_cases = "cases", n_strata = "strata", n_clusters = "clusters")
 FLD_COLUMN_OPS <- "^\\s*(.+?)\\s*(>=|<=|==|>|<|\\s[Ii][Nn]\\s)\\s*(.+?)\\s*$"
 FLD_EVENT_OPS <- "^\\s*(>=|<=|==|>|<|[Ii][Nn]\\s)\\s*(.+?)\\s*$"
@@ -404,20 +407,81 @@ fld_mean_problem <- function(data, variable) {
   }, error = function(e) "A mean needs a column of numbers with more than two values.")
 }
 
+# A mean only for a column of numbers with more than two values; anything else gets shares.
+fld_column_stat <- function(x) {
+  if (gate_type(x) == "number" && length(unique(x[!is.na(x)])) > 2L) "mean" else "proportion"
+}
+
+fld_stat_of <- function(stat, x) {
+  if (identical(as.character(stat), FLD_STATS[1])) fld_column_stat(x) else as.character(stat)
+}
+
+fld_is_every <- function(text) identical(tolower(trimws(paste(unlist(text), collapse = " "))), FLD_EVERY)
+
+# The answers observed in a column, as the values an event can name: the label of a labelled code
+# where one label has one code, else the code.
+fld_answers <- function(x) {
+  text <- est_text(x)
+  seen <- !is.na(text)
+  if (is.factor(x)) return(as.list(intersect(levels(x), text)))
+  if (inherits(x, "haven_labelled")) {
+    labels <- attr(x, "labels", exact = TRUE)
+    return(purrr::map(sort(unique(design_plain(x)[seen]), method = "radix"), function(code) {
+      label <- names(labels)[match(code, unclass(labels))]
+      if (length(label) && !is.na(label) && sum(names(labels) == label) == 1L) label else code
+    }))
+  }
+  values <- if (est_is_number(x)) est_numbers(x)[seen] else text[seen]
+  as.list(sort(unique(values[!is.na(values)]), method = "radix"))
+}
+
+# Too many shares for one column, or too many estimates for one run.
+fld_size_problem <- function(data, variables, stat, event) {
+  if (!length(variables) || is.null(stat)) return(character(0))
+  each <- purrr::map_int(variables, function(name) {
+    x <- data[[name]]
+    if (fld_is_every(event) && fld_stat_of(stat, x) == "proportion") length(fld_answers(x)) else 1L
+  })
+  c(if (fld_is_every(event) && any(each > FLD_MAX_EVERY)) {
+      paste0("'", FLD_EVERY, "' is for a column with at most ", FLD_MAX_EVERY,
+             " answers: say which answers count as yes.")
+    },
+    if (sum(each) > FLD_MAX_REQUESTS) {
+      paste0("That makes more than ", FLD_MAX_REQUESTS, " estimates: choose fewer columns, or one answer.")
+    })
+}
+
+fld_mean_problems <- function(data, variables) {
+  as.character(unique(unlist(purrr::map(variables, function(name) fld_mean_problem(data, name)))))
+}
+
 fld_check_variable <- function(value, state) {
-  if (identical(fld_now(state, "stat"), "mean")) fld_mean_problem(fld_data(state), value)
+  data <- fld_data(state)
+  columns <- as.character(unlist(value))
+  if (any(purrr::map_lgl(columns, function(name) gate_is_text(data[[name]]) && gate_is_identifier(data[[name]])))) {
+    return("A text column that identifies records cannot be estimated.")
+  }
+  stat <- fld_now(state, "stat")
+  c(if (identical(stat, "mean")) fld_mean_problems(data, columns),
+    fld_size_problem(data, columns, stat, fld_now(state, "event")))
 }
 
 fld_check_stat <- function(value, state) {
-  variable <- fld_now(state, "variable")
-  if (identical(as.character(value), "mean") && !is.null(variable)) {
-    fld_mean_problem(fld_data(state), variable)
-  }
+  variables <- fld_columns(fld_now(state, "variable"))
+  c(if (identical(as.character(value), "mean")) fld_mean_problems(fld_data(state), variables),
+    fld_size_problem(fld_data(state), variables, as.character(value), fld_now(state, "event")))
 }
 
 # Every proportion names what it counts, a 0/1 or TRUE/FALSE column included: a silent
 # default could report the complement of what was asked.
-fld_applies_event <- function(state) !identical(fld_now(state, "stat"), "mean")
+fld_applies_event <- function(state) {
+  stat <- fld_now(state, "stat")
+  if (identical(stat, "mean")) return(FALSE)
+  variables <- fld_columns(fld_now(state, "variable"))
+  data <- fld_data(state)
+  if (!identical(stat, FLD_STATS[1]) || !length(variables) || is.null(data)) return(TRUE)
+  any(purrr::map_lgl(variables, function(name) fld_column_stat(data[[name]]) == "proportion"))
+}
 
 # A condition that fits, and on a 0/1 column does not name a number it cannot hold.
 fld_event_problem <- function(column, op, value) {
@@ -432,13 +496,19 @@ fld_event_problem <- function(column, op, value) {
 }
 
 fld_check_event <- function(value, state) {
-  variable <- fld_now(state, "variable")
-  column <- if (!is.null(variable)) fld_data(state)[[variable]]
-  event <- fld_parse_event(value, column)
-  if (is.null(event)) {
-    return("Write the event as an operator and a value, such as == 1, >= 500, == Yes or in A, B.")
+  data <- fld_data(state)
+  variables <- fld_columns(fld_now(state, "variable"))
+  stat <- fld_now(state, "stat") %||% "proportion"
+  if (fld_is_every(value)) return(fld_size_problem(data, variables, stat, value))
+  shares <- purrr::keep(variables, function(name) fld_stat_of(stat, data[[name]]) == "proportion")
+  if (is.null(fld_parse_event(value, NULL))) {
+    return(paste("Write the event as an operator and a value, such as == 1, >= 500, == Yes or in A, B,",
+                 "or write every answer."))
   }
-  if (!is.null(column)) fld_event_problem(column, event$op, event$value)
+  unique(unlist(purrr::map(shares, function(name) {
+    event <- fld_parse_event(value, data[[name]])
+    fld_event_problem(data[[name]], event$op, event$value)
+  })))
 }
 
 fld_check_by <- function(value, state) {
@@ -468,36 +538,67 @@ fld_what <- function(variable, stat, event) {
   else est_share_label(variable, event)
 }
 
-# The one request of this version, from the fields; NULL until it can be made.
-fld_request <- function(state, get = field_value) {
-  data <- fld_data(state)
-  variable <- get(state, "variable")
-  stat <- get(state, "stat")
-  if (is.null(data) || is.null(variable) || is.null(stat)) return(NULL)
-  text <- if (stat == "proportion") get(state, "event")
-  event <- if (!is.null(text)) fld_parse_event(text, data[[variable]])
-  domain <- unname(purrr::map(as.character(unlist(get(state, "domain"))), fld_parse_condition, data = data))
-  by <- fld_columns(get(state, "by"))
-  label <- paste(c(fld_what(variable, stat, event),
-                   if (length(domain)) paste0("(", paste(unlist(get(state, "domain")), collapse = "; "), ")"),
-                   if (length(by)) paste("by", paste(by, collapse = ", "))), collapse = " ")
-  list(id = "r1", variable = variable, stat = stat, event = event, domain = domain, by = by, label = label)
+# The events of one column: none for a mean, one for each answer for "every answer".
+fld_events <- function(text, x) {
+  if (is.null(text)) return(list(NULL))
+  if (fld_is_every(text)) return(purrr::map(fld_answers(x), function(v) list(op = "==", value = v)))
+  list(fld_parse_event(text, x))
 }
 
-# Whether the applied request can be computed: the values may each have passed
+# The requests of this version, from the fields: one per column, or one per answer of a column
+# for "every answer". Empty until they can be made.
+fld_requests <- function(state, get = field_value) {
+  data <- fld_data(state)
+  variables <- fld_columns(get(state, "variable"))
+  stat <- get(state, "stat")
+  if (is.null(data) || !length(variables) || is.null(stat)) return(list())
+  conditions <- as.character(unlist(get(state, "domain")))
+  domain <- unname(purrr::map(conditions, fld_parse_condition, data = data))
+  by <- fld_columns(get(state, "by"))
+  made <- purrr::list_flatten(purrr::map(variables, function(variable) {
+    x <- data[[variable]]
+    one <- fld_stat_of(stat, x)
+    events <- fld_events(if (one == "proportion") get(state, "event"), x)
+    purrr::map(events, function(event) {
+      label <- paste(c(fld_what(variable, one, event),
+                       if (length(domain)) paste0("(", paste(conditions, collapse = "; "), ")"),
+                       if (length(by)) paste("by", paste(by, collapse = ", "))), collapse = " ")
+      list(id = "", variable = variable, stat = one, event = event, domain = domain, by = by, label = label)
+    })
+  }))
+  purrr::imap(unname(made), function(request, i) {
+    request$id <- paste0("r", i)
+    request
+  })
+}
+
+# The first of them; NULL until one can be made.
+fld_request <- function(state, get = field_value) {
+  requests <- fld_requests(state, get)
+  if (length(requests)) requests[[1]]
+}
+
+# What is wrong with one request on its column.
+fld_one_request_problem <- function(request, data) {
+  if (request$stat == "mean") return(fld_mean_problem(data, request$variable))
+  if (is.null(request$event)) return("The event does not say which answers count as yes.")
+  fld_event_problem(data[[request$variable]], request$event$op, request$event$value)
+}
+
+# Whether the applied requests can be computed: the values may each have passed
 # and still not fit, when one was changed after another.
 fld_request_problems <- function(state) {
-  request <- fld_request(state)
-  if (is.null(request)) return(character(0))
   data <- fld_data(state)
-  column <- data[[request$variable]]
-  c(if (request$stat == "mean") fld_mean_problem(data, request$variable),
-    if (request$stat == "proportion") {
-      if (is.null(request$event)) "The event does not say which answers count as yes."
-      else fld_event_problem(column, request$event$op, request$event$value)
-    },
+  variables <- fld_columns(field_value(state, "variable"))
+  stat <- field_value(state, "stat")
+  if (is.null(data) || !length(variables) || is.null(stat)) return(character(0))
+  requests <- fld_requests(state)
+  if (!length(requests)) return("A column has no answers to take shares of.")
+  c(unique(unlist(purrr::map(requests, fld_one_request_problem, data = data))),
+    fld_size_problem(data, variables, stat, field_value(state, "event")),
     if (length(field_value(state, "domain"))) fld_conditions_problem(field_value(state, "domain"), data),
-    fld_by_problem(state, data, request$by))
+    fld_by_problem(state, data, requests[[1]]$by),
+    fld_figure_problems(state))
 }
 
 # A group column that the approved design already uses.
@@ -517,6 +618,50 @@ fld_figure_text <- function(value, part) trimws(paste(unlist(value[[part]]), col
 fld_group_conditions <- function(group) {
   parts <- trimws(strsplit(group, ";", fixed = TRUE)[[1]])
   parts[nzchar(parts)]
+}
+
+# Which column a figure is about, and which answer: said when there is more than one.
+fld_figure_column_problem <- function(value, state, get = fld_now) {
+  data <- fld_data(state)
+  variables <- fld_columns(get(state, "variable"))
+  stat <- get(state, "stat")
+  column <- fld_figure_text(value, "variable")
+  if (nzchar(column) && !column %in% variables) return("The figure's column is not one of the columns to estimate.")
+  if (!length(variables) || fld_figure_text(value, "withdrawn") == "yes") return(character(0))
+  if (!nzchar(column)) {
+    if (length(variables) > 1L) return("Say which column the figure is about (the entry 'variable').")
+    column <- variables
+  }
+  x <- data[[column]]
+  share <- !is.null(stat) && fld_stat_of(stat, x) == "proportion"
+  answer <- fld_figure_text(value, "event")
+  if (!nzchar(answer)) {
+    return(if (share && fld_is_every(get(state, "event")) && length(fld_answers(x)) > 1L) {
+      "Say which answer the figure counts (the entry 'event', such as == 1)."
+    } else {
+      character(0)
+    })
+  }
+  event <- fld_parse_event(answer, x)
+  if (is.null(event)) return("The entry 'event' is an operator and a value, such as == 1.")
+  fld_event_problem(x, event$op, event$value)
+}
+
+# The approved figures against the columns as they are now.
+fld_figure_problems <- function(state) {
+  if (fld_figures_choice(state) != "figures") return(character(0))
+  values <- purrr::compact(purrr::map(FLD_FIGURE_IDS, function(id) field_value(state, id)))
+  as.character(unique(unlist(purrr::map(values, fld_figure_column_problem, state = state, get = field_value))))
+}
+
+# TRUE when a figure's own column, or else the only one, is estimated as a mean.
+fld_figure_is_mean <- function(value, state) {
+  variables <- fld_columns(fld_now(state, "variable"))
+  column <- fld_figure_text(value, "variable")
+  if (!nzchar(column) && length(variables) == 1L) column <- variables
+  stat <- fld_now(state, "stat")
+  if (identical(stat, "mean")) return(TRUE)
+  !is.null(stat) && column %in% variables && fld_stat_of(stat, fld_data(state)[[column]]) == "mean"
 }
 
 fld_check_figure <- function(value, state) {
@@ -542,9 +687,10 @@ fld_check_figure <- function(value, state) {
     one_of("variance_method", MATCH_METHODS),
     one_of("fpc_used", MATCH_FPC),
     if (nzchar(text("weight")) && !text("weight") %in% fld_names(state)) "The weight is not a column of the file.",
-    if (identical(text("unit"), "percent") && identical(fld_now(state, "stat"), "mean")) {
+    if (identical(text("unit"), "percent") && fld_figure_is_mean(value, state)) {
       "A mean cannot be compared in percent: use the unit value."
     },
+    fld_figure_column_problem(value, state),
     one_of("withdrawn", c("yes", "no")),
     if (identical(text("withdrawn"), "yes") && !text("reason") %in% MATCH_REASONS) {
       paste0("A withdrawn figure needs one of these reasons: ", paste(MATCH_REASONS, collapse = "; "), ".")
@@ -609,6 +755,15 @@ fld_said_group <- function(state, group) {
   }))
 }
 
+# The answer a figure counts: its value is something the analyst typed.
+fld_said_answer <- function(state, text) {
+  event <- fld_parse_event(text, NULL)
+  words <- tolower(paste(analyst_words(state), collapse = " \n "))
+  !is.null(event) && all(purrr::map_lgl(as.character(event$value), function(v) {
+    grepl(fld_word(v), words, perl = TRUE)
+  }))
+}
+
 # The chat may not invent a figure or a reason, nor say on its own how a figure
 # was computed, for whom, or that it is withdrawn.
 fld_chat_figure <- function(value, state) {
@@ -627,6 +782,9 @@ fld_chat_figure <- function(value, state) {
     if (!fpc %in% c("", "not_stated") && !fld_said_fpc(state, fpc)) "fpc_used",
     if (nzchar(text("weight")) && !fld_said(state, fld_word(text("weight")))) "weight",
     if (nzchar(text("group")) && !fld_said_group(state, text("group"))) "group",
+    if (nzchar(text("variable")) && !identical(text("variable"), fld_columns(fld_now(state, "variable"))) &&
+        !fld_said(state, fld_word(text("variable")))) "variable",
+    if (nzchar(text("event")) && !fld_said_answer(state, text("event"))) "event",
     if (text("withdrawn") == "yes" && !fld_said(state, FLD_WITHDRAW_WORDS)) "withdrawn")
   c(if (length(unsupported)) {
       paste0("The analyst has not said this: ", paste(unsupported, collapse = ", "),
@@ -647,10 +805,20 @@ fld_figures_choice <- function(state, get = field_value) {
   unname(FLD_CHOICE[as.character(get(state, "figures_choice") %||% "I did not look")])
 }
 
-fld_figure_row <- function(value, id, base, data) {
+fld_figure_row <- function(value, id, requests, data) {
   text <- function(part) fld_figure_text(value, part)
   group <- text("group")
-  request <- base
+  column <- if (text("variable") %in% names(data)) text("variable") else requests[[1]]$variable
+  request <- purrr::detect(requests, function(r) identical(r$variable, column))
+  if (is.null(request)) {
+    request <- requests[[1]]
+    request$variable <- column
+    request$stat <- fld_column_stat(data[[column]])
+    request["event"] <- list(NULL)
+  }
+  if (nzchar(text("event")) && request$stat == "proportion") {
+    request$event <- fld_parse_event(text("event"), data[[column]])
+  }
   request$id <- id
   request$by <- character()
   if (nzchar(group)) {
@@ -669,11 +837,11 @@ fld_figure_row <- function(value, id, base, data) {
 
 # The figures as match_figures() takes them; NULL when there is none.
 fld_figures <- function(state, get = field_value) {
-  base <- fld_request(state, get)
-  if (is.null(base) || fld_figures_choice(state, get) != "figures") return(NULL)
+  requests <- fld_requests(state, get)
+  if (!length(requests) || fld_figures_choice(state, get) != "figures") return(NULL)
   values <- purrr::compact(purrr::map(purrr::set_names(FLD_FIGURE_IDS), function(id) get(state, id)))
   if (!length(values)) return(NULL)
-  purrr::list_rbind(unname(purrr::imap(values, fld_figure_row, base = base, data = fld_data(state))))
+  purrr::list_rbind(unname(purrr::imap(values, fld_figure_row, requests = requests, data = fld_data(state))))
 }
 
 # --- answers that belong to one design ------------------------------------------
@@ -760,15 +928,16 @@ APP_FIELDS <- list(
        type = "text", check = fld_check_description,
        gated = FALSE, needs = character(0), required = FALSE, stage = "request"),
 
-  fld_gated("variable", "request", "request", "Variable", "What do you want to estimate? Say it in your own words.",
-            "column", fld_check_variable, choices = fld_column_choices, required = TRUE,
+  fld_gated("variable", "request", "request", "Columns to estimate",
+            "What do you want to estimate? Say it in your own words.",
+            "columns", fld_check_variable, choices = fld_column_choices, required = TRUE,
             example = fld_fixed("api00")),
   fld_gated("stat", "request", "request", "Mean or proportion", "Do you want a mean or a proportion?",
             "choice", fld_check_stat, choices = function(state) FLD_STATS, required = TRUE,
             example = fld_fixed("proportion")),
   fld_gated("event", "request", "request", "Event",
-            paste("Which answers count as yes? Write an operator and a value, such as == 1 or == 0 for",
-                  "a column of 0 and 1."),
+            paste("Which answers count as yes? Write every answer for one share per answer, or an operator",
+                  "and a value, such as == 1 or == 0 for a column of 0 and 1."),
             "text", fld_check_event, required = TRUE, verbatim = FALSE, applies = fld_applies_event,
             example = fld_fixed(">= 500")),
   fld_gated("by", "request", "request", "Group column",

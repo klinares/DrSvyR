@@ -501,6 +501,92 @@ shiny::testServer(app, {
   ok("and shows them after", grepl("+/-", html(output, "tool-result"), fixed = TRUE))
 })
 
+# --- several columns, and the statistic from each column's type --------------------
+items <- api$apiclus1
+answers <- c("Very" = 1, "Somewhat" = 2, "A little" = 3, "Not at all" = 4)
+purrr::iwalk(c(item_a = 1L, item_b = 2L, item_c = 3L, item_d = 5L), function(step, name) {
+  codes <- as.numeric((seq_len(nrow(items)) * step) %/% 3L %% 4L + 1L)
+  items[[name]] <<- haven::labelled(codes, answers)
+})
+items$bin <- as.integer(items$awards == "Yes")
+items_design <- survey::svydesign(ids = ~dnum, weights = ~pw, fpc = ~fpc, data = items)
+share <- function(column, code) {
+  survey::svymean(stats::as.formula(paste0("~I(as.numeric(", column, " == ", code, "))")), items_design)
+}
+estimate_items <- function(session, state, variables, event = "every answer") {
+  drive(session, state, items, list(variable = variables, stat = "by column type", event = event),
+        apiclus1_design, "items")
+  state$run$estimates
+}
+
+shiny::testServer(app, {
+  session$flushReact()
+  got <- estimate_items(session, state, c("item_a", "item_b", "item_c", "item_d"))
+  requests <- fld_requests(state)
+  ok("four columns of four answers give sixteen requests, numbered",
+     length(requests) == 16L && identical(purrr::map_chr(requests, "id"), paste0("r", 1:16)) &&
+       identical(requests[[1]]$event, list(op = "==", value = "Very")))
+  ok("each share equals survey::svymean()", all(purrr::map_lgl(seq_along(requests), function(i) {
+    r <- requests[[i]]
+    same_as(got[got$request_id == r$id, ], share(r$variable, answers[[r$event$value]]))
+  })))
+  ok("the shares of one column sum to one",
+     all(purrr::map_lgl(split(got$estimate, got$variable), function(x) isTRUE(all.equal(sum(x), 1)))))
+  page <- html(output, "tool-result")
+  ok("the result names every column and each row its answer",
+     grepl("Estimates of item_a, item_b, item_c, item_d", page, fixed = TRUE) &&
+       grepl("Share with item_d equal to Not at all", page, fixed = TRUE))
+  set(state, "figures_choice", "I have published figures")
+  session$flushReact()
+  ok("a figure without its column is refused when there are several",
+     grepl("which column", paste(set(state, "figure_1", vignette), collapse = " ")))
+  ok("and without its answer under every answer",
+     grepl("which answer", paste(set(state, "figure_1", list(estimate = "25.0", unit = "percent", source = "a test",
+                                                             page = "1", variable = "item_b")), collapse = " ")))
+})
+
+shiny::testServer(app, {
+  session$flushReact()
+  got <- estimate_items(session, state, c("api00", "item_a"))
+  ok("a mixed set gives a mean and a share of every answer",
+     identical(got$stat, c("mean", rep("proportion", 4))) &&
+       same_as(got[1, ], survey::svymean(~api00, items_design)) &&
+       isTRUE(all.equal(sum(got$estimate[-1]), 1)))
+})
+
+shiny::testServer(app, {
+  session$flushReact()
+  got <- estimate_items(session, state, "bin")
+  ok("every answer on a 0/1 column gives both shares",
+     identical(got$label, c("Share with bin equal to 0", "Share with bin equal to 1")) &&
+       same_as(got[1, ], share("bin", 0)) && same_as(got[2, ], share("bin", 1)))
+})
+
+shiny::testServer(app, {
+  session$flushReact()
+  propose(state, list(data = "api example (apiclus1)", variable = "sch.wide", stat = "proportion",
+                      event = "== Yes"))
+  press(session)
+  ok("one column with an ordinary event gives the request it gave before",
+     identical(fld_requests(state), list(list(id = "r1", variable = "sch.wide", stat = "proportion",
+                                              event = list(op = "==", value = "Yes"), domain = list(),
+                                              by = character(), label = "Share with sch.wide equal to Yes"))))
+  set(state, "stat", "by column type")
+  press(session)
+  ok("and so does the statistic left to the column's type",
+     identical(fld_requests(state)[[1]], fld_request(state)) && identical(fld_request(state)$stat, "proportion"))
+  state$files <- c(state$files, list(named = data.frame(who = paste0("person", 1:20), x = 1:20)))
+  set(state, "data", "named")
+  session$flushReact()
+  ok("a text identifier cannot be estimated",
+     grepl("identifies records", paste(set(state, "variable", "who"), collapse = " ")))
+  ok("a column of numbers is a mean by its type", identical(fld_column_stat(fld_data(state)$x), "mean"))
+  set(state, "stat", "proportion")
+  set(state, "variable", "x")
+  ok("every answer is refused for a column with many answers",
+     grepl("at most 12", paste(set(state, "event", "every answer"), collapse = " ")))
+})
+
 # --- the event of a proportion: honoured or refused, in both entry orders ----------
 yes_no <- api$apiclus1
 # awards, not sch.wide: there the effective n is below the actual n, so the cap of kg_interval() does not

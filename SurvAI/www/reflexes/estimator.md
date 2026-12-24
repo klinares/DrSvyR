@@ -13,7 +13,7 @@ estimating from a complex sample.
 
 ### request
 - **When:** What to estimate.
-- **Say:** Point to columns by name from FACTS, and settle the column, mean or proportion, which answers count as yes, and who the estimate is about.
+- **Say:** Point to columns by name from FACTS; several can be estimated at once. Leave the statistic by column type and the event at every answer unless the analyst asks otherwise, and do not ask about them. Settle who the estimate is about only when the analyst names a group.
 - **Never:** Do not guess what a code in a column means.
 - **Source:** Interface file
 

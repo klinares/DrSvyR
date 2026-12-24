@@ -71,8 +71,13 @@ tl_figure_control <- function(ns, state, field) {
   choose <- function(part, label, choices) {
     tl_select(ns, input(part), label, choices, value[[part]])
   }
+  columns <- fld_columns(fld_now(state, "variable"))
   tagList(
     tags$strong(class = "small", fld_field(field)$label),
+    bslib::layout_columns(
+      col_widths = c(6, 6),
+      choose("variable", "Column it is about (needed with several)", c("", columns)),
+      text("event", "Answer it counts, such as == 1 (needed with every answer)")),
     bslib::layout_columns(
       col_widths = c(4, 4, 4),
       text("estimate", "Estimate, as printed"),
@@ -162,7 +167,7 @@ tl_watch <- function(state, seen) {
     seen$cluster <- cluster
   }
   # A mean has no event: one already given is removed aloud, never ignored.
-  if (identical(fld_now(state, "stat"), "mean") && !identical(field_slot(state, "event")$status, "empty")) {
+  if (!fld_applies_event(state) && !identical(field_slot(state, "event")$status, "empty")) {
     tl_forget(state, "event", "a mean has no event",
               "The event is removed: a mean has none. For the share it names, choose proportion.")
   }
