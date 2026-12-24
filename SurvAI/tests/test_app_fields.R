@@ -731,6 +731,12 @@ shiny::testServer(app, {
   set(state, "cluster", "region")
   ok("and so is a category of a column named as the cluster",
      identical(typed("Only region == North")$text, "Only region == [removed]"))
+  labelled <- state$files$rows
+  attr(labelled$sex, "label") <- "What is your sex?"
+  state$files$rows <- labelled
+  ok("the interviewer is told a column's label, the question asked, and no category of it",
+     grepl("- sex (label: What is your sex?): ", tool_facts(state), fixed = TRUE) &&
+       !grepl("Female", tool_facts(state), fixed = TRUE))
   ok("the gate gives one string for each it was given, an empty one too",
      identical(role_chat_gate(c("", "sex Male\nFemale", "Male"), state), c("", "sex Male\n[removed]", "[removed]")))
   assign("llm_json", live, envir = globalenv())

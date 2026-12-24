@@ -834,7 +834,9 @@ APP_FIELDS <- list(
 
 # --- what the chat is given ----------------------------------------------------
 
-# Names, types and counts only: never a value, a label or a result.
+# Names, types, counts and each column's own label (the question asked, in an SPSS or Stata file), cut
+# at FACTS_LABEL_CHARS: never a value, a category's label or a result.
+FACTS_LABEL_CHARS <- 200L
 tool_facts <- function(state) {
   data <- fld_data(state)
   if (is.null(data)) {
@@ -845,8 +847,10 @@ tool_facts <- function(state) {
   found <- if (!is.null(fld_now(state, "weight"))) fld_checks(state)
   paste(c(
     paste("Files available:", paste(names(state$files), collapse = ", ")),
-    paste0("The chosen file has ", nrow(data), " rows and these columns:"),
-    paste0("- ", columns$name, ": ", columns$type, ", missing ", columns$n_missing,
+    paste0("The chosen file has ", nrow(data), " rows and these columns; a label is the file's own ",
+           "description of a column, often the question asked:"),
+    paste0("- ", columns$name, ifelse(nzchar(columns$label), paste0(" (label: ", substr(columns$label, 1L, FACTS_LABEL_CHARS), ")"), ""),
+           ": ", columns$type, ", missing ", columns$n_missing,
            ", distinct ", columns$n_distinct),
     if (NROW(found)) c("R's checks of the design so far:", paste("-", found$action, found$chat))),
     collapse = "\n")
