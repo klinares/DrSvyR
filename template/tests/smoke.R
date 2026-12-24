@@ -1086,5 +1086,27 @@ d = gate_drive("Alameda", gate = function(text, state) stop("bad ", text))
 ok("a gate that fails ends in one message, with nothing of what was typed logged or sent",
    d$calls == 0L && length(d$log) == 2L && !any(grepl("Alameda", unlist(d$log), fixed = TRUE)) &&
      identical(d$log[[2]]$text, paste0(CHAT_R_ERROR, "the message could not be checked.")))
+# A value typed on a card, and a line R posted, are in the prompt only as the gate returned them.
+card_drive = function(gate = NULL) {
+  ask = replay(list(list(type = "explain", text = "Noted.")))
+  out = NULL
+  testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = ask, gate = gate), {
+    field_set(state, APP_FIELDS, "context", "Alameda, number 1234567.")
+    chat_tell(state, "R read Alameda, number 7654321.")
+    session$flushReact()
+    session$setInputs(chat_user_input = "What next?")
+    out <<- list(log = state$chat_log, calls = attr(ask, "count")())
+  })
+  out
+}
+d = card_drive()
+ok("a long number typed on a card, or in a line R posted, is not in the prompt",
+   d$calls == 1L && grepl("Alameda, number [removed].", last_prompt, fixed = TRUE) && !grepl("1234567|7654321", last_prompt))
+d = card_drive(function(text, state) gsub("Alameda", "[removed]", text, fixed = TRUE))
+ok("a tool's own gate is applied to FIELDS and LAST as well",
+   d$calls == 1L && !grepl("Alameda", last_prompt, fixed = TRUE) && grepl("[removed], number 1234567.", last_prompt, fixed = TRUE))
+d = card_drive(function(text, state) if (length(text) > 1L) stop("bad ", text[1]) else text)
+ok("a gate that fails on FIELDS stops the call, with one fixed sentence",
+   d$calls == 0L && identical(utils::tail(d$log, 1L)[[1]]$text, paste0(CHAT_R_ERROR, "the conversation could not be checked.")))
 
 cat("\nAll checks passed.\n")

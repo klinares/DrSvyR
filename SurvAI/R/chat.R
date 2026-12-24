@@ -348,11 +348,15 @@ mod_chat_ui <- function(id) {
 #   as before; a function, evidence(state) returns the values a reply's numbers
 #   must be found in, in place of all of those. The retry and "No usable reply"
 #   are the same either way.
-# gate, optional, is what of a typed message may be used: gate(text, state) returns the
-#   text a model may see; NULL is chat_gate(). It runs first, so the log, the tool's own
-#   turn, the evidence and the prompt hold only what it returned. When it changed the
-#   message, R says CHAT_GATED_NOTE, with no model call: the note is kept on the
-#   analyst's own entry in state$chat_log, so it comes between no question and its answer.
+# gate, optional, is what of a text may be used: gate(text, state) returns the text a model
+#   may see, one for each string of a character vector; NULL is chat_gate(). Three things
+#   pass it. The typed message passes first, so the log and the tool's own turn hold only
+#   what it returned; when it changed the message, R says CHAT_GATED_NOTE, with no model
+#   call: the note is kept on the analyst's own entry in state$chat_log, so it comes between
+#   no question and its answer. FIELDS (which holds the fields' values, typed on the cards
+#   or set by the chat) and LAST (the recent messages) pass it when this module builds the
+#   interviewer's prompt. FACTS does not pass it, and nor does anything a tool's own turn
+#   or an evidence function reads for itself.
 # The interview (T8), the only flow:
 #   - R posts its summary of a stage (approval_rows()) once for each new set of rows
 #     of a stage that is ready and not approved (approval_pending()), through
@@ -425,12 +429,13 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       r_tell(c(paste0("R has ", f$label, ": ", approval_show(f, v[[f$id]]), "."),
                if (!is.null(nx)) field_ask(nx, state)))
     })
+    clean = function(x) tryCatch(if (is.null(gate)) chat_gate(x) else gate(x, state), error = function(e) NULL)
     observeEvent(input$chat_user_input, {
       typed = trimws(input$chat_user_input %||% "")
       if (!nzchar(typed)) return(say("chat", "Type an answer or a question."))
       # The gate comes first. If it fails, nothing of the message is used, and R's error,
       #   which could quote it, is not shown.
-      msg = tryCatch(if (is.null(gate)) chat_gate(typed) else gate(typed, state), error = function(e) NULL)
+      msg = clean(typed)
       if (is.null(msg)) return(say("chat", paste0(CHAT_R_ERROR, "the message could not be checked.")))
       changed = !identical(msg, typed)
       # A pressed suggestion stays one even when the gate changed it: it is not the analyst's words.
@@ -464,7 +469,10 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       last = paste(purrr::map_chr(log[-length(log)], function(m)
         paste0(m$who, ": ", m$text, if (identical(m$who, "chat") && length(m$note) && nzchar(m$note[1])) paste0(" [R's note: ", m$note[1], "]"))),
         collapse = "\n")
-      ftxt = fields_block(fields, state)
+      said = clean(c(fields_block(fields, state), last))
+      if (is.null(said)) stop("the conversation could not be checked.", call. = FALSE)
+      ftxt = said[1]
+      last = said[2]
       state$change_pending <- NULL
       ftext = facts(state)
       system = chat_system_prompt()
