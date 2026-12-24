@@ -374,8 +374,11 @@ mod_chat_ui <- function(id) {
 #   character vector named by stage id, the stages of fields in their order.
 # summary_extra, optional: summary_extra(state, stage) returns words for the
 #   summary (approval_rows()).
+# box_asks, optional: box_asks(state) says whether R asks the next question after a box on
+#   the page is filled. NULL: always. A tool whose own turn fills the remaining fields
+#   returns FALSE once it has what it needs, so R does not ask what the tool will find.
 mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL, evidence = NULL,
-                            stages = NULL, approved = NULL, summary_extra = NULL, gate = NULL) {
+                            stages = NULL, approved = NULL, summary_extra = NULL, gate = NULL, box_asks = NULL) {
   if (!is.null(stages) && !identical(names(stages), fields_stages(fields)))
     stop("mod_chat_server(stages =) must be named by the stages of APP_FIELDS, in their order: ",
          paste(fields_stages(fields), collapse = ", "), call. = FALSE)
@@ -425,7 +428,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
                             !identical(field_slot(state, id)$by, "chat"))
       if (!length(given)) return()
       f = field_by_id(fields, utils::tail(given, 1L))
-      nx = field_ask_next(fields, state)
+      nx = if (is.null(box_asks) || isTRUE(box_asks(state))) field_ask_next(fields, state)
       r_tell(c(paste0("R has ", f$label, ": ", approval_show(f, v[[f$id]]), "."),
                if (!is.null(nx)) field_ask(nx, state)))
     })

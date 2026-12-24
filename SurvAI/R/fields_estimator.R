@@ -1128,6 +1128,10 @@ est_own <- function(msg, state, who) {
   if (is.function(turn)) turn(msg, who)
 }
 
+# After a box on the page is filled, R asks the next question only while nothing is chosen to
+# estimate: after that the design is found, not asked for.
+est_box_asks <- function(state) is.null(fld_now(state, "variable"))
+
 est_approved <- function(stage, state) {
   paste("Approved. R is computing: see the EstimatoR tab, where a result says whether it was reviewed",
         "(with no key there is no review and no report). A published figure from this same file can be",

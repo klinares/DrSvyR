@@ -993,6 +993,18 @@ iv_drive(function(state, session, calls) {
   ok("filling an own box brings R's next question at once, with no model call",
      startsWith(last, paste0("R has ", own$label)) && calls() == 0L && (is.null(nx) || grepl(nx$ask, last, fixed = TRUE)))
 })
+# With box_asks saying no, R says what it has and asks nothing.
+testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = replay(list()),
+                                        box_asks = function(state) FALSE), {
+  session$flushReact()
+  own = purrr::detect(APP_FIELDS, field_own_box)
+  field_set(state, APP_FIELDS, own$id, passing_value(own, state), by = "analyst")
+  session$flushReact()
+  last = utils::tail(said(state), 1)
+  nx = field_next(APP_FIELDS, state)
+  ok("with box_asks saying no, a filled box brings no question",
+     startsWith(last, paste0("R has ", own$label)) && !is.null(nx) && !grepl(nx$ask, last, fixed = TRUE))
+})
 # A typed "approve" is answered by R, with no model call, and approves nothing.
 iv_drive(function(state, session, calls) {
   session$setInputs(chat_user_input = "I approve")
