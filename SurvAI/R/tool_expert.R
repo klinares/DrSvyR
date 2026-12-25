@@ -29,21 +29,6 @@ log_failure <- function(e) {
   message("ExpeRt: ", class(e)[1], " in ", if (is.null(call)) "an unknown call" else deparse(call[[1]])[1])
 }
 
-# ==== the call count ====
-# The model calls a session has made: the pipeline's and the report reader's. Nothing limits them.
-#   The session's key is R/profiles.R's (session_key()).
-
-.sessions <- new.env(parent = emptyenv())
-
-add_calls <- function(n, token = session_token()) .sessions$calls[[token]] <- calls_made(token) + n
-calls_made <- function(token = session_token()) .sessions$calls[[token]] %||% 0L
-forget_calls <- function(token) .sessions$calls[[token]] <- NULL
-
-# Agent mode (RETRIEVAL_MODE, R/agent.R) makes a number of calls that varies; this is the most it can make: the plan,
-#   for each search the manager's turn asked twice and one rerank, and the answer (14 with 4 searches and RERANK).
-agent_max_calls <- function() 2L + AGENT_MAX_SEARCHES * (2L + isTRUE(RERANK))
-
-
 # ==== the answer ====
 # A question runs as ask() (plan, search, answer) under a progress bar. The answer is rendered with
 #   formulas from the library; its sources are checked and not shown.
@@ -64,21 +49,13 @@ flag_notes <- function(ck) {
                                        " not in the library's examples or in R itself: ", paste(ck$unverified, collapse = ", ")))
 }
 
-# ask() for a session: checks the key, counts the calls and shows the stages.
+# ask() for a session: checks the key and shows the stages.
 #   The result, list(error =) when it failed, or NULL when it was not run for want of a key.
-#   Calls: the calls really made (the result's calls) are counted after it: one for a plain reply, and in
-#   agent mode a number that varies. When the question ends in an error, or in anything but a result, the
-#   most it can make is counted.
 #   In agent mode each search is shown in the progress bar, as plain text (Shiny sets a progress message as text).
-ask_in_session <- function(session, state, question, asker, ...) {
+ask_in_session <- function(session, question, asker, ...) {
   key = session_key(session$token)
   if (is.null(key)) return(NULL)
   agent = identical(RETRIEVAL_MODE, "agent")
-  # outside agent mode: the plan, the rerank when it is on, and the answer
-  most = if (agent) agent_max_calls() else 2L + isTRUE(RERANK)
-  paid = FALSE
-  on.exit(if (!paid) add_calls(most, session$token))
-  state$calls = state$calls + 1L
   stage = function(s) setProgress(c(plan = 0.1, search = 0.4, answer = 0.6)[[s]], STAGE_NOTE[[s]])
   searches = new.env()
   searches$n = 0L
@@ -88,12 +65,9 @@ ask_in_session <- function(session, state, question, asker, ...) {
     setProgress(0.4 + 0.15 * min(searches$n, AGENT_MAX_SEARCHES) / (AGENT_MAX_SEARCHES + 1L), as.character(text))
   }
   failed = function(e) list(error = hide_key(conditionMessage(e), key))
-  r = withProgress(message = STAGE_NOTE[["plan"]], value = 0, tryCatch(
+  withProgress(message = STAGE_NOTE[["plan"]], value = 0, tryCatch(
     if (agent) asker(question, MODEL_PROFILE, key, ..., on_stage = stage, on_search = searching) else asker(question, MODEL_PROFILE, key, ..., on_stage = stage),
     error = failed))
-  add_calls(if (is.null(r$error) && is.numeric(r$calls)) r$calls else most, session$token)
-  paid = TRUE
-  r
 }
 
 # An answer as shown: the text, what the check flagged and the mode line.
@@ -207,8 +181,6 @@ expert_summarize <- function(msg, state, expert) {
   session = shiny::getDefaultReactiveDomain()
   key = session_key(session$token)
   if (is.null(key)) return(NULL)
-  add_calls(report_calls(report_parts(rep$pages)), session$token)
-  state$calls = state$calls + 1L
   x = withProgress(message = "Reading the report...", value = 0.5,
                    tryCatch(expert$reader(rep, MODEL_PROFILE, key, con = expert$con()),
                             error = function(e) list(error = hide_key(conditionMessage(e), key))))
@@ -230,7 +202,7 @@ expert_ask <- function(msg, state, expert, my_data = NULL, plan = NULL) {
   if (is.null(session_key(session$token))) return(NULL)
   more = purrr::compact(list(my_data = my_data, plan = plan))
   context = expert_report_context(msg, state, expert, expert_context(state, expert$context))
-  rlang::inject(ask_in_session(session, state, msg, expert$asker, con = expert$con(), context = context, !!!more))
+  rlang::inject(ask_in_session(session, msg, expert$asker, con = expert$con(), context = context, !!!more))
 }
 
 # The log of a question and its answer: the question is not among the analyst's words about the

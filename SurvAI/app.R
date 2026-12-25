@@ -173,7 +173,7 @@ new_state <- function() reactiveValues(
   files = rlang::set_names(list(fld_example_data()), FLD_EXAMPLE_DATA),
   reports = rlang::set_names(list(fld_example_report()), FLD_EXAMPLE_REPORT),
   report_pages = list(),   # an uploaded report as whole pages, by its name in reports, for a summary
-  attempts = list(), run = NULL, key_ok = FALSE, results_shown = FALSE, calls = 0L)
+  attempts = list(), run = NULL, key_ok = FALSE, results_shown = FALSE)
 
 
 # ---- 5. layout ---------------------------------------------------------------
@@ -205,7 +205,6 @@ server <- function(input, output, session) {
                   own = est_own, box_asks = est_box_asks)
   mod_tool_server("tool", state, live_chat, store_open())
   methodology_server("methodology", store_open())
-  session$onSessionEnded(function() forget_calls(session$token))
 }
 
 

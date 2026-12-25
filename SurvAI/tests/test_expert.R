@@ -523,9 +523,6 @@ local({
   g_m = gather_agent(rec_m, rerank = TRUE)
   ok("the most chat calls the search can make: 8 manager calls (each turn asked twice) and 4 reranks, 12",
      g_m$retrieval$calls == 12L && g_m$retrieval$agent$manager_calls == 8L && sum(kinds_of(rec_m) == "rerank") == 4L && g_m$retrieval$agent$stop == "max_searches")
-  ok("agent_max_calls() is those 12 with the plan and the answer, 14, and follows RERANK and AGENT_MAX_SEARCHES (10 without a rerank, 8 with two searches)",
-     with_stub("RERANK", TRUE, agent_max_calls()) == g_m$retrieval$calls + 2L && with_stub("RERANK", TRUE, agent_max_calls()) == 14L &&
-       with_stub("RERANK", FALSE, agent_max_calls()) == 10L && with_stub("RERANK", TRUE, with_stub("AGENT_MAX_SEARCHES", 2L, agent_max_calls())) == 8L)
 })
 
 # A failed call or search: the key is in no note or message, and what was gathered is kept.
@@ -636,7 +633,7 @@ local({
   }
 })
 
-# The interface in agent mode: the progress bar and the calls counted, with recorded model replies.
+# The interface in agent mode: the progress bar and a failed call, with recorded model replies.
 local({
   tk = "token-agent-ui"
   set_session_key(KEY, tk)
@@ -648,11 +645,10 @@ local({
   #   replaced for the run.
   in_session = function(rec, asker = ask_plan, mode = "agent") {
     log$msg = character(); log$val = numeric()
-    forget_calls(tk)
     bar = function(value = NULL, message = NULL, ...) { log$msg = c(log$msg, message); log$val = c(log$val, value) }
     with_stub("withProgress", function(expr, message = NULL, value = NULL, ...) { bar(value, message); expr },
       with_stub("setProgress", bar, with_stub("MODEL_PROFILE", "home", agent_with(rec, with_stub("RETRIEVAL_MODE", mode,
-        ask_in_session(sess, list(calls = 0L), plan$question, asker, con = mem)), rerank = TRUE))))
+        ask_in_session(sess, plan$question, asker, con = mem)), rerank = TRUE))))
   }
   html_q = "<b>variance</b> of the ratio estimator & more"
   r = in_session(scripted(c(srch("passages", html_q), srch("formulas", "ratio estimator variance"), ANS)))
@@ -661,33 +657,21 @@ local({
      identical(log$msg, c(STAGE_NOTE[["plan"]], STAGE_NOTE[["plan"]], STAGE_NOTE[["search"]], paste0("Searching: ", html_q), "Searching: ratio estimator variance",
                           STAGE_NOTE[["answer"]])) && is.character(log$msg) && !inherits(log$msg, "html") && !any(grepl("&amp;|&lt;", log$msg)) &&
        length(v) == 6L && all(diff(v) > 0) && all(v[4:5] > 0.4 & v[4:5] < 0.6) && is.null(r$error))
-  ok("agent mode: the calls really made (the plan, three manager turns, one rerank, the answer: 6) are counted after the question",
-     r$calls == 6L && calls_made(tk) == 6L)
-  during = new.env()
-  watch = function(question, profile, key, ...) { during$n = calls_made(tk); ask_plan(question, profile, key, ...) }
-  r5 = in_session(scripted(c(srch("passages", "variance of the ratio estimator"), ANS)), asker = watch)
-  ok("agent mode: nothing is counted before the call, and a shorter question counts fewer (5)", during$n == 0L && r5$calls == 5L && calls_made(tk) == 5L)
-
-  # An error leaves the number unknown: the most is counted, so the count is never short.
   r_a = in_session(scripted(c(srch("passages", "variance of the ratio estimator"), ANS), answer = "FAIL"))
-  ok("agent mode: a question that ends in an error (here the answer's call, after the searches) counts the most, 14, and its error shows no key",
-     grepl("[key] was refused", r_a$error, fixed = TRUE) && !grepl(KEY, r_a$error, fixed = TRUE) && calls_made(tk) == 14L)
+  ok("agent mode: a question that ends in an error (here the answer's call, after the searches) shows no key",
+     grepl("[key] was refused", r_a$error, fixed = TRUE) && !grepl(KEY, r_a$error, fixed = TRUE))
   r_b = in_session(scripted(""), asker = function(...) stop("HTTP 500: down"))
-  n_b = calls_made(tk)
-  in_session(scripted(""), asker = function(...) NULL)
-  ok("agent mode: an error before any call, or an asker that gives no result, also counts the 14", identical(r_b$error, "HTTP 500: down") && n_b == 14L && calls_made(tk) == 14L)
+  ok("agent mode: an error before any call is the result's", identical(r_b$error, "HTTP 500: down"))
 
-  # The default mode: counted before, as ever, and no on_search.
+  # The default mode: no on_search.
   seen = new.env()
   plain = function(question, profile, key, ..., on_stage) {
-    seen$args = names(list(...)); seen$during = calls_made(tk); on_stage("plan"); list(calls = 3L)
+    seen$args = names(list(...)); on_stage("plan"); list(calls = 3L)
   }
   in_session(scripted(""), asker = plain, mode = "keyword")
-  ok("default mode: the 3 calls made are counted after the question, once, no on_search is passed, and the bar shows the stages only",
-     seen$during == 0L && calls_made(tk) == 3L && identical(seen$args, c("con")) && identical(log$msg, rep(STAGE_NOTE[["plan"]], 2)))
-  forget_calls(tk)
+  ok("default mode: no on_search is passed, and the bar shows the stages only",
+     identical(seen$args, c("con")) && identical(log$msg, rep(STAGE_NOTE[["plan"]], 2)))
 })
-
 
 # The default mode, the work profile, call_model's timeout and search_library's "agent".
 local({
