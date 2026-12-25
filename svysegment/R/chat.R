@@ -313,18 +313,19 @@ APPROVE_NOT_YET <- "There is nothing to approve yet. The summary appears, with t
 # A Start over button in the header, and under the conversation the strip,
 #   where R draws Approve and Change something, or Start over and Keep going,
 #   only while they apply. These are the only Approve and Start over buttons; no
-#   reply and no tool file can draw or press one.
-mod_chat_ui <- function(id) {
+#   reply and no tool file can draw or press one. title, intro and placeholder,
+#   when given, replace the chat's own.
+mod_chat_ui <- function(id, title = NULL, intro = NULL, placeholder = NULL) {
   ns <- NS(id)
   div(class = "ws-chat app-interview",
       div(class = "app-chat-head d-flex align-items-center gap-2",
-          tags$strong(class = "ws-chat-title", "The interviewer"),
+          tags$strong(class = "ws-chat-title", title %||% "The interviewer"),
           actionButton(ns("restart"), "Start over", class = "btn-sm app-restart ms-auto")),
-      tags$p(class = "small text-muted mt-1",
+      tags$p(class = "small text-muted mt-1", intro %||% paste0(
              "It asks for what the work needs and fills the fields. Every value is checked and shown to you. ",
-             "Nothing that can change a result is used until you press Approve, under the conversation."),
+             "Nothing that can change a result is used until you press Approve, under the conversation.")),
       shinychat::chat_ui(ns("chat"), width = "100%", height = "auto", fill = TRUE,
-                         placeholder = "Answer, or ask a question"),
+                         placeholder = placeholder %||% "Answer, or ask a question"),
       uiOutput(ns("strip"), class = "app-strip"))
 }
 

@@ -13,6 +13,11 @@ EXAMPLES <- c("What is the design effect from unequal weighting?",
               "How do I rake survey weights in R?",
               "Only 12% of my sample answered. Can I still use the results?")
 PLACEHOLDER <- "Ask a question, or describe your survey"
+CHAT_TITLE <- "The assistant"
+CHAT_INTRO <- paste(
+  "Ask a survey methodology question, or say what you want to estimate from your file. Every value is checked and shown to you.",
+  "Nothing that can change a result is used until you press Approve, under the conversation.")
+CHAT_WIDTH <- 520   # pixels: answers carry formulas and code
 # The Copy buttons, listened for on the page: the chat draws its messages itself.
 APP_JS <- paste(
   "document.addEventListener('click', function(e) { var b = e.target.closest && e.target.closest('.survai-copy'); if (!b) return;",

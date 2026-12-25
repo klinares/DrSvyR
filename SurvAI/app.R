@@ -182,7 +182,8 @@ ui <- app_shell(
   name = APP_NAME, tagline = APP_TAGLINE,
   logo = APP_LOGO, office = APP_OFFICE,
   source_url = APP_SOURCE_URL, tool = APP_TOOL,
-  chat = mod_chat_ui("chat"),
+  chat = mod_chat_ui("chat", title = CHAT_TITLE, intro = CHAT_INTRO, placeholder = PLACEHOLDER),
+  chat_width = CHAT_WIDTH,
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
     nav_panel(APP_TAB, tool_tab(APP_TOOL, mod_tool_ui("tool"))),

@@ -40,9 +40,9 @@ office_logo <- function(file, office = "") {
 #   it exists. ai_label, when given, is the label of a copy open to anyone,
 #   marked AI (www/drsvyr.css), drawn above the bar on every page:
 #   bslib::page_navbar() has no place above its bar, so it is the first thing in
-#   the page.
+#   the page. chat_width, when given, is the docked chat's width in pixels.
 app_shell <- function(name, tagline, logo, office, source_url,
-                      pages, chat = NULL, id = "stage", tool = NULL, ai_label = NULL) {
+                      pages, chat = NULL, id = "stage", tool = NULL, ai_label = NULL, chat_width = NULL) {
   title = tags$span(class = "d-inline-flex align-items-center gap-3",
                     office_logo(logo, office),
                     tags$span(class = "d-inline-flex flex-column lh-sm",
@@ -54,7 +54,7 @@ app_shell <- function(name, tagline, logo, office, source_url,
     bslib::nav_item(tags$a("Source code", href = source_url, target = "_blank",
                            rel = "noopener", class = "btn btn-outline-secondary btn-sm"))))
   side = if (!is.null(chat))
-    bslib::sidebar(chat, position = "right", width = 380, id = "app_chat", class = "app-chat")
+    bslib::sidebar(chat, position = "right", width = chat_width %||% 380, id = "app_chat", class = "app-chat")
   own_css = if (!is.null(tool) && file.exists(file.path("www", paste0(tool, ".css"))))
     tags$link(rel = "stylesheet", href = paste0(tool, ".css"))
   tagList(
