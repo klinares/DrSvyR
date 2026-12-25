@@ -1,15 +1,16 @@
-# Surv_AI
+# Surv_ExpeRt
 
-One page for survey work, with two parts. The analyst opens it, pastes one key, and can ask an
-expert or get design-based estimates with a reviewed report.
+One tool for survey work, in one chat. The analyst opens it, pastes one key, and can ask a survey
+methodology question or get design-based estimates with a reviewed report. Either works on its own.
 
-| Sub-tab | What it does |
+| Use | What it does |
 |---|---|
-| **ExpeRt** | A chat that answers survey methodology questions from a library, with formulas and R code, advises on a survey the analyst describes, and summarizes an uploaded technical report |
-| **EstimatoR** | Means and proportions from a survey file, with a margin of error that respects the sample design |
+| **A question** | Answered from a library, with formulas and R code; advice on a survey the analyst describes; a summary of an uploaded technical report on request |
+| **An estimate** | Means and proportions from a survey file, with a margin of error that respects the sample design |
 
-The pages are Start here, Surv_AI (the two sub-tabs) and Methodology. The folder is `SurvAI/`;
-`survai` is the id that names `www/survai.css`.
+The pages are Start here, Surv_ExpeRt (the two upload boxes, the cards and the results) and
+Methodology. The chat is docked on the right of every page. The folder is `SurvAI/`; `survai` is the
+id that names `www/survai.css`.
 
 ## How to run
 
@@ -27,7 +28,7 @@ The tests add it themselves when the folder exists. `app.R` does not.
 
 ## The store
 
-Both parts read one copy of the library, `data/store`, which travels with a published app and is
+Both uses read one copy of the library, `data/store`, which travels with a published app and is
 not in git. Make it, and remake it after `store/` is rebuilt, with one command from inside this
 folder:
 
@@ -57,25 +58,34 @@ and copy.
 | `work` | The office's own endpoint; fill in the angle brackets first | the office key |
 
 Unset, the profile is `work` once work's address is filled in, else `home`. One key pasted on Start
-here serves both sub-tabs. ExpeRt finds passages by meaning as well as by words only when the
+here serves both uses. A question finds passages by meaning as well as by words only when the
 embedding key is set (`SURVAI_EMBED_API_KEY` at home; at work the pasted key); without it, by words.
 
-## ExpeRt
+## Questions
 
-Type a question, or describe a survey and what must be decided. What is typed passes the gate
-(`R/gate.R`) before a model sees it, which takes out long runs of digits. A technical report can be
-uploaded as PDF or Word; its pages are sent as they are, so that totals survive. Any other file is
-refused unread. Respondent records must not be pasted or uploaded there. ExpeRt never sees
-EstimatoR's fields, data file or documents. Its chat is drawn in `R/tool_expert.R`, the one file
-that calls shinychat besides the shared `R/chat.R`.
+With no data file, a message in the chat is a question. With a file, one call to the worker decides
+whether it is a question, something to estimate, or a value for the fields (`www/pipeline/route.md`);
+when that call fails, the message is read as it was before there was a plan. A question is planned,
+searched and answered (`R/pipeline.R`). The assistant is told the file's column names, labels, design
+columns and what was found about the design, never a value or a count of cases.
 
-## EstimatoR
+What is typed passes the gate (`R/gate.R`) before a model sees it, which takes out long runs of
+digits and, with a file chosen, names and codes found in it. A question is not counted among the
+analyst's words about the survey. **Start over** clears what the assistant remembers of the
+conversation. **Download the answers** writes the questions and answers to one HTML file.
+
+There is one report box. An upload makes no model call; the chat then offers **Summarize the
+technical report**. A report's pages are sent as they are, so that totals survive. A question that
+names the report before there is a summary is given the passages of it that match. Respondent
+records must not be pasted or uploaded.
+
+## Estimates
 
 A first slice: Taylor linearisation only (strata, one or more stages of clusters, weights, an
 optional finite population correction). Replicate weights are refused.
 
 The data box takes SPSS (`.sav`) and Stata (`.dta`) files. The report box takes PDF and Word
-(`.docx`). The chat on the right fills the fields.
+(`.docx`). The chat fills the fields.
 
 1. Choose the data file, and the technical report if there is one. Say in the chat, in your own
    words, what you want to estimate. With a key, the columns are picked from your words and the
@@ -114,8 +124,8 @@ that refused. A new session starts clean.
 |---|---|
 | `app.R` | settings, packages, sources `R/`, state, page, server |
 | `build/` | `copy_store.R`, which makes `data/store`; not published |
-| `R/` | functions and constants only. `shell.R`, `fields.R`, `chat.R`, `llm.R`, `report.R` are the template's, byte for byte. `tool_survai.R` is the page and Methodology, `tool_expert.R` ExpeRt's chat, `tool_estimator.R` EstimatoR's cards; `pipeline.R`, `agent.R`, `render.R`, `report_reader.R` answer ExpeRt's questions; `tool_run.R`, `run_estimator.R`, `roles.R` are EstimatoR's run |
-| `www/` | `survai.css`, `methodology.md`, `pipeline/` (what ExpeRt's models are told), `reflexes/` (the interviewer's), `roles/`, `skills/`, two figures |
+| `R/` | functions and constants only. `shell.R`, `fields.R`, `chat.R`, `llm.R`, `report.R` are the template's, byte for byte. `tool_survai.R` is the name, Start here and Methodology, `tool_expert.R` the questions in the chat, `tool_estimator.R` the page's boxes and cards; `pipeline.R`, `agent.R`, `render.R`, `report_reader.R` answer the questions; `tool_run.R`, `run_estimator.R`, `roles.R` take a chat message and run the estimates |
+| `www/` | `survai.css`, `methodology.md`, `pipeline/` (what the expert's models are told), `reflexes/` (the interviewer's), `roles/`, `skills/`, two figures |
 | `tests/` | the tests, their scripted chat, `cases/` (planted right and wrong designs), `fixtures/` |
 
 ## Tests
@@ -123,8 +133,9 @@ that refused. A new session starts clean.
 All from inside `SurvAI/`. None calls a model.
 
 ```
-Rscript --no-init-file tests/smoke.R            # the contract, EstimatoR's fields and whole path
-Rscript --no-init-file tests/test_expert_page.R # the page, both sub-tabs, ExpeRt's chat, uploads, names
+Rscript --no-init-file tests/smoke.R            # the contract, the estimates' fields and whole path
+Rscript --no-init-file tests/test_expert_page.R # the page, its one chat, the upload boxes, names
+Rscript --no-init-file tests/test_chat_turn.R   # a message in the chat: question, estimate or value; reports
 Rscript --no-init-file tests/test_app_fields.R
 Rscript --no-init-file tests/test_design.R
 Rscript --no-init-file tests/test_estimate.R
@@ -160,27 +171,31 @@ SKIPPED; they do not pass.
 
 **Checked by R, with no model.** Estimates against `survey`; R's design checks; the comparison with
 published figures; the gate that keeps respondent values from a model; the report rules and the
-report; EstimatoR's fields, approvals and hand route; ExpeRt's requests, its search scores by words,
-its page and what each upload box takes.
+report; the estimates' fields, approvals and hand route; the questions' requests and search scores by
+words; the page, the chat's routing with scripted replies and what each upload box takes.
 
-**Exercised only with scripted replies.** ExpeRt's plan, re-ranking, answer, search loop and report
-summary; EstimatoR's interviewer, postdoc, faculty and plain-words text. The replies are written by
-the tests, so they show that the code handles such a reply, not that a model gives one.
+**Exercised only with scripted replies.** The plan and what it says a message wants, re-ranking,
+answer, search loop and report summary; the interviewer, postdoc, faculty and plain-words text. The
+replies are written by the tests, so they show that the code handles such a reply, not that a model
+gives one.
 
 ## Never run live
 
-- No model has answered through this tool, on either sub-tab, on any profile. Tool choice, prompt
+- No model has answered through this tool, for either use, on any profile. Tool choice, prompt
   following and structured output on real models are untested; so is the `work` profile's endpoint.
-- ExpeRt's answer scores on the Methodology page are for an earlier version and have not been
-  repeated. Search by words followed by re-ranking has never been scored.
-- No browser session has looked at this page: which chat shows on which sub-tab, the chat's height,
-  narrow screens and the sub-tabs' look are untested.
+  Whether a real model sends a message with a file the right way is untested.
+- The answer scores on the Methodology page are for an earlier version and have not been repeated.
+  Search by words followed by re-ranking has never been scored.
+- No browser session has looked at this page: formulas, tables and code in the narrow chat, narrow
+  screens and the page's look are untested.
 - Uploads of large files, two sessions at the same moment, and Posit Connect.
 
 ## Limits
 
 - R is one process: while a question or a step waits for a model, everyone else on the same process
-  waits too, on either sub-tab.
+  waits too.
+- With a file chosen and columns picked, most messages make one extra small-model call, and a word of
+  a question that matches a value in the data is removed from it.
 - A matching published estimate says nothing about the standard error. If the documents state no
   counts and no figure is published, no check can find a cluster variable that was left out.
-- A reviewer's approval does not prove a design. EstimatoR covers sampling error only.
+- A reviewer's approval does not prove a design. The estimates cover sampling error only.

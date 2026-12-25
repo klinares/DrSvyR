@@ -3,24 +3,24 @@
 #   www/<tool>.css and the class that scopes it. Function definitions and constants only.
 
 APP_TOOL <- "survai"
-APP_TAB <- "Surv_AI"
+APP_TAB <- "Surv_ExpeRt"
 
 # ---- Start here ------------------------------------------------------------------------------------
 START_WHAT <- paste(
-  "Surv_AI is a survey methodologist you can work with. ExpeRt answers questions on sampling, weighting,",
-  "variance, nonresponse and questionnaires, with formulas and R code, and advises on your survey. EstimatoR",
-  "computes means and proportions from your file with a margin of error that respects the sample design: R",
-  "checks every answer and computes every number, and a faculty agent reviews the design and the results.")
+  "Surv_ExpeRt is a survey methodology assistant in one chat. Ask a question, with no file, and it answers from a library,",
+  "with formulas and code. Or choose a survey file and say what you want to estimate: it proposes the design, you approve it,",
+  "and the tool computes means and proportions with an honest margin of error. Every statistic is verified. Use either on its",
+  "own, in any order.")
 START_STEPS_TEXT <- c(
-  "Paste your API key; without one you can still fill in EstimatoR by hand, and its results are marked 'Not reviewed'.",
-  "On ExpeRt, type a question or describe your survey, and upload its technical report if you want a summary.",
-  "On EstimatoR, choose the file, say what you want to estimate, check R's summary, press Approve, and read the margin of error first.")
+  "Paste your API key; without one you can still fill in an estimate by hand, marked 'Not reviewed'.",
+  "To ask a question, type it in the chat; no file is needed.",
+  "To get estimates, choose the data file, say in the chat what you want to estimate, check the summary and press Approve.")
 
 # ---- Methodology ------------------------------------------------------------------------------------------------
 
 # The page text is www/methodology.md; {{LIBRARY_TABLE}} in it becomes the counts table below, and the
 #   figure markers their pictures. Its sections fill the shared page's cards; "intro" is the text
-#   before the first heading. EstimatoR's own limits are method_limits() (R/tool_estimator.R).
+#   before the first heading. The estimates' own limits are method_limits() (R/tool_estimator.R).
 METHODOLOGY_MD <- "www/methodology.md"
 METHOD_CARDS <- list(
   what = c("intro", "How it was built", "What is in the library", "How an answer is produced"),
@@ -58,7 +58,7 @@ method_card_text <- function(sections, text, title = "")
 methodology_ui <- function(id) {
   ns = NS(id)
   method_ui(uiOutput(ns("what")), uiOutput(ns("addresses")), uiOutput(ns("tested")),
-            more = tagList(uiOutput(ns("more")), tags$h3(class = "h5 mt-3", "Limits of EstimatoR"), method_limits()),
+            more = tagList(uiOutput(ns("more")), tags$h3(class = "h5 mt-3", "Limits of the estimates"), method_limits()),
             what_heading = METHOD_TITLES[["what"]], addresses_heading = METHOD_TITLES[["addresses"]],
             tested_heading = METHOD_TITLES[["tested"]])
 }

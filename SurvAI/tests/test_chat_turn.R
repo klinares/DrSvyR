@@ -108,7 +108,7 @@ drive(shiny::testServer(app$server, {
      all(purrr::map_lgl(state$fields, function(s) identical(s$status, "empty"))) && length(state$files) == 1L)
   paper <- paste(readLines(output$`tool-answers`, encoding = "UTF-8", warn = FALSE), collapse = "\n")
   ok("1. the answers on paper hold the formula, the code and the limits, and neither the number nor the key, and name no source",
-     grepl("<math", paper) && grepl("survai-code", paper) && grepl("does not see or run your data", paper) &&
+     grepl("<math", paper) && grepl("survai-code", paper) && grepl("never values", paper) &&
        !grepl("0012345678", paper, fixed = TRUE) && !grepl(KEY, paper, fixed = TRUE) && !length(named(paper)))
   typed <- tempfile(fileext = ".html")
   conversation_html(typed, list(list(who = "you", text = paste("My key is", KEY))), session$token)

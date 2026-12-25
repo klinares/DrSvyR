@@ -270,7 +270,7 @@ conversation_html <- function(file, turns, token) {
     tool = tags$p(style = "white-space:pre-wrap;", t$text),
     answer = answer_on_paper(t$result),
     report = report_view(t$report, t$name))
-  title = paste("Surv_AI,", format(Sys.time(), "%Y-%m-%d %H:%M"))
+  title = paste("Surv_ExpeRt,", format(Sys.time(), "%Y-%m-%d %H:%M"))
   htmltools::save_html(tags$html(
     tags$head(tags$meta(charset = "utf-8"), tags$title(title),
               tags$style(HTML("pre { background:#f5f5f5; padding:8px 10px; overflow-x:auto; } button { display:none; } table { border-collapse:collapse; } td, th { border:1px solid #ccc; padding:3px 8px; }"))),

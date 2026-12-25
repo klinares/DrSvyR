@@ -1,16 +1,16 @@
 # Methodology
 
-Surv_AI has two parts. ExpeRt answers questions and gives advice, and writes from a library of
-survey methodology. EstimatoR computes means and proportions under the sample design you declare:
-you approve the design, R checks it and computes every number, and a faculty agent reviews the
-design and the results. Both are built around the Total Survey Error framework: every survey
+Surv_ExpeRt is one tool with two uses, in one chat. Ask a question, with no file, and it answers and
+gives advice, writing from a library of survey methodology. Or choose a survey file, and it computes
+means and proportions under the sample design you declare: you approve the design, R checks it and
+computes every number, and a faculty agent reviews the design and the results. Both are built around the Total Survey Error framework: every survey
 number can differ from the truth for more than one reason, and each reason can be checked.
 
 ## How it was built
 
 Survey methodology material was turned into a library, and every passage, formula and code example
-in it was catalogued by the source of error and the survey step it concerns. When you ask ExpeRt a
-question, it searches that library and writes its answer from what it finds. When you describe a
+in it was catalogued by the source of error and the survey step it concerns. When you ask a
+question, the tool searches that library and writes its answer from what it finds. When you describe a
 situation, it lays out your options, what each does to the sources of error, and what it would do,
 and it marks its own judgment as such. A formula shown on its own line is copied from the library. A
 short formula inside a sentence is written by the model: check it.
@@ -84,10 +84,10 @@ Each document was split into short passages. Most passages keep the page they ca
 | Adjustment | Do the weights correct the problems above, or add new ones? |
 
 For data that was not collected by a survey, such as administrative records or data from apps and
-websites, ExpeRt asks the matching questions: who ends up in the data, how records were linked,
+websites, the tool asks the matching questions: who ends up in the data, how records were linked,
 and how the system that produced the data shaped it.
 
-EstimatoR covers sampling error, and the adjustment the producer built into the weight. It does not
+An estimate covers sampling error, and the adjustment the producer built into the weight. It does not
 measure coverage, nonresponse or measurement error.
 
 [TSE figure]
@@ -138,17 +138,17 @@ A later test of the present library's search alone, by words, with no model:
 
 </details>
 
-EstimatoR's fields, approvals and comparison with published figures are tested with no model call,
+The fields, approvals and comparison with published figures are tested with no model call,
 on the public school samples of the R survey package. The agents' steps are tested with scripted
 replies only: no live model has been tested.
 
 ## What it does for you
 
-ExpeRt:
+When you ask a question:
 
 [What it does figure]
 
-EstimatoR computes means and proportions from your file under the sample design you approve.
+With a survey file, it computes means and proportions under the sample design you approve.
 
 You say once what you want to estimate. The columns, the statistic and the design are proposed from
 your file and the library, shown in one summary with reasons, and nothing is computed until you
@@ -156,12 +156,13 @@ press Approve. With no technical report the design is assumed from the file's co
 and structure, and is marked as assumed. The counts of cases, strata and clusters that R reads from
 your file are not documented counts: they cannot confirm that the design is right.
 
-ExpeRt does not see or run your data. You make the decisions: for those that carry weight, check
+When you ask a question with a file chosen, the assistant is told the column names, their labels and
+what was found about the design, never values, and it does not run code. You make the decisions: for those that carry weight, check
 its advice with a methodologist.
 
 ## How it keeps answers accurate
 
-- ExpeRt is told to answer from the library. In the test above, some statements were not supported
+- The assistant is told to answer from the library. In the test above, some statements were not supported
   by the passages found.
 - A formula shown on its own line is copied from the library. A short formula inside a sentence is
   written by the model: check it.
@@ -170,7 +171,7 @@ its advice with a methodologist.
 
 ## Advice
 
-When you describe a situation or ask what to do, ExpeRt answers as an adviser instead of looking
+When you describe a situation or ask what to do, the tool answers as an adviser instead of looking
 one thing up. It searches the library for each side of the decision, then lays out two or three
 options, what each does to the sources of error and to cost, what it would do and why, how to carry
 it out, and what to check.
@@ -187,13 +188,14 @@ advice for each case and asks. Describe your survey in your message and it will 
 
 ## Limits
 
-- ExpeRt does not see or run your data. Example code uses the column names you give it, and you run
-  it yourself.
-- Do not paste or upload respondent records into ExpeRt. Long runs of digits in what you type are
-  taken out before a model sees it. R takes the text out of an uploaded report and sends all of
-  it, with nothing removed.
-- What you type to EstimatoR's interviewer has names and codes found in your chosen file, and runs
-  of seven or more digits, taken out before a model sees it. A category label passes when you name
+- To answer a question the assistant is told column names, labels and what was found about the
+  design, never values. Example code uses those names or the ones you give, and you run it yourself.
+- Do not paste respondent records into the chat or upload them as a report. An uploaded report is
+  summarized only when you ask. It is also read when the design is proposed, and passages of it go
+  with a question about it. R takes its text out and sends it with nothing removed.
+- What you type in the chat has runs of seven or more digits taken out before a model sees it. With
+  a data file chosen, names and codes found in it are taken out too, from your earlier questions as
+  well. A category label passes when you name
   its column on the same line, as in "only region == North". Short codes and numbers of up to six
   digits pass too, so do not type a respondent's details.
 - It knows only what is in the library. When the passages found do not cover a point, it says so.

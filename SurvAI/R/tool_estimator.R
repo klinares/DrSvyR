@@ -1,5 +1,5 @@
 # tool_estimator.R: the tool's page (its boxes and cards), the two upload
-# observers, the hand controls of the map fields, and EstimatoR's limits for the
+# observers, the hand controls of the map fields, and the estimates' limits for the
 # Methodology page. What is run after the approvals is tool_run.R's. Match attempts are kept in
 # state$attempts, which is not a field, so Start over does not clear them.
 # Function definitions and constants only.
@@ -28,7 +28,7 @@ mod_tool_ui <- function(id) {
   tagList(
     tags$script(HTML(APP_JS)),
     div(class = "ws-strip",
-        tags$span("Say in the chat what you want to estimate, or fill the fields by hand, then press Approve under R's summary.")),
+        tags$span("Ask a question in the chat, or say there what you want to estimate (or fill the fields by hand), then press Approve under R's summary.")),
     uiOutput(ns("cards")),
     run_panel_ui(ns),
     tags$div(class = "estimator-download",
@@ -328,7 +328,7 @@ mod_tool_server <- function(id, state, live_chat = function() NULL, con = store_
     observeEvent(state$restarts, expert$context <- NULL)
     # It runs outside the session's reactive domain: the key is looked up by its token.
     output$answers <- downloadHandler(
-      filename = function() paste0("Surv_AI-answers-", format(Sys.time(), "%Y%m%d-%H%M"), ".html"),
+      filename = function() paste0("Surv_ExpeRt-answers-", format(Sys.time(), "%Y%m%d-%H%M"), ".html"),
       content = function(file) isolate(conversation_html(file, expert$turns, session$token)))
     output$cards <- renderUI(tl_cards(state, session$ns, fns))
     session$userData$expert <- expert

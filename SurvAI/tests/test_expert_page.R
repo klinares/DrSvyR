@@ -35,15 +35,15 @@ with_stub <- function(name, value, code) {
 rendered <- htmltools::renderTags(app$ui)
 doc <- xml2::read_html(paste0("<html><head>", rendered$head, "</head><body>", rendered$html, "</body></html>"), encoding = "UTF-8")
 tabs <- function(id) xml2::xml_attr(xml2::xml_find_all(doc, paste0("//ul[@id='", id, "']//a[@data-value]")), "data-value")
-ok("1. the pages are Start here, Surv_AI and Methodology", identical(tabs("stage"), c("Start here", "Surv_AI", "Methodology")))
+ok("1. the pages are Start here, Surv_ExpeRt and Methodology", identical(tabs("stage"), c("Start here", "Surv_ExpeRt", "Methodology")))
 ok("1. there are no sub-tabs", !length(tabs("survai_part")))
-ok("1. the tab's title is Surv_AI", identical(app$APP_NAME, "Surv_AI"))
+ok("1. the tab's title is Surv_ExpeRt", identical(app$APP_NAME, "Surv_ExpeRt"))
 pane <- function(value) xml2::xml_find_all(doc, paste0("//div[contains(@class, 'tab-pane')][@data-value='", value, "']"))
 chats <- xml2::xml_find_all(doc, "//shiny-chat-container")
 ok("1. there is exactly one chat, the docked one, and the tool's page holds the cards and none",
    length(chats) == 1L && identical(xml2::xml_attr(chats, "id"), "chat-chat") &&
-     length(xml2::xml_find_all(pane("Surv_AI"), ".//*[@id='tool-cards']")) == 1L &&
-     !length(xml2::xml_find_all(pane("Surv_AI"), ".//shiny-chat-container")))
+     length(xml2::xml_find_all(pane("Surv_ExpeRt"), ".//*[@id='tool-cards']")) == 1L &&
+     !length(xml2::xml_find_all(pane("Surv_ExpeRt"), ".//shiny-chat-container")))
 # The boxes are drawn by the server, so they are counted in what it draws.
 shiny::testServer(mod_tool_server, args = list(state = app$new_state()), {
   cards <- xml2::read_html(paste0("<div>", as.character(output$cards$html), "</div>"))
@@ -67,9 +67,10 @@ ok("1. every folder or file a constant in R/ names under www/ or data/ exists, a
 # ---- 2. Start here and the names ------------------------------------------------------------------
 
 start <- paste(c(START_WHAT, START_STEPS_TEXT), collapse = " ")
-ok("2. Start here is inside its limits and speaks of both sub-tabs",
-   start_words(START_WHAT) <= START_WHAT_MAX_WORDS && length(START_STEPS_TEXT) == START_STEPS && grepl("ExpeRt", START_WHAT) &&
-     grepl("EstimatoR", START_WHAT) && any(grepl("ExpeRt", START_STEPS_TEXT)) && any(grepl("EstimatoR", START_STEPS_TEXT)))
+ok("2. Start here is inside its limits, names the tool and speaks of both uses",
+   start_words(START_WHAT) <= START_WHAT_MAX_WORDS && length(START_STEPS_TEXT) == START_STEPS && grepl("^Surv_ExpeRt ", START_WHAT) &&
+     grepl("question", START_WHAT) && grepl("estimate", START_WHAT) && any(grepl("question", START_STEPS_TEXT)) &&
+     any(grepl("estimates", START_STEPS_TEXT)) && !grepl("EstimatoR|sub-tab|Surv_AI", start))
 method <- pane("Methodology")
 ok("2. the page has one Methodology panel", length(method) == 1L)
 xml2::xml_remove(method)
@@ -100,7 +101,7 @@ file_of <- function(extension, lines = "respondent,income\n1,45210") {
 }
 up <- function(path, name) data.frame(name = name, size = file.size(path), type = "", datapath = path)
 
-# ---- 5. EstimatoR's boxes -------------------------------------------------------------------------
+# ---- 5. the upload boxes -------------------------------------------------------------------------
 
 data(api, package = "survey")
 schools <- data.frame(dnum = apiclus1$dnum, pw = apiclus1$pw, api00 = apiclus1$api00)
@@ -159,11 +160,11 @@ html_of <- function(x) paste(as.character(x$html), collapse = "")
 shiny::testServer(methodology_server, args = list(con = store_open()), {
   cards <- c(html_of(output$what), html_of(output$addresses), html_of(output$tested), html_of(output$more))
   page <- paste(cards, collapse = " ")
-  ok("6. both parts, the library table and its plain labels, the figures",
-     grepl("ExpeRt answers questions", page) && grepl("EstimatoR computes", page) && grepl("Notes, worked examples and readings", page, fixed = TRUE) &&
+  ok("6. both uses, the library table and its plain labels, the figures",
+     grepl("Surv_ExpeRt is one tool with two uses", page, fixed = TRUE) && !grepl("EstimatoR|Surv_AI", page) && grepl("Notes, worked examples and readings", page, fixed = TRUE) &&
        !grepl("{{", page, fixed = TRUE) && !grepl("[TSE figure]", page, fixed = TRUE) && !grepl("[What it does figure]", page, fixed = TRUE) &&
        grepl("graduate-level", page))
-  ok("6. the sources of error, what EstimatoR does not cover, and the old scores marked as an earlier version's",
+  ok("6. the sources of error, what the estimates do not cover, and the old scores marked as an earlier version's",
      grepl("Coverage", cards[2]) && grepl("It does not\\s+measure coverage", cards[2]) && grepl("an\\s+earlier version", cards[3]) &&
        grepl("39 of the 40", cards[3]) && grepl("93% of 103", cards[3]) && grepl("no live model has been tested", cards[3]) && grepl("Limits", cards[4]))
   ok("6. the scores are said to be for a version that searched by words only, with their bad news",
@@ -174,7 +175,7 @@ shiny::testServer(methodology_server, args = list(con = store_open()), {
   clean("6. Methodology names no university, course or person", page, VOICE_OURS)
 })
 method_html <- as.character(methodology_ui("methodology"))
-ok("6. EstimatoR's limits are under the page", grepl("Limits of EstimatoR", method_html, fixed = TRUE) &&
+ok("6. the estimates' limits are under the page", grepl("Limits of the estimates", method_html, fixed = TRUE) &&
      grepl("Taylor linearisation", method_html, fixed = TRUE) && !exists("method_page"))
 
 # ---- 7. the start with no key ---------------------------------------------------------------------

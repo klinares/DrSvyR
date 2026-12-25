@@ -1,7 +1,7 @@
 /* survai.css: the styles of the tool's own page (tool_tab()) and of an answer in the chat
    (.survai-*). Every selector is under .app-tool-survai; the shared look is www/drsvyr.css. */
 
-/* EstimatoR */
+/* the estimates */
 .app-tool-survai .estimator-table { overflow-x: auto; }
 .app-tool-survai .estimator-table td { vertical-align: top; }
 .app-tool-survai .estimator-label { font-weight: 600; margin-bottom: 0.25rem; }

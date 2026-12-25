@@ -1,4 +1,4 @@
-# tool_run.R: the live run on the EstimatoR tab. The fields are the analyst's; the run is one
+# tool_run.R: the live run on the tool's page. The fields are the analyst's; the run is one
 # est_context() per session, kept in step with them and moved by run_step().
 #
 # WHAT MOVES THE RUN. "Propose the design" (once the request is filled) starts the postdoc and

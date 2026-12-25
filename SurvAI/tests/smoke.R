@@ -1,7 +1,7 @@
 # The app end to end, with scripted replies only: no model and no network.
 # Run from inside SurvAI/: Rscript --no-init-file tests/smoke.R
 # 1. The contract test (all 17 rules) and tests/test_app_fields.R.
-# 2. The live run, driven with shiny::testServer(): the chat module's Approve, the EstimatoR tab
+# 2. The live run, driven with shiny::testServer(): the chat module's Approve, the tool's page
 #    and a scripted postdoc and faculty. The clock is testServer's (session$elapse), so each turn
 #    of the event loop is one call.
 # NOT covered here: what a browser draws, real models, streaming.

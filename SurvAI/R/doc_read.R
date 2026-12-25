@@ -1,6 +1,6 @@
 # doc_read.R: reading an uploaded report. A technical report (.md, .txt, .pdf, .docx) as chunks with their
-# heading and page, and a small keyword search over them, for EstimatoR (which also takes a Word file);
-# a PDF or Word file as whole pages, for ExpeRt. No model and no network.
+# heading and page, and a small keyword search over them, for the design search (which also takes a Word file);
+# a PDF or Word file as whole pages, for a report's summary. No model and no network.
 # THE LIMITS. A PDF has no marked headings: a short line standing alone is taken as one, so `heading`
 # from a PDF is a guess (every line is also in `text`, so nothing is lost by a wrong guess). Tables are
 # run together into lines of text (a Word file's are read cell by cell, and its headings are guessed the

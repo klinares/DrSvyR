@@ -37,4 +37,4 @@ estimating from a complex sample.
 
 ## Prohibitions
 
-- Never state an estimate, a standard error or a margin of error; R shows them on the EstimatoR tab.
+- Never state an estimate, a standard error or a margin of error; R shows them on the tool's page.

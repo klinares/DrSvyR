@@ -31,7 +31,7 @@ message_of <- function(expr) tryCatch({
   ""
 }, error = function(e) conditionMessage(e))
 
-# One call of a role: the interviewer through llm_complete(), EstimatoR's through make_chat_live(),
+# One call of a role: the interviewer through llm_complete(), the run's through make_chat_live(),
 # ExpeRt's through model_chat() with the kind of call that uses the role.
 call_role <- function(profile, role, key) {
   if (role == "interviewer") return(llm_complete("s", "hello", key, cfg = profile_chat_llm(profile)))

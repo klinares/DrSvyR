@@ -57,6 +57,7 @@
   .pair { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:1.5rem; }
   .part { background:var(--surface-2); border-radius:14px; padding:1.25rem 1.4rem; }
   .part h4 { margin:0; font-size:17px; font-weight:650; }
+  .feature > .part { margin-top:1.5rem; }
   .how { color:var(--muted); font-size:14px; margin-top:1.25rem; }
   .how code { background:var(--bg); padding:.1rem .4rem; border-radius:6px; font-size:13px;
               font-family:ui-monospace,Consolas,monospace; color:var(--text-2); }
@@ -65,7 +66,7 @@
          margin-top:.9rem; }
   .lab + p { color:var(--text-2); font-size:15px; }
 
-  .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:1rem; }
+  .grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:1rem; }
   .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:1.4rem;
           display:flex; flex-direction:column; }
   .card h3 { font-size:18px; font-weight:650; }
@@ -96,7 +97,7 @@
 <nav class="topnav" aria-label="Sections">
   <div class="wrap">
     <a class="mark" href="#top">DrSvyR</a>
-    <a href="#survai">Surv_AI</a>
+    <a href="#survai">Surv_ExpeRt</a>
     <a href="#tools">Specialized tools</a>
     <a href="#design">How it was designed</a>
   </div>
@@ -108,10 +109,10 @@
       <p class="eyebrow">Tools for complex survey data</p>
       <h1>Survey estimates whose margin of error <span>respects how the sample was drawn</span></h1>
       <p class="lead">DrSvyR is a set of tools for survey analysts. Every margin of error comes from the strata,
-        clusters and weights of the survey, not from a simple random sampling default. R computes every number,
-        and you approve every decision.</p>
+        clusters and weights of the survey, not from a simple random sampling default. The tool computes every
+        number, every statistic is verified, and you approve every decision.</p>
       <div class="actions">
-        <a class="btn" href="http://localhost:8795">Open Surv_AI</a>
+        <a class="btn" href="http://localhost:8795">Open Surv_ExpeRt</a>
         <a class="btn ghost" href="#tools">See the other tools</a>
       </div>
     </div>
@@ -122,39 +123,30 @@
 <section class="band alt" id="survai">
   <div class="wrap">
     <div class="head">
-      <h2>Surv_AI</h2>
-      <p>The main tool: a survey methodology expert and an estimator, sharing one library.</p>
+      <h2>Surv_ExpeRt</h2>
+      <p>The main tool: a survey methodology assistant and an estimator, in one chat.</p>
     </div>
     <div class="feature">
-      <h3>Two tools on one page, each used on its own</h3>
-      <p>Paste one key and open either tab: ask ExpeRt a question, or give EstimatoR a file. Neither needs the other. The agents search a library of survey methodology and read your
-        file's column names and labels, so they find what they can before they ask you anything.</p>
-      <div class="pair">
-        <div class="part">
-          <h4>ExpeRt</h4>
-          <p class="lab">The gap</p>
-          <p>Methodology advice is scattered across textbooks and reports, and a general chatbot answers without
-            saying what it relied on.</p>
-          <p class="lab">What it does</p>
-          <p>Answers survey methodology questions with formulas and R code, advises on a survey you describe, and
-            summarizes a technical report you upload as PDF or Word.</p>
-        </div>
-        <div class="part">
-          <h4>EstimatoR</h4>
-          <p class="lab">The gap</p>
-          <p>Analysts often run weighted estimates with no strata or clusters, which makes the margin of error
-            too small.</p>
-          <p class="lab">What it does</p>
-          <p>You say once what you want to estimate from an SPSS or Stata file. It proposes the columns and the
-            sample design with reasons, a reviewer checks them, and R computes means and proportions after you
-            press Approve.</p>
-        </div>
+      <h3>One chat for questions and estimates</h3>
+      <p>Paste one key, then ask a question in the chat, or choose a survey file and say what you want to estimate.
+        Neither needs the other. The agents search a library of survey methodology and read your file's column names
+        and labels, so they find what they can before they ask you anything.</p>
+      <div class="part">
+        <h4>Surv_ExpeRt</h4>
+        <p class="lab">The gap</p>
+        <p>Methodology advice is scattered across textbooks and reports, and analysts often run weighted estimates
+          with no strata or clusters, which makes the margin of error too small.</p>
+        <p class="lab">What it does</p>
+        <p>Answers survey methodology questions with formulas and R code, advises on a survey you describe, and
+          summarizes a technical report on request. From an SPSS or Stata file it proposes the columns and the sample
+          design with reasons, a reviewer checks them, and the tool computes means and proportions after you press
+          Approve. Each use works on its own.</p>
       </div>
       <div class="actions">
-        <a class="btn" href="http://localhost:8795">Open Surv_AI</a>
+        <a class="btn" href="http://localhost:8795">Open Surv_ExpeRt</a>
         <a class="btn ghost" href="../SurvAI/README.md">Read how it works</a>
       </div>
-      <p class="how">Surv_AI runs on this computer for now, so the button works only while it is started. From the
+      <p class="how">Surv_ExpeRt runs on this computer for now, so the button works only while it is started. From the
         repository folder, run <code>shiny::runApp("SurvAI", port = 8795)</code> in R.</p>
     </div>
   </div>
@@ -186,36 +178,6 @@
         <p>Drafts survey items and reviews a questionnaire. Every output is labelled a first draft or an expert
           review, never a pretest.</p>
         <a class="more" href="../QuestionR/README.md">Read about QuestionR</a>
-      </article>
-      <article class="card">
-        <h3>chaRt <span class="tag">In development</span></h3>
-        <p class="lab">The gap</p>
-        <p>Charts made in a hurry break basic visualization rules, and the numbers in their captions drift from
-          the data.</p>
-        <p class="lab">What it does</p>
-        <p>Turns a data file into publishable charts that follow written rules, refined by chat. R checks every
-          number in a headline against the chart's data.</p>
-        <a class="more" href="../chaRt/README.md">Read about chaRt</a>
-      </article>
-      <article class="card">
-        <h3>inteRn</h3>
-        <p class="lab">The gap</p>
-        <p>General coding assistants read your data to help you, which respondent-level survey files cannot
-          allow.</p>
-        <p class="lab">What it does</p>
-        <p>An AI coding assistant for RStudio. It sees the names, types and labels of your objects, never their
-          values, and asks before it runs code or writes a file.</p>
-        <a class="more" href="../inteRn/README.md">Read about inteRn</a>
-      </article>
-      <article class="card">
-        <h3>template</h3>
-        <p class="lab">The gap</p>
-        <p>Each new tool would otherwise rebuild the chat, the checks and the report, and drift from the
-          others.</p>
-        <p class="lab">What it does</p>
-        <p>The starting point for a new tool and a small working one, a weighted count. It holds the shared chat,
-          fields, report and the rules every tool is tested against.</p>
-        <a class="more" href="../template/README.md">Read about the template</a>
       </article>
     </div>
   </div>

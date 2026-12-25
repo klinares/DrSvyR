@@ -1,4 +1,4 @@
-# fields_estimator.R: EstimatoR's fields, R's checks of
+# fields_estimator.R: the estimates' fields, R's checks of
 # each value, and the builders that turn the fields into the design declaration,
 # the request and the published figures. Function definitions and constants only.
 #
@@ -929,7 +929,7 @@ APP_FIELDS <- list(
        type = "choice", choices = function(state) names(state$files), check = fld_check_data,
        gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE, stage = "plan"),
   list(id = "report", card = "report", label = "Technical report",
-       ask = paste("Is there a technical report? Upload it in the report box on the EstimatoR tab, or choose",
+       ask = paste("Is there a technical report? Upload it in the report box on the tool's page, or choose",
                    "there that there is none."),
        type = "choice", choices = function(state) c(names(state$reports), FLD_NO_REPORT),
        check = function(value, state) NULL,
@@ -1122,7 +1122,7 @@ est_flags <- function(state, data, found, notes) {
     unlist(columns))
 }
 
-# The shared chat's own-turn hook (mod_chat_server(own =)): the EstimatoR tab's server puts its turn
+# The shared chat's own-turn hook (mod_chat_server(own =)): the tool's server puts its turn
 # in state$plan_turn. NULL (the interviewer answers) when there is none yet.
 est_own <- function(msg, state, who) {
   turn <- shiny::isolate(state$plan_turn)
@@ -1134,7 +1134,7 @@ est_own <- function(msg, state, who) {
 est_box_asks <- function(state) is.null(fld_now(state, "variable"))
 
 est_approved <- function(stage, state) {
-  paste("Approved. R is computing: see the EstimatoR tab, where a result says whether it was reviewed",
+  paste("Approved. R is computing: see the tool's page, where a result says whether it was reviewed",
         "(with no key there is no review and no report). A published figure from this same file can be",
         "given at any time.")
 }

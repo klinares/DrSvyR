@@ -1,10 +1,10 @@
-# Surv_AI -- one tool for survey work, one of the apps in the DrSvyR repository: it answers survey
+# Surv_ExpeRt -- one tool for survey work, one of the apps in the DrSvyR repository: it answers survey
 #   methodology questions from a library, and computes design-based means and proportions from a
 #   survey file.
 #   Run:     shiny::runApp("SurvAI")
 #   Publish: rsconnect::deployApp("SurvAI", appName = "SurvAI")
 #
-# Three pages: Start here, Surv_AI (the tool's boxes, cards and results), Methodology. The one chat is
+# Three pages: Start here, Surv_ExpeRt (the tool's boxes, cards and results), Methodology. The one chat is
 #   docked on the right: it takes questions and fills the fields (APP_FIELDS). R checks each value,
 #   the analyst approves each stage, and R computes every number.
 #     R/           function definitions and constants only, sourced below. Shared
@@ -19,7 +19,7 @@
 APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
 APP_SOURCE_URL <- NULL       # no Source code button in this tool
-APP_NAME <- "Surv_AI"
+APP_NAME <- "Surv_ExpeRt"
 APP_TAGLINE <- "Answers on survey methodology, and estimates with an honest margin of error."
 APP_MAX_UPLOAD_MB <- 200
 
@@ -31,8 +31,8 @@ options(shiny.maxRequestSize = APP_MAX_UPLOAD_MB * 1024^2, bitmapType = "cairo")
 
 # The models per profile. A profile names its format ("anthropic" or "openai"), its base_url (ending
 #   before /messages or /chat/completions), the environment variable that holds its key (key_env; in
-#   the app the key pasted on Start here is used instead) and its roles. EstimatoR's: interviewer
-#   (fills the fields), postdoc (proposes the design) and faculty (reviews it). ExpeRt's: worker (plans
+#   the app the key pasted on Start here is used instead) and its roles. For the estimates: interviewer
+#   (fills the fields), postdoc (proposes the design) and faculty (reviews it). for questions: worker (plans
 #   the search, re-ranks, labels), adviser (answers, reads reports), manager (the search loop of
 #   RETRIEVAL_MODE "agent") and embed (turns a text into numbers so passages are found by meaning; its
 #   /embeddings route is called with httr2). Each role has an id, what the endpoint names the model.
@@ -94,10 +94,10 @@ if (!MODEL_PROFILE %in% names(MODEL_PROFILES))
   stop("SURVAI_PROFILE is '", MODEL_PROFILE, "', which is not a profile. Set it to one of ",
        paste(names(MODEL_PROFILES), collapse = ", "), ", or leave it unset.", call. = FALSE)
 
-# ExpeRt's search. "hybrid": by words and by meaning (needs the library's vectors and the embed role;
+# The search for a question. "hybrid": by words and by meaning (needs the library's vectors and the embed role;
 #   falls back to words on its own). "keyword": words only. "agent": the manager model decides the
 #   searches one at a time (R/agent.R, the limits below), each a hybrid search. A profile's retrieval
-#   replaces the default. EstimatoR's searches are always by words.
+#   replaces the default. The estimates' searches are always by words.
 RETRIEVAL_MODE <- "hybrid"
 RETRIEVAL_MODE <- MODEL_PROFILES[[MODEL_PROFILE]]$retrieval %||% RETRIEVAL_MODE
 # TRUE: one call to the worker puts the best passages first.
@@ -108,7 +108,7 @@ AGENT_MAX_SECONDS <- 120
 AGENT_MAX_USD <- 0.10        # known cost of the manager and the searches
 AGENT_MAX_TOKENS <- 60000    # the manager's own tokens; limits cost where a price is NA
 EMBED_PER_MINUTE <- 600      # embedding calls a minute
-PIPELINE_DIR <- "www/pipeline"    # what ExpeRt's models are told
+PIPELINE_DIR <- "www/pipeline"    # what the expert's models are told
 
 
 # ---- 2. packages ------------------------------------------------------------
