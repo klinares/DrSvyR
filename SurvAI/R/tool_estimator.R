@@ -16,6 +16,7 @@ TL_WRONG_REPORT <- "Upload the technical report as a PDF or Word (.docx) file."
 mod_tool_ui <- function(id) {
   ns <- NS(id)
   tagList(
+    tags$script(HTML(APP_JS)),
     div(class = "ws-strip",
         tags$span("Say in the chat what you want to estimate, or fill the fields by hand, then press Approve under R's summary.")),
     uiOutput(ns("cards")),
@@ -234,7 +235,10 @@ tl_cards <- function(state, ns, fns) {
            })))))
 }
 
-mod_tool_server <- function(id, state, live_chat = function() NULL) {
+# con, asker and reader are the expert's (expert_new(), R/tool_expert.R): a question in the chat.
+mod_tool_server <- function(id, state, live_chat = function() NULL, con = store_open(), asker = converse,
+                            reader = read_report) {
+  expert <- expert_new(con, asker, reader)
   moduleServer(id, function(input, output, session) {
     fns <- NS("fields")
     uploaded <- new.env(parent = emptyenv())
@@ -292,7 +296,8 @@ mod_tool_server <- function(id, state, live_chat = function() NULL) {
     observe(tl_watch(state, seen), priority = 10)
 
     output$cards <- renderUI(tl_cards(state, session$ns, fns))
-    run_panel_server(input, output, session, state, live_chat)
+    session$userData$expert <- expert
+    run_panel_server(input, output, session, state, live_chat, expert)
   })
 }
 

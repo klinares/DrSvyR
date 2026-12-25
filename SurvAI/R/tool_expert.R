@@ -138,11 +138,80 @@ report_view <- function(x, name) {
 }
 
 
+# ==== the expert in the docked chat ====
+# The tool's own turn (panel_turn(), R/tool_run.R) asks a question here. One expert per session: the
+#   context of its follow-ups, the turns for the download, and what asks and reads (a test's stubs).
+
+# What the chat's log holds in place of an answer, so that the interviewer's LAST stays short.
+EXPERT_LOGGED <- "Answered from the library."
+EXPERT_FAILED <- "Something went wrong, so there is no answer. Try again, or start over."
+
+# con is read only when a question needs the library.
+expert_new <- function(con, asker = converse, reader = read_report) {
+  expert = new.env(parent = emptyenv())
+  expert$con = function() con
+  expert$context = NULL
+  expert$turns = list()
+  expert$asker = asker
+  expert$reader = reader
+  expert
+}
+
+# ask_in_session()'s result, or NULL with no key (the shared chat then says so itself).
+expert_ask <- function(msg, state, expert, my_data = NULL, plan = NULL) {
+  session = shiny::getDefaultReactiveDomain()
+  if (is.null(session_key(session$token))) return(NULL)
+  more = purrr::compact(list(my_data = my_data, plan = plan))
+  rlang::inject(ask_in_session(session, state, msg, expert$asker, con = expert$con(), context = expert$context, !!!more))
+}
+
+# The log of a question and its answer: the question is not among the analyst's words about the
+#   survey (analyst_words()), and a long answer is kept as `shown` only.
+expert_log <- function(state, shown = NULL) {
+  entries = shiny::isolate(state$chat_log)
+  n = length(entries)
+  if (n && identical(entries[[n]]$who, "you")) entries[[n]]$who = "question"
+  if (!is.null(shown)) entries = c(entries, list(list(who = "expert", text = EXPERT_LOGGED, kind = "expert", shown = shown)))
+  state$chat_log <- entries
+}
+
+# Shows a result and gives the own-turn value: the text of a plain reply, else list() once the
+#   answer is in the chat. The chat is the shared one, so the session is the one in force.
+expert_say <- function(msg, r, state, expert) {
+  if (is.null(r$error)) expert$context = add_turn(expert$context, msg, r$reply %||% r$answer)
+  asked = list(who = "you", text = msg)
+  if (!is.null(r$reply)) {
+    expert$turns = c(expert$turns, list(asked, list(who = "tool", text = r$reply)))
+    expert_log(state)
+    return(list(text = as.list(str_split_1(r$reply, "\\n\\s*\\n"))))
+  }
+  shown = tags$div(class = "app-tool-survai", tags$div(class = "survai-answer", answer_view(r)))
+  chat_show(shown)
+  expert$turns = c(expert$turns, list(asked, list(who = "answer", result = r)))
+  expert_log(state, as.character(shown))
+  list()
+}
+
+# Whatever goes wrong in R becomes one fixed sentence: the error's own words can quote the request.
+expert_try <- function(code) tryCatch(code, error = function(e) {
+  log_failure(e)
+  list(text = EXPERT_FAILED)
+})
+
+# A message as a question. NULL leaves it to the shared chat.
+expert_turn <- function(msg, state, expert) expert_try(
+  if (nchar(msg) > MESSAGE_MAX_CHARS) {
+    list(text = sprintf("That message is too long: keep it under %s characters.", format(MESSAGE_MAX_CHARS, big.mark = ",")))
+  } else {
+    r = expert_ask(msg, state, expert)
+    if (!is.null(r)) expert_say(msg, r, state, expert)
+  })
+
+
 # ==== the page ====
 mod_expert_ui <- function(id) {
   ns = NS(id)
   tags$div(class = "survai-expert",
-    tags$script(HTML(APP_JS)),
     tags$p(class = "small text-muted survai-note", EXPERT_NOTE),
     tags$div(class = "survai-chat",
       shinychat::chat_ui(ns("chat"), placeholder = PLACEHOLDER, width = "100%", height = "100%", fill = TRUE, allow_attachments = FALSE)),

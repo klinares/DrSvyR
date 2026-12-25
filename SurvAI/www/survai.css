@@ -48,6 +48,9 @@
 .app-tool-survai .tok-kw { color: #ed6f7d; font-weight: 600; }
 .app-tool-survai .survai-flags { font-size: 90%; color: #fac863; }
 .app-tool-survai .survai-mode-line { margin-top: 0.75em; }
+/* the docked chat is narrow: a wide formula or table scrolls */
+.app-tool-survai .survai-answer math[display="block"] { display: block; overflow-x: auto; }
+.app-tool-survai .survai-answer table { display: block; overflow-x: auto; }
 
 /* a note of the tool's own */
 .app-tool-survai .survai-warn { background: rgba(250, 200, 99, 0.08); border-left: 3px solid #fac863; padding: 8px 12px; margin: 12px 0; font-size: 90%; }

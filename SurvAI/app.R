@@ -202,7 +202,7 @@ server <- function(input, output, session) {
   mod_chat_server("chat", state, APP_FIELDS, tool_facts, stages = APP_STAGE_NAMES,
                   approved = est_approved, summary_extra = est_summary, gate = role_chat_gate,
                   own = est_own, box_asks = est_box_asks)
-  mod_tool_server("tool", state, live_chat)
+  mod_tool_server("tool", state, live_chat, store_open())
   # ExpeRt is given the session's state for its call count only; the library is read when first needed.
   mod_expert_server("expert", state, store_open())
   methodology_server("methodology", store_open())

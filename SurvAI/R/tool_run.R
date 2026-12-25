@@ -550,8 +550,14 @@ panel_read_goal <- function(state, live, rs, make_chat) {
 
 # What the tool does with a chat message itself (mod_chat_server(own =)). NULL leaves the message to
 # the interviewer. No message approves anything.
-panel_turn <- function(msg, who, state, live, rs, make_chat) {
-  if (!identical(who, "you") || is.null(make_chat) || is.null(fld_data(state))) return(NULL)
+panel_turn <- function(msg, who, state, live, rs, make_chat, expert = NULL) {
+  if (is.null(make_chat)) return(NULL)
+  # With no file, a message is a question for the expert (R/tool_expert.R).
+  if (is.null(fld_data(state))) {
+    if (is.null(expert) || !who %in% c("you", "suggestion")) return(NULL)
+    return(expert_turn(msg, state, expert))
+  }
+  if (!identical(who, "you")) return(NULL)
   if (isTRUE(rs$running)) return(list(text = paste0(rs$now, ". Send that again when this step is done.")))
   if (!is.null(live$ctx$question) && !grepl("[?]\\s*$", msg)) {
     return(list(text = if (panel_answer(state, live, rs, msg)) "I have passed that answer to the run."
@@ -839,7 +845,7 @@ panel_checks <- function(state) {
 
 # --- the server -----------------------------------------------------------------
 
-run_panel_server <- function(input, output, session, state, live_chat) {
+run_panel_server <- function(input, output, session, state, live_chat, expert = NULL) {
   live <- new.env(parent = emptyenv())
   panel_drop(live)
   live$refusals <- list()
@@ -922,7 +928,7 @@ run_panel_server <- function(input, output, session, state, live_chat) {
   })
 
   state$plan_turn <- function(msg, who) {
-    shiny::isolate(panel_turn(msg, who, state, live, rs, live_chat()))
+    shiny::isolate(panel_turn(msg, who, state, live, rs, live_chat(), expert))
   }
 
   has_key <- function() {
