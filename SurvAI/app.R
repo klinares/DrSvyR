@@ -32,7 +32,7 @@ options(shiny.maxRequestSize = APP_MAX_UPLOAD_MB * 1024^2, bitmapType = "cairo")
 # The models per profile. A profile names its format ("anthropic" or "openai"), its base_url (ending
 #   before /messages or /chat/completions), the environment variable that holds its key (key_env; in
 #   the app the key pasted on Start here is used instead) and its roles. For the estimates: interviewer
-#   (fills the fields), postdoc (proposes the design) and faculty (reviews it). for questions: worker (plans
+#   (fills the fields), postdoc (proposes the design) and faculty (reviews it). For questions: worker (plans
 #   the search, re-ranks, labels), adviser (answers, reads reports), manager (the search loop of
 #   RETRIEVAL_MODE "agent") and embed (turns a text into numbers so passages are found by meaning; its
 #   /embeddings route is called with httr2). Each role has an id, what the endpoint names the model.

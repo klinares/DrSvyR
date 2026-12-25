@@ -545,7 +545,7 @@ panel_read_goal <- function(state, live, rs, make_chat) {
   panel_propose(state, live, rs)
   why <- ifelse(nzchar(goal$reasons), paste0(" (", sub("[.]+$", "", goal$reasons), ")"), "")
   list(text = paste0("Columns chosen: ", paste0(goal$columns, why, collapse = ", "), ". ",
-                     "I am now finding the sample design in your file; The summary comes next."))
+                     "I am now finding the sample design in your file; the summary comes next."))
 }
 
 # What the tool does with a chat message itself (mod_chat_server(own =)). NULL leaves the message to
