@@ -566,6 +566,7 @@ panel_turn <- function(msg, who, state, live, rs, make_chat, expert = NULL) {
                              "R's summary comes next.")))
   }
   if (!asked) return(NULL)
+  if (!is.null(expert) && report_asked(msg)) return(expert_try(expert_summarize(msg, state, expert)))
   if (is.null(fld_data(state))) return(if (!is.null(expert)) expert_turn(msg, state, expert))
   if (!is.null(fld_now(state, "variable")) && panel_answers_chat(state) && !grepl("[?]\\s*$", msg)) return(NULL)
   r <- if (!is.null(expert) && nchar(msg) <= MESSAGE_MAX_CHARS) {

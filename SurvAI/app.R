@@ -172,6 +172,7 @@ new_state <- function() reactiveValues(
   fields = fields_init(APP_FIELDS), log = list(), chat_log = list(),
   files = rlang::set_names(list(fld_example_data()), FLD_EXAMPLE_DATA),
   reports = rlang::set_names(list(fld_example_report()), FLD_EXAMPLE_REPORT),
+  report_pages = list(),   # an uploaded report as whole pages, by its name in reports, for a summary
   attempts = list(), run = NULL, key_ok = FALSE, results_shown = FALSE, calls = 0L)
 
 

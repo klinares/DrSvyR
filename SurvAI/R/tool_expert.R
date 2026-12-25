@@ -183,13 +183,76 @@ expert_context <- function(state, context) {
   context
 }
 
+REPORT_WORDS <- "(?i)\\breport\\b"
+# A request for the report's summary: the offered words, or a summarize word close before "report".
+REPORT_ASKED_WORDS <- "(?i)\\b(summari[sz]e|summary of|overview of)\\b.{0,40}\\breport\\b"
+EXPERT_NO_REPORT <- "There is no report yet. Upload it in the report box on the tool's page, then ask me again."
+EXPERT_LONG_REPORT <- "This report is too long to summarise here. Upload the part on the sample design and weighting."
+REPORT_EXCERPTS <- 3L
+
+report_asked <- function(msg) identical(msg, REPORT_ASK) || grepl(REPORT_ASKED_WORDS, msg, perl = TRUE)
+
+# The report in use as report_reader.R reads it, list(name, pages, paged, note), or NULL. The built-in
+#   example has no pages: its chunks stand in for them.
+expert_report <- function(state) {
+  name = field_value(state, "report")
+  chunks = fld_chunks(state)
+  if (is.null(name) || is.null(chunks)) return(NULL)
+  pages = state$report_pages[[name]] %||% list(pages = paste0(chunks$heading, "\n", chunks$text), paged = FALSE)
+  c(list(name = name), pages)
+}
+
+# The context of one request: the summary of another report than the one in use is forgotten, and a
+#   question about a report with no summary is given the passages that match it, for this request only.
+expert_report_context <- function(msg, state, expert, context) {
+  name = field_value(state, "report")
+  if (!is.null(context$report) && !identical(context$report$name, name)) {
+    expert$context$report = NULL
+    context$report = NULL
+  }
+  chunks = fld_chunks(state)
+  if (!is.null(context$report) || is.null(chunks) || !grepl(REPORT_WORDS, msg, perl = TRUE)) return(context)
+  found = doc_search(chunks, msg, k = REPORT_EXCERPTS)
+  if (!nrow(found)) return(context)
+  page = ifelse(is.na(found$page), "", paste0(" (p. ", found$page, ")"))
+  context = context %||% list(turns = list())
+  context$report = list(name = name, text = paste0(found$text, page, collapse = "\n\n"), excerpts = TRUE)
+  context
+}
+
+# The summary of the report in use, asked for in the chat. As expert_say(), it gives the own-turn value.
+expert_summarize <- function(msg, state, expert) {
+  rep = expert_report(state)
+  if (is.null(rep)) return(list(text = EXPERT_NO_REPORT))
+  if (!is.null(rep$note)) return(list(text = rep$note))
+  if (report_too_long(rep$pages)) return(list(text = EXPERT_LONG_REPORT))
+  session = shiny::getDefaultReactiveDomain()
+  key = session_key(session$token)
+  if (is.null(key)) return(NULL)
+  add_calls(report_calls(report_parts(rep$pages)), session$token)
+  state$calls = state$calls + 1L
+  x = withProgress(message = "Reading the report...", value = 0.5,
+                   tryCatch(expert$reader(rep, MODEL_PROFILE, key, con = expert$con()),
+                            error = function(e) list(error = hide_key(conditionMessage(e), key))))
+  if (!is.null(x$error)) return(list(text = paste("The report could not be read:", x$error)))
+  # The summary is kept beside the last turns, whole, so questions about the report can follow.
+  context = expert$context %||% list(turns = list())
+  context$report = list(name = rep$name, text = hide_sources(x$text))
+  expert$context = context
+  shown = tags$div(class = "app-tool-survai", tags$div(class = "survai-answer", report_view(x, rep$name)))
+  chat_show(shown)
+  expert$turns = c(expert$turns, list(list(who = "you", text = msg), list(who = "report", name = rep$name, report = x)))
+  expert_log(state, as.character(shown))
+  list()
+}
+
 # ask_in_session()'s result, or NULL with no key (the shared chat then says so itself).
 expert_ask <- function(msg, state, expert, my_data = NULL, plan = NULL) {
   session = shiny::getDefaultReactiveDomain()
   if (is.null(session_key(session$token))) return(NULL)
   more = purrr::compact(list(my_data = my_data, plan = plan))
-  rlang::inject(ask_in_session(session, state, msg, expert$asker, con = expert$con(),
-                               context = expert_context(state, expert$context), !!!more))
+  context = expert_report_context(msg, state, expert, expert_context(state, expert$context))
+  rlang::inject(ask_in_session(session, state, msg, expert$asker, con = expert$con(), context = context, !!!more))
 }
 
 # The log of a question and its answer: the question is not among the analyst's words about the

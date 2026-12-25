@@ -318,9 +318,15 @@ add_turn <- function(context, question, answer)
   compact(list(turns = tail(c(context_turns(context), list(list(question = question, answer = answer))), CONTEXT_TURNS), report = context$report))
 # context$report, list(name, text), is the summary of the report uploaded last: kept for the whole conversation.
 CONTEXT_REPORT_CHARS <- 12000L
+# With excerpts = TRUE, text holds passages of the report found for this question, not its summary.
 report_context <- function(context) {
   r = context$report
   if (is.null(r)) return("")
+  if (isTRUE(r$excerpts))
+    return(paste0("The person uploaded a survey's technical report, ", r$name, ". Passages of it that match the question:\n",
+                  str_trunc(r$text, CONTEXT_REPORT_CHARS),
+                  "\n\nWhen the question is about that report, take facts about it from these passages only, begin the sentence with ",
+                  "\"The report\", and give its page instead of a citation.\n\n"))
   paste0("The person uploaded a survey's technical report, ", r$name, ". Its summary:\n", str_trunc(r$text, CONTEXT_REPORT_CHARS),
          "\n\nWhen the question is about that report, take facts about it from this summary only, begin the sentence with \"The report\", ",
          "and give its page instead of a citation.\n\n")

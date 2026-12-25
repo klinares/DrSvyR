@@ -25,6 +25,7 @@ with_stub <- function(name, value, code) {
 KEY <- "not-a-real-key"
 ANSWER <- paste0("The variance is approximated by linearization [S1].\n\n{{F:F1}}\n\n",
                  "In R:\n\n```r\nx <- c(1, 2, 3)\nmean(x)\n```")
+SUMMARY <- "## 1. Survey at a glance\nA stratified sample of households (p. 1)."
 PLAIN <- "Hello. Ask me about a sample, its weights or a survey file."
 seen <- new.env()
 
@@ -55,7 +56,8 @@ mock <- function(req) {
   seen$bodies <- c(seen$bodies, list(req$body$data))
   if (isTRUE(seen$fail_plan) && starts(system, "plan.md")) return(httr2::response(status_code = 400))
   text <- if (starts(system, "rerank.md")) "{\"best\": [\"P1\", \"P2\"]}" else
-    if (starts(system, "plan.md")) plan_reply(seen$route, seen$reply %||% "") else ANSWER
+    if (starts(system, "plan.md")) plan_reply(seen$route, seen$reply %||% "") else
+    if (grepl(substr(read_md(file.path(PIPELINE_DIR, "report.md")), 1, 60), system, fixed = TRUE)) SUMMARY else ANSWER
   httr2::response_json(body = scripted_body(say(text), 1, "anthropic"))
 }
 drive <- function(code) httr2::with_mocked_responses(mock, code)
@@ -261,6 +263,63 @@ live_app({
   type(session, "Is my design sensible")
   ok("5. a goal reader that finds nothing to estimate: the message is answered as a question, with one plan call",
      plans() == 1L && identical(last_entry(state)$who, "expert") && seen$interviewer == 1L && is.null(fld_now(state, "variable")))
+})
+
+# ---- 6. the one report box ----------------------------------------------------------------------------
+
+stopifnot("a zip program is needed to write the Word fixture" = nzchar(Sys.which("zip")))
+word_file <- function(text) {
+  d <- tempfile(); dir.create(file.path(d, "word"), recursive = TRUE)
+  writeLines(paste0('<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>',
+                    paste0("<w:p><w:r><w:t>", text, "</w:t></w:r></w:p>", collapse = ""), "</w:body></w:document>"),
+             file.path(d, "word", "document.xml"))
+  old <- setwd(d); on.exit(setwd(old))
+  utils::zip(file.path(d, "r.docx"), "word/document.xml", flags = "-q")
+  file.path(d, "r.docx")
+}
+upload <- function(session, path, name) {
+  session$setInputs(`tool-upload_report` = data.frame(name = name, size = file.size(path), type = "", datapath = path))
+  session$flushReact()
+}
+has <- function(x, words) any(grepl(words, strings(x), fixed = TRUE))
+
+reset()
+live_app({
+  session$flushReact()
+  paste_key(state, session)
+  upload(session, word_file(c("Sample design", "The sample holds 12500000 households in strata.")), "first.docx")
+  offered <- purrr::keep(state$chat_log, function(m) REPORT_ASK %in% m$suggestions)
+  ok("6. an upload makes no request, keeps the pages and the chunks, and offers the summary",
+     !length(seen$bodies) && length(offered) == 1L && !is.null(state$report_pages[["first.docx"]]) &&
+       nrow(fld_chunks(state)) > 0L)
+  type(session, "What does the report say about the strata?")
+  ok("6. a question about a report with no summary carries passages of it",
+     has(seen$bodies, "Passages of it that match the question:") && has(seen$bodies, "12500000 households"))
+  seen$bodies <- list()
+  type(session, REPORT_ASK)
+  ok("6. the offered words make the summary, and the report's own totals reach the model",
+     length(seen$bodies) == 1L && has(seen$bodies, "12500000") && identical(last_entry(state)$who, "expert") &&
+       grepl("Summary of", last_entry(state)$shown))
+  seen$bodies <- list()
+  type(session, "How large is the sample?")
+  ok("6. a follow-up is given the summary", has(seen$bodies, "Its summary:"))
+  upload(session, word_file("A second survey of schools."), "second.docx")
+  seen$bodies <- list()
+  type(session, "How large is the sample?")
+  ok("6. a second report drops the first one's summary", !has(seen$bodies, "Its summary:"))
+  type(session, "Please summarize the report")
+  seen$bodies <- list()
+  field_set(state, APP_FIELDS, "report", FLD_NO_REPORT, by = "analyst")
+  type(session, "How large is the sample?")
+  ok("6. with no technical report the summary is dropped", !has(seen$bodies, "Its summary:") && !has(seen$bodies, "second.docx"))
+  seen$bodies <- list()
+  type(session, REPORT_ASK)
+  ok("6. asked for with no report, it says where the box is, with no call",
+     identical(last_entry(state)$text, EXPERT_NO_REPORT) && !length(seen$bodies))
+  upload(session, word_file(rep(strrep("x", 200000), 5)), "long.docx")
+  type(session, REPORT_ASK)
+  ok("6. a report of more than four parts is refused with no call",
+     identical(last_entry(state)$text, EXPERT_LONG_REPORT) && !length(seen$bodies))
 })
 
 cat("All checks passed.\n")

@@ -12,6 +12,8 @@ TL_CONDITION_NAMES <- c("condition_one", "condition_two", "condition_three")
 TL_DATA_TYPES <- c("sav", "dta")
 TL_WRONG_DATA <- "Upload the data as an SPSS (.sav) or Stata (.dta) file."
 TL_WRONG_REPORT <- "Upload the technical report as a PDF or Word (.docx) file."
+# What the chat offers after a report is uploaded; sent as it is, it asks for the summary.
+REPORT_ASK <- "Summarize the technical report"
 
 mod_tool_ui <- function(id) {
   ns <- NS(id)
@@ -247,12 +249,16 @@ mod_tool_server <- function(id, state, live_chat = function() NULL, con = store_
 
     # Reads an upload from the session's temporary folder, keeps what was read
     # under the file's name and chooses it in its box. A file of another type is
-    # refused unread (upload_taken(), R/tool_survai.R).
+    # refused unread (upload_taken(), R/tool_survai.R). Returns the name it is kept under, or NULL.
     take <- function(upload, types, wrong, read, slot, field, refused) {
       uploaded$paths <- c(uploaded$paths, upload$datapath)
-      if (!upload_taken(upload, types)) return(showNotification(wrong, type = "warning"))
+      refuse <- function(note) {
+        showNotification(note, type = "warning")
+        invisible(NULL)
+      }
+      if (!upload_taken(upload, types)) return(refuse(wrong))
       value <- gate_try(read(upload$datapath), "read the file")
-      if (inherits(value, "est_refusal")) return(showNotification(refused, type = "warning"))
+      if (inherits(value, "est_refusal")) return(refuse(refused))
       kept <- state[[slot]]
       name <- upload$name
       if (name %in% names(kept) && !identical(kept[[name]], value)) {
@@ -261,6 +267,7 @@ mod_tool_server <- function(id, state, live_chat = function() NULL, con = store_
       kept[[name]] <- value
       state[[slot]] <- kept
       tl_propose(state, field, name)
+      invisible(name)
     }
     observeEvent(input$upload_data, {
       take(input$upload_data, TL_DATA_TYPES, TL_WRONG_DATA, survey_read, "files", "data",
@@ -268,8 +275,15 @@ mod_tool_server <- function(id, state, live_chat = function() NULL, con = store_
     })
     observeEvent(input$upload_report, {
       name <- input$upload_report$name
-      take(input$upload_report, REPORT_UPLOAD_TYPES, TL_WRONG_REPORT, function(path) doc_read(path, name = name), "reports", "report",
-           "That report could not be read. A scanned PDF has no text.")
+      path <- input$upload_report$datapath
+      kept <- take(input$upload_report, REPORT_UPLOAD_TYPES, TL_WRONG_REPORT, function(path) doc_read(path, name = name), "reports", "report",
+                   "That report could not be read. A scanned PDF has no text.")
+      if (is.null(kept)) return()
+      # The whole pages are kept for a summary, which is made only when asked: no model call here.
+      pages <- gate_try(report_text(path, name), "read the file")
+      if (!inherits(pages, "est_refusal")) state$report_pages[[kept]] <- pages
+      chat_tell(state, paste0("I have the report ", kept, ". Ask about it, or ask for its summary."),
+                suggestions = REPORT_ASK)
     })
 
     observeEvent(input$set_domain, {
