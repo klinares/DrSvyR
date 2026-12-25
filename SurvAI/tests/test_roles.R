@@ -479,6 +479,9 @@ ok("read_categories gives codebook labels only", grepl("liked: Yes | No", s$text
 ok("no value of the data reaches the reader", !grepl("ZQX", s$text()))
 ok("a reply that cannot be used is none",
    is.null(role_goal_read(list(columns = list("nowhere"), question = ""), list(data = goal_data))))
+ok("a reply that names no column and asks nothing says so",
+   identical(role_goal_read(list(columns = list(), question = ""), list(data = goal_data)),
+             list(columns = character(), none = TRUE)))
 score_data <- tibble(score = 401:440, kind = rep(c("a", "b"), 20), code = sprintf("ZQX%02d", 1:40))
 read <- role_goal_read(list(columns = list("score", "kind", "code"), by = "kind", question = ""),
                        list(data = score_data))

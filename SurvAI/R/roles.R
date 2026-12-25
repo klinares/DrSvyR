@@ -833,7 +833,8 @@ role_goal_type <- function() {
     question = ellmer::type_string("Empty unless the words cannot be mapped to columns."))
 }
 
-# list(columns, stat, event, by, domain, reasons, question), or NULL when there is none to use.
+# list(columns, stat, event, by, domain, reasons, question), list(columns, none = TRUE) when the words
+# name nothing to estimate, or NULL when there is none to use.
 role_goal <- function(data, words, make_chat) {
   ctx <- list(data = data, dictionary = NULL, decl = NULL, requests = NULL)
   tryCatch({
@@ -869,6 +870,8 @@ role_goal_read <- function(raw, ctx) {
   by <- setdiff(role_string(raw$by), named[keep])
   by <- if (length(by)) by
   question <- role_string(raw$question)
+  # A reply that names no column and asks nothing: the words were not about estimating.
+  if (!length(named) && is.null(question)) return(list(columns = character(), none = TRUE))
   if (!length(keep) && is.null(question)) return(NULL)
   list(columns = named[keep],
        stat = role_string(raw$stat), event = role_string(raw$event),

@@ -49,7 +49,7 @@ invisible(lapply(Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-"
 hits <- function(x) unlist(regmatches(x, gregexpr(VOICE_STORE, enc2utf8(x), perl = TRUE)))
 
 ok("2. no prompt under www/pipeline names a source",
-   length(list.files(PIPELINE_DIR)) == 9L && !length(hits(unlist(map(list.files(PIPELINE_DIR, full.names = TRUE), read_md)))))
+   length(list.files(PIPELINE_DIR)) == 10L && !length(hits(unlist(map(list.files(PIPELINE_DIR, full.names = TRUE), read_md)))))
 
 # Every request of a scripted question (a lookup and an advice one, each planned, re-ranked and answered),
 # of an agent search and of the report reader, as the endpoint would receive it.

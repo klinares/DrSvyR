@@ -157,12 +157,39 @@ expert_new <- function(con, asker = converse, reader = read_report) {
   expert
 }
 
+EXPERT_FILE_CHARS <- 8000L
+
+# What the expert is told of the loaded file: column names and labels, the design columns and what was
+#   found about the design. Never a value, a category's label, an estimate or a count of cases: of
+#   design_find_text() the lines of counts and of the design checks are left out.
+expert_file <- function(state) {
+  data = fld_data(state)
+  if (is.null(data)) return(NULL)
+  columns = gate_columns(data)
+  one = function(x) if (length(x)) paste(unlist(x), collapse = ", ")
+  found = discard(design_find_text(data), function(x) str_detect(x, "^(- |Counted in the file|With )"))
+  list(found = paste(found, collapse = " "),
+       columns = str_trunc(paste0(columns$name, ifelse(nzchar(columns$label), paste0(": ", substr(columns$label, 1L, FACTS_LABEL_CHARS)), ""),
+                                  collapse = "; "), EXPERT_FILE_CHARS),
+       weight = one(fld_now(state, "weight")), strata = one(fld_now(state, "strata")), cluster = one(fld_now(state, "cluster")),
+       fpc = one(fld_now(state, "fpc")), outcomes = one(fld_columns(fld_now(state, "variable"))))
+}
+
+# With a file loaded, earlier questions and answers are cleaned against it, for this request only: they
+#   may have been typed before the file was there. The report's summary stays as it is.
+expert_context <- function(state, context) {
+  if (is.null(fld_data(state)) || !length(context$turns)) return(context)
+  context$turns = map(context$turns, function(t) map(t, function(x) role_chat_gate(x, state)))
+  context
+}
+
 # ask_in_session()'s result, or NULL with no key (the shared chat then says so itself).
 expert_ask <- function(msg, state, expert, my_data = NULL, plan = NULL) {
   session = shiny::getDefaultReactiveDomain()
   if (is.null(session_key(session$token))) return(NULL)
   more = purrr::compact(list(my_data = my_data, plan = plan))
-  rlang::inject(ask_in_session(session, state, msg, expert$asker, con = expert$con(), context = expert$context, !!!more))
+  rlang::inject(ask_in_session(session, state, msg, expert$asker, con = expert$con(),
+                               context = expert_context(state, expert$context), !!!more))
 }
 
 # The log of a question and its answer: the question is not among the analyst's words about the
@@ -198,12 +225,13 @@ expert_try <- function(code) tryCatch(code, error = function(e) {
   list(text = EXPERT_FAILED)
 })
 
-# A message as a question. NULL leaves it to the shared chat.
-expert_turn <- function(msg, state, expert) expert_try(
+# A message as a question. NULL leaves it to the shared chat. my_data: the loaded file (expert_file());
+#   plan: the plan already made for this message.
+expert_turn <- function(msg, state, expert, my_data = NULL, plan = NULL) expert_try(
   if (nchar(msg) > MESSAGE_MAX_CHARS) {
     list(text = sprintf("That message is too long: keep it under %s characters.", format(MESSAGE_MAX_CHARS, big.mark = ",")))
   } else {
-    r = expert_ask(msg, state, expert)
+    r = expert_ask(msg, state, expert, my_data, plan)
     if (!is.null(r)) expert_say(msg, r, state, expert)
   })
 

@@ -9,6 +9,7 @@ LLM_MAX_TOKENS <- c(plan = 4000L, rerank = 4000L, answer = 16000L, report = 3200
 LLM_TIMEOUT_S <- 600
 INTENTS <- c("formula", "code", "advice", "concept")
 MODES <- c("lookup", "advice")   # lookup: the answer is in the library; advice: a situation to weigh (www/pipeline/advise.md)
+ROUTES <- c("question", "estimate", "fields")   # what a message wants when a data file is loaded (www/pipeline/route.md)
 ADVICE_KINDS <- c("guidance", "worked example", "definition")   # kinds of passage raised in the ranking for advice
 GATHER_PASSAGES <- c(lookup = 10L, advice = 12L)
 GATHER_FORMULAS <- 6L
@@ -197,26 +198,43 @@ chat_reply_text <- function(x) {
   if (is.na(x) || !nzchar(x) || nchar(x) > REPLY_MAX_CHARS || str_detect(x, "[0-9`$=<>]|\\[S|\\{\\{")) return(NULL)
   x
 }
-chat_plan <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), context = NULL) {
+# my_data is given only when a data file is loaded: the plan is then told of the file and also says
+#   what the message wants ($route, one of ROUTES).
+chat_plan <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), context = NULL, my_data = NULL) {
   req = plan_request(question, context)
   req$schema$properties$reply = list(type = "string")
   req$schema$required = c(req$schema$required, "reply")
-  system = paste(c(req$system, read_reflex("chat.md"), read_reflex("persona.md"),
+  if (!is.null(my_data)) {
+    req$schema$properties$route = list(type = "string", enum = as.list(ROUTES))
+    req$schema$required = c(req$schema$required, "route")
+    req$user = paste0(req$user, data_text(my_data))
+  }
+  system = paste(c(req$system, read_reflex("chat.md"), read_reflex("persona.md"), if (!is.null(my_data)) read_reflex("route.md"),
                    "Reply with the JSON object only."), collapse = "\n\n")
   j = call_json(call_model_for(profile, "plan"), "plan", system, req$user, key, req$schema)
   plan = structure(clean_plan(j, req$v, question), usage = attr(j, "usage"))
   plan$reply = chat_reply_text(j$reply)
+  if (!is.null(my_data)) plan$route = if (isTRUE(j$route %in% ROUTES)) j$route else "question"
   plan
 }
-# ask() for the chat: list(reply, calls, usd) for a plain reply, else ask()'s result.
+# ask() for the chat: list(reply, calls, usd) for a plain reply, else ask()'s result. With my_data, a
+#   message that is not a question ends at the plan, list(route, plan, calls, usd), and a plan that
+#   failed is list(route = "unread"): the tool then reads the message as it would without a plan.
+#   plan: one already made for this message, which is then answered as a question.
 converse <- function(question, profile = MODEL_PROFILE, key = profile_key(profile), con = store_open(), context = NULL, ...,
-                     on_stage = function(s) NULL) {
+                     my_data = NULL, plan = NULL, on_stage = function(s) NULL) {
   on_stage("plan")
-  plan = chat_plan(question, profile, key, context)
+  given = !is.null(plan)
+  if (!given) plan = if (is.null(my_data)) chat_plan(question, profile, key, context) else
+    tryCatch(chat_plan(question, profile, key, context, my_data), error = function(e) NULL)
+  if (is.null(plan)) return(list(route = "unread", calls = 2L))
   u = attr(plan, "usage")
-  if (!is.null(plan$reply)) return(list(question = question, reply = plan$reply, calls = usage_calls(u), usd = u$usd))
-  r = ask(question, profile, key, con, plan = plan, context = context, ..., on_stage = function(s) if (s != "plan") on_stage(s))
-  r$sec[["plan"]] = u$sec
+  if (!given && !identical(plan$route %||% "question", "question"))
+    return(list(question = question, route = plan$route, plan = plan, calls = usage_calls(u), usd = u$usd))
+  if (!is.null(plan$reply)) return(list(question = question, reply = plan$reply, plan = plan, calls = usage_calls(u), usd = u$usd))
+  r = ask(question, profile, key, con, plan = plan, context = context, ..., my_data = my_data,
+          on_stage = function(s) if (s != "plan") on_stage(s))
+  if (!is.null(u$sec)) r$sec[["plan"]] = u$sec
   r
 }
 
@@ -324,7 +342,8 @@ DATA_FIELDS <- c(population = "Who the survey is about", selection = "How people
                  design = "About the design",
                  weight = "Weight variable", strata = "Strata variable", cluster = "Cluster (PSU) variable",
                  fpc = "Population size (finite population correction) variable", replicates = "Replicate weight variables",
-                 outcomes = "Outcome variables")
+                 outcomes = "Outcome variables",
+                 found = "What was found in the file about the sample design", columns = "Columns in the file (name: label)")
 SURVEY_KEYS <- c("population", "selection", "collection", "counts", "estimates", "limits", "design")
 survey_block <- function(my_data, keys, head) {
   x = keep(my_data %||% list(), function(v) is.character(v) && nzchar(str_squish(v)))

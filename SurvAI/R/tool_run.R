@@ -538,7 +538,7 @@ panel_write_goal <- function(state, goal) {
 # The first message about the goal: the reader picks the columns, and the postdoc starts.
 panel_read_goal <- function(state, live, rs, make_chat) {
   goal <- role_goal(fld_data(state), analyst_words(state), make_chat)
-  if (is.null(goal)) return(NULL)
+  if (is.null(goal) || isTRUE(goal$none)) return(goal)
   if (!length(goal$columns)) return(list(text = goal$question))
   problems <- c(panel_write_goal(state, goal), fld_request_problems(state, panel_get(state)))
   if (length(problems)) return(list(text = paste(unique(problems), collapse = " ")))
@@ -549,27 +549,43 @@ panel_read_goal <- function(state, live, rs, make_chat) {
 }
 
 # What the tool does with a chat message itself (mod_chat_server(own =)). NULL leaves the message to
-# the interviewer. No message approves anything.
+# the interviewer. No message approves anything. With a data file, one plan call says whether the
+# message is a question for the expert, something to estimate, or a value for the fields.
 panel_turn <- function(msg, who, state, live, rs, make_chat, expert = NULL) {
   if (is.null(make_chat)) return(NULL)
-  # With no file, a message is a question for the expert (R/tool_expert.R).
-  if (is.null(fld_data(state))) {
-    if (is.null(expert) || !who %in% c("you", "suggestion")) return(NULL)
-    return(expert_turn(msg, state, expert))
-  }
-  if (!identical(who, "you")) return(NULL)
-  if (isTRUE(rs$running)) return(list(text = paste0(rs$now, ". Send that again when this step is done.")))
-  if (!is.null(live$ctx$question) && !grepl("[?]\\s*$", msg)) {
+  typed <- identical(who, "you")
+  asked <- typed || identical(who, "suggestion")
+  if (isTRUE(rs$running)) return(if (asked) list(text = paste0(rs$now, ". Send that again when this step is done.")))
+  if (typed && !is.null(live$ctx$question) && !grepl("[?]\\s*$", msg)) {
     return(list(text = if (panel_answer(state, live, rs, msg)) "I have passed that answer to the run."
                        else live$ctx$message))
   }
-  if (is.null(fld_now(state, "variable"))) return(panel_read_goal(state, live, rs, make_chat))
-  if (grepl(PANEL_FIND_WORDS, msg, perl = TRUE) && panel_filled(state)) {
+  if (typed && grepl(PANEL_FIND_WORDS, msg, perl = TRUE) && !is.null(fld_data(state)) && panel_filled(state)) {
     panel_propose(state, live, rs)
     return(list(text = paste("I am looking in your file for the weight, the strata and the clusters again.",
                              "R's summary comes next.")))
   }
-  NULL
+  if (!asked) return(NULL)
+  if (is.null(fld_data(state))) return(if (!is.null(expert)) expert_turn(msg, state, expert))
+  if (!is.null(fld_now(state, "variable")) && panel_answers_chat(state) && !grepl("[?]\\s*$", msg)) return(NULL)
+  r <- if (!is.null(expert) && nchar(msg) <= MESSAGE_MAX_CHARS) {
+    expert_try(expert_ask(msg, state, expert, expert_file(state)))
+  }
+  if (identical(r$text, EXPERT_FAILED)) return(r)
+  route <- if (is.null(r)) "unread" else r$route %||% "question"
+  if (route == "question") return(expert_try(expert_say(msg, r, state, expert)))
+  if (!typed || !is.null(fld_now(state, "variable")) || route == "fields") return(NULL)
+  goal <- panel_read_goal(state, live, rs, make_chat)
+  if (!isTRUE(goal$none)) return(goal)
+  # Nothing to estimate after all: the message is answered as a question, with the plan already made.
+  if (!is.null(r$plan)) expert_turn(msg, state, expert, expert_file(state), r$plan)
+}
+
+# TRUE when the entry before this message is the interviewer's question or proposal.
+panel_answers_chat <- function(state) {
+  log <- shiny::isolate(state$chat_log)
+  before <- if (length(log) > 1L) log[[length(log) - 1L]]
+  identical(before$who, "chat") && isTRUE(before$kind %in% c("ask", "set"))
 }
 
 # --- showing the run ------------------------------------------------------------

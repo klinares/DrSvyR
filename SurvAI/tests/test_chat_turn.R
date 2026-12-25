@@ -36,12 +36,24 @@ plan_reply <- function(route = NULL, reply = "") {
     more_than_four = FALSE, reply = reply), if (!is.null(route)) list(route = route)), auto_unbox = TRUE))
 }
 
-# What the mock is to say next: seen$route and seen$reply for the plan.
+# What the mock is to say next: seen$route and seen$reply for the plan, seen$roles the queue for the
+# postdoc, the reader and the faculty (whose chats go to SCRIPTED_URL, as scripted_chat.R makes them).
 starts <- function(system, file) startsWith(system, substr(read_md(file.path(PIPELINE_DIR, file)), 1, 60))
 system_of <- function(body) paste(purrr::map_chr(body$system, "text"), collapse = "\n")
 mock <- function(req) {
-  seen$bodies <- c(seen$bodies, list(req$body$data))
+  if (startsWith(req$url, SCRIPTED_URL)) {
+    seen$used <- seen$used + 1L
+    seen$role_bodies <- c(seen$role_bodies, list(req$body$data))
+    stopifnot("a role's reply is left" = seen$used <= length(seen$roles))
+    return(httr2::response_json(body = scripted_body(seen$roles[[seen$used]], seen$used, "openai")))
+  }
   system <- system_of(req$body$data)
+  if (grepl("REPLY FORMAT", system, fixed = TRUE)) {
+    seen$interviewer <- seen$interviewer + 1L
+    return(httr2::response_json(body = scripted_body(say("{\"type\": \"cannot\", \"text\": \"Noted.\"}"), 1, "anthropic")))
+  }
+  seen$bodies <- c(seen$bodies, list(req$body$data))
+  if (isTRUE(seen$fail_plan) && starts(system, "plan.md")) return(httr2::response(status_code = 400))
   text <- if (starts(system, "rerank.md")) "{\"best\": [\"P1\", \"P2\"]}" else
     if (starts(system, "plan.md")) plan_reply(seen$route, seen$reply %||% "") else ANSWER
   httr2::response_json(body = scripted_body(say(text), 1, "anthropic"))
@@ -51,6 +63,11 @@ reset <- function() {
   seen$bodies <- list()
   seen$route <- NULL
   seen$reply <- NULL
+  seen$fail_plan <- FALSE
+  seen$roles <- list()
+  seen$role_bodies <- list()
+  seen$used <- 0L
+  seen$interviewer <- 0L
 }
 type <- function(session, text) {
   session$setInputs(`chat-chat_user_input` = text)
@@ -124,5 +141,126 @@ drive(shiny::testServer(app$server, {
      !any(grepl("secretrow123", c(strings(state$chat_log), logged), fixed = TRUE)) &&
        !any(grepl(KEY, c(strings(state$chat_log), logged), fixed = TRUE)) && any(grepl("ExpeRt: simpleError", logged)))
 }))
+
+# ---- 4. with a file: one plan call says what the message wants ----------------------------------------
+
+# Forty-odd schools with four labelled items; a column of identifiers and every category label are
+# planted with ZQX, and none of them may be in a request of the expert's.
+data(api, package = "survey")
+items <- apiclus1
+codes <- c("ZQXVERY" = 1, "ZQXSOME" = 2, "ZQXLITTLE" = 3, "ZQXNOT" = 4)
+purrr::iwalk(c(item_a = 1L, item_b = 2L, item_c = 3L, item_d = 5L), function(step, name) {
+  items[[name]] <<- haven::labelled(as.numeric((seq_len(nrow(items)) * step) %/% 3L %% 4L + 1L), codes)
+})
+items$person <- sprintf("ZQXWHO%03d", seq_len(nrow(items)))
+columns <- paste0("item_", c("a", "b", "c", "d"))
+
+reader <- function(picked) list(say_tools(list_columns = list()), say("Read."),
+  say_reply(list(columns = as.list(picked), stat = "", event = "", by = "", domain = list(),
+                 reasons = as.list(paste("Asked for as", picked, recycle0 = TRUE)), question = "")))
+asked_of_library <- "variance estimation when the sample design is not documented"
+cited <- library_ref(store_search(store_open(), asked_of_library, store_design_facts(NULL), k = ROLE_PASSAGES)$passage_id[1])
+none <- list()
+assumed <- list(
+  sampling = "probability", weight = "pw", weight_sums_to = "population", strata = none, cluster = list("dnum"),
+  nest = FALSE, fpc = none, replicate_weights = FALSE, variance_method = "taylor_wr",
+  documented = list(n_cases = "", n_strata = "", n_clusters = ""),
+  answers = list(all_taken = "not_known", no_design_documented = "not_known", weight_only_reason = ""),
+  evidence = list(n_cases = none, n_strata = none, n_clusters = none, all_taken = none,
+                  no_design_documented = none, weight_only_reason = none),
+  passages = list(cited), report_chunks = none,
+  reasons = list("The weight pw and the cluster dnum are assumed from the file."), questions = none)
+postdoc <- list(say_tools(search_library = list(query = asked_of_library)), say("I have what I need."), say_reply(assumed))
+verdict <- list(say("Checked."), say_reply(list(decision = "approve", bias = "The design follows the file.",
+  variance = "The margin of error is honest.", weight_only = "not_applicable", issues = none, cited = none)))
+interpretation <- list(say("See the table."))
+
+live_app <- function(code) {
+  roles <- scripted_chat(list())
+  # testServer() takes its code as written, so it is put into the call.
+  run <- bquote(shiny::testServer(app$server, .(substitute(code))))
+  with_stub("make_chat_live", function(key, profile = MODEL_PROFILE) roles$make_chat,
+            drive(eval(run, globalenv())))
+}
+# What the key box does for a pasted key that the check accepted.
+paste_key <- function(state, session) {
+  set_session_key(KEY, session$token)
+  state$key_ok <- TRUE
+}
+use_items <- function(state, session) {
+  state$files <- c(state$files, list(items = items))
+  field_set(state, APP_FIELDS, "data", "items", by = "analyst")
+  session$flushReact()
+}
+plans <- function() sum(purrr::map_lgl(seen$bodies, function(b) starts(system_of(b), "plan.md")))
+turns_of_clock <- function(session, n) purrr::walk(seq_len(n), function(i) session$elapse(PANEL_STEP_MS + 50))
+snapshot <- function(state) list(isolate(state$fields), isolate(state$run$estimates),
+                                 isolate(approval_holds(state, APP_FIELDS, "plan")))
+
+reset()
+live_app({
+  session$flushReact()
+  paste_key(state, session)
+  type(session, "A question about ZQXWHO007 before any file.")
+  use_items(state, session)
+  seen$bodies <- list()
+  seen$route <- "question"
+  type(session, "How do I read a clustered design?")
+  ok("4. a question with a file makes one plan call, answers, and reads no goal",
+     plans() == 1L && length(seen$bodies) == 3L && !length(seen$role_bodies) && seen$interviewer == 0L &&
+       identical(last_entry(state)$who, "expert") && is.null(fld_now(state, "variable")))
+  first <- strings(seen$bodies)
+  ok("4. the expert is told the columns of the file and what was found about its design",
+     any(grepl("Columns in the file (name: label)", first, fixed = TRUE)) && any(grepl("item_a", first, fixed = TRUE)) &&
+       any(grepl("Weight candidates", first, fixed = TRUE)) && !any(grepl("Counted in the file", first, fixed = TRUE)))
+  ok("4. a name typed before the file was loaded is cleaned from the follow-up",
+     any(grepl("before any file", first, fixed = TRUE)) && !any(grepl("ZQXWHO007", first, fixed = TRUE)))
+
+  seen$bodies <- list()
+  seen$route <- "estimate"
+  seen$roles <- c(reader(columns), postdoc, verdict, interpretation, verdict)
+  type(session, "How did people answer the four items?")
+  ok("4. a goal makes one plan call, then the reader picks the columns",
+     plans() == 1L && length(seen$bodies) == 1L && identical(fld_columns(fld_now(state, "variable")), columns))
+  turns_of_clock(session, 6)
+  summaries <- purrr::keep(purrr::map_chr(state$chat_log, function(m) paste(m$text, collapse = " ")), startsWith, SUMMARY_HEAD)
+  ok("4. the postdoc proposes, one summary is shown, and nothing is estimated before Approve",
+     length(summaries) == 1L && is.null(state$run$estimates) && identical(field_slot(state, "weight")$status, "proposed"))
+  session$setInputs(`chat-approve` = 1)
+  session$flushReact()
+  turns_of_clock(session, 8)
+  ok("4. one Approve gives the estimates", nrow(state$run$estimates) == 16L)
+
+  was <- snapshot(state)
+  seen$bodies <- list()
+  seen$route <- "question"
+  type(session, "What does the margin of error mean?")
+  ok("4. a question after the results is answered and leaves fields, approval and estimates as they were",
+     identical(last_entry(state)$who, "expert") && identical(snapshot(state), was) && plans() == 1L && seen$interviewer == 0L)
+  seen$route <- "fields"
+  type(session, "the weight is pw")
+  ok("4. a value goes to the interviewer", seen$interviewer == 1L && plans() == 2L)
+})
+ok("4. no planted value or category label is in any request of the expert's",
+   !any(grepl("ZQX", strings(seen$bodies), fixed = TRUE)))
+
+reset()
+live_app({
+  session$flushReact()
+  paste_key(state, session)
+  use_items(state, session)
+  seen$fail_plan <- TRUE
+  seen$roles <- reader(character())
+  type(session, "Tell me something.")
+  ok("5. a plan that fails leaves the message to the goal reader, and with no goal to the interviewer",
+     length(seen$role_bodies) == 3L && seen$interviewer == 1L)
+  seen$fail_plan <- FALSE
+  seen$bodies <- list()
+  seen$route <- "estimate"
+  seen$roles <- c(seen$roles, reader(character()))
+  type(session, "Is my design sensible")
+  ok("5. a goal reader that finds nothing to estimate: the message is answered as a question, with one plan call",
+     plans() == 1L && identical(last_entry(state)$who, "expert") && seen$interviewer == 1L && is.null(fld_now(state, "variable")))
+})
 
 cat("All checks passed.\n")
