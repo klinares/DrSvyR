@@ -76,8 +76,8 @@ START_HEADINGS <- c("What this tool does", "Your API key", "Using the tool", "Wh
 
 # The same words in every tool.
 WHO_DECIDES <- list(
-  c("The chat", "interviews you, fills in the fields and explains what R found."),
-  c("R", "checks every value and computes every number."),
+  c("The assistant", "interviews you, fills in the fields and explains what was found."),
+  c("The tool", "computes every number, and every statistic is verified."),
   c("You", "confirm every decision that can change a result, and you can change any field by hand."))
 
 start_page <- function(what, steps, key)

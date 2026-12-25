@@ -60,7 +60,7 @@ CHAT_TYPES <- list(ask = c("text", "field"), set = c("text", "field", "value"), 
                    point = c("text", "card"), draft = c("text", "target", "value"), cannot = "text")
 
 # No digits here: a number in an example is the kind of thing a model copies.
-CHAT_APPROVE_LINE <- "  R checks every value. A gated field is not applied until the analyst presses Approve under R's summary; you cannot press it."
+CHAT_APPROVE_LINE <- "  Every value is checked. A gated field is not applied until the analyst presses Approve under the summary; you cannot press it."
 CHAT_FORMAT <- paste(
   "REPLY FORMAT",
   "Return exactly one JSON object with a type and that type's fields. Its text is at most about one hundred words unless the analyst asks for more:",
@@ -74,11 +74,11 @@ CHAT_FORMAT <- paste(
   "LEAD THE INTERVIEW",
   "  You are the expert; the analyst should not have to drive. When FIELDS or FACTS let you work out a value (from the file's name, its labels, the columns, or what the analyst said), propose it with a set reply and say why in one sentence, rather than asking an open question. Ask only for what you cannot work out, one short question at a time, offering your best guess for the analyst to confirm.",
   "  Conduct it as a trained survey interviewer does: one question per turn, worded so a plain yes or no answers it; a short acknowledgement, never a restatement of what was just said; read back only a value the analyst should check.",
-  "  A yes, ok, sure or go ahead answers your last question or R's: act on it at once. An answer that answers it in other words (keep going, these work for me) is a yes too.",
+  "  A yes, ok, sure or go ahead answers your last question or the tool's: act on it at once. An answer that answers it in other words (keep going, these work for me) is a yes too.",
   "  When an answer in the analyst's own words is too vague to use (it does not say which group, which direction or compared with what), probe once with a neutral question that suggests no answer, then take what they say.",
-  "  Do not say how, where or when to approve: R's note under your reply says it. Do not repeat what R's note says.",
-  "  Where a reflex sends the analyst to a button on a card (to confirm a value, or to fit or run a step), it means the one Approve under R's summary in this chat: never name any other button or say on its card; leave that sentence out, since R's note says where Approve is, and keep the rest of the reflex (the alternative to rule out).",
-  "  An answer to the question in R's note on your last reply (shown in LAST as R's note) answers that question: a yes there is a yes to it.",
+  "  Do not say how, where or when to approve: the note under your reply says it. Do not repeat what the note says.",
+  "  Where a reflex sends the analyst to a button on a card (to confirm a value, or to fit or run a step), it means the one Approve under the summary in this chat: never name any other button or say on its card; leave that sentence out, since the note says where Approve is, and keep the rest of the reflex (the alternative to rule out).",
+  "  An answer to the question in the tool's note on your last reply (shown in LAST as the tool's note) answers that question: a yes there is a yes to it.",
   '- {"type": "explain", "text": "..."}: a few sentences about the open card, from FACTS only.',
   '- {"type": "point", "text": "...", "card": "<card id>"}: send the analyst to a card.',
   '- {"type": "draft", "text": "...", "target": "<what it is for>", "value": "..."}: prose for the analyst to accept or edit.',
@@ -132,20 +132,20 @@ fields_block <- function(fields, state) {
   stages = fields_stages(fields)
   approval = function(st) paste0("APPROVAL", if (length(stages) > 1L) paste0(" (", st, ")"), ": ",
     if (approval_pending(fields, state, st) && !is.null((state$summaries %||% list())[[st]]))
-      "R has shown its summary of these values; it waits for the analyst's Approve, which you cannot press."
+      "The summary of these values has been shown; it waits for the analyst's Approve, which you cannot press."
     else if (approval_holds(state, fields, st)) "approved by the analyst."
     else {
       m = approval_missing(fields, state, st)
-      if (length(m)) paste0("not yet; R needs before it can show its summary: ", paste(m, collapse = "; "),
+      if (length(m)) paste0("not yet; before the summary can be shown the tool needs: ", paste(m, collapse = "; "),
                             ". Ask for these, one at a time; do not tell the analyst to approve yet.")
-      else "not yet: R will show its summary next."
+      else "not yet: the summary comes next."
     })
   nx = field_ask_next(fields, state)
   paste(c(purrr::map_chr(fields, one), "",
           purrr::map_chr(stages, approval),
           if (!is.null(state$change_pending))
             "CHANGE: the analyst pressed Change something; this message says which value to change. Ask for its new value, or set it from what they said, and leave every other field as it is.",
-          if (is.null(nx)) (if (is.null(field_next(fields, state))) "NEXT FIELD: none; every required field is applied." else "NEXT FIELD: none until the analyst approves R's summary of the step in hand; do not ask about a later step.")
+          if (is.null(nx)) (if (is.null(field_next(fields, state))) "NEXT FIELD: none; every required field is applied." else "NEXT FIELD: none until the analyst approves the summary of the step in hand; do not ask about a later step.")
           else paste0("NEXT FIELD: ", nx$id, " (ask: ", field_ask(nx, state), ")")), collapse = "\n")
 }
 
@@ -174,7 +174,7 @@ chat_problems <- function(obj, evidence, fields, state, unknown = CHAT_UNKNOWN_N
     if (type == "set") {
       v = if (identical(f$type, "columns")) unlist(obj$value) else if (identical(f$type, "map")) obj$value else unlist(obj$value)[1]
       p = field_check(f, v, state, by = "chat")
-      if (length(p)) return(list(problem = paste0("R refused the value for '", f$id, "': ", paste(p, collapse = " ")), field = f$id))
+      if (length(p)) return(list(problem = paste0("The tool refused the value for '", f$id, "': ", paste(p, collapse = " ")), field = f$id))
     }
   }
   bad = unknown_numbers(paste(c(obj$text, if (type == "draft") obj$value), collapse = " "), evidence)
@@ -206,7 +206,7 @@ chat_reply <- function(prompt, evidence, fields, state, ask, system_prompt = cha
   f = field_by_id(fields, r$field %||% first$field %||% "")
   if (!is.null(f))
     return(list(type = "cannot", could_not = f$id, sent_back = first$problem,
-                text = paste0("I could not fill ", f$label, ": ", sub("^R refused the value for '[^']*': ", "", r$problem),
+                text = paste0("I could not fill ", f$label, ": ", sub("^The tool refused the value for '[^']*': ", "", r$problem),
                               " Please fill it by hand on its card.")))
   list(type = "cannot", text = paste("No usable reply:", substr(r$problem, 1, 300)))
 }
@@ -279,11 +279,11 @@ chat_show <- function(content, session = getDefaultReactiveDomain())
   shinychat::chat_append_message("chat", list(role = "assistant", content = content), chunk = FALSE, session = session)
 
 # The message when R fails inside the chat's handler; the error's first line follows.
-CHAT_R_ERROR <- "Something went wrong in R, so nothing was changed: "
+CHAT_R_ERROR <- "Something went wrong, so nothing was changed: "
 
 # ---- the interview: R's summary, Approve, Change something, start over (T8) -----------------
 # R's words in the interview, the same in every tool. No digits, so a model copies none.
-SUMMARY_HEAD <- "R's summary"
+SUMMARY_HEAD <- "Summary"
 SUMMARY_NOTE <- "Nothing waiting here is used until you press Approve, under the conversation. To change a value, press Change something."
 APPROVE_NOTHING <- "There is nothing waiting for your Approve now."
 APPROVED_LINE <- "Approved."
@@ -306,7 +306,7 @@ approve_said <- function(msg) grepl(APPROVE_WORDS, msg, perl = TRUE)
 chat_gate <- function(text) gsub("[0-9]{7,}", "[removed]", text)
 CHAT_GATED_NOTE <- "Something in your message was taken out before it was sent, in case it identified a respondent. If it was a total, write it with commas, for example 12,500,000."
 APPROVE_IS_BUTTON <- "To approve, press the green Approve button under this conversation. Typing cannot approve."
-APPROVE_NOT_YET <- "There is nothing to approve yet. R shows its summary, with the Approve button, once it has"
+APPROVE_NOT_YET <- "There is nothing to approve yet. The summary appears, with the Approve button, once the tool has"
 
 # ---- the module ------------------------------------------------------------------------
 
@@ -321,7 +321,7 @@ mod_chat_ui <- function(id) {
           tags$strong(class = "ws-chat-title", "The interviewer"),
           actionButton(ns("restart"), "Start over", class = "btn-sm app-restart ms-auto")),
       tags$p(class = "small text-muted mt-1",
-             "It asks for what the work needs and fills the fields. R checks every value and shows them to you. ",
+             "It asks for what the work needs and fills the fields. Every value is checked and shown to you. ",
              "Nothing that can change a result is used until you press Approve, under the conversation."),
       shinychat::chat_ui(ns("chat"), width = "100%", height = "auto", fill = TRUE,
                          placeholder = "Answer, or ask a question"),
@@ -429,7 +429,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       if (!length(given)) return()
       f = field_by_id(fields, utils::tail(given, 1L))
       nx = if (is.null(box_asks) || isTRUE(box_asks(state))) field_ask_next(fields, state)
-      r_tell(c(paste0("R has ", f$label, ": ", approval_show(f, v[[f$id]]), "."),
+      r_tell(c(paste0("The tool has ", f$label, ": ", approval_show(f, v[[f$id]]), "."),
                if (!is.null(nx)) field_ask(nx, state)))
     })
     clean = function(x) tryCatch(if (is.null(gate)) chat_gate(x) else gate(x, state), error = function(e) NULL)
@@ -470,7 +470,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       #   R's note under a chat reply ("Applied to ... Next: ...?") is part of what the analyst
       #   answers, so it goes with that reply.
       last = paste(purrr::map_chr(log[-length(log)], function(m)
-        paste0(m$who, ": ", m$text, if (identical(m$who, "chat") && length(m$note) && nzchar(m$note[1])) paste0(" [R's note: ", m$note[1], "]"))),
+        paste0(m$who, ": ", m$text, if (identical(m$who, "chat") && length(m$note) && nzchar(m$note[1])) paste0(" [the tool's note: ", m$note[1], "]"))),
         collapse = "\n")
       said = clean(c(fields_block(fields, state), last))
       if (is.null(said)) stop("the conversation could not be checked.", call. = FALSE)
@@ -491,9 +491,9 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         f = field_by_id(fields, rep$field)
         v = if (identical(f$type, "columns")) unlist(rep$value) else if (identical(f$type, "map")) rep$value else unlist(rep$value)[1]
         p = field_set(state, fields, f$id, v, by = "chat")
-        note = if (length(p)) paste("R refused it:", paste(p, collapse = " "))
+        note = if (length(p)) paste("It was refused:", paste(p, collapse = " "))
                else if (!is.null(attr(p, "note"))) paste(attr(p, "note"), "Nothing was changed.")
-               else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It waits for your Approve, under R's summary in the chat.")
+               else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It waits for your Approve, under the summary in the chat.")
                else paste0("Applied to ", f$label, ".")
         # One answer can hold several values: the reply's "also" sets other fields that are
         #   not gated, each through field_set() and R's checks; a refused one is left for its question.
@@ -569,7 +569,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
           !identical(field_slot(state, f$id)$status, "empty")))
         if (!started || !length(b$missing)) return(NULL)
         return(tags$div(class = "app-strip-row app-strip-waiting small text-muted",
-                        paste0("Approve appears here once R has: ", paste(b$missing, collapse = "; "), ".")))
+                        paste0("Approve appears here once the tool has: ", paste(b$missing, collapse = "; "), ".")))
       }
       tags$div(class = "app-strip-row",
                actionButton(session$ns("approve"), "Approve", class = "btn-sm btn-success app-approve"),

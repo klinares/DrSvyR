@@ -108,7 +108,7 @@ ok("rule 6 fails when the tool writes state$fields itself",
    fails(broken("R/tool_template.R", function(t) paste0(t, "\nforce_weight <- function(state) state$fields$weight$status <- 'confirmed'\n")), "6"))
 ok("rule 7 fails when a refused set is written anyway",
    fails(broken("R/chat.R", function(t) {
-     t = sub('if (length(p)) return(list(problem = paste0("R refused the value', 'if (FALSE) return(list(problem = paste0("R refused the value', t, fixed = TRUE)
+     t = sub('if (length(p)) return(list(problem = paste0("The tool refused the value', 'if (FALSE) return(list(problem = paste0("The tool refused the value', t, fixed = TRUE)
      sub('p = field_set(state, fields, f$id, v, by = "chat")',
          'p = character(0); slots = state$fields; slots[[f$id]] = list(value = v, status = "confirmed", by = "chat", basis = NULL); state$fields <- slots',
          t, fixed = TRUE)
@@ -276,7 +276,7 @@ d = chat_drive(list(list(type = "set", text = "wt is the weight.", field = "weig
                setup = function(s) field_set(s, APP_FIELDS, "data", "example.csv"))
 ok("a set on the gated field is proposed, not applied, and the chat's note points to Approve under R's summary",
    identical(isolate(field_slot(d$state, "weight")$status), "proposed") && is.null(isolate(field_value(d$state, "weight"))) &&
-     is.null(isolate(weighted_count(d$state))) && grepl("It waits for your Approve, under R's summary in the chat.", d$log[[3]]$note, fixed = TRUE))
+     is.null(isolate(weighted_count(d$state))) && grepl("It waits for your Approve, under the summary in the chat.", d$log[[3]]$note, fixed = TRUE))
 
 d = chat_drive(list(list(type = "set", text = "region.", field = "weight", value = "region"),
                     list(type = "set", text = "wt then.", field = "weight", value = "wt")),
@@ -388,9 +388,9 @@ isolate({
   last = utils::tail(s$log, 1)[[1]]
   ok("a value R sets and confirms is logged as set by R, with why, and the card says so",
      identical(field_slot(s, "weight")$by, "R") && identical(last$by, "R") &&
-       identical(last$event, "confirmed; set by R: a test reason") &&
-       grepl("set by R: a test reason", utils::tail(s$log, 2)[[1]]$event, fixed = TRUE) &&
-       grepl("(set by R: a test reason)", as.character(field_ui(NS("x"), field_by_id(APP_FIELDS, "weight"), s)), fixed = TRUE))
+       identical(last$event, "confirmed; set by the tool: a test reason") &&
+       grepl("set by the tool: a test reason", utils::tail(s$log, 2)[[1]]$event, fixed = TRUE) &&
+       grepl("(set by the tool: a test reason)", as.character(field_ui(NS("x"), field_by_id(APP_FIELDS, "weight"), s)), fixed = TRUE))
 })
 
 # An R error in the chat's handler ends in one message (T2b ruling 5).
@@ -905,7 +905,7 @@ isolate({
   field_set(s, T8F, "b", "b2")
   s$refuse_b <- TRUE
   ok("an Approve whose proposal R refuses confirms nothing and says which value failed",
-     approved_one && grepl("^Nothing was approved\\. R refused B: Refused for the test\\.", show_and_approve(s, "two")) &&
+     approved_one && grepl("^Nothing was approved\\. The tool refused B: Refused for the test\\.", show_and_approve(s, "two")) &&
        identical(field_slot(s, "b")$status, "proposed"))
   s$chat_log <- list(list(who = "you", text = "Before."), list(who = "chat", text = "Q"))
   fields_restart(s, T8F)
@@ -991,7 +991,7 @@ iv_drive(function(state, session, calls) {
   last = utils::tail(said(state), 1)
   nx = field_next(APP_FIELDS, state)
   ok("filling an own box brings R's next question at once, with no model call",
-     startsWith(last, paste0("R has ", own$label)) && calls() == 0L && (is.null(nx) || grepl(nx$ask, last, fixed = TRUE)))
+     startsWith(last, paste0("The tool has ", own$label)) && calls() == 0L && (is.null(nx) || grepl(nx$ask, last, fixed = TRUE)))
 })
 # With box_asks saying no, R says what it has and asks nothing.
 testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = replay(list()),
@@ -1003,7 +1003,7 @@ testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, f
   last = utils::tail(said(state), 1)
   nx = field_next(APP_FIELDS, state)
   ok("with box_asks saying no, a filled box brings no question",
-     startsWith(last, paste0("R has ", own$label)) && !is.null(nx) && !grepl(nx$ask, last, fixed = TRUE))
+     startsWith(last, paste0("The tool has ", own$label)) && !is.null(nx) && !grepl(nx$ask, last, fixed = TRUE))
 })
 # A typed "approve" is answered by R, with no model call, and approves nothing.
 iv_drive(function(state, session, calls) {
@@ -1013,7 +1013,7 @@ iv_drive(function(state, session, calls) {
      startsWith(last, APPROVE_NOT_YET) && grepl("Data file", last, fixed = TRUE) && calls() == 0L &&
        is.null((state$approvals %||% list())[["all"]]))
   ok("the APPROVAL line tells the interviewer what R still needs",
-     grepl("APPROVAL: not yet; R needs before it can show its summary: Data file", fields_block(APP_FIELDS, state), fixed = TRUE))
+     grepl("APPROVAL: not yet; before the summary can be shown the tool needs: Data file", fields_block(APP_FIELDS, state), fixed = TRUE))
   fill_all(state)
   session$flushReact()
   session$setInputs(chat_user_input = "approve")
@@ -1030,7 +1030,7 @@ iv_drive(ask_null = TRUE, function(state, session, calls) {
   ok("with no key and no model call, R posts one summary once the fields are filled: the file as R found it, the weight waiting, R's check",
      length(sm) == 1L && calls() == 0L && grepl("Data file: example.csv, 120 rows and 5 columns (set by you)", sm[[1]]$text, fixed = TRUE) &&
        grepl("Weight column: waiting for your Approve: wt (set by you)", sm[[1]]$text, fixed = TRUE) &&
-       grepl("R found: the weight wt is numeric", sm[[1]]$text, fixed = TRUE) && is.null(weighted_count(state)))
+       grepl("Found: the weight wt is numeric", sm[[1]]$text, fixed = TRUE) && is.null(weighted_count(state)))
   session$setInputs(approve = 1)
   ok("Approve on the strip confirms the weight, R says the tool's line, and the weighted count is computed",
      identical(field_value(state, "weight"), "wt") && !is.null(weighted_count(state)) &&

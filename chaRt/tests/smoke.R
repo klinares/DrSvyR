@@ -11944,7 +11944,7 @@ if (run_fast) {
         length(t8$hand_summary) == 1L && grepl("Data file: orders.csv: R read 3,000 rows and 22 columns (set by you)", t8$hand_summary, fixed = TRUE) &&
           grepl("What one row is: waiting for your Approve: one order (set by you)", t8$hand_summary, fixed = TRUE) &&
           grepl("Values that mean missing: waiting for your Approve: -99 (set by you)", t8$summary2, fixed = TRUE) &&
-          grepl(paste0("R found: with '-99' as missing, R would read ", format_num(chart_cells_of(t8$read, "-99")), " cells as missing that it reads as values now"), t8$summary2, fixed = TRUE) &&
+          grepl(paste0("Found: with '-99' as missing, R would read ", format_num(chart_cells_of(t8$read, "-99")), " cells as missing that it reads as values now"), t8$summary2, fixed = TRUE) &&
           chart_cells_of(t8$read, "-99") > 0L)
   check("T8-5: start over (the header's button, then the strip's): every field and the approval are cleared and restarts is raised; the data, the dictionary (keyed to the file, which the start over clears) and the charts on the canvas stay as they were, marked as no longer approved, and stay in the report; the tab offers the file again, and choosing it reads it with what is applied now (no value that means missing), the dictionary keeping its labels",
         isTRUE(t8$asked) && isTRUE(t8$restarted) && grepl("Revenue by region West leads", t8_rep_text, fixed = TRUE) &&

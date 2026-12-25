@@ -873,7 +873,7 @@ local({
          grepl("Kinds of question in the questionnaire: attitudinal, behavioral (set by you)", txt, fixed = TRUE) &&
          grepl("Questions with their response options: 30 questions; the first: Q1. ", txt, fixed = TRUE) &&
          !grepl(substr(split_questions(long_q)[[2]], 1L, 30L), txt, fixed = TRUE) &&
-         endsWith(txt, paste0("What the model is told: waiting for your Approve: ", msg$value, " (set by R: ", MESSAGE_WHY, ")")) &&
+         endsWith(txt, paste0("What the model is told: waiting for your Approve: ", msg$value, " (set by the tool: ", MESSAGE_WHY, ")")) &&
          identical(utils::tail(hand_rows$id, 1L), "message"))
     session$setInputs(`questions-run` = 1)
     ok("Run is disabled until Approve, and pressed anyway it sends nothing",

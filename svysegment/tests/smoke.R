@@ -698,7 +698,7 @@ shiny::testServer(mod_workspace_server, args = list(state = shiny::isolate(new_s
             NROW(state$item_drops) == 1L, iteration_count() == 1L,
             identical(state$ws_cleared$c1, "the items changed on card 2"),
             identical(field_slot(state, "battery")$status, "confirmed"), identical(field_slot(state, "battery")$by, "R"),
-            identical(utils::tail(state$log, 1)[[1]]$event, "confirmed; set by R: the items kept changed on card 2"))
+            identical(utils::tail(state$log, 1)[[1]]$event, "confirmed; set by the tool: the items kept changed on card 2"))
   cat("T2b-2. a refit through keep_items gives the old Refit's item frame, logs the round,",
       "empties the search, and the battery is logged as set by R\n")
 

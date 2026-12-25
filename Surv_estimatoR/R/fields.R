@@ -238,7 +238,7 @@ field_set <- function(state, fields, id, value, by = "analyst", why = NULL) {
                      basis = field_basis(f, state), why = why, applied = held)
   state$fields <- slots
   field_log(state, f, value, by, paste0(if (isTRUE(f$gated)) "proposed, awaiting confirm" else "applied (not gated)",
-                                        if (!is.null(why)) paste0("; set by R: ", why)))
+                                        if (!is.null(why)) paste0("; set by the tool: ", why)))
   character(0)
 }
 
@@ -262,13 +262,13 @@ field_confirm <- function(state, fields, id, by = "analyst", why = NULL, event =
   if (identical(by, "R")) slots[[id]]$by = "R"
   if (!is.null(why)) slots[[id]]$why = why
   state$fields <- slots
-  field_log(state, f, s$value, by, event %||% (if (is.null(why)) "confirmed" else paste("confirmed; set by R:", why)))
+  field_log(state, f, s$value, by, event %||% (if (is.null(why)) "confirmed" else paste("confirmed; set by the tool:", why)))
   character(0)
 }
 
 # Who set a field, in the card's words.
 field_setter <- function(s)
-  if (identical(s$by, "chat")) "the chat" else if (identical(s$by, "R")) paste0("R: ", s$why %||% "") else "you"
+  if (identical(s$by, "chat")) "the chat" else if (identical(s$by, "R")) paste0("the tool: ", s$why %||% "") else "you"
 
 # Empties a field, logged with the reason: a domain moved into the list, or an
 #   earlier decision that the field's value no longer follows from. A proposal
@@ -393,7 +393,7 @@ field_ui <- function(ns, f, state, evidence = NULL, control = NULL) {
              tags$span(class = "small text-muted", who)),
     if (identical(s$status, "proposed"))
       tags$div(class = "app-proposal",
-               tags$div(class = "small", tags$strong("R checked it: "), "no problems found."),
+               tags$div(class = "small", tags$strong("Checked: "), "no problems found."),
                evidence,
                tags$div(class = "small app-proposal-waits", FIELD_WAITS_APPROVE)))
 }
@@ -509,11 +509,11 @@ approval_rows <- function(fields, state, stage, summary_extra = NULL) {
   ev = extra[!nm %in% ids]
   tibble::tibble(
     id = c(ids, rep(NA_character_, length(ev))),
-    label = c(purrr::map_chr(fs, "label"), rep("R found", length(ev))),
+    label = c(purrr::map_chr(fs, "label"), rep("Found", length(ev))),
     value = c(purrr::map_chr(fs, function(f)
       if (f$id %in% nm) paste(extra[nm == f$id], collapse = " ") else approval_value(f, state)), ev),
     by = c(purrr::map_chr(fs, function(f) { s = field_slot(state, f$id); if (identical(s$status, "empty")) "" else field_setter(s) }),
-           rep("R", length(ev))),
+           rep("the tool", length(ev))),
     waiting = c(sort(wait), rep(FALSE, length(ev))))
 }
 
@@ -586,7 +586,7 @@ approval_shown <- function(state, stage, rows) {
 }
 
 APPROVE_NOT_READY <- "There is nothing to approve here yet: a value is still to be filled, a value is out of date, or an earlier step waits for its Approve."
-APPROVE_CHANGED <- "The values changed after the summary you saw, so nothing was approved. R shows them again."
+APPROVE_CHANGED <- "The values changed after the summary you saw, so nothing was approved. The tool shows them again."
 
 # The analyst's Approve of a stage, pressed on the strip under the chat (chat.R). Refused unless
 #   the stage is ready and its rows are those of the last summary shown, so an old Approve never
@@ -598,7 +598,7 @@ field_approve <- function(state, fields, stage, summary_extra = NULL) {
   shown = ((state$summaries %||% list())[[stage]])$rows
   if (is.null(shown) || !identical(shown, approval_rows(fields, state, stage, summary_extra))) return(APPROVE_CHANGED)
   waiting = purrr::keep(stage_fields(fields, state, stage), function(f) field_waiting(state, f$id))
-  refused = function(f, p) if (length(p)) paste0("R refused ", f$label, ": ", paste(p, collapse = " "))
+  refused = function(f, p) if (length(p)) paste0("The tool refused ", f$label, ": ", paste(p, collapse = " "))
   bad = unlist(purrr::map(waiting, function(f) refused(f, field_check(f, field_slot(state, f$id)$value, state))))
   if (length(bad)) return(paste("Nothing was approved.", bad))
   bad = unlist(purrr::map(waiting, function(f) refused(f, field_confirm(state, fields, f$id, event = "confirmed by Approve"))))
