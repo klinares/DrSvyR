@@ -1,12 +1,9 @@
-# tool_survai.R: what belongs to the combined tool as a whole: its name, its Start here text, its one
-#   page with the two sub-tabs (ExpeRt, R/tool_expert.R; EstimatoR, R/tool_estimator.R) and its one
-#   Methodology page. APP_TOOL is an id: it names www/<tool>.css and the class that scopes it.
-#   Function definitions and constants only.
+# tool_survai.R: what belongs to the tool as a whole: its name, its Start here text and its one
+#   Methodology page. Its one page is mod_tool_ui() (R/tool_estimator.R). APP_TOOL is an id: it names
+#   www/<tool>.css and the class that scopes it. Function definitions and constants only.
 
 APP_TOOL <- "survai"
 APP_TAB <- "Surv_AI"
-# The one file that draws a chat of its own (tests/contract.R, rule 9).
-APP_OWN_CHAT <- "tool_expert.R"
 
 # ---- Start here ------------------------------------------------------------------------------------
 START_WHAT <- paste(
@@ -18,25 +15,6 @@ START_STEPS_TEXT <- c(
   "Paste your API key; without one you can still fill in EstimatoR by hand, and its results are marked 'Not reviewed'.",
   "On ExpeRt, type a question or describe your survey, and upload its technical report if you want a summary.",
   "On EstimatoR, choose the file, say what you want to estimate, check R's summary, press Approve, and read the margin of error first.")
-
-# ---- the tool's page ------------------------------------------------------------------------------
-# ExpeRt and EstimatoR as sub-tabs. The ids are those of the two modules.
-mod_survai_ui <- function(expert, estimator) {
-  tool_tab(APP_TOOL,
-    bslib::navset_underline(
-      id = "survai_part",
-      bslib::nav_panel("ExpeRt", mod_expert_ui(expert)),
-      bslib::nav_panel("EstimatoR", mod_tool_ui(estimator))))
-}
-
-# ---- uploads ----------------------------------------------------------------------------------------
-# Whether an upload is one file of a type the box takes. Any other is removed unread: the accept
-#   attribute alone does not stop one.
-upload_taken <- function(upload, types) {
-  ok = length(upload$name) == 1L && tolower(tools::file_ext(upload$name)) %in% types
-  if (!ok) unlink(upload$datapath)
-  ok
-}
 
 # ---- Methodology ------------------------------------------------------------------------------------------------
 

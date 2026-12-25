@@ -1,30 +1,18 @@
-# tool_expert.R: the ExpeRt sub-tab, which is a chat of its own (APP_OWN_CHAT, R/tool_survai.R), and
-#   everything that chat shows. A message is a question: the pipeline (converse(), R/pipeline.R) plans
-#   it, decides by itself whether it wants a quick answer or advice, searches the library and answers,
-#   all in the conversation. The one other control that takes anything in is the upload of a technical
-#   report (PDF or Word), whose summary is also a message of the conversation, so questions about it
-#   can follow. ExpeRt never sees EstimatoR's fields, data file or documents. What is typed passes the
-#   gate (gate_text(), R/gate.R) before a model sees it; the pages of an uploaded report do not, since
-#   the totals in a report must survive. Every shinychat call of this chat is in this file, and no
-#   other. Function definitions and constants only.
+# tool_expert.R: the expert in the docked chat. A message the tool takes as a question (panel_turn(),
+#   R/tool_run.R) goes to the pipeline (converse(), R/pipeline.R), which plans it, decides by itself
+#   whether it wants a quick answer or advice, searches the library and answers, all in the
+#   conversation. A technical report's summary is asked for in the same chat and is a message of it, so
+#   questions about it can follow. The expert is told of a loaded file's column names, labels and what
+#   was found about its design, never a value (expert_file()). The typed message passes the chat's
+#   gate (role_chat_gate()) before a model sees it; the pages of a report do not, since the totals in a
+#   report must survive. Function definitions and constants only.
 
 # ---- the chat's words ------------------------------------------------------------------------------
 MESSAGE_MAX_CHARS <- 6000L
-GREETING <- paste(
-  "Hello. I am an AI survey methodologist, glad to help you get your survey right. Ask me a question, or tell me about",
-  "your survey and what you need to decide. I will tell you when I am not sure.")
 EXAMPLES <- c("What is the design effect from unequal weighting?",
               "How do I rake survey weights in R?",
               "Only 12% of my sample answered. Can I still use the results?")
 PLACEHOLDER <- "Ask a question, or describe your survey"
-EXPERT_NOTE <- paste(
-  "I answer survey methodology questions and read technical reports (PDF or Word): R takes out the text and sends all of it to the model.",
-  "Please do not paste or upload respondent records here: data files belong in EstimatoR.")
-EXPERT_UPLOAD_REFUSAL <- "I read technical reports only, as PDF or Word (.docx) files; a data file belongs in EstimatoR, on the other sub-tab."
-EXPERT_GATED_NOTE <- paste(
-  "A number of seven or more digits was taken out of your message, in case it identified a respondent.",
-  "If it was a total, write it with commas, for example 12,500,000.")
-
 # The Copy buttons, listened for on the page: the chat draws its messages itself.
 APP_JS <- paste(
   "document.addEventListener('click', function(e) { var b = e.target.closest && e.target.closest('.survai-copy'); if (!b) return;",
@@ -40,14 +28,6 @@ log_failure <- function(e) {
   call = conditionCall(e)
   message("ExpeRt: ", class(e)[1], " in ", if (is.null(call)) "an unknown call" else deparse(call[[1]])[1])
 }
-
-# What a question says when there is no key.
-no_key_note <- function() "Paste your API key on Start here first."
-
-# The first message: the greeting, then examples that are sent when pressed (shinychat's suggestions).
-greeting_message <- function()
-  paste0(GREETING, "\n\n",
-         paste0("- <span class=\"suggestion submit\">", EXAMPLES, "</span>", collapse = "\n"))
 
 # ==== the call count ====
 # The model calls a session has made: the pipeline's and the report reader's. Nothing limits them.
@@ -85,16 +65,14 @@ flag_notes <- function(ck) {
 }
 
 # ask() for a session: checks the key, counts the calls and shows the stages.
-#   The result, list(error =) when it failed, or NULL when it was not run (a note says why, through
-#   notify(note, type), a notification).
+#   The result, list(error =) when it failed, or NULL when it was not run for want of a key.
 #   Calls: the calls really made (the result's calls) are counted after it: one for a plain reply, and in
 #   agent mode a number that varies. When the question ends in an error, or in anything but a result, the
 #   most it can make is counted.
 #   In agent mode each search is shown in the progress bar, as plain text (Shiny sets a progress message as text).
-ask_in_session <- function(session, state, question, asker, ...,
-                           notify = function(note, type) showNotification(note, type = type, duration = if (type == "error") NULL else 5)) {
+ask_in_session <- function(session, state, question, asker, ...) {
   key = session_key(session$token)
-  if (is.null(key)) { notify(no_key_note(), "warning"); return(NULL) }
+  if (is.null(key)) return(NULL)
   agent = identical(RETRIEVAL_MODE, "agent")
   # outside agent mode: the plan, the rerank when it is on, and the answer
   most = if (agent) agent_max_calls() else 2L + isTRUE(RERANK)
@@ -298,113 +276,6 @@ expert_turn <- function(msg, state, expert, my_data = NULL, plan = NULL) expert_
     if (!is.null(r)) expert_say(msg, r, state, expert)
   })
 
-
-# ==== the page ====
-mod_expert_ui <- function(id) {
-  ns = NS(id)
-  tags$div(class = "survai-expert",
-    tags$p(class = "small text-muted survai-note", EXPERT_NOTE),
-    tags$div(class = "survai-chat",
-      shinychat::chat_ui(ns("chat"), placeholder = PLACEHOLDER, width = "100%", height = "100%", fill = TRUE, allow_attachments = FALSE)),
-    tags$div(class = "survai-tools",
-      tags$div(class = "survai-upload", title = "A survey's technical or methodology report, PDF or Word",
-               fileInput(ns("file"), NULL, accept = paste0(".", REPORT_UPLOAD_TYPES), buttonLabel = "Upload a report (PDF or Word)")),
-      actionButton(ns("new"), "New conversation", class = "btn-sm"),
-      downloadButton(ns("download"), "Download", class = "btn-sm btn-outline-secondary", icon = NULL),
-      tags$span(class = "small text-muted survai-calls", textOutput(ns("calls"), inline = TRUE))))
-}
-
-# asker: converse(), or a test's stub; reader: read_report(), or a test's stub. con is read only when
-#   a question or a report needs it.
-mod_expert_server <- function(id, state, con, asker = converse, reader = read_report) {
-  moduleServer(id, function(input, output, session) {
-    context = reactiveVal(NULL)
-    # The conversation as shown, for the download: list(list(who, name, text, result, report), ...).
-    turns = reactiveVal(list())
-    keep_turn = function(...) turns(c(isolate(turns()), list(list(...))))
-    show = function(content, role = "assistant") shinychat::chat_append_message("chat", list(role = role, content = content), chunk = FALSE, session = session)
-    # R's own words, as text: tags escape them.
-    say = function(text, class = NULL) {
-      keep_turn(who = "tool", text = text)
-      show(tags$div(class = class, purrr::map(str_split_1(text, "\\n\\s*\\n"), tags$p)))
-    }
-    observeEvent(TRUE, once = TRUE, show(greeting_message()))
-
-    observeEvent(input$chat_user_input, {
-      q = str_trim(input$chat_user_input %||% "")
-      # Whatever goes wrong ends in a message: shinychat's box stays locked until one comes.
-      tryCatch(answer(q), error = function(e) {
-        log_failure(e)
-        say("Something went wrong in R, so there is no answer. Try again, or start a new conversation.", "survai-warn")
-      })
-    })
-    answer = function(q) {
-      if (!nzchar(q)) return(say("Type a question."))
-      # From here on only what passed the gate is used: kept, searched and sent.
-      sent = gate_text(q, origin = "user")
-      keep_turn(who = "you", text = sent)
-      if (nchar(q) > MESSAGE_MAX_CHARS) return(say(sprintf("That message is too long: keep it under %s characters.", format(MESSAGE_MAX_CHARS, big.mark = ","))))
-      if (!identical(sent, q)) say(EXPERT_GATED_NOTE, "survai-warn")
-      refused = NULL
-      r = ask_in_session(session, state, sent, asker, con = con, context = context(), notify = function(note, type) refused <<- note)
-      if (is.null(r)) return(say(refused %||% "There is no answer.", "survai-warn"))
-      if (!is.null(r$reply)) {
-        context(add_turn(context(), sent, r$reply))
-        return(say(r$reply))
-      }
-      if (is.null(r$error)) context(add_turn(context(), sent, r$answer))
-      keep_turn(who = "answer", result = r)
-      show(tags$div(class = "survai-answer", answer_view(r)))
-    }
-
-    # A report: read as soon as it is uploaded. Any other file is refused unread and removed.
-    observeEvent(input$file, {
-      if (!upload_taken(input$file, REPORT_UPLOAD_TYPES)) return(say(EXPERT_UPLOAD_REFUSAL, "survai-warn"))
-      name = input$file$name
-      keep_turn(who = "you", text = paste("Uploaded", name))
-      show(tags$p("Uploaded ", tags$strong(name)), "user")
-      tryCatch(read(input$file$datapath, name), error = function(e) {
-        log_failure(e)
-        say("The report could not be read.", "survai-warn")
-      })
-    })
-    read = function(path, name) {
-      rep = report_text(path, name)
-      if (!is.null(rep$note)) return(say(rep$note, "survai-warn"))
-      parts = report_parts(rep$pages)
-      if (report_too_long(rep$pages))
-        return(say("This report is too long to summarise here. Upload the part on the sample design and weighting.", "survai-warn"))
-      key = session_key(session$token)
-      if (is.null(key)) return(say(no_key_note(), "survai-warn"))
-      add_calls(report_calls(parts), session$token)
-      state$calls = state$calls + 1L
-      x = withProgress(message = "Reading the report...", value = 0.5,
-                       tryCatch(reader(rep, MODEL_PROFILE, key, con = con), error = function(e) list(error = hide_key(conditionMessage(e), key))))
-      if (!is.null(x$error)) return(say(paste("The report could not be read:", x$error), "survai-warn"))
-      # The summary is kept beside the last turns, whole, so questions about the report can follow.
-      ctx = context() %||% list(turns = list())
-      ctx$report = list(name = name, text = hide_sources(x$text))
-      context(ctx)
-      keep_turn(who = "report", name = name, report = x)
-      show(tags$div(class = "survai-answer", report_view(x, name)))
-    }
-
-    observeEvent(input$new, {
-      context(NULL)
-      turns(list())
-      shinychat::chat_clear("chat", session = session)
-      show(greeting_message())
-    })
-    output$calls = renderText({
-      state$calls
-      paste0(calls_made(session$token), " model calls used in ExpeRt")
-    })
-    # It runs outside the session's reactive domain: the key is looked up by its token.
-    output$download <- downloadHandler(
-      filename = function() paste0("Surv_AI-conversation-", format(Sys.time(), "%Y%m%d-%H%M"), ".html"),
-      content = function(file) isolate(conversation_html(file, turns(), session$token)))
-  })
-}
 
 # ==== the conversation on paper ====
 # The answer rendered again for the download.

@@ -1,4 +1,4 @@
-# tool_estimator.R: the EstimatoR sub-tab (its boxes and cards), the two upload
+# tool_estimator.R: the tool's page (its boxes and cards), the two upload
 # observers, the hand controls of the map fields, and EstimatoR's limits for the
 # Methodology page. What is run after the approvals is tool_run.R's. Match attempts are kept in
 # state$attempts, which is not a field, so Start over does not clear them.
@@ -15,6 +15,14 @@ TL_WRONG_REPORT <- "Upload the technical report as a PDF or Word (.docx) file."
 # What the chat offers after a report is uploaded; sent as it is, it asks for the summary.
 REPORT_ASK <- "Summarize the technical report"
 
+# Whether an upload is one file of a type the box takes. Any other is removed unread: the accept
+# attribute alone does not stop one.
+upload_taken <- function(upload, types) {
+  ok <- length(upload$name) == 1L && tolower(tools::file_ext(upload$name)) %in% types
+  if (!ok) unlink(upload$datapath)
+  ok
+}
+
 mod_tool_ui <- function(id) {
   ns <- NS(id)
   tagList(
@@ -22,7 +30,9 @@ mod_tool_ui <- function(id) {
     div(class = "ws-strip",
         tags$span("Say in the chat what you want to estimate, or fill the fields by hand, then press Approve under R's summary.")),
     uiOutput(ns("cards")),
-    run_panel_ui(ns))
+    run_panel_ui(ns),
+    tags$div(class = "estimator-download",
+             downloadButton(ns("answers"), "Download the answers", class = "btn-sm btn-outline-secondary", icon = NULL)))
 }
 
 # --- the hand controls of the map fields ---------------------------------------
@@ -249,7 +259,7 @@ mod_tool_server <- function(id, state, live_chat = function() NULL, con = store_
 
     # Reads an upload from the session's temporary folder, keeps what was read
     # under the file's name and chooses it in its box. A file of another type is
-    # refused unread (upload_taken(), R/tool_survai.R). Returns the name it is kept under, or NULL.
+    # refused unread (upload_taken()). Returns the name it is kept under, or NULL.
     take <- function(upload, types, wrong, read, slot, field, refused) {
       uploaded$paths <- c(uploaded$paths, upload$datapath)
       refuse <- function(note) {
@@ -309,6 +319,17 @@ mod_tool_server <- function(id, state, live_chat = function() NULL, con = store_
     seen <- new.env(parent = emptyenv())
     observe(tl_watch(state, seen), priority = 10)
 
+    # After the shared chat's opening question: that a question can be asked here too, with examples.
+    observeEvent(TRUE, once = TRUE, priority = -1, {
+      chat_tell(state, "You can also ask a survey methodology question here, for example:", suggestions = EXAMPLES)
+      chat_placeholder(state, PLACEHOLDER)
+    })
+    # Start over: the chat forgets the conversation, and the expert with it.
+    observeEvent(state$restarts, expert$context <- NULL)
+    # It runs outside the session's reactive domain: the key is looked up by its token.
+    output$answers <- downloadHandler(
+      filename = function() paste0("Surv_AI-answers-", format(Sys.time(), "%Y%m%d-%H%M"), ".html"),
+      content = function(file) isolate(conversation_html(file, expert$turns, session$token)))
     output$cards <- renderUI(tl_cards(state, session$ns, fns))
     session$userData$expert <- expert
     run_panel_server(input, output, session, state, live_chat, expert)

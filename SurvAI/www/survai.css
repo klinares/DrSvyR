@@ -1,25 +1,5 @@
-/* survai.css: the styles of the tool's own page (tool_tab()): the ExpeRt sub-tab (.survai-expert)
-   and EstimatoR's (.estimator-*). Every selector is under .app-tool-survai; the shared look is
-   www/drsvyr.css. */
-
-/* The two sub-tabs, ExpeRt and EstimatoR: large buttons side by side, the open one filled. */
-.app-tool-survai .nav-underline {
-  gap: 0.5rem; padding: 0.35rem; margin-bottom: 1rem; border: 1px solid var(--cobalt-line);
-  border-radius: var(--radius-md); background: var(--cobalt-card);
-}
-.app-tool-survai .nav-underline .nav-item { flex: 1 1 0; }
-.app-tool-survai .nav-underline .nav-link {
-  width: 100%; text-align: center; font-size: 1.15rem; font-weight: 600; padding: 0.6rem 1rem;
-  color: var(--cobalt-text); border: 1px solid transparent; border-radius: var(--radius-sm);
-}
-.app-tool-survai .nav-underline .nav-link:hover { color: var(--cobalt-bright); background: var(--cobalt-hover); }
-.app-tool-survai .nav-underline .nav-link.active {
-  color: var(--cobalt-bright); background: var(--cobalt-accent); border-color: var(--cobalt-accent-2);
-}
-
-/* EstimatoR uses the full width; ExpeRt is a column of text. */
-.app-tool-survai .survai-expert { max-width: 900px; margin: 0 auto; padding-top: 0.5rem; }
-.app-tool-survai .survai-note { margin-bottom: 0.5rem; }
+/* survai.css: the styles of the tool's own page (tool_tab()) and of an answer in the chat
+   (.survai-*). Every selector is under .app-tool-survai; the shared look is www/drsvyr.css. */
 
 /* EstimatoR */
 .app-tool-survai .estimator-table { overflow-x: auto; }
@@ -27,18 +7,6 @@
 .app-tool-survai .estimator-label { font-weight: 600; margin-bottom: 0.25rem; }
 .app-tool-survai .estimator-notice { margin-bottom: 0.5rem; }
 .app-tool-survai .estimator-download { margin-bottom: 1rem; }
-
-/* the chat fills the page under the sub-tabs and the note; the row under it holds the upload and two buttons */
-.app-tool-survai .survai-chat { height: calc(100vh - 270px); min-height: 420px; }
-.app-tool-survai .survai-chat shiny-chat-container { height: 100%; }
-.app-tool-survai .survai-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
-.app-tool-survai .survai-calls { margin-left: auto; }
-.app-tool-survai .survai-upload .shiny-input-container { width: auto; margin: 0; }
-.app-tool-survai .survai-upload input[type="text"] { display: none; }
-/* Shiny writes an upload's error (a file too large) into its progress bar, so a bar with one stays */
-.app-tool-survai .survai-upload .progress:not(:has(.progress-bar-danger)) { display: none; }
-.app-tool-survai .survai-upload .btn { font-size: 0.875rem; padding: 0.25rem 0.6rem; border-radius: 4px; }
-.app-tool-survai .survai-upload label.control-label { display: none; }
 
 /* the answer: code and the check's flags */
 .app-tool-survai .survai-code { background: var(--bs-tertiary-bg); padding: 8px 10px; border-radius: 4px; font-size: 88%; overflow-x: auto; }
@@ -62,7 +30,6 @@
 /* narrow screens */
 @media (max-width: 575.98px) {
   .app-tool-survai .survai-code { font-size: 85%; }
-  .app-tool-survai .survai-chat { height: calc(100vh - 320px); }
 }
 
 /* headings inside a message: a little larger than the text */

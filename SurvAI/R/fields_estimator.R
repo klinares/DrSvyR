@@ -923,8 +923,9 @@ fld_figure_field <- function(id, number, required) {
 
 APP_FIELDS <- list(
   list(id = "data", card = "data", label = "Data file",
-       ask = paste("Which file should we work with? Choose it in the data box on the EstimatoR tab: upload one",
-                   "there, or use the built-in api example. If there is a technical report, add it in its box too."),
+       ask = paste("What do you need? Ask a survey methodology question, or choose a data file in the data box",
+                   "(upload one, or use the built-in api example) and say what you want to estimate. If there is a",
+                   "technical report, add it in its box too."),
        type = "choice", choices = function(state) names(state$files), check = fld_check_data,
        gated = FALSE, needs = character(0), required = TRUE, own_box = TRUE, stage = "plan"),
   list(id = "report", card = "report", label = "Technical report",

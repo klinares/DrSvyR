@@ -1,12 +1,12 @@
-# Surv_AI -- one page of two parts for survey work, one of the apps in the DrSvyR repository:
-#   ExpeRt, which answers survey methodology questions from a library (a chat), and EstimatoR,
-#   which computes design-based means and proportions from a survey file.
+# Surv_AI -- one tool for survey work, one of the apps in the DrSvyR repository: it answers survey
+#   methodology questions from a library, and computes design-based means and proportions from a
+#   survey file.
 #   Run:     shiny::runApp("SurvAI")
 #   Publish: rsconnect::deployApp("SurvAI", appName = "SurvAI")
 #
-# Three pages: Start here, Surv_AI (the two sub-tabs), Methodology. The interview chat is docked on
-#   the right and fills EstimatoR's fields (APP_FIELDS): R checks each value, the analyst approves
-#   each stage, and R computes every number. ExpeRt has a chat of its own and none of the fields.
+# Three pages: Start here, Surv_AI (the tool's boxes, cards and results), Methodology. The one chat is
+#   docked on the right: it takes questions and fills the fields (APP_FIELDS). R checks each value,
+#   the analyst approves each stage, and R computes every number.
 #     R/           function definitions and constants only, sourced below. Shared
 #                  with template/: shell.R, fields.R, chat.R, llm.R, report.R.
 #     www/         drsvyr.css (shared), survai.css, methodology.md, pipeline/, reflexes/, roles/, skills/
@@ -185,7 +185,7 @@ ui <- app_shell(
   chat = mod_chat_ui("chat"),
   pages = list(
     nav_panel("Start here", start_page(START_WHAT, START_STEPS_TEXT, mod_key_ui("key"))),
-    nav_panel(APP_TAB, mod_survai_ui("expert", "tool")),
+    nav_panel(APP_TAB, tool_tab(APP_TOOL, mod_tool_ui("tool"))),
     nav_panel("Methodology", methodology_ui("methodology"))))
 
 
@@ -204,8 +204,6 @@ server <- function(input, output, session) {
                   approved = est_approved, summary_extra = est_summary, gate = role_chat_gate,
                   own = est_own, box_asks = est_box_asks)
   mod_tool_server("tool", state, live_chat, store_open())
-  # ExpeRt is given the session's state for its call count only; the library is read when first needed.
-  mod_expert_server("expert", state, store_open())
   methodology_server("methodology", store_open())
   session$onSessionEnded(function() forget_calls(session$token))
 }

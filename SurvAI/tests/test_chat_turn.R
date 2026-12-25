@@ -61,6 +61,11 @@ mock <- function(req) {
   httr2::response_json(body = scripted_body(say(text), 1, "anthropic"))
 }
 drive <- function(code) httr2::with_mocked_responses(mock, code)
+source("tests/contract.R")
+# The pattern test_voice.R reads the store's text with.
+invisible(lapply(Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("VOICE_STORE")),
+                        as.list(parse("tests/test_voice.R"))), eval, envir = globalenv()))
+named <- function(x) unlist(regmatches(enc2utf8(as.character(x)), gregexpr(VOICE_STORE, enc2utf8(as.character(x)), perl = TRUE)))
 reset <- function() {
   seen$bodies <- list()
   seen$route <- NULL
@@ -99,8 +104,21 @@ drive(shiny::testServer(app$server, {
   who <- purrr::map_chr(state$chat_log, "who")
   ok("1. the question is logged as a question, not as the analyst's words about the survey",
      "question" %in% who && identical(analyst_words(state), before))
+  ok("1. the fields and the data boxes got nothing from the question",
+     all(purrr::map_lgl(state$fields, function(s) identical(s$status, "empty"))) && length(state$files) == 1L)
+  paper <- paste(readLines(output$`tool-answers`, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+  ok("1. the answers on paper hold the formula, the code and the limits, and neither the number nor the key, and name no source",
+     grepl("<math", paper) && grepl("survai-code", paper) && grepl("does not see or run your data", paper) &&
+       !grepl("0012345678", paper, fixed = TRUE) && !grepl(KEY, paper, fixed = TRUE) && !length(named(paper)))
+  typed <- tempfile(fileext = ".html")
+  conversation_html(typed, list(list(who = "you", text = paste("My key is", KEY))), session$token)
+  written <- paste(readLines(typed, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+  ok("1. the paper has the key taken out of a turn's text",
+     grepl("My key is [key]", written, fixed = TRUE) && !grepl(KEY, written, fixed = TRUE))
+  ok("1. one copy of the library", length(ls(STORE_CACHE)) == 1L)
 }))
 sent <- strings(seen$bodies)
+ok("1. no request of the question names a source", !length(named(sent)))
 ok("1. the typed question reached the model through the gate: the long number did not",
    any(grepl("variance of the ratio estimator under simple random sampling", sent, fixed = TRUE)) &&
      !any(grepl("0012345678", sent, fixed = TRUE)) && any(grepl("[removed]", sent, fixed = TRUE)))
@@ -135,6 +153,12 @@ drive(shiny::testServer(app$server, {
   ok("3. two sessions stay apart: the second carries no earlier turn",
      !any(grepl("ratio estimator found", strings(seen$bodies), fixed = TRUE)) &&
        !any(grepl("Earlier question:", strings(seen$bodies), fixed = TRUE)))
+  with_stub("call_model", function(...) stop("refused for ", KEY), {
+    seen$bodies <- list()
+    type(session, "Is a finite population correction needed?")
+  })
+  ok("3. an error from the call is shown with the key taken out",
+     grepl("refused for [key]", last_entry(state)$shown, fixed = TRUE) && !grepl(KEY, last_entry(state)$shown, fixed = TRUE))
   withCallingHandlers(
     with_stub("answer_view", function(r) stop("secretrow123 ", KEY), type(session, "What is raking?")),
     message = function(m) { logged <<- c(logged, conditionMessage(m)); invokeRestart("muffleMessage") })
@@ -232,6 +256,8 @@ live_app({
   session$flushReact()
   turns_of_clock(session, 8)
   ok("4. one Approve gives the estimates", nrow(state$run$estimates) == 16L)
+  ok("4. the expert holds the conversation until Start over, which clears it",
+     !is.null(session$userData$expert$context))
 
   was <- snapshot(state)
   seen$bodies <- list()
@@ -242,6 +268,11 @@ live_app({
   seen$route <- "fields"
   type(session, "the weight is pw")
   ok("4. a value goes to the interviewer", seen$interviewer == 1L && plans() == 2L)
+  session$setInputs(`chat-restart` = 1)
+  session$flushReact()
+  session$setInputs(`chat-restart_yes` = 1)
+  session$flushReact()
+  ok("4. after Start over the expert remembers nothing", is.null(session$userData$expert$context))
 })
 ok("4. no planted value or category label is in any request of the expert's",
    !any(grepl("ZQX", strings(seen$bodies), fixed = TRUE)))
