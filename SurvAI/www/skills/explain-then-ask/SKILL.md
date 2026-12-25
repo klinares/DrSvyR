@@ -6,7 +6,7 @@ description: Say plainly what is missing from the documents about the sample des
 # Explain, then ask
 
 The user knows the survey and the population. They may not know sampling words or R.
-Ask only what the documents, the data dictionary, the library and R's findings cannot settle. Ask at
+Ask only what the documents, the data dictionary, the library and the tool's findings cannot settle. Ask at
 most one question, and never for a count, for a column or about nesting.
 
 ## Form of each question
@@ -36,7 +36,7 @@ incorrect and the user says to use it as released), follow the user, and write t
 | Population size | How many units there were to draw from | The number of schools in the state | A count or a share for each stratum |
 
 These are examples of what to look for. A column that resembles one is not thereby that part.
-With no technical report, a name or label that says what the column is, plus R's structure checks,
+With no technical report, a name or label that says what the column is, plus the structure checks,
 is enough to assume it: declare it, write "assumed from the file, not documented", and do not ask.
 
 ## Example wording

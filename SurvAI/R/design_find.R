@@ -136,9 +136,9 @@ design_find_text <- function(data, found = design_find(data)) {
     paste0("Every ", found$inside$fine, " unit lies inside one ", found$inside$coarse, " unit, so ",
            found$inside$coarse, " is the earlier stage.", recycle0 = TRUE),
     if (length(found$conflict)) {
-      paste0("Conflict: more than one stratum candidate passes R's checks (",
+      paste0("Conflict: more than one stratum candidate passes the checks (",
              paste(found$conflict, collapse = ", "), "); the file does not settle which was used.")
     },
-    if (!is.null(first)) c("R's first combination:", find_combination_lines(first)),
+    if (!is.null(first)) c("The first combination found:", find_combination_lines(first)),
     left)
 }

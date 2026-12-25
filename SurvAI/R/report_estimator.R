@@ -32,7 +32,7 @@ ESTREP_INTERVAL <- paste(
 ESTREP_MATCH_LIMIT <- paste(
   "A reproduced standard error does not prove the design: it cannot reveal a feature that was not",
   "declared, and it says nothing about estimates of other variables or groups.")
-ESTREP_DROPPED <- paste("The drafted interpretation was left out: it holds a number that R did not",
+ESTREP_DROPPED <- paste("The drafted interpretation was left out: it holds a number that the tool did not",
                         "compute.")
 ESTREP_WITHHELD <- paste("Not printed: the text quotes a figure that is held for the analyst's",
                          "review.")
@@ -470,7 +470,7 @@ estrep_design <- function(scan, ctx, verdicts, waiting) {
     },
     htmltools::tags$h3("Counts in the document"),
     estrep_list(estrep_counts(ctx[["data"]], decl)),
-    if (length(warned)) htmltools::tagList(htmltools::tags$h3("Warnings from R's checks"),
+    if (length(warned)) htmltools::tagList(htmltools::tags$h3("Warnings from the checks"),
                                            estrep_list(warned)),
     htmltools::tags$h3("Technical report chunks relied on"),
     if (length(chunk_ids)) estrep_list(estrep_chunk_lines(chunk_ids, chunks)) else estrep_p("None."),
@@ -727,7 +727,7 @@ estrep_limits <- function(scan, estimates) {
     "The tool does not know which values were imputed.",
     paste("Counts below 10 are not printed, but one may be worked out by subtraction from the other",
           "counts. No other disclosure protection was applied."),
-    "The library references were found by search; that they support each choice was not checked by R.")))
+    "The library references were found by search; that they support each choice was not checked.")))
 }
 
 # --- the report ---------------------------------------------------------------

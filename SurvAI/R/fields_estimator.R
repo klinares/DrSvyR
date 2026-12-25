@@ -32,7 +32,7 @@
 APP_CARDS <- c(data = "The data file", report = "The technical report", survey = "The survey",
                request = "What to estimate", design = "The sample design", figures = "Published figures")
 
-APP_STAGE_NAMES <- c(plan = "What R will compute")
+APP_STAGE_NAMES <- c(plan = "What will be computed")
 
 FLD_NONE <- "none"
 FLD_NO_REPORT <- "no technical report"
@@ -347,7 +347,7 @@ fld_check_all_taken <- function(value, state) {
   if (!identical(as.character(value), "yes")) {
     paste("A population size on a cluster can be used only when everyone in each selected cluster",
           "was taken. If only some were taken, either add the column of the later stage to the",
-          "cluster field (R then asks for the population sizes again: one for each stage), or set",
+          "cluster field (the population sizes are then asked again: one for each stage), or set",
           "the population size to none (the with-replacement method). If you do not know, set it to",
           "none.")
   }
@@ -1032,8 +1032,8 @@ tool_facts <- function(state) {
     paste0("- ", columns$name, ifelse(nzchar(columns$label), paste0(" (label: ", substr(columns$label, 1L, FACTS_LABEL_CHARS), ")"), ""),
            ": ", columns$type, ", missing ", columns$n_missing,
            ", distinct ", columns$n_distinct),
-    if (NROW(found)) c("R's checks of the design so far:", paste("-", found$action, found$chat)),
-    "R's candidate columns for the design, from names, labels and structure:",
+    if (NROW(found)) c("Checks of the design so far:", paste("-", found$action, found$chat)),
+    "Candidate columns for the design, from names, labels and structure:",
     design_find_text(data),
     fld_stat_facts(state)),
     collapse = "\n")
@@ -1044,7 +1044,7 @@ fld_stat_facts <- function(state) {
   variables <- fld_columns(fld_now(state, "variable"))
   if (!length(variables)) return(NULL)
   data <- fld_data(state)
-  c("The statistic R suggests for each chosen column:",
+  c("The suggested statistic for each chosen column:",
     purrr::map_chr(variables, function(name) {
       paste0("- ", name, ": ", if (fld_column_stat(data[[name]]) == "mean") "a mean, a column of numbers"
              else "the share of each answer, its answers are categories")
@@ -1134,7 +1134,7 @@ est_own <- function(msg, state, who) {
 est_box_asks <- function(state) is.null(fld_now(state, "variable"))
 
 est_approved <- function(stage, state) {
-  paste("Approved. R is computing: see the tool's page, where a result says whether it was reviewed",
+  paste("Approved. The estimates are being computed: see the tool's page, where a result says whether it was reviewed",
         "(with no key there is no review and no report). A published figure from this same file can be",
         "given at any time.")
 }

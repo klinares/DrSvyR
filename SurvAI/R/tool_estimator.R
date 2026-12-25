@@ -28,7 +28,7 @@ mod_tool_ui <- function(id) {
   tagList(
     tags$script(HTML(APP_JS)),
     div(class = "ws-strip",
-        tags$span("Ask a question in the chat, or say there what you want to estimate (or fill the fields by hand), then press Approve under R's summary.")),
+        tags$span("Ask a question in the chat, or say there what you want to estimate (or fill the fields by hand), then press Approve under the summary.")),
     uiOutput(ns("cards")),
     run_panel_ui(ns),
     tags$div(class = "estimator-download",

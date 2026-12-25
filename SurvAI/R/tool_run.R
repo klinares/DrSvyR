@@ -31,7 +31,7 @@ PANEL_FIND_WORDS <- paste0("(?i)^\\s*(please\\s+|can you\\s+|could you\\s+)?(fin
                            ".*\\b(weight|strat|cluster|design)")
 PANEL_NO_KEY <- paste(
   "There is no key, so no design can be proposed and nothing is reviewed. Fill in the sample design",
-  "by hand: R then computes, and the result is marked 'Not reviewed'.")
+  "by hand: the tool then computes, and the result is marked 'Not reviewed'.")
 PANEL_CHANGED <- paste(
   "You changed a proposed value. The design id changes with it, so the design is reviewed again",
   "before there can be a report.")
@@ -42,10 +42,10 @@ PANEL_EARLIER_RUN <- paste(
 PANEL_STALE <- "Out of date: a value changed, or an Approve no longer holds, since this was computed."
 PANEL_STEPS <- c(
   propose = "The postdoc is proposing the design",
-  check = "R is checking the design",
+  check = "The tool is checking the design",
   review_design = "The faculty reviewer is reviewing the design",
-  match = "R is comparing with the published figures",
-  estimate = "R is computing the estimates",
+  match = "The tool is comparing with the published figures",
+  estimate = "The tool is computing the estimates",
   interpret = "The postdoc is writing the plain-words text",
   review_results = "The faculty reviewer is reviewing the results")
 PANEL_LATE_STEPS <- c("match", "estimate", "interpret", "review_results")
@@ -545,7 +545,7 @@ panel_read_goal <- function(state, live, rs, make_chat) {
   panel_propose(state, live, rs)
   why <- ifelse(nzchar(goal$reasons), paste0(" (", sub("[.]+$", "", goal$reasons), ")"), "")
   list(text = paste0("Columns chosen: ", paste0(goal$columns, why, collapse = ", "), ". ",
-                     "I am now finding the sample design in your file; R's summary comes next."))
+                     "I am now finding the sample design in your file; The summary comes next."))
 }
 
 # What the tool does with a chat message itself (mod_chat_server(own =)). NULL leaves the message to
@@ -563,7 +563,7 @@ panel_turn <- function(msg, who, state, live, rs, make_chat, expert = NULL) {
   if (typed && grepl(PANEL_FIND_WORDS, msg, perl = TRUE) && !is.null(fld_data(state)) && panel_filled(state)) {
     panel_propose(state, live, rs)
     return(list(text = paste("I am looking in your file for the weight, the strata and the clusters again.",
-                             "R's summary comes next.")))
+                             "The summary comes next.")))
   }
   if (!asked) return(NULL)
   if (!is.null(expert) && report_asked(msg)) return(expert_try(expert_summarize(msg, state, expert)))
@@ -624,7 +624,7 @@ panel_explanation <- function(live) {
     if (NROW(cited)) tags$p(class = "small text-muted", paste0(
       "Library sources cited: ", paste(library_line(cited), collapse = "; "), ".")),
     if (length(decl$dropped)) tags$p(class = "small text-warning", paste0(
-      "Set aside by R because no acceptable evidence held them: ",
+      "Set aside because no acceptable evidence held them: ",
       paste(decl$dropped, collapse = ", "), ".")))
 }
 
@@ -663,7 +663,7 @@ panel_waiting <- function(ns, live) {
       textInput(ns("answer_text"), question$ask, width = "100%"),
       actionButton(ns("answer"), "Send the answer", class = "btn-sm btn-primary")),
     if (!answerable && !retry) tags$p(class = "small",
-      "Correct the fields it names, by chat or by hand, and press Approve under R's summary."),
+      "Correct the fields it names, by chat or by hand, and press Approve under the summary."),
     if (retry) actionButton(ns("resume"), "Try again", class = "btn-sm"))
 }
 
@@ -695,7 +695,7 @@ panel_run_body <- function(ns, state, live, rs, has_key) {
       if (status == "await_approval" && identical(live$from, "postdoc")) tags$p(
         "The proposal is in the design fields. Nothing is applied until you press Approve, in the chat."),
       if (length(live$unfilled)) tags$p(class = "text-warning", paste0(
-        "R could not put these proposed values in their fields: ",
+        "These proposed values could not be put in their fields: ",
         paste(live$unfilled, collapse = ", "), ". Fill them in by hand.")),
       panel_explanation(live),
       if (identical(live$from, "postdoc")) panel_findings(ctx$checks),
@@ -848,11 +848,11 @@ panel_result <- function(run, stale, show_review) {
 panel_checks <- function(state) {
   data <- fld_data(state)
   if (is.null(data) || is.null(fld_now(state, "weight"))) {
-    return(app_card("R's checks", "Waits for the data file and the weight.", NULL, "waiting"))
+    return(app_card("Design checks", "Waits for the data file and the weight.", NULL, "waiting"))
   }
   found <- fld_checks(state)
   counts <- tryCatch(design_counts(data, fld_decl(state, fld_now, lenient = TRUE)), error = function(e) NULL)
-  app_card("R's checks", "", tagList(
+  app_card("Design checks", "", tagList(
     if (!is.null(counts)) tags$p(class = "small",
       paste0(counts$n_cases, " cases, ", counts$n_strata, " strata, ", counts$n_clusters,
              " first-stage units, ", counts$df, " degrees of freedom.")),
@@ -964,7 +964,7 @@ run_panel_server <- function(input, output, session, state, live_chat, expert = 
     # Another file voids everything computed from the one before.
     # With no file chosen (after Start over) the last result stays, out of date.
     if (is.null(run) || (!is.null(data) && !identical(run$data_id, data_id(data)))) {
-      return(app_card("Result", "Waits for your Approve of R's summary, in the chat.", NULL, "waiting"))
+      return(app_card("Result", "Waits for your Approve of the summary, in the chat.", NULL, "waiting"))
     }
     if (!is.null(run$estimates)) results_shown(state)
     stale <- if (!panel_approved(state) || !identical(run$key, panel_key(state))) {
