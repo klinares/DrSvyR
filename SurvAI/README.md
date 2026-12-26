@@ -55,7 +55,7 @@ and copy.
 
 | Profile | What it is | Key |
 |---|---|---|
-| `home` | Claude Haiku 5.5 on the Claude API, with Sonnet 5.6 to review a design | an Anthropic key |
+| `home` | Claude Haiku 5.5 on the Claude API for every role | an Anthropic key |
 | `home_sonnet` | Sonnet 5.6 for every role, for when Haiku is not enough | an Anthropic key |
 | `work` | The office's own endpoint; fill in the angle brackets first | the office key |
 

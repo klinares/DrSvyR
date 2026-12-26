@@ -44,7 +44,7 @@ options(shiny.maxRequestSize = APP_MAX_UPLOAD_MB * 1024^2, bitmapType = "cairo")
 # embed: dimensions (of the vectors to ask for; NA takes the model's own), batch (texts per call),
 #   max_chars (longer texts are cut), price (USD per million tokens); it may have its own base_url and
 #   key_env, and without a key_env it takes the pasted key.
-# home: Claude Haiku 5.5, with Sonnet 5.6 to review the design. home_sonnet: Sonnet 5.6 everywhere, for
+# home: Claude Haiku 5.5 for every role. home_sonnet: Sonnet 5.6 everywhere, for
 #   when Haiku is not enough. The Claude API has no embedding model: the library's vectors were made
 #   with openai/text-embedding-3-large on OpenRouter, and nothing is sent there unless
 #   SURVAI_EMBED_API_KEY (an OpenRouter key, under a name of its own) is set; without it the library is
@@ -60,7 +60,7 @@ MODEL_PROFILES <- list(
     format = "anthropic", base_url = "https://api.anthropic.com/v1", key_env = "ANTHROPIC_API_KEY",
     interviewer = list(id = "claude-haiku-5-5"),
     postdoc = list(id = "claude-haiku-5-5"),
-    faculty = list(id = "claude-sonnet-5-6"),
+    faculty = list(id = "claude-haiku-5-5"),
     worker = list(id = "claude-haiku-5-5", effort = NULL, json = "prompt", price = c(input = 0.1, output = 0.5)),
     adviser = list(id = "claude-haiku-5-5", effort = NULL, json = "prompt", price = c(input = 0.1, output = 0.5)),
     manager = list(id = "claude-haiku-5-5", effort = NULL, json = "prompt", price = c(input = 0.1, output = 0.5)),

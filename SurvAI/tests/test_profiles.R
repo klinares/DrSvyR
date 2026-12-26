@@ -42,7 +42,7 @@ call_role <- function(profile, role, key) {
 
 # ---- 1. what each home role sends ------------------------------------------------------------------
 
-expected <- list(home = c(interviewer = HAIKU, postdoc = HAIKU, faculty = SONNET, worker = HAIKU, adviser = HAIKU,
+expected <- list(home = c(interviewer = HAIKU, postdoc = HAIKU, faculty = HAIKU, worker = HAIKU, adviser = HAIKU,
                           manager = HAIKU),
                  home_sonnet = c(interviewer = SONNET, postdoc = SONNET, faculty = SONNET, worker = SONNET,
                                  adviser = SONNET, manager = SONNET))
@@ -123,10 +123,10 @@ status <- function(code, body = list()) function(req) httr2::response_json(statu
 asked <- function() map_chr(seen$requests, "url")
 models_url <- paste0("https://api.anthropic.com/v1/models/", c(HAIKU, SONNET))
 right <- mocked(survai_key_check(key), status(200))
-ok("5. a right key asks for each distinct model once",
-   right$ok && identical(asked(), models_url) &&
+ok("5. a right key asks for the home model once",
+   right$ok && identical(asked(), models_url[1]) &&
      all(map_lgl(seen$requests, function(r) identical(header(r, "authorization"), paste("Bearer", key)))) &&
-     all(map_lgl(c(HAIKU, SONNET), grepl, x = right$message, fixed = TRUE)))
+     grepl(HAIKU, right$message, fixed = TRUE))
 MODEL_PROFILE <- "home_sonnet"
 one <- mocked(survai_key_check(key, cfg = profile_chat_llm("home_sonnet")), status(200))
 ok("5. and home_sonnet once", one$ok && identical(asked(), models_url[2]))
@@ -136,10 +136,10 @@ wrong <- mocked(survai_key_check(key), status(401))
 ok("5. 401 says the key is unknown, and nothing more is asked",
    !wrong$ok && grepl("does not know this key", wrong$message, fixed = TRUE) && length(seen$requests) == 1)
 unlisted <- mocked(survai_key_check(key), function(req)
-  httr2::response_json(status_code = if (grepl(SONNET, req$url)) 404L else 200L, body = list()))
+  httr2::response_json(status_code = if (grepl(HAIKU, req$url)) 404L else 200L, body = list()))
 ok("5. 404 names the model that is not listed",
-   !unlisted$ok && grepl(paste("does not list", SONNET), unlisted$message, fixed = TRUE) &&
-     length(seen$requests) == 2)
+   !unlisted$ok && grepl(paste("does not list", HAIKU), unlisted$message, fixed = TRUE) &&
+     length(seen$requests) == 1)
 failed <- mocked(survai_key_check(key), status(500, list(error = list(message = paste("broke with", key)))))
 ok("5. the key is in no message",
    !failed$ok && grepl("[key]", failed$message, fixed = TRUE) &&

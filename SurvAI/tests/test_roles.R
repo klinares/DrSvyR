@@ -513,7 +513,7 @@ httr2::with_mocked_responses(forbid, {
 })
 ok("the models are the home profile's",
    identical(map_chr(set_names(EST_ROLES), function(role) profile_model("home", role)$id),
-             c(postdoc = "claude-haiku-5-5", faculty = "claude-sonnet-5-6")))
+             c(postdoc = "claude-haiku-5-5", faculty = "claude-haiku-5-5")))
 ok_error("no key is refused", make_chat_live(""), "No key")
 
 cat("All checks passed.\n")
