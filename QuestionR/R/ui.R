@@ -394,9 +394,13 @@ review_page <- function(rv, ns) {
     tags$div(class = "qr-rows", purrr::map(sh$questions, row)))
 }
 
-produced_panel <- function(files, calls)
+# The models are those the calls record; APP_MODEL names the endpoint.
+produced_panel <- function(files, calls) {
+  models = unique(unlist(purrr::map(calls, "model")))
+  used = utils::modifyList(APP_MODEL, list(id = paste(models %||% APP_MODEL$id, collapse = ", ")))
   tags$details(class = "mt-3", tags$summary("How this was produced"),
-               tags$ul(class = "small", purrr::map(produced_lines(files, calls), tags$li)))
+               tags$ul(class = "small", purrr::map(produced_lines(files, calls, used), tags$li)))
+}
 
 # Copy for Word, at the bottom of a result. What is copied is the blocks drawn black on white in a box
 #   off the screen, because a browser copies the colours it shows. key names the result ("ev" or

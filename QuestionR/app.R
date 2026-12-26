@@ -153,7 +153,7 @@ server <- function(input, output, session) {
   mod_fields_server("fields", state, APP_FIELDS)
   mod_chat_server("chat", state, APP_FIELDS, questionr_facts,
                   approved = questionr_approved, summary_extra = questionr_summary)
-  mod_questions_server("questions", state, make_ask_all = progress_ask_all)
+  mod_questions_server("questions", state)
 }
 
 

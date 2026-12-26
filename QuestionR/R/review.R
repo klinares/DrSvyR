@@ -429,36 +429,86 @@ send_parts <- function(ask_all, m, f, parts, message, progress = function(msg) N
   purrr::pmap(list(parts, prompts, results), review_record)
 }
 
-# A review: one items call per part of review_plan() and, with more than one question, one call on
-#   the whole, four at a time. Every call sends the analyst's message, then its own tail. Fields:
-#   status ("ok", "partial", "failed"), error, and batches, one record per call in order.
-run_review <- function(form, m, ask = qr_json, message = NULL, progress = function(msg) NULL,
-                       ask_all = ask_all_for(ask)) {
-  f = tryCatch(clean_form(form), error = function(e) e)
-  if (inherits(f, "error")) return(list(status = "failed", error = conditionMessage(f), batches = list()))
-  plan = tryCatch(review_plan(f$questionnaire), error = function(e) e)
-  if (inherits(plan, "error")) return(list(status = "failed", error = conditionMessage(plan), batches = list()))
-  review_result(send_parts(ask_all, m, f, plan, message, progress))
+# What the page is told before the calls of these parts go out.
+postdoc_says <- function(parts) {
+  k = purrr::map_int(purrr::keep(parts, function(p) identical(p$kind, "items")), "k")
+  if (!length(k)) return("The postdoc is reviewing the questionnaire as a whole")
+  n = parts[[1]]$n
+  if (n == 1L) return("The postdoc is reviewing the questions")
+  paste0("The postdoc is reviewing ", if (length(k) == 1L) paste("part", k) else paste("parts", min(k), "to", max(k)), " of ", n)
 }
 
-# The same review with one call run again, for a call that failed: index is its place in
-#   rv$batches. The other calls are kept as they were.
-rerun_review_part <- function(form, m, rv, index, ask = qr_json, message = NULL) {
+part_label <- function(part)
+  if (identical(part$kind, "instrument")) "whole questionnaire" else paste0("part ", part$k, " of ", part$n)
+
+# The postdoc's job for one part of review_plan(), in a chat of its own, or the error that stopped
+#   it (no key, a part with no checks).
+review_job <- function(f, part, make_chat, message = NULL)
+  tryCatch({
+    skills = skills_for(f, "postdoc")
+    checks = names(checklist_of(reflexes_in_force(f, part$kind), part$kind))
+    list(chat = role_chat("postdoc", unlist(skills, use.names = FALSE), make_chat, LLM_MAX_TOKENS[[part$kind]]),
+         role = "postdoc", say = build_role_task(f, "review", message = message, part = part),
+         validate = reply_validator(part$kind, checks = checks, n_questions = length(part$questions)),
+         needs = skills$required, step = "evaluate", checks = checks)
+  }, error = function(e) e)
+
+# One record per job, in order; a job that could not be built is a failed one and is not sent.
+team_turns <- function(jobs, role) {
+  built = !purrr::map_lgl(jobs, inherits, "error")
+  out = purrr::map(jobs, function(j)
+    if (inherits(j, "error")) c(call_result(j, 0, "evaluate"), list(role = role, requests = 0L)))
+  replace(out, built, role_turns(jobs[built]))
+}
+
+# The parts reviewed, REVIEW_AT_ONCE side by side: chats (the postdoc's, kept for a revision),
+#   batches (one per part: the part and how it came out) and calls (the records, with their labels).
+review_parts <- function(f, parts, make_chat, message = NULL, progress = function(msg) NULL) {
+  jobs = purrr::map(parts, function(part) review_job(f, part, make_chat, message))
+  groups = unname(split(seq_along(parts), ceiling(seq_along(parts) / REVIEW_AT_ONCE)))
+  records = unlist(purrr::map(groups, function(at) {
+    progress(postdoc_says(parts[at]))
+    team_turns(jobs[at], "postdoc")
+  }), recursive = FALSE)
+  list(chats = purrr::map(jobs, function(j) if (!inherits(j, "error")) j$chat),
+       batches = purrr::pmap(list(parts, records, jobs), function(part, r, j)
+         c(part[c("kind", "k", "n", "first", "ids", "questions")], r,
+           list(checks = if (!inherits(j, "error")) j$checks))),
+       calls = purrr::map2(records, parts, function(r, part) c(r, list(label = part_label(part)))))
+}
+
+# A review: the postdoc takes each part of review_plan() and, with more than one question, the
+#   whole, each in a chat of its own. Every one is sent the analyst's message, then its own tail.
+#   Fields: status ("ok", "partial", "failed"), error, batches (one per part, in order) and calls.
+run_review <- function(form, make_chat, message = NULL, progress = function(msg) NULL) {
+  stopped = function(e) list(status = "failed", error = conditionMessage(e), batches = list(), calls = list())
+  f = tryCatch(clean_form(form), error = function(e) e)
+  if (inherits(f, "error")) return(stopped(f))
+  plan = tryCatch(review_plan(f$questionnaire), error = function(e) e)
+  if (inherits(plan, "error")) return(stopped(plan))
+  done = review_parts(f, plan, make_chat, message, progress)
+  review_result(done$batches, done$calls)
+}
+
+# The same review with one part run again, for a part that failed: index is its place in
+#   rv$batches. The other parts are kept as they were, and every call made stays in calls.
+rerun_review_part <- function(form, make_chat, rv, index, message = NULL, progress = function(msg) NULL) {
   f = clean_form(form)
   plan = review_plan(f$questionnaire)
   if (length(plan) != length(rv$batches) || index < 1L || index > length(plan))
     stop("There is no part ", index, " to run again.", call. = FALSE)
-  again = send_parts(ask_all_for(ask), m, f, plan[index], message)[[1]]
-  review_result(replace(rv$batches, index, list(again)))
+  again = review_parts(f, plan[index], make_chat, message, progress)
+  calls = purrr::map(again$calls, function(x) utils::modifyList(x, list(label = paste0(x$label, ", run again"))))
+  review_result(replace(rv$batches, index, again$batches), c(rv$calls, calls))
 }
 
-review_result <- function(batches) {
+review_result <- function(batches, calls = list()) {
   ok = purrr::map_lgl(batches, function(b) identical(b$status, "ok"))
   why = purrr::map_chr(batches[!ok], function(b)
     paste0(if (identical(b$kind, "instrument")) "The questionnaire as a whole" else paste0("Part ", b$k, " of ", b$n),
            " did not come back: ", b$error))
   list(status = if (all(ok)) "ok" else if (any(ok)) "partial" else "failed",
-       error = if (all(ok)) NA_character_ else paste(why, collapse = " "), batches = batches)
+       error = if (all(ok)) NA_character_ else paste(why, collapse = " "), batches = batches, calls = calls)
 }
 
 
@@ -565,8 +615,7 @@ call_rows <- function(m, calls)
 run_calls <- function(draft = NULL, review = NULL, refine = NULL)
   c(if (!is.null(draft)) list(c(draft, list(label = "draft"))),
     if (!is.null(refine)) list(c(refine, list(label = "refine"))),
-    purrr::map(review$batches, function(b)
-      c(b, list(label = if (identical(b$kind, "instrument")) "whole questionnaire" else paste0("part ", b$k, " of ", b$n)))))
+    review$calls)
 
 # A run, for the log: the time, the form, the message as assembled and as sent, the call summary,
 #   then every call in full. The key is never in these lists: a call record holds no request.

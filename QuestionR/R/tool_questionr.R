@@ -158,16 +158,22 @@ ticks <- function(ns, id, label, choices, selected, help = NULL)
 
 help_line <- function(...) tags$p(class = "text-muted small mt-n2", ...)
 
-# The tab's server. make_ask and make_ask_all build what a review calls the model through;
-#   make_team what Write questions makes its roles' chats with. A test hands in fakes. With no
-#   make_ask_all, a review's parts go one after the other through ask.
-mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_all = NULL,
-                                 make_team = function() make_chat_live(APP_ROLES)) {
+# The tab's server. make_team makes what a run makes its roles' chats with; a test hands in a
+#   scripted one.
+mod_questions_server <- function(id, state, make_team = function() make_chat_live(APP_ROLES)) {
   moduleServer(id, function(input, output, session) {
     ns = session$ns
     fns = NS("fields")
     problem <- reactiveVal(NULL)
-    say_progress <- function(msg) PROGRESS_NOTE$msg <- msg
+    # What a run tells progress(): the step is named on the page, the bar moving one step of `of`.
+    step_teller <- function(of) {
+      done = new.env()
+      done$n = 0L
+      function(text) {
+        setProgress(value = min(0.9, done$n / of), message = text, detail = "This can take a few minutes.")
+        done$n = done$n + 1L
+      }
+    }
     session$onSessionEnded(function() llm_clear_counters(session$token))
 
     observe(assemble_message_field(state))
@@ -259,22 +265,13 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
       f = tryCatch(fields_form(state), error = function(e) { problem(plain_message(e)); NULL })
       if (is.null(f)) return()
       prompt = list(assembled = assemble_message(f), sent = msg)
-      m = APP_MODEL
       out = tryCatch(
         if (identical(job, "evaluate")) withProgress(message = "Reviewing the questionnaire", value = 0, {
-          calls = length(review_plan(f$questionnaire))
-          a = make_ask(calls)
-          list(review = run_review(f, m, ask = a, message = msg, progress = say_progress,
-                                   ask_all = if (is.null(make_ask_all)) ask_all_for(a) else make_ask_all(calls)))
-        }) else withProgress(message = "Writing the items", value = 0, {
-          done = 0L
-          # The step is named on the page; with a revision there are four, else two.
-          say_step = function(text) {
-            setProgress(value = done / 4, message = text, detail = "This can take a few minutes.")
-            done <<- done + 1L
-          }
-          run_write(f, make_team(), message = msg, progress = say_step)
-        }),
+          groups = ceiling(length(review_plan(f$questionnaire)) / REVIEW_AT_ONCE)
+          list(review = run_review(f, make_team(), message = msg, progress = step_teller(groups + 3)))
+          # With a revision Write has four steps, else two.
+        }) else withProgress(message = "Writing the items", value = 0,
+                             run_write(f, make_team(), message = msg, progress = step_teller(4))),
         error = function(e) { problem(paste0("The run stopped: ", plain_message(e))); NULL })
       if (is.null(out)) return()
       if (identical(job, "evaluate")) state$ev <- list(form = f, prompt = prompt, review = out$review, time = Sys.time()) else {
@@ -288,8 +285,8 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
       ev = state$ev
       req(ev$review, ev$form)
       out = tryCatch(withProgress(message = "Running the part again", value = 0,
-                                  rerun_review_part(ev$form, APP_MODEL, ev$review, as.integer(input$rerun),
-                                                    ask = make_ask(1L), message = ev$prompt$sent)),
+                                  rerun_review_part(ev$form, make_team(), ev$review, as.integer(input$rerun),
+                                                    message = ev$prompt$sent, progress = step_teller(4))),
                      error = function(e) { problem(paste0("The part could not be run again: ", plain_message(e))); NULL })
       if (is.null(out)) return()
       ev$review = out
@@ -328,7 +325,7 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
       files = names(reflexes_in_force(state$ev$form, "items"))
       tagList(copy_and_log(ev_blocks(), ns, "ev", known_keys(),
                            checkboxInput(ns("details"), "Include details", value = isTRUE(isolate(input$details)))),
-              produced_panel(files, run_calls(review = state$ev$review)))
+              produced_panel(files, state$ev$review$calls))
     }))
 
     # ---- the written items ----
@@ -434,7 +431,7 @@ run_sections <- function(state, job) {
   stale = run_stale(state, job)
   edited = !identical(run$prompt$assembled, run$prompt$sent)
   review_job = identical(job, "evaluate")
-  calls = if (review_job) run_calls(review = run$review) else run$calls
+  calls = if (review_job) run$review$calls else run$calls
   files = unique(unlist(purrr::map(if (review_job) "items" else c("draft", "refine"), function(step)
     names(reflexes_in_force(run$form, step)))))
   models = unique(unlist(purrr::map(calls, "model")))

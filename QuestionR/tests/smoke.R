@@ -172,21 +172,14 @@ ok("a form that cannot make a prompt stops, saying why: no research question, no
      fails("Unknown survey mode: radio", utils::modifyList(forms$attitudinal, list(modes = "radio"))) &&
      fails("number of items", utils::modifyList(forms$attitudinal, list(n_items = 2.5))))
 
-# What is sent, as tests/reference_prompts.rds holds it (written only by tests/make_reference.R): the
-#   review's system prompt, message, hash and what was sent, as the code before T3 built them; for
-#   Write questions, each role's system prompt and messages and the skills each job loads; and each
-#   skill file's sha256.
+# What is sent, as tests/reference_prompts.rds holds it (written only by tests/make_reference.R): each
+#   role's system prompt and messages and the skills each job loads, for a review and for Write
+#   questions; and each skill file's sha256.
 source(file.path("tests", "scripted_chat.R"))
 source(file.path("tests", "write_fixtures.R"))
+source(file.path("tests", "review_fixtures.R"))
 REF <- readRDS(file.path("tests", "reference_prompts.rds"))
-one_ref <- function(p) list(system = p$system, user = p$user, hash = p$hash, sent = paste0(p$user, "\n\n", QR_JSON_QUOTE_RULE))
-ref_now <- function(fm) {
-  if (fm$task != "evaluate") return(ref_write(fm))
-  plan = review_plan(clean_form(fm)$questionnaire)
-  rlang::set_names(purrr::map(plan, function(part) one_ref(build_step_prompt(fm, part$kind, part = part))),
-                   purrr::map_chr(plan, function(part) paste0(part$kind, "_", part$k)))
-}
-
+ref_now <- function(fm) if (fm$task == "evaluate") ref_review(fm) else ref_write(fm)
 
 # ---- the model layer, with the network stood in for -----------------------------------
 
@@ -310,55 +303,27 @@ ok("parts hold at most 8 questions and 8,000 characters; a question over 8,000 c
    }))
 
 
-# ---- a review, on a fake model ---------------------------------------------------------------
+# ---- a review, on a scripted team ------------------------------------------------------------
 
-# A fake `ask`: answers from the message and records what each call was sent.
-fake_ask <- function(answer) {
-  st = new.env()
-  st$calls = list()
-  list(state = st, ask = function(user, m, system_prompt = NULL, max_tokens = NULL, validate = NULL) {
-    st$calls[[length(st$calls) + 1L]] = list(user = user, system = system_prompt, max_tokens = max_tokens)
-    out = answer(user)
-    if (!is.null(validate)) validate(out)
-    out
-  })
+# Runs a review with a scripted team; answer(text) is the postdoc's reply to a part's message.
+#   tests/test_review.R holds the flow's every case.
+reviewed <- function(fm, answer = review_answer) {
+  t = review_team(answer)
+  llm_clear_counters(llm_session_id())
+  c(t$run(run_review(fm, t$make_chat)), list(team = t))
 }
 
-# The fake reviewer: for each question of a part, a flag on Q11's leading words (fix), on Q12's two
-#   questions (fix), a consider flag on Q13, and a flag whose quote is not in the text on Q14; and
-#   two points about the whole.
-fake_item <- function(id) {
-  fl = function(check, stage, level, quote, why) list(check = check, stage = stage, level = level, quote = quote, why = why)
-  flags = switch(id,
-    Q11 = list(fl("neutral_wording", "comprehension", "fix", "greedy energy companies", "The premise is stated as fact, so disagreeing means rejecting the question.")),
-    Q12 = list(fl("one_thing", "comprehension", "fix", "and did these changes lower your bills", "Two questions at once; a yes to one and no to the other has no answer."),
-               fl("retrieval_and_judgment", "retrieval", "consider", "lower your bills", "Bills change for many reasons, so lower bills are hard to attribute.")),
-    Q13 = list(fl("no_presupposition", "comprehension", "consider", "Please answer even if you rent", "Renters may not be able to install panels.")),
-    Q14 = list(fl("specific_concrete", "comprehension", "fix", "a typical week", "A normal week is not defined for shift workers.")),
-    list())
-  fix = any(purrr::map_chr(flags, "level") == "fix")
-  list(id = id, flags = flags, summary = if (length(flags)) paste("Summary of", id) else "",
-       rewrite = if (fix) list(intro = "", stem = paste("Rewrite of", id), options = list("Yes", "No"), rows = list(),
-                               open_format = "", programming = "ASK ALL"))
-}
-review_answer <- function(user) {
-  if (grepl("Reply with the \"instrument\" object only", user, fixed = TRUE))
-    return(list(instrument = list(list(check = "scale_consistency", stage = "reporting", level = "consider",
-                                       questions = list("Q5", "Q17"), why = "Q5 runs satisfied to dissatisfied and Q17 the other way."))))
-  part = strsplit(strsplit(user, "QUESTIONNAIRE\n", fixed = TRUE)[[1]][2], "\n\nCHECKLIST", fixed = TRUE)[[1]][1]
-  q = regmatches(part, gregexpr("(?m)^Q[0-9]+(?=\\.)", part, perl = TRUE))[[1]]
-  list(items = purrr::map(q, fake_item))
-}
-fa <- fake_ask(review_answer)
-rv <- run_review(utils::modifyList(forms$evaluate, list(questionnaire = long_q)), APP_MODEL, ask = fa$ask)
+long_form <- utils::modifyList(forms$evaluate, list(questionnaire = long_q))
+rv <- reviewed(long_form)
 sh <- shape_review(rv)
-calls_users <- purrr::map_chr(fa$state$calls, "user")
-ok("a 30-question review is five calls, every one sending the same message and its own questions, checks and ceiling",
-   identical(rv$status, "ok") && length(fa$state$calls) == 5L &&
-     all(startsWith(calls_users, assemble_message(clean_form(utils::modifyList(forms$evaluate, list(questionnaire = long_q)))))) &&
+calls_users <- purrr::map_chr(rv$team$asked, "text")
+ok("a 30-question review is five chats of the postdoc's, each sent the same message and its own questions, checks and ceiling",
+   identical(rv$status, "ok") && length(rv$team$asked) == 5L && rv$team$used == 10L &&
+     identical(purrr::map_chr(rv$calls, "label"), c(paste("part", 1:4, "of 4"), "whole questionnaire")) &&
+     all(startsWith(calls_users, assemble_message(clean_form(long_form)))) &&
      grepl("Q8.", calls_users[1], fixed = TRUE) && !grepl("Q9.", calls_users[1], fixed = TRUE) &&
-     identical(purrr::map_int(fa$state$calls, "max_tokens"), unname(LLM_MAX_TOKENS[c(rep("items", 4), "instrument")])) &&
-     length(unique(purrr::map_chr(fa$state$calls, "system"))) == 1L)
+     identical(rv$team$ceilings, unname(LLM_MAX_TOKENS[c(rep("items", 4), "instrument")])) &&
+     length(unique(purrr::map_chr(rv$team$chats, function(x) x$get_system_prompt()))) == 1L)
 ok("an item call carries the question checks and not the instrument checks; the instrument call only those",
    grepl("\none_thing: ", calls_users[1], fixed = TRUE) && !grepl("\ncontext_and_order: ", calls_users[1], fixed = TRUE) &&
      grepl("\ncontext_and_order: ", calls_users[5], fixed = TRUE) && !grepl("\none_thing: ", calls_users[5], fixed = TRUE))
@@ -455,13 +420,17 @@ ok("the instrument validator refuses more than three points and a point with no 
        grepl("names no question", v(list(instrument = list(replace(p, "questions", list(list()))))))
    }))
 
-fa2 <- fake_ask(function(user) if (grepl("part 1 of 4", user, fixed = TRUE)) stop("HTTP 500") else review_answer(user))
-rv2 <- run_review(utils::modifyList(forms$evaluate, list(questionnaire = long_q)), APP_MODEL, ask = fa2$ask)
+rv2 <- reviewed(long_form, function(text) if (grepl("part 1 of 4", text, fixed = TRUE)) say_status(401) else review_answer(text))
 ok("a part that fails leaves its questions not reviewed, never clear; the rest is kept; it can be run again",
-   identical(rv2$status, "partial") && !sh$questions[[1]]$reviewed == FALSE &&
+   identical(rv2$status, "partial") && sh$questions[[1]]$reviewed &&
      !shape_review(rv2)$questions[[1]]$reviewed && shape_review(rv2)$questions[[16]]$reviewed &&
-     identical(rerun_review_part(utils::modifyList(forms$evaluate, list(questionnaire = long_q)), APP_MODEL, rv2, 1L, ask = fa$ask)$status, "ok"))
-
+     local({
+       t = review_team()
+       llm_clear_counters(llm_session_id())
+       again = t$run(rerun_review_part(long_form, t$make_chat, rv2, 1L))
+       identical(again$status, "ok") && t$used == 2L && length(again$calls) == 6L &&
+         identical(again$calls[[6]]$label, "part 1 of 4, run again") && shape_review(again)$questions[[1]]$reviewed
+     }))
 
 # ---- Write questions, on a scripted team ----------------------------------------------------
 
@@ -601,13 +570,13 @@ approve_now <- function(state) shiny::isolate({
 })
 app_state <- new_state()
 local({
-  fa = fake_ask(function(user) {
-    out = review_answer(user)
+  team = review_team(function(text) {
+    out = review_answer(text)
     if (!is.null(out$items)) out$items[[1]]$flags = list(list(check = "plain_words", stage = "comprehension", level = "consider",
                                                               quote = "Are you", why = paste("Leaky", key_planted)))
     out
   })
-  shiny::testServer(mod_questions_server, args = list(state = app_state, make_ask = function(total) fa$ask), {
+  team$run(shiny::testServer(mod_questions_server, args = list(state = app_state, make_team = function() team$make_chat), {
     assign(session$token, key_planted, envir = .app_keys)
     set = function(...) purrr::iwalk(list(...), function(v, id) {
       p = field_set(state, APP_FIELDS, id, v, by = "analyst")
@@ -638,7 +607,7 @@ local({
          !grepl("What to fix first|All questions", h) && length(rows) == 30L &&
          all(purrr::imap_lgl(rows, function(r, i) grepl(paste0("Question ", i, " (Q", i, ")"), r, fixed = TRUE))) &&
          n_in(">Fix</span>", h) == 3L && n_in(">None found</span>", h) == 22L && n_in(">Consider</span>", h) == 5L &&
-         grepl("How this was produced", b, fixed = TRUE) && grepl("Calls: 5", b, fixed = TRUE) && !grepl("[0-9a-f]{64}", paste(h, b)) &&
+         grepl("How this was produced", b, fixed = TRUE) && grepl("Calls: 10", b, fixed = TRUE) && !grepl("[0-9a-f]{64}", paste(h, b)) &&
          grepl("The review", html_of(output$ev_card), fixed = TRUE))
     ok("a question with a fix flag is open on its summary and suggested wording; its original and flags are in a closed Details, and a programming text not in the original is shown, tagged",
        local({
@@ -679,7 +648,7 @@ local({
          length(st$ev$review$batches) == 5L && grepl("Tokens in", report, fixed = TRUE) &&
          grepl("Decision log", report, fixed = TRUE) && grepl("It is not a pretest", report, fixed = TRUE) &&
          !grepl("Stale:", report, fixed = TRUE) && !grepl("get_log", b, fixed = TRUE) &&
-         all(purrr::map_lgl(fa$state$calls, function(x) grepl("Be extra careful with Q11.", x$user, fixed = TRUE))) &&
+         all(purrr::map_lgl(team$asked, function(x) grepl("Be extra careful with Q11.", x$text, fixed = TRUE))) &&
          !grepl("edited", see_text(paste(h, b)), ignore.case = TRUE))
     state$chat_log <- list(list(who = "you", text = "Why is Q11 flagged?"))
     facts = questionr_facts(state)
@@ -696,10 +665,10 @@ local({
        run_stale(state, "evaluate") && grepl("app-card mb-3 stale", html_of(output$ev_card), fixed = TRUE) &&
          grepl("Bottom line", html_of(output$results), fixed = TRUE) && identical(field_slot(state, "message")$status, "proposed") &&
          grepl("(stale:", questionr_facts(state), fixed = TRUE))
-    sent_before = length(fa$state$calls)
+    sent_before = team$used
     session$setInputs(run = 2)
     ok("between a brief field changing and the new Approve, the message has no value and Run sends nothing; the report says the review is stale",
-       is.null(field_value(state, "message")) && length(fa$state$calls) == sent_before &&
+       is.null(field_value(state, "message")) && team$used == sent_before &&
          !approval_holds(state, APP_FIELDS, "all") && grepl(RUN_WAITS, html_of(output$run_ui), fixed = TRUE) &&
          identical(state$ev$review, st$ev$review) &&
          grepl("Stale:", paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n"), fixed = TRUE))
@@ -713,7 +682,7 @@ local({
     ok("changing the job alone makes no result stale; the review stays on the page",
        !run_stale(state, "evaluate") && grepl("Bottom line", html_of(output$results), fixed = TRUE) &&
          identical(field_slot(state, "message")$value, assemble_message(fields_form(state))))
-  })
+  }))
 })
 
 local({
@@ -834,12 +803,12 @@ ok("app.R's chat has questionr_approved() and questionr_summary()",
 # The modules as app.R's server runs them, with a stub interviewer (counted) and a fake model for
 #   Run: nothing reaches a network.
 #   state is made inside the server, as in app.R, so the tests below can read it.
-interview_server <- function(new, make_ask, ask, make_team = NULL) function(input, output, session) {
+interview_server <- function(new, ask, make_team) function(input, output, session) {
   state <- new
   mod_fields_server("fields", state, APP_FIELDS)
   mod_chat_server("chat", state, APP_FIELDS, questionr_facts, ask = ask,
                   approved = questionr_approved, summary_extra = questionr_summary)
-  mod_questions_server("questions", state, make_ask = make_ask, make_team = make_team)
+  mod_questions_server("questions", state, make_team = function() make_team)
 }
 # A field filled by hand, through its card (fields module), and a field filled by its ticks.
 hand_set <- function(session, id, value)
@@ -854,11 +823,12 @@ eval_brief <- list(job = "evaluate", research_question = "Energy use at home", p
 hand_rows <- NULL
 
 local({
-  fa = fake_ask(review_answer)
+  team = review_team()
   asked = 0L
   stub = function(prompt, system_prompt) { asked <<- asked + 1L; list(type = "ask", text = "Which one?", field = "job") }
-  shiny::testServer(interview_server(new_state(), function(total) fa$ask, stub), {
+  team$run(shiny::testServer(interview_server(new_state(), stub, team$make_chat), {
     session$flushReact()
+    llm_clear_counters(session$token)
     tab = function() html_of(output[["questions-cards"]])
     run_ui = function() html_of(output[["questions-run_ui"]])
     nokey = tab()
@@ -896,7 +866,7 @@ local({
          identical(utils::tail(hand_rows$id, 1L), "message"))
     session$setInputs(`questions-run` = 1)
     ok("Run is disabled until Approve, and pressed anyway it sends nothing",
-       grepl("disabled", run_ui(), fixed = TRUE) && !length(fa$state$calls) && is.null(state$ev) && grepl(RUN_WAITS, run_ui(), fixed = TRUE))
+       grepl("disabled", run_ui(), fixed = TRUE) && team$used == 0L && is.null(state$ev) && grepl(RUN_WAITS, run_ui(), fixed = TRUE))
     session$setInputs(`chat-approve` = 1)
     approved = field_slot(state, "message")$value
     last = utils::tail(shiny::isolate(state$chat_log), 1L)[[1]]
@@ -906,23 +876,23 @@ local({
          startsWith(last$text, QUESTIONR_APPROVED) && !grepl("disabled", run_ui(), fixed = TRUE))
     session$setInputs(`questions-run` = 2)
     ok("Run sends exactly the approved text: every call of the review carries it",
-       !is.null(state$ev) && identical(state$ev$prompt$sent, approved) && length(fa$state$calls) == 5L &&
-         all(purrr::map_lgl(fa$state$calls, function(x) grepl(approved, x$user, fixed = TRUE))))
+       !is.null(state$ev) && identical(state$ev$prompt$sent, approved) && length(team$asked) == 5L &&
+         all(purrr::map_lgl(team$asked, function(x) grepl(approved, x$text, fixed = TRUE))))
     # An edit of what the model is told after the approval ends it.
     session$setInputs(`fields-hand_open` = 2)
     hand_set(session, "message", paste(approved, "Be brief."))
     session$flushReact()
     sm2 = summaries_of(state)
-    n_calls = length(fa$state$calls)
+    n_calls = length(team$asked)
     session$setInputs(`questions-run` = 3)
     ok("a message edit after the approval disables Run, and R posts a new summary saying what changed",
-       !approval_holds(state, APP_FIELDS, "all") && grepl("disabled", run_ui(), fixed = TRUE) && length(fa$state$calls) == n_calls &&
+       !approval_holds(state, APP_FIELDS, "all") && grepl("disabled", run_ui(), fixed = TRUE) && length(team$asked) == n_calls &&
          length(sm2) == 2L && grepl("What changed since your last Approve: What the model is told: was", sm2[[2]]$text, fixed = TRUE))
     session$setInputs(`chat-approve` = 2)
     session$setInputs(`questions-run` = 4)
     ok("approved again, Run sends the edited text",
        identical(state$ev$prompt$sent, paste(approved, "Be brief.")) &&
-         all(purrr::map_lgl(fa$state$calls[-seq_len(n_calls)], function(x) grepl("Be brief.", x$user, fixed = TRUE))))
+         all(purrr::map_lgl(team$asked[-seq_len(n_calls)], function(x) grepl("Be brief.", x$text, fixed = TRUE))))
     # Start over: the result stays, stale, and stays in the report; the same brief is assembled again.
     ev = state$ev
     session$setInputs(`chat-restart` = 1)
@@ -943,7 +913,7 @@ local({
     ok("the same brief typed again after the start over is assembled again, and R posts its summary again",
        identical(field_slot(state, "message")$status, "proposed") && identical(field_slot(state, "message")$by, "R") &&
          identical(field_slot(state, "message")$value, ev$prompt$sent) && length(summaries_of(state)) == n_sm + 1L)
-  })
+  }))
 })
 
 # The same brief through the interview: the chat sets each field from what the analyst typed, and
@@ -954,7 +924,7 @@ local({
                  list(field = "modes", value = list("web")), list(field = "kinds", value = list("attitudinal", "behavioral")))
   k = 0L
   stub = function(prompt, system_prompt) { k <<- k + 1L; c(list(type = "set", text = "Noted."), replies[[k]]) }
-  shiny::testServer(interview_server(new_state(), function(total) fake_ask(review_answer)$ask, stub), {
+  shiny::testServer(interview_server(new_state(), stub, NULL), {
     state$key_ok <- TRUE
     session$flushReact()
     purrr::walk(c("Evaluate the questions I have.", "Energy use at home", "Adults", "[country]", "Web only.", "Attitudinal and behavioral."),
@@ -972,10 +942,12 @@ local({
 # Through the interview, the reference briefs still give the reference prompts, character for
 #   character: the hand route, the strip's Approve, then Run.
 local({
-  fa = fake_ask(review_answer)
+  team = review_team()
   fm = forms$evaluate
-  shiny::testServer(interview_server(new_state(), function(total) fa$ask, function(prompt, system_prompt) list(type = "ask", text = "Which one?", field = "job")), {
+  stub = function(prompt, system_prompt) list(type = "ask", text = "Which one?", field = "job")
+  team$run(shiny::testServer(interview_server(new_state(), stub, team$make_chat), {
     session$flushReact()
+    llm_clear_counters(session$token)
     purrr::iwalk(list(job = "evaluate", research_question = fm$research_question, population = fm$population), function(v, id) hand_set(session, id, v))
     tick_set(session, "modes", fm$modes)
     hand_set(session, "questionnaire", fm$questionnaire)
@@ -983,15 +955,15 @@ local({
     session$setInputs(`chat-approve` = 1)
     session$setInputs(`questions-run` = 1)
     ok("Evaluate through the interview: Approve, then Run sends the reference prompts, character for character",
-       identical(purrr::map_chr(fa$state$calls, "user"), unname(purrr::map_chr(REF$evaluate, "user"))) &&
-         identical(purrr::map_chr(fa$state$calls, "system"), unname(purrr::map_chr(REF$evaluate, "system"))))
-  })
+       identical(purrr::map_chr(team$asked, "text"), unname(paste0(unlist(REF$evaluate$tasks), "\n\n", QR_JSON_QUOTE_RULE))) &&
+         all(purrr::map_lgl(team$chats, function(x) identical(x$get_system_prompt(), REF$evaluate$systems$postdoc))))
+  }))
 })
 local({
   team = scripted_team(write_answer, format = "anthropic")
   fm = forms$attitudinal
-  team$run(shiny::testServer(interview_server(new_state(), function(total) NULL, function(prompt, system_prompt) list(type = "ask", text = "Which one?", field = "job"),
-                                              make_team = function() team$make_chat), {
+  team$run(shiny::testServer(interview_server(new_state(), function(prompt, system_prompt) list(type = "ask", text = "Which one?", field = "job"),
+                                              team$make_chat), {
     session$flushReact()
     purrr::iwalk(list(job = "write", kind = "attitudinal", population = fm$population, country = fm$country), function(v, id) hand_set(session, id, v))
     tick_set(session, "modes", fm$modes)

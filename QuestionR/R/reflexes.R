@@ -566,16 +566,19 @@ draft_block <- function(draft)
 objection_lines <- function(issues)
   paste(purrr::map_chr(issues, function(x) paste0("- item ", x$item, ": ", x$problem)), collapse = "\n")
 
-# One message of the team. step is "draft" (the postdoc: the analyst's message, the skills to load
+# One message of the team. step is "review" (the postdoc: the analyst's message, the skills to load
+#   and the tail of a part of review_plan()), "draft" (the postdoc: the analyst's message, the skills to load
 #   and the draft's tail), "edit" (the faculty reviewer: the task, the brief, the analyst's text when
 #   edited, the draft and the CHECKLIST), "revise" (the postdoc, with the objections) or "recheck"
 #   (the faculty reviewer, with the revised draft). The analyst's message is never changed.
-build_role_task <- function(f, step, message = NULL, draft = NULL, issues = NULL) {
+build_role_task <- function(f, step, message = NULL, draft = NULL, issues = NULL, part = NULL) {
   assembled = assemble_message(f)
   message = message %||% assembled
   join = function(...) paste(c(...), collapse = "\n\n")
   format_block = paste("REPLY FORMAT", FACULTY_WRITE_FORMAT, sep = "\n")
   switch(step,
+    review = join(message, skills_line(skills_for(f, "postdoc")),
+                  assemble_tail(f, reflexes_in_force(f, part$kind), part$kind, part = part)),
     draft = join(message, skills_line(skills_for(f, "postdoc")),
                  assemble_tail(f, reflexes_in_force(f, "draft"), "draft")),
     edit = join(ask_sentence(f, REFINE_ASK), paste(c("Brief:", brief_lines(f)), collapse = "\n"),
