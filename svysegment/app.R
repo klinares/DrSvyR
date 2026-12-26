@@ -82,6 +82,11 @@ walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), function(f)
 #   it is put there. The classification is the one setting R/ reads.
 assign("APP_CLASSIFICATION", APP_CLASSIFICATION, envir = globalenv())
 
+# The model is APP_LLM's, in R/llm.R. At home, the environment variable SVYSEGMENT_MODEL names another
+#   for every call (claude-haiku-5-5, to try the tool cheaply), at the same endpoint.
+assign("APP_LLM", utils::modifyList(APP_LLM, list(model = if (nzchar(trimws(Sys.getenv("SVYSEGMENT_MODEL"))))
+  trimws(Sys.getenv("SVYSEGMENT_MODEL")) else APP_LLM$model)), envir = globalenv())
+
 # The fields (R/fields_svysegment.R) must be declared whole: a field without
 #   its ask, check or gated stops the app here.
 local({

@@ -118,12 +118,12 @@ At the top of `app.R`:
 - `APP_LOGO`, `APP_OFFICE`: the logo file in `www/logo/`, and an optional office
   name beside it.
 
-The language-model settings are `WISE_LLM_WORK` in `R/llm.R`: the endpoint,
-the model ids, the key variable and where the key comes from, and `format`,
-`"anthropic"` (the Messages API) or `"openai"` (an OpenAI-compatible endpoint).
-The model is Claude Sonnet 5.5 (`claude-sonnet-5-5`) for every call, with the key
-in `ANTHROPIC_API_KEY` or pasted on Start here. There is one set of settings;
-`SVYSEGMENT_LLM`, if set, must be `work` or `sonnet`, which both mean it.
+The language-model settings are `APP_LLM` in the shared `R/llm.R`: the endpoint,
+the model id, the key variable, and `format`, `"anthropic"` (the Messages API) or
+`"openai"` (an OpenAI-compatible endpoint). The model is Claude Sonnet 5.5
+(`claude-sonnet-5-5`) for every call, with the key pasted on Start here. The
+environment variable `SVYSEGMENT_MODEL`, if set, names another model for every call,
+for a cheaper run at home (`claude-haiku-5-5`).
 
 ## Data acknowledgment
 
