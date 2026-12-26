@@ -72,12 +72,24 @@ message_composed <- function(state) {
 #   job that the message's check needs, so its gate can be driven.
 prepare_message <- function(state) {
   fill = list(questionnaire = "Q1. Are you well?\nYes / No", kind = "attitudinal", construct = "A test construct",
-              n_items = 3)
+              n_items = 3, population = "Adults", country = NOT_KNOWN, modes = "web")
   purrr::iwalk(fill, function(v, id) if (is.null(field_value(state, id)) && field_applies(field_by_id(APP_FIELDS, id), state))
     field_set(state, APP_FIELDS, id, v, by = "analyst"))
 }
 
 # ---- the fields ----------------------------------------------------------------------------
+
+# What the three fields the interview always asks for hold when the analyst cannot say. The prompts
+#   take them as nothing (form_value()).
+NOT_KNOWN <- "not known"
+NOT_DECIDED <- "not decided"
+
+# Who will answer: with the country, unless the country is already given.
+ASK_POPULATION_COUNTRY <- "Who will answer these, and in which country?"
+ask_population <- function(state) {
+  country = field_value(state, "country")
+  if (is.null(country) || identical(country, NOT_KNOWN)) ASK_POPULATION_COUNTRY else "Who will answer these?"
+}
 
 # The most items in one run, in words for the interview's question (MAX_ITEMS_PER_RUN in
 #   R/reflexes.R): no digits in what the chat is told.
@@ -92,17 +104,6 @@ APP_FIELDS <- list(
        ask = "What is the research question these questions serve, in your own words?",
        type = "text", check = check_by(form_research_question),
        gated = FALSE, needs = character(0), required = TRUE),
-  list(id = "population", card = "brief", label = "Target population",
-       ask = "Who is the target population?", type = "text", check = no_check,
-       gated = FALSE, needs = character(0), required = FALSE),
-  list(id = "country", card = "brief", label = "Country",
-       ask = "Which country is the survey in, if you want to say?", type = "text", check = no_check,
-       gated = FALSE, needs = character(0), required = FALSE),
-  list(id = "modes", card = "brief", label = "Survey mode",
-       ask = "How will the survey be fielded: web, mobile web, telephone, face-to-face or paper?",
-       type = "columns", choices = function(state) names(MODE_LABELS),
-       check = check_by(function(v) form_choice(v, names(MODE_LABELS), "survey mode")),
-       gated = FALSE, needs = character(0), required = FALSE),
   list(id = "kinds", card = "brief", label = "Kinds of question in the questionnaire",
        ask = "Which kinds of question does the questionnaire hold: attitudinal, behavioral, sensitive? None chosen means all three.",
        type = "columns", choices = function(state) KINDS,
@@ -113,17 +114,28 @@ APP_FIELDS <- list(
        type = "text", check = check_questionnaire, chat_check = function(value, state) QUESTIONNAIRE_CHAT,
        gated = FALSE, needs = character(0), required = TRUE, applies = job_is("evaluate"), own_box = TRUE),
   list(id = "kind", card = "brief", label = "Kind of item",
-       ask = "Which kind of item: attitudinal, behavioral or sensitive?",
+       ask = "Should the items ask what people think (attitudinal), what they do (behavioral), or something sensitive?",
        type = "choice", choices = function(state) DRAFT_TASKS, check = no_check,
        gated = FALSE, needs = character(0), required = TRUE, applies = job_is("write")),
   list(id = "construct", card = "brief", label = "Construct",
-       ask = "What is the construct, in a sentence, with its domains if it has several, in your own words?",
+       ask = "What exactly should the items measure, in your own words? Name its parts if it has several.",
        type = "text", check = no_check,
        gated = FALSE, needs = character(0), required = TRUE, applies = job_is("write")),
   list(id = "n_items", card = "brief", label = "Number of items",
-       ask = paste("How many items should be written, at most", MAX_ITEMS_PER_RUN_WORDS, "in one run?"),
+       ask = paste("How many items would you like, at most", MAX_ITEMS_PER_RUN_WORDS, "in one run?"),
        type = "number", check = check_by(form_n_items),
        gated = FALSE, needs = character(0), required = TRUE, applies = job_is("write")),
+  list(id = "population", card = "brief", label = "Target population",
+       ask = ask_population, ask_plain = ASK_POPULATION_COUNTRY, type = "text", check = no_check,
+       gated = FALSE, needs = character(0), required = TRUE, unknown = NOT_KNOWN),
+  list(id = "country", card = "brief", label = "Country",
+       ask = "Which country is the survey in?", type = "text", check = no_check,
+       gated = FALSE, needs = character(0), required = TRUE, unknown = NOT_KNOWN),
+  list(id = "modes", card = "brief", label = "Survey mode",
+       ask = "How will people take it: web, mobile web, telephone, face-to-face or paper?",
+       type = "columns", choices = function(state) c(names(MODE_LABELS), NOT_DECIDED),
+       check = check_by(function(v) form_choice(v, c(names(MODE_LABELS), NOT_DECIDED), "survey mode")),
+       gated = FALSE, needs = character(0), required = TRUE, unknown = NOT_DECIDED),
   list(id = "reference_period", card = "brief", label = "Reference period",
        ask = "What reference period should the items use, for example the past week?",
        type = "text", check = no_check,
@@ -142,5 +154,14 @@ fields_form <- function(state, job = field_value(state, "job")) {
   if (is.null(job)) stop("Choose first whether to evaluate questions or write them.", call. = FALSE)
   task = if (identical(job, "evaluate")) "evaluate" else field_value(state, "kind")
   if (is.null(task)) stop("Choose the kind of item.", call. = FALSE)
-  clean_form(c(list(task = task), purrr::map(purrr::set_names(TASKS[[task]]$fields), function(k) field_value(state, k))))
+  clean_form(c(list(task = task), purrr::map(purrr::set_names(TASKS[[task]]$fields), function(k) form_value(state, k))))
+}
+
+# A field's applied value as the prompts take it: its not-known value is nothing.
+form_value <- function(state, id) {
+  v = field_value(state, id)
+  unknown = field_by_id(APP_FIELDS, id)$unknown
+  if (is.null(unknown) || is.null(v)) return(v)
+  v = v[!v %in% unknown]
+  if (length(v)) v
 }

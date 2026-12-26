@@ -226,8 +226,9 @@ mod_questions_server <- function(id, state, make_team = function() make_chat_liv
                    card_state("job", APP_FIELDS, state)),
           app_card(APP_CARDS[["brief"]], "What the questions are for, and who will answer them.",
                    tagList(
-                     ui("research_question"), ui("population"), ui("country"),
-                     ui("modes", control = ticks(ns, "modes", "Survey mode", rlang::set_names(names(MODE_LABELS), unname(MODE_LABELS)), val("modes"))),
+                     ui("research_question"), ui("population"), ui("country"), help_line("Type not known if you cannot say."),
+                     ui("modes", control = ticks(ns, "modes", "Survey mode", c(rlang::set_names(names(MODE_LABELS), unname(MODE_LABELS)),
+                                                                             rlang::set_names(NOT_DECIDED, NOT_DECIDED)), val("modes"))),
                      ui("kinds", control = ticks(ns, "kinds", "Kinds of question in the questionnaire", rlang::set_names(KINDS, KINDS),
                                                  val("kinds"), "None chosen means all three, as before.")),
                      ui("kind", control = control(radioButtons(fns("in_kind"), "Kind of item", inline = TRUE, selected = val("kind") %||% character(0),

@@ -543,7 +543,7 @@ local({
       p = field_set(state, APP_FIELDS, id, v, by = "analyst")
       if (length(p)) stop(id, ": ", paste(p, collapse = " "))
     })
-    set(job = "evaluate", research_question = "Energy use", population = "Adults", modes = "web", questionnaire = long_q)
+    set(job = "evaluate", research_question = "Energy use", population = "Adults", country = NOT_KNOWN, modes = "web", questionnaire = long_q)
     session$flushReact()
     cards = html_of(output$cards)
     msg = field_slot(state, "message")
@@ -722,7 +722,7 @@ local({
   st0 = new_state()
   team$run(shiny::testServer(mod_questions_server, args = list(state = st0, make_team = function() team$make_chat), {
     purrr::iwalk(list(job = "write", kind = "attitudinal", research_question = "Trust", construct = "Trust in the council",
-                      n_items = 3), function(v, id) field_set(state, APP_FIELDS, id, v, by = "analyst"))
+                      n_items = 3, population = "Adults", country = NOT_KNOWN, modes = NOT_DECIDED), function(v, id) field_set(state, APP_FIELDS, id, v, by = "analyst"))
     session$flushReact()
     llm_clear_counters(session$token)
     approve_now(state)
@@ -880,6 +880,42 @@ local({
   }))
 })
 
+# Not known and not decided are nothing in the prompts: the reference prompts are the same, character
+#   for character, with them filled in.
+local({
+  unknown = list(population = NOT_KNOWN, country = NOT_KNOWN, modes = NOT_DECIDED)
+  made = purrr::map(forms, function(fm) isolate({
+    s = new_state()
+    job = if (identical(fm$task, "evaluate")) "evaluate" else "write"
+    values = c(list(job = job), if (job == "write") list(kind = fm$task), fm[setdiff(names(fm), "task")])
+    values = c(values, unknown[setdiff(names(unknown), names(values))])
+    purrr::iwalk(values, function(v, id) field_set(s, APP_FIELDS, id, v, by = "analyst"))
+    prompt_of(fields_form(s))
+  }))
+  ok("not known and not decided, filled in, give the reference prompts character for character",
+     identical(made, purrr::map(forms, prompt_of)))
+})
+
+# The chat asks for who, where and how: one answer fills the population and the country.
+local({
+  replies = list(list(type = "set", text = "Good, a group that knows the subject.", field = "population", value = "Pit masters",
+                      also = list(list(field = "country", value = "Argentina"))))
+  stub = function(prompt, system_prompt) replies[[1]]
+  shiny::testServer(interview_server(new_state(), stub, NULL), {
+    state$key_ok <- TRUE
+    session$flushReact()
+    purrr::iwalk(list(job = "write", research_question = "What makes for great smoked brisket", kind = "attitudinal",
+                      construct = "Smoked brisket flavors", n_items = 5), function(v, id) hand_set(session, id, v))
+    before = field_ask(field_next(APP_FIELDS, state), state)
+    session$setInputs(`chat-chat_user_input` = "Pit masters in Argentina")
+    last = utils::tail(state$chat_log, 1L)[[1]]
+    ok("one answer fills the population and the country, and the next question is the mode",
+       identical(before, ASK_POPULATION_COUNTRY) && identical(field_value(state, "population"), "Pit masters") &&
+         identical(field_value(state, "country"), "Argentina") && is.null(last$note) &&
+         identical(last$text, paste(replies[[1]]$text, field_by_id(APP_FIELDS, "modes")$ask)))
+  })
+})
+
 # A change to the brief after the Approve: one new summary, naming what changed, without the old request.
 local({
   team = review_team()
@@ -935,7 +971,8 @@ local({
   team$run(shiny::testServer(interview_server(new_state(), stub, team$make_chat), {
     session$flushReact()
     llm_clear_counters(session$token)
-    purrr::iwalk(list(job = "evaluate", research_question = fm$research_question, population = fm$population), function(v, id) hand_set(session, id, v))
+    purrr::iwalk(list(job = "evaluate", research_question = fm$research_question, population = fm$population, country = NOT_KNOWN),
+                 function(v, id) hand_set(session, id, v))
     tick_set(session, "modes", fm$modes)
     hand_set(session, "questionnaire", fm$questionnaire)
     session$flushReact()
@@ -960,7 +997,7 @@ local({
     session$flushReact()
     rows = shiny::isolate(state$summaries$all$rows)
     ok("Write by hand: every field of the job reaches R's summary, what the model is told last",
-       !is.null(rows) && identical(rows$id, c("job", "research_question", "population", "country", "modes", "kind", "construct", "n_items", "message")) &&
+       !is.null(rows) && identical(rows$id, c("job", "research_question", "kind", "construct", "n_items", "population", "country", "modes", "message")) &&
          all(rows$value[rows$id != "message"] != "not given") && isTRUE(utils::tail(rows$waiting, 1L)))
     llm_clear_counters(session$token)
     session$setInputs(`chat-approve` = 1)
