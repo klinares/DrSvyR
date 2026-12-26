@@ -41,7 +41,7 @@ ok("the Cairo bitmap type is set", identical(getOption("bitmapType"), "cairo"))
 ok("one model, APP_LLM's: Claude Sonnet 5.5 at its endpoint in its format; no profiles and no drafter",
    identical(APP_MODEL, list(api = APP_LLM$format, base_url = APP_LLM$base_url, id = "claude-sonnet-5-5")) &&
      !exists("APP_PROFILES") && !exists("APP_PROFILE") && !exists("app_models") &&
-     identical(names(formals(run_write)), c("form", "m", "ask", "message")) &&
+     identical(names(formals(run_write)), c("form", "make_chat", "message", "progress")) &&
      identical(questionr_model(APP_LLM, list(reasoning_effort = "low", max_tokens_name = NULL))$reasoning_effort, "low"))
 ok("no file the app runs reads the environment except the shared key box's fallback to the server's key and app.R's home model",
    local({
@@ -172,17 +172,19 @@ ok("a form that cannot make a prompt stops, saying why: no research question, no
      fails("Unknown survey mode: radio", utils::modifyList(forms$attitudinal, list(modes = "radio"))) &&
      fails("number of items", utils::modifyList(forms$attitudinal, list(n_items = 2.5))))
 
-# The prompts as the code before T3 built them (tests/reference_prompts.rds, saved before any T3
-#   edit): system prompt, message, hash and what was sent, character for character.
+# What is sent, as tests/reference_prompts.rds holds it (written only by tests/make_reference.R): the
+#   review's system prompt, message, hash and what was sent, as the code before T3 built them; for
+#   Write questions, each role's system prompt and messages and the skills each job loads; and each
+#   skill file's sha256.
+source(file.path("tests", "scripted_chat.R"))
+source(file.path("tests", "write_fixtures.R"))
 REF <- readRDS(file.path("tests", "reference_prompts.rds"))
 one_ref <- function(p) list(system = p$system, user = p$user, hash = p$hash, sent = paste0(p$user, "\n\n", QR_JSON_QUOTE_RULE))
 ref_now <- function(fm) {
-  if (fm$task == "evaluate") {
-    plan = review_plan(clean_form(fm)$questionnaire)
-    rlang::set_names(purrr::map(plan, function(part) one_ref(build_step_prompt(fm, part$kind, part = part))),
-                     purrr::map_chr(plan, function(part) paste0(part$kind, "_", part$k)))
-  } else list(draft = one_ref(build_step_prompt(fm, "draft")),
-              refine = one_ref(build_step_prompt(fm, "refine", draft = draft_reply(clean_form(fm)$n_items))))
+  if (fm$task != "evaluate") return(ref_write(fm))
+  plan = review_plan(clean_form(fm)$questionnaire)
+  rlang::set_names(purrr::map(plan, function(part) one_ref(build_step_prompt(fm, part$kind, part = part))),
+                   purrr::map_chr(plan, function(part) paste0(part$kind, "_", part$k)))
 }
 
 
@@ -461,37 +463,26 @@ ok("a part that fails leaves its questions not reviewed, never clear; the rest i
      identical(rerun_review_part(utils::modifyList(forms$evaluate, list(questionnaire = long_q)), APP_MODEL, rv2, 1L, ask = fa$ask)$status, "ok"))
 
 
-# ---- a draft, on a fake model ---------------------------------------------------------------
+# ---- Write questions, on a scripted team ----------------------------------------------------
 
-draft_reply <- function(n) list(
-  items = purrr::map(seq_len(n), function(i)
-    list(id = paste0("TR", i), domain = paste("domain", i), intro = "", stem = paste0("How much do you trust [council] on ", i, "?"),
-         options = list("A great deal", "Somewhat", "Not at all"), open_format = "", parts = list(), programming = "",
-         why = paste("Why", i))),
-  not_covered = list("trust in officers"), needs_from_analyst = list("The council's name"))
-# The fake editor: the same items with the second one repaired, a part on the first, and its changes.
-refine_reply <- function(n = 3L) {
-  d = draft_reply(n)
-  d$items = purrr::imap(d$items, function(it, i) {
-    it$why = NULL
-    it$changes = if (i == 2L) "Named both sides of trust." else ""
-    if (i == 2L) { it$stem = "How much do you trust or distrust [council] on 2?"; it$options = list("Trust a lot", "Neither", "Distrust a lot") }
-    if (i == 3L) { it$rows = list("The mayor", "The councillors"); it$programming = "ROTATE ROWS" }
-    if (i == 1L) it$parts = list(list(when = "if a great deal", stem = "Why do you trust it?", options = list(), open_format = "a few words"),
-                                 list(when = "Before the item", stem = "Have you heard of [council]?", options = list("Yes", "No"), open_format = ""))
-    it
-  })
-  d$needs_from_analyst = list("The council's name")
-  d
+# Runs Write questions with a team whose answers come from answer(role, text); tests/test_write.R
+#   holds the flow's every case.
+written <- function(answer, fm = forms$attitudinal) {
+  t = scripted_team(answer, format = "anthropic")
+  llm_clear_counters(llm_session_id())
+  c(t$run(run_write(fm, t$make_chat)), list(team = t))
 }
-write_answer <- function(user) if (grepl("\nDRAFT\n", user, fixed = TRUE)) refine_reply() else draft_reply(3)
-fa <- fake_ask(function(user) draft_reply(3))
-dr <- write_call(forms$attitudinal, "draft", APP_MODEL, fa$ask)
-ok("a draft is one call, with the assembled prompt",
-   identical(dr$status, "ok") && length(fa$state$calls) == 1L && identical(dr$hash, built$attitudinal$hash))
-fa <- fake_ask(function(user) draft_reply(2))
-ok("a draft with the wrong number of items is a failure, with the reason",
-   grepl("2 items; 3 were asked for", write_call(forms$attitudinal, "draft", APP_MODEL, fa$ask)$error, fixed = TRUE))
+wr <- written(write_answer)
+ok("Write questions is a postdoc's draft and a faculty reviewer's edit of it, each in two requests",
+   identical(purrr::map_chr(wr$calls, "label"), c("postdoc draft", "faculty check")) && wr$team$used == 4L &&
+     identical(wr$verdict$outcome, "agreed") && identical(wr$draft$status, "ok") && identical(wr$refine$status, "ok") &&
+     identical(wr$draft$hash, prompt_hash(REF$attitudinal$systems$postdoc, REF$attitudinal$tasks$draft)))
+ok("a draft with the wrong number of items is refused each time, and is a failure with the reason",
+   local({
+     w = written(function(role, text) draft_reply(2))
+     identical(w$draft$status, "failed") && grepl("2 items; 3 were asked for", w$draft$error, fixed = TRUE) &&
+       w$draft$attempts == 3L && is.null(w$verdict)
+   }))
 ok("the draft validator refuses more than three requests of the analyst and a why over 30 words",
    local({
      v = function(o) tryCatch({ reply_validator("draft", n_items = 3L)(o); "ok" }, error = conditionMessage)
@@ -508,38 +499,27 @@ ok("the refine validator: the number asked for, a stem and options or an open fo
        grepl("changes of 21 words", v(local({ r$items[[2]]$changes = paste(rep("w", 21), collapse = " "); r }))) &&
        grepl("neither options nor an open_format", v(local({ r$items[[3]]$options = list(); r })))
    }))
-calls_to <- character(0)
-fa <- fake_ask(write_answer)
-ask_seen <- function(user, m, ...) { calls_to <<- c(calls_to, m$id); fa$ask(user, m, ...) }
-wr <- run_write(forms$attitudinal, APP_MODEL, ask = ask_seen)
-rf_user <- fa$state$calls[[2]]$user
-ok("Write questions is two calls to the one model: it drafts, then edits in a fresh chat with the draft as JSON",
-   identical(calls_to, c("claude-sonnet-5-5", "claude-sonnet-5-5")) && identical(wr$refine$status, "ok") &&
-     grepl("\nDRAFT\n{", rf_user, fixed = TRUE) && grepl("\"stem\": \"How much do you trust [council] on 1?\"", rf_user, fixed = TRUE) &&
-     grepl("Task: Edit the draft below into the final 3 survey items", rf_user, fixed = TRUE) &&
-     grepl("- check_then_finish (", fa$state$calls[[2]]$system, fixed = TRUE) && !grepl("- declare_defaults (", fa$state$calls[[2]]$system, fixed = TRUE) &&
-     identical(run_write(forms$attitudinal, APP_MODEL, ask = fake_ask(write_answer)$ask)$draft$model, "claude-sonnet-5-5"))
-ok("the refine CHECKLIST is the Check lines of core, generate, the kind's file and the modes, and its reply format is refine.md's",
+rf_user <- wr$team$asked[[2]]$text
+ok("the faculty reviewer's CHECKLIST is the Check lines of core, generate, the kind's file and the modes, and it loads edit-items, not write-items",
    local({
      sent = sub(":.*$", "", grep("^[a-z_]+: ", strsplit(strsplit(rf_user, "CHECKLIST\n", fixed = TRUE)[[1]][2], "\n\n", fixed = TRUE)[[1]][1] |>
                                    strsplit("\n", fixed = TRUE) |> unlist(), value = TRUE))
      checks_of = function(file) names(purrr::keep(rfiles[[file]]$reflexes, function(r) !is.na(r$check)))
      setequal(sent, c(checks_of("core.md"), checks_of("generate.md"), checks_of("attitudinal.md"), "any_mode", "web", "telephone", "mixed_mode")) &&
-       identical(wr$refine$checks, sent) && grepl(rfiles[["refine.md"]]$output_format, rf_user, fixed = TRUE)
+       identical(wr$refine$checks, sent) && "edit-items" %in% wr$calls[[2]]$skills && !"write-items" %in% wr$calls[[2]]$skills
    }))
 ok("the task sentence for one item has no 'each'; the item limit is 10",
    grepl("Task: Write exactly 1 survey item for the brief, measuring a behaviour or an experience.",
          assemble_message(clean_form(utils::modifyList(forms$behavioral, list(n_items = 1L)))), fixed = TRUE) &&
      identical(clean_form(utils::modifyList(forms$attitudinal, list(n_items = 10L)))$n_items, 10L) &&
      grepl("1 to 10", tryCatch(clean_form(utils::modifyList(forms$attitudinal, list(n_items = 11L))), error = conditionMessage), fixed = TRUE))
-fa_fail <- fake_ask(function(user) if (grepl("\nDRAFT\n", user, fixed = TRUE)) stop("HTTP 500") else draft_reply(3))
-wf <- run_write(forms$attitudinal, APP_MODEL, ask = fa_fail$ask)
-ok("when the refine fails outright, the page shows the draft",
-   identical(wf$refine$status, "failed") && identical(final_reply(wf), wf$draft$reply))
+wf <- written(function(role, text) if (role == "postdoc") draft_reply(3) else say_status(500))
+ok("when the faculty reviewer's call fails outright, the page shows the draft, with no verdict",
+   identical(wf$verdict$outcome, "none") && is.null(wf$refine) && identical(final_reply(wf), wf$draft$reply))
 
-ok("every reference prompt is reproduced character for character: system prompt, message, hash and what is sent",
-   identical(names(REF), c(names(forms), "_meta")) &&
-     identical(purrr::map(forms, ref_now), REF[names(forms)]))
+ok("every reference prompt is reproduced character for character, and the skill files are the ones it was written with",
+   identical(names(REF), c(names(forms), "rules_before", "skills_sha", "_meta")) &&
+     identical(purrr::map(forms, ref_now), REF[names(forms)]) && identical(skill_shas(), REF$skills_sha))
 # The same forms, entered as fields on a state, give the same form and so the same prompts.
 form_from_fields <- function(fm) {
   s = shiny::reactiveValues(fields = fields_init(APP_FIELDS), log = list(), chat_log = list(), results_shown = FALSE)
@@ -737,23 +717,25 @@ local({
 })
 
 local({
-  fa = fake_ask(write_answer)
+  team = scripted_team(write_answer, format = "anthropic")
   st0 = new_state()
-  shiny::testServer(mod_questions_server, args = list(state = st0, make_ask = function(total) fa$ask), {
+  team$run(shiny::testServer(mod_questions_server, args = list(state = st0, make_team = function() team$make_chat), {
     fm = forms$attitudinal
     purrr::iwalk(list(job = "write", kind = "attitudinal", research_question = fm$research_question, construct = fm$construct,
                       population = fm$population, country = fm$country, modes = fm$modes, n_items = 3),
                  function(v, id) field_set(state, APP_FIELDS, id, v, by = "analyst"))
     session$flushReact()
-    ok("Write: R assembles the message from the fields, and the reference prompt opens with it",
+    ok("Write: R assembles the message from the fields, and the postdoc's reference message opens with it",
        identical(field_slot(state, "message")$value, assemble_message(clean_form(fm))) &&
-         startsWith(REF$attitudinal$draft$user, field_slot(state, "message")$value))
+         startsWith(REF$attitudinal$tasks$draft, field_slot(state, "message")$value))
     approve_now(state)
     session$setInputs(run = 1)
     st = state
     h = html_of(output$items_ui)
     r = html_of(output$results_wr)
     before = gsub("(?s)<details.*?</details>", "", h, perl = TRUE)
+    ok("the page says how the faculty reviewer's look ended",
+       grepl(VERDICT_LINES[["agreed"]], see_text(r), fixed = TRUE) && !grepl("qr-warn", r, fixed = TRUE))
     ok("Write questions: the one sentence, the final items as cards with their part and nothing else visible, a closed Details per item (programming, changes, criteria), Before you field these, and a closed How these were written",
        grepl(WRITE_NOTICE, r, fixed = TRUE) && n_in("card mb-2", h) == 3L && n_in("Remove", h) == 3L &&
          grepl("Why do you trust it?", h, fixed = TRUE) && grepl("Answer: a few words", h, fixed = TRUE) &&
@@ -764,18 +746,20 @@ local({
          grepl("<h5>Before you field these</h5>", h, fixed = TRUE) && grepl("The council", before, fixed = TRUE) &&
          !grepl("Named both sides|trust in officers|Why 1|Revised|Open question|check", before, ignore.case = TRUE) &&
          grepl("<summary>How these were written</summary>", h, fixed = TRUE) && !grepl("<details[^>]*open", h) &&
-         grepl("What the editor changed: Named both sides of trust.", h, fixed = TRUE) && grepl("Not covered: trust in officers", h, fixed = TRUE) &&
-         grepl("edited by claude-sonnet-5-5", h, fixed = TRUE) && n_in("Criteria applied:", h) == 3L && n_in("<summary class=\"small\">Details</summary>", h) == 3L &&
+         grepl("What the faculty reviewer changed: Named both sides of trust.", h, fixed = TRUE) && grepl("Not covered: trust in officers", h, fixed = TRUE) &&
+         grepl("Drafted by claude-test as the postdoc; edited by claude-test as the faculty reviewer.", h, fixed = TRUE) && n_in("Criteria applied:", h) == 3L && n_in("<summary class=\"small\">Details</summary>", h) == 3L &&
          grepl("Programming: ROTATE ROWS", h, fixed = TRUE))
     word = see_text(sub("(?s)^.*?<div id=\"[^\"]*word_wr\"[^>]*>(.*?)</div>\\s*<p class=\"mt-4\".*$", "\\1", html_of(output$bottom_wr), perl = TRUE))
-    ok("the Word copy is the one sentence, the items as laid out on the page, and Before you field these",
+    ok("the Word copy is the one sentence, the verdict, the items as laid out on the page, and Before you field these",
        identical(words_of(word), words_of(see_text(paste(r, before)))) &&
-         identical(words_of(word), words_of(doc_text(draft_blocks(final_items(st$wr_items, st$wr_edits), list("The council's name"))))) &&
+         identical(words_of(word), words_of(doc_text(draft_blocks(final_items(st$wr_items, st$wr_edits), list("The council's name"),
+                                                                  verdict = VERDICT_LINES[["agreed"]])))) &&
          grepl("Distrust a lot", word, fixed = TRUE) && grepl("The councillors", word, fixed = TRUE) && !grepl("ROTATE", word, fixed = TRUE))
     facts = questionr_facts(state)
     ok("after a write run, FACTS hold the final items and what the editor changed",
        grepl("THE WRITTEN ITEMS:", facts, fixed = TRUE) && grepl("Distrust a lot", facts, fixed = TRUE) &&
-         grepl("What the editor changed: Named both sides of trust.", facts, fixed = TRUE))
+         grepl("What the faculty reviewer changed: Named both sides of trust.", facts, fixed = TRUE) &&
+         grepl(VERDICT_LINES[["agreed"]], facts, fixed = TRUE))
     session$setInputs(ed_1_p2_stem = "Have you ever heard of [council]?", ed_1_p1_o1 = "unused", ed_1_p2_o2 = "Not sure", ed_3_r2 = "")
     session$flushReact()
     wb = html_of(output$bottom_wr)
@@ -791,12 +775,46 @@ local({
     ok("Remove takes an item out, and out of the Word copy", n_in("card mb-2", html_of(output$items_ui)) == 2L &&
          !grepl("on 2?", html_of(output$bottom_wr), fixed = TRUE) && grepl("on 3?", html_of(output$bottom_wr), fixed = TRUE))
     report = paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n")
-    ok("the report holds the written items as edited, the message, both calls with their hashes, and no review",
+    ok("the report holds the written items as edited, the message, the verdict, both turns with their hashes, and no review",
        grepl("Write questions: the result", report, fixed = TRUE) && grepl("Not sure", report, fixed = TRUE) &&
          !grepl("The councillors", report, fixed = TRUE) && grepl(WRITE_NOTICE, report, fixed = TRUE) &&
          grepl(st$wr$draft$hash, report, fixed = TRUE) && grepl(st$wr$refine$hash, report, fixed = TRUE) &&
+         grepl("postdoc draft", report, fixed = TRUE) && grepl("faculty check", report, fixed = TRUE) &&
+         grepl("Calls: 4", report, fixed = TRUE) && grepl(VERDICT_LINES[["agreed"]], see_text(report), fixed = TRUE) &&
          grepl("As sent: the text R assembled", report, fixed = TRUE) && !grepl("Evaluate questions:", report, fixed = TRUE))
-  })
+  }))
+})
+
+# A faculty reviewer who does not agree, after one revision.
+local({
+  team = scripted_team(function(role, text) if (role == "postdoc") draft_reply(3) else revise_reply(2L), format = "anthropic")
+  st0 = new_state()
+  team$run(shiny::testServer(mod_questions_server, args = list(state = st0, make_team = function() team$make_chat), {
+    purrr::iwalk(list(job = "write", kind = "attitudinal", research_question = "Trust", construct = "Trust in the council",
+                      n_items = 3), function(v, id) field_set(state, APP_FIELDS, id, v, by = "analyst"))
+    session$flushReact()
+    llm_clear_counters(session$token)
+    approve_now(state)
+    session$setInputs(run = 1)
+    st = state
+    r = html_of(output$results_wr)
+    h = html_of(output$items_ui)
+    cards = strsplit(h, "card mb-2", fixed = TRUE)[[1]][-1]
+    objection = "The faculty reviewer does not agree: It measures satisfaction, not trust."
+    ok("when the faculty reviewer does not agree, the page says the items are not edited, with the objection beside its item",
+       team$used == 6L && grepl("qr-warn", r, fixed = TRUE) && grepl("not edited", see_text(r), fixed = TRUE) &&
+         length(cards) == 3L && grepl(objection, cards[[2]], fixed = TRUE) && !grepl("does not agree", paste(cards[-2], collapse = ""), fixed = TRUE) &&
+         !grepl("Criteria applied:", h, fixed = TRUE) && !grepl("edited by claude", h, fixed = TRUE))
+    report = paste(readLines(output$report, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+    word = html_of(output$bottom_wr)
+    ok("the report and the Word copy carry the verdict and the objection, and never call the items edited",
+       grepl(objection, see_text(report), fixed = TRUE) && grepl(objection, see_text(word), fixed = TRUE) &&
+         grepl("postdoc revision", report, fixed = TRUE) && grepl("faculty second check", report, fixed = TRUE) &&
+         grepl(WRITE_NOTICE_UNEDITED, see_text(report), fixed = TRUE) && !grepl(WRITE_NOTICE, report, fixed = TRUE) &&
+         grepl("Calls: 6", report, fixed = TRUE))
+    ok("and so do the chat's FACTS", grepl(objection, questionr_facts(state), fixed = TRUE) &&
+         grepl(VERDICT_LINES[["disagreed"]], questionr_facts(state), fixed = TRUE))
+  }))
 })
 ok("no key is anywhere on the page", !grepl(key_planted, page$html, fixed = TRUE))
 
@@ -816,12 +834,12 @@ ok("app.R's chat has questionr_approved() and questionr_summary()",
 # The modules as app.R's server runs them, with a stub interviewer (counted) and a fake model for
 #   Run: nothing reaches a network.
 #   state is made inside the server, as in app.R, so the tests below can read it.
-interview_server <- function(new, make_ask, ask) function(input, output, session) {
+interview_server <- function(new, make_ask, ask, make_team = NULL) function(input, output, session) {
   state <- new
   mod_fields_server("fields", state, APP_FIELDS)
   mod_chat_server("chat", state, APP_FIELDS, questionr_facts, ask = ask,
                   approved = questionr_approved, summary_extra = questionr_summary)
-  mod_questions_server("questions", state, make_ask = make_ask)
+  mod_questions_server("questions", state, make_ask = make_ask, make_team = make_team)
 }
 # A field filled by hand, through its card (fields module), and a field filled by its ticks.
 hand_set <- function(session, id, value)
@@ -970,9 +988,10 @@ local({
   })
 })
 local({
-  fa = fake_ask(write_answer)
+  team = scripted_team(write_answer, format = "anthropic")
   fm = forms$attitudinal
-  shiny::testServer(interview_server(new_state(), function(total) fa$ask, function(prompt, system_prompt) list(type = "ask", text = "Which one?", field = "job")), {
+  team$run(shiny::testServer(interview_server(new_state(), function(total) NULL, function(prompt, system_prompt) list(type = "ask", text = "Which one?", field = "job"),
+                                              make_team = function() team$make_chat), {
     session$flushReact()
     purrr::iwalk(list(job = "write", kind = "attitudinal", population = fm$population, country = fm$country), function(v, id) hand_set(session, id, v))
     tick_set(session, "modes", fm$modes)
@@ -982,13 +1001,16 @@ local({
     ok("Write by hand: every field of the job reaches R's summary, what the model is told last",
        !is.null(rows) && identical(rows$id, c("job", "research_question", "population", "country", "modes", "kind", "construct", "n_items", "message")) &&
          all(rows$value[rows$id != "message"] != "not given") && isTRUE(utils::tail(rows$waiting, 1L)))
+    llm_clear_counters(session$token)
     session$setInputs(`chat-approve` = 1)
+    ok("Approve alone sends nothing for Write: Run stays the analyst's", team$used == 0L && is.null(state$wr))
     session$setInputs(`questions-run` = 1)
-    ok("Write through the interview: Approve, then Run sends the reference prompts, character for character",
-       length(fa$state$calls) == 2L && identical(fa$state$calls[[1]]$user, REF$attitudinal$draft$user) &&
-         identical(fa$state$calls[[2]]$user, REF$attitudinal$refine$user) &&
-         identical(fa$state$calls[[1]]$system, REF$attitudinal$draft$system) && !is.null(state$wr))
-  })
+    first = team$bodies[[1]]
+    ok("Write through the interview: Approve, then Run sends the postdoc's reference prompt, character for character",
+       !is.null(state$wr) && team$used == 4L &&
+         identical(message_text(first$messages[[1]]), paste0(REF$attitudinal$tasks$draft, "\n\n", QR_JSON_QUOTE_RULE)) &&
+         identical(body_system(first), REF$attitudinal$systems$postdoc))
+  }))
 })
 
 

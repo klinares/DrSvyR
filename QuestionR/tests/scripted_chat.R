@@ -120,7 +120,9 @@ message_text <- function(m) {
 
 # The system prompt of a request, in either format.
 body_system <- function(body) {
-  if (!is.null(body$system)) return(paste(unlist(body$system, use.names = FALSE), collapse = "\n"))
+  if (!is.null(body$system))
+    return(if (is.character(body$system)) paste(body$system, collapse = "\n")
+           else paste(purrr::map_chr(body$system, function(x) x$text), collapse = "\n"))
   message_text(purrr::detect(body$messages, function(m) identical(m$role, "system")))
 }
 

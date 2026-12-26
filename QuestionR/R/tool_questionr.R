@@ -100,7 +100,7 @@ asked_about <- function(state, ids) {
 
 # FACTS: the questions R found; after a review, the bottom line and each question's chip and flags
 #   as R shaped them (label, level, why), with the text of a question the analyst asks about; after
-#   a write run, the final items and what the editor changed. Never the key; at most FACTS_MAX_CHARS.
+#   a write run, the final items and what the faculty reviewer changed. Never the key; at most FACTS_MAX_CHARS.
 questionr_facts <- function(state) {
   q = field_value(state, "questionnaire")
   found = if (!is.null(q)) tryCatch({
@@ -125,8 +125,10 @@ questionr_facts <- function(state) {
   items = if (identical(wr$draft$status, "ok")) local({
     its = final_items(state$wr_items %||% list(), state$wr_edits %||% list())
     c(paste0("THE WRITTEN ITEMS", if (run_stale(state, "write")) " (stale: a field they were written from has changed since)", ":"),
+      verdict_line(wr$verdict),
       purrr::imap_chr(its, function(it, i) paste0("Question ", i, ":\n", doc_text(question_blocks(it)),
-        if (nzchar(it$changes)) paste0("\nWhat the editor changed: ", it$changes) else "")))
+        if (nzchar(it$changes)) paste0("\nWhat the faculty reviewer changed: ", it$changes) else "",
+        paste0("\n", objections_of(wr$verdict)[[it$uid]], recycle0 = TRUE, collapse = ""))))
   })
   txt = paste(c(found %||% "No questionnaire applied.", review, items), collapse = "\n")
   txt = scrub_secrets(txt, known_keys())
@@ -156,9 +158,11 @@ ticks <- function(ns, id, label, choices, selected, help = NULL)
 
 help_line <- function(...) tags$p(class = "text-muted small mt-n2", ...)
 
-# The tab's server. make_ask and make_ask_all build what the engine calls the model through; a
-#   test hands in fakes. With no make_ask_all, a review's parts go one after the other through ask.
-mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_all = NULL) {
+# The tab's server. make_ask and make_ask_all build what a review calls the model through;
+#   make_team what Write questions makes its roles' chats with. A test hands in fakes. With no
+#   make_ask_all, a review's parts go one after the other through ask.
+mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_all = NULL,
+                                 make_team = function() make_chat_live(APP_ROLES)) {
   moduleServer(id, function(input, output, session) {
     ns = session$ns
     fns = NS("fields")
@@ -262,12 +266,19 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
           a = make_ask(calls)
           list(review = run_review(f, m, ask = a, message = msg, progress = say_progress,
                                    ask_all = if (is.null(make_ask_all)) ask_all_for(a) else make_ask_all(calls)))
-        }) else withProgress(message = "Drafting the items, then editing them", value = 0,
-                          run_write(f, m, ask = make_ask(2L), message = msg)),
+        }) else withProgress(message = "Writing the items", value = 0, {
+          done = 0L
+          # The step is named on the page; with a revision there are four, else two.
+          say_step = function(text) {
+            setProgress(value = done / 4, message = text, detail = "This can take a few minutes.")
+            done <<- done + 1L
+          }
+          run_write(f, make_team(), message = msg, progress = say_step)
+        }),
         error = function(e) { problem(paste0("The run stopped: ", plain_message(e))); NULL })
       if (is.null(out)) return()
       if (identical(job, "evaluate")) state$ev <- list(form = f, prompt = prompt, review = out$review, time = Sys.time()) else {
-        state$wr <- list(form = f, prompt = prompt, draft = out$draft, refine = out$refine, time = Sys.time())
+        state$wr <- c(list(form = f, prompt = prompt), out, list(time = Sys.time()))
         state$wr_items <- if (identical(out$draft$status, "ok")) draft_items(final_reply(out)) else list()
         state$wr_edits <- list()
       }
@@ -335,10 +346,9 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
       req(d)
       results_shown(state)
       if (!identical(d$status, "ok")) return(warn_box(tags$strong("The draft did not come back. "), d$error))
-      tagList(tags$p(tags$em(WRITE_NOTICE)),
-              if (!identical(state$wr$refine$status, "ok"))
-                warn_box(tags$strong("These questions were not edited. "), "The editing call did not come back, so ",
-                         "these are the draft as written. ", state$wr$refine$error))
+      line = verdict_line(state$wr$verdict)
+      tagList(tags$p(tags$em(write_notice(state$wr))),
+              if (identical(state$wr$refine$status, "ok")) tags$p(line) else warn_box(line))
     }))
 
     # Drawn on their own, so a removal redraws them and nothing else; what the analyst typed is put
@@ -348,14 +358,15 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
       req(identical(w$draft$status, "ok"))
       needs = final_reply(w)$needs_from_analyst %||% list()
       checks = if (identical(w$refine$status, "ok")) unique(unname(check_label(w$refine$checks %||% character(0))))
+      objections = objections_of(w$verdict)
       tagList(
-        purrr::imap(state$wr_items, function(it, i) item_card(it, i, ns, isolate(state$wr_edits)[[it$uid]], checks)),
+        purrr::imap(state$wr_items, function(it, i)
+          item_card(it, i, ns, isolate(state$wr_edits)[[it$uid]], checks, objections[[it$uid]])),
         if (length(needs)) tagList(tags$h5("Before you field these"), tags$ul(purrr::map(needs, function(x) tags$li(option_text(x))))),
         written_panel(w))
     }))
 
-    wr_blocks <- reactive(draft_blocks(final_items(state$wr_items, state$wr_edits),
-                                       final_reply(state$wr)$needs_from_analyst %||% list()))
+    wr_blocks <- reactive(written_blocks(state, state$wr))
 
     output$bottom_wr <- renderUI(safe_ui({
       req(identical(state$wr$draft$status, "ok"))
@@ -411,21 +422,28 @@ report_review_blocks <- function(sh)
         list(blk_list(purrr::map_chr(sh$instrument, function(fl)
           paste0(fl$label, " (", fl$level, "; ", paste(unlist(fl$questions), collapse = ", "), "): ", fl$why))))))
 
+# The written items as the analyst has them, as blocks, for Copy for Word and the report.
+written_blocks <- function(state, run)
+  draft_blocks(final_items(state$wr_items, state$wr_edits), final_reply(run)$needs_from_analyst %||% list(),
+               write_notice(run), verdict_line(run$verdict), objections_of(run$verdict))
+
 # The sections of one result: what it was run from, what the model was told, the result, the calls.
 run_sections <- function(state, job) {
   run = run_of(state, job)
   name = JOBS[[job]]
   stale = run_stale(state, job)
   edited = !identical(run$prompt$assembled, run$prompt$sent)
-  calls = if (identical(job, "evaluate")) run_calls(review = run$review) else run_calls(run$draft, refine = run$refine)
-  files = names(reflexes_in_force(run$form, if (identical(job, "evaluate")) "items" else "draft"))
+  review_job = identical(job, "evaluate")
+  calls = if (review_job) run_calls(review = run$review) else run$calls
+  files = unique(unlist(purrr::map(if (review_job) "items" else c("draft", "refine"), function(step)
+    names(reflexes_in_force(run$form, step)))))
+  models = unique(unlist(purrr::map(calls, "model")))
+  used = utils::modifyList(APP_MODEL, list(id = paste(models %||% APP_MODEL$id, collapse = ", ")))
   result = if (identical(job, "evaluate")) {
     if (identical(run$review$status, "failed") && !length(run$review$batches)) tags$p(run$review$error)
     else doc_html(report_review_blocks(shape_review(run$review)))
   } else if (!identical(run$draft$status, "ok")) tags$p("The draft did not come back: ", run$draft$error)
-  else tagList(tags$p(tags$em(WRITE_NOTICE)),
-               if (!identical(run$refine$status, "ok")) tags$p(tags$strong("These questions were not edited: "), run$refine$error),
-               doc_html(draft_blocks(final_items(state$wr_items, state$wr_edits), final_reply(run)$needs_from_analyst %||% list())))
+  else doc_html(written_blocks(state, run))
   list(
     list(title = paste0(name, ": what it was run from"),
          body = tagList(
@@ -437,7 +455,7 @@ run_sections <- function(state, job) {
                         tags$pre(style = "white-space: pre-wrap; font-size: 13px; background:#f6f6f6; padding:8px;", run$prompt$sent))),
     list(title = paste0(name, ": the result"), body = result),
     list(title = paste0(name, ": the calls"),
-         body = tagList(tags$ul(purrr::map(produced_lines(files, calls, time = run$time %||% Sys.time()), tags$li)),
+         body = tagList(tags$ul(purrr::map(produced_lines(files, calls, used, time = run$time %||% Sys.time()), tags$li)),
                         calls_table(calls))))
 }
 

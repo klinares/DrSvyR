@@ -165,9 +165,11 @@ review_blocks <- function(sh, details = FALSE)
 produced_lines <- function(files, calls, m = APP_MODEL, time = Sys.time(), dir = REFLEXES_DIR) {
   versions = purrr::map_chr(files, function(x) paste0(x, " ", read_reflex_file(x, dir)$version))
   secs = sum(purrr::map_dbl(calls, function(x) as.numeric(x$seconds %||% 0)), na.rm = TRUE)
+  # A turn of the team is more than one request: its record counts them, and a review's call is one.
+  requests = sum(purrr::map_dbl(calls, function(x) as.numeric(x$requests %||% 1)))
   c(paste0("Date: ", format(time, "%Y-%m-%d %H:%M")), paste0("Model: ", m$id, " (", llm_host(m), ")"),
     paste0("Reflex files and versions: ", paste(versions, collapse = "; ")),
-    paste0("Calls: ", length(calls)), paste0("Seconds: ", round(secs)))
+    paste0("Calls: ", requests), paste0("Seconds: ", round(secs)))
 }
 
 
@@ -230,7 +232,28 @@ edits_from_inputs <- function(items, get)
 final_items <- function(items, edits)
   purrr::map(items, function(it) c(apply_edits(it, edits[[it$uid]]), list(edited = !is.null(edits[[it$uid]]))))
 
-WRITE_NOTICE <- "Drafted by an AI model, then edited by the same model in a second pass against written criteria. Not a pretest."
+WRITE_NOTICE <- paste("Drafted by an AI assistant in a postdoc role, then checked and edited by one in a faculty reviewer",
+                      "role, against written criteria. Not a pretest.")
+WRITE_NOTICE_UNEDITED <- paste("Drafted by an AI assistant in a postdoc role against written criteria. The faculty reviewer's",
+                               "edit is not in these items. Not a pretest.")
+write_notice <- function(w) if (identical(w$refine$status, "ok")) WRITE_NOTICE else WRITE_NOTICE_UNEDITED
+
+# How the faculty reviewer's second look ended. Agreement is about the edit, never about a question.
+VERDICT_LINES <- c(
+  agreed = "The faculty reviewer agreed that this edit may be shown.",
+  revised = "The faculty reviewer agreed after one revision by the postdoc.",
+  disagreed = paste("The faculty reviewer does not agree: these are the postdoc's draft, not edited.",
+                    "Each objection is beside its item."),
+  none = "The faculty reviewer gave no verdict. This is not an approval.")
+
+# The line of a written result, with why when there is one; NULL when no draft came back.
+verdict_line <- function(v) if (!is.null(v)) paste(c(VERDICT_LINES[[v$outcome]], v$why), collapse = " ")
+
+# The objections of a result as lines, by the item's position in the draft (its uid).
+objections_of <- function(v) {
+  lines = purrr::map_chr(v$issues %||% list(), function(x) paste("The faculty reviewer does not agree:", x$problem))
+  split(lines, purrr::map_chr(v$issues %||% list(), function(x) as.character(x$item)))
+}
 
 # What an open question collects, in plain words; a part's lead ("If Yes:").
 answer_line <- function(open_format) paste("Answer:", open_format)
@@ -274,12 +297,14 @@ question_blocks <- function(q, original = NULL) {
     unlist(purrr::map(q$parts[!before], part_blocks), recursive = FALSE))
 }
 
-# The final questions as blocks, under the one sentence: each with its domain and its card; then
-#   "Before you field these" when the editor left anything for the analyst.
-draft_blocks <- function(chosen, needs = list())
-  c(list(blk_p(WRITE_NOTICE, em = TRUE)),
+# The final questions as blocks, under the one sentence and how the faculty reviewer's look ended:
+#   each with its domain, its card and any objection to it; then "Before you field these" when
+#   anything was left for the analyst. objections: a line per uid (objections_of()).
+draft_blocks <- function(chosen, needs = list(), notice = WRITE_NOTICE, verdict = NULL, objections = list())
+  c(list(blk_p(notice, em = TRUE)), if (length(verdict)) list(blk_p(verdict)),
     unlist(purrr::imap(chosen, function(it, i)
-      c(list(blk_h(paste("Question", i), 3L)), if (nzchar(it$domain)) list(blk_p(it$domain, em = TRUE)), question_blocks(it))),
+      c(list(blk_h(paste("Question", i), 3L)), if (nzchar(it$domain)) list(blk_p(it$domain, em = TRUE)), question_blocks(it),
+        purrr::map(objections[[it$uid %||% ""]], blk_p))),
       recursive = FALSE),
     if (length(needs)) list(blk_h("Before you field these", 2L), blk_list(purrr::map_chr(needs, option_text))))
 
@@ -387,8 +412,8 @@ copy_and_log <- function(blocks, ns, key, secrets = character(0), extra = NULL)
 
 # One final question, numbered i: its domain, then the card of question_blocks() in boxes that can be
 #   edited (the stem's in bold); then, closed, its Details; and the button that takes it out. ed is
-#   what was changed before; checks the labels of the criteria the editor applied.
-item_card <- function(it, i, ns, ed = NULL, checks = character(0)) {
+#   what was changed before; checks the labels of the criteria the faculty reviewer applied.
+item_card <- function(it, i, ns, ed = NULL, checks = character(0), objections = character(0)) {
   id = function(k) ns(edit_input_id(it$uid, k))
   area = function(k, value, style = NULL)
     tagAppendAttributes(textAreaInput(id(k), NULL, value = ed[[k]] %||% value, width = "100%", resize = "vertical",
@@ -415,14 +440,15 @@ item_card <- function(it, i, ns, ed = NULL, checks = character(0)) {
     area("stem", it$stem, style = "font-weight: 600;"),
     answer_ui(it, ""),
     purrr::map(which(!before), function(j) part_ui(it$parts[[j]], j)),
+    purrr::map(objections, warn_box),
     item_details(it, checks),
     set_button("Remove", "remove", it$uid, ns)))
 }
 
-# An item's Details, closed: its programming line, what the editor changed, and the criteria applied.
+# An item's Details, closed: its programming line, what the faculty reviewer changed, and the criteria applied.
 item_details <- function(it, checks = character(0)) {
   lines = c(if (nzchar(it$programming)) paste("Programming:", it$programming),
-            if (nzchar(it$changes)) paste("What the editor changed:", it$changes),
+            if (nzchar(it$changes)) paste("What the faculty reviewer changed:", it$changes),
             if (length(checks)) paste("Criteria applied:", paste(checks, collapse = "; ")))
   if (length(lines))
     tags$details(class = "mb-2", tags$summary(class = "small", "Details"),
@@ -435,6 +461,7 @@ written_panel <- function(w) {
   not_covered = unlist(final_reply(w)$not_covered)
   tags$details(class = "mt-3", tags$summary("How these were written"),
     tags$ul(class = "small",
-      tags$li(paste0("Drafted by ", w$draft$model, if (edited) paste0("; edited by ", w$refine$model) else "; not edited", ".")),
+      tags$li(paste0("Drafted by ", w$draft$model, " as the postdoc",
+                     if (edited) paste0("; edited by ", w$refine$model, " as the faculty reviewer") else "; not edited", ".")),
       if (length(not_covered)) tags$li(paste("Not covered:", paste(not_covered, collapse = "; ")))))
 }

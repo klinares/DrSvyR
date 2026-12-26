@@ -545,3 +545,48 @@ skills_for <- function(f, role) {
   list(required = c("question-rules", "survey-mode", task, if (!pick) kinds),
        optional = if (pick) kinds else character(0))
 }
+
+
+# ---- what a role of the team is asked (Write questions) -----------------------------------
+
+# How a faculty reviewer's reply on a draft is laid out. The edited set is the object of the
+#   edit-items skill's Output format.
+FACULTY_WRITE_FORMAT <- paste(
+  "Return one JSON object with these fields.",
+  "",
+  "- \"decision\": \"approve\" or \"revise\".",
+  "- \"issues\": a list; empty when you approve, at least one entry when you ask for a revision. Each has \"item\" (the item's position in the draft, counting from one) and \"problem\" (at most 30 words: what is wrong with it).",
+  "- \"edited\": when you approve, the whole edited set, as the object described in the Output format of the edit-items skill; null when you ask for a revision.",
+  "",
+  "Nothing else.", sep = "\n")
+
+draft_block <- function(draft)
+  paste("DRAFT", jsonlite::toJSON(list(items = draft$items), auto_unbox = TRUE, pretty = TRUE), sep = "\n")
+
+objection_lines <- function(issues)
+  paste(purrr::map_chr(issues, function(x) paste0("- item ", x$item, ": ", x$problem)), collapse = "\n")
+
+# One message of the team. step is "draft" (the postdoc: the analyst's message, the skills to load
+#   and the draft's tail), "edit" (the faculty reviewer: the task, the brief, the analyst's text when
+#   edited, the draft and the CHECKLIST), "revise" (the postdoc, with the objections) or "recheck"
+#   (the faculty reviewer, with the revised draft). The analyst's message is never changed.
+build_role_task <- function(f, step, message = NULL, draft = NULL, issues = NULL) {
+  assembled = assemble_message(f)
+  message = message %||% assembled
+  join = function(...) paste(c(...), collapse = "\n\n")
+  format_block = paste("REPLY FORMAT", FACULTY_WRITE_FORMAT, sep = "\n")
+  switch(step,
+    draft = join(message, skills_line(skills_for(f, "postdoc")),
+                 assemble_tail(f, reflexes_in_force(f, "draft"), "draft")),
+    edit = join(ask_sentence(f, REFINE_ASK), paste(c("Brief:", brief_lines(f)), collapse = "\n"),
+                if (!identical(message, assembled)) paste("THE ANALYST'S TEXT, as the drafter was told", message, sep = "\n"),
+                skills_line(skills_for(f, "faculty")), draft_block(draft),
+                checklist_block(checklist_of(reflexes_in_force(f, "draft"))), ASK_CLOSING, format_block),
+    revise = join("The faculty reviewer does not accept the draft. The objections, by the item's position:",
+                  objection_lines(issues),
+                  paste0("Write the whole draft again for the same brief, repairing them. Reply with the same JSON object ",
+                         "as before, with all ", f$n_items, if (f$n_items == 1L) " item." else " items.")),
+    recheck = join("The postdoc revised the draft after your objections. Judge it the same way and edit it.",
+                   draft_block(draft), format_block),
+    stop("There is no step '", step, "'.", call. = FALSE))
+}

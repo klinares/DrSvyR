@@ -462,32 +462,92 @@ review_result <- function(batches) {
 }
 
 
-# ---- Write questions: a draft, then an edit in a second pass --------------------------------
+# ---- Write questions: the postdoc drafts, the faculty reviewer checks and edits -----------------
 
-# One call of Write questions, by `ask`, as a record with its model, prompt hash and user text.
-#   step is "draft" (message is the analyst's) or "refine" (draft is the parsed draft).
-write_call <- function(form, step, m, ask, message = NULL, draft = NULL) {
-  p = tryCatch(build_step_prompt(form, step, message = message, draft = draft), error = function(e) e)
-  if (inherits(p, "error")) return(list(status = "failed", error = conditionMessage(p), model = m$id))
-  started = Sys.time()
-  out = tryCatch(ask(user = p$user, m = m, system_prompt = p$system, max_tokens = LLM_MAX_TOKENS[[step]],
-                     validate = reply_validator(step, n_items = clean_form(form)$n_items)),
-                 error = function(e) e)
-  c(call_result(out, as.numeric(difftime(Sys.time(), started, units = "secs")), "draft"),
-    list(model = m$id, hash = p$hash, user = p$user, checks = p$checks))
+MAX_PROBLEM_WORDS <- 30L
+
+# A validator for the faculty reviewer's reply on a draft of n_items items: approve comes with no
+#   objection and the edited set, held to the edit's own schema; revise comes with objections, each
+#   naming an item by its position, and no edited set.
+faculty_write_validator <- function(n_items) {
+  edited_ok = reply_validator("refine", n_items = n_items)
+  function(obj) {
+    no = function(...) stop(..., call. = FALSE)
+    if (!is.list(obj)) no("The reply is not a JSON object.")
+    decision = if (type_ok(obj[["decision"]], "text")) obj$decision else ""
+    if (!decision %in% c("approve", "revise")) no("'decision' must be approve or revise.")
+    if (!"issues" %in% names(obj) || !(is.list(obj$issues) || !length(obj$issues))) no("'issues' must be a list.")
+    if (decision == "approve") {
+      if (length(obj$issues)) no("approve goes with an empty list of issues.")
+      if (!is.list(obj[["edited"]])) no("approve goes with the edited set in 'edited'.")
+      return(invisible(edited_ok(obj$edited)))
+    }
+    if (!length(obj$issues)) no("revise goes with at least one issue.")
+    if (length(obj[["edited"]])) no("revise goes with 'edited' null.")
+    purrr::iwalk(obj$issues, function(x, i) {
+      item = if (is.list(x) && type_ok(x$item, "id")) suppressWarnings(as.numeric(x$item)) else NA_real_
+      if (is.na(item) || item != round(item) || item < 1 || item > n_items)
+        no("Issue ", i, " must name an item by its position, from 1 to ", n_items, ".")
+      if (!type_ok(x$problem, "text")) no("Issue ", i, " has no problem.")
+      if (n_words(x$problem) > MAX_PROBLEM_WORDS) no("Issue ", i, " has a problem of more than 30 words.")
+    })
+    invisible(obj)
+  }
 }
 
-# The model writes one draft with the analyst's message, then, in a fresh chat, edits it into the
-#   final questions against the CHECKLIST. Two calls, whatever the number of items. Returns the draft
-#   and the refine (NULL when there was no draft to edit). One model does both: the setting for a
-#   second drafting model, never used, is gone.
-run_write <- function(form, m, ask = qr_json, message = NULL) {
-  d = write_call(form, "draft", m, ask, message = message)
-  if (!identical(d$status, "ok")) return(list(draft = d, refine = NULL))
-  list(draft = d, refine = write_call(form, "refine", m, ask, draft = d$reply))
+# A role's chat for a job, or the error that stopped it (no key).
+write_chat <- function(f, role, make_chat, max_tokens)
+  tryCatch(role_chat(role, unlist(skills_for(f, role), use.names = FALSE), make_chat, max_tokens),
+           error = function(e) e)
+
+# One message to one role, as a record with its label.
+write_turn <- function(f, chat, role, label, say, validate) {
+  record = if (inherits(chat, "error")) c(call_result(chat, 0, "draft"), list(role = role, requests = 0L))
+  else role_turns(list(list(chat = chat, role = role, say = say, validate = validate,
+                            needs = skills_for(f, role)$required, step = "draft")))[[1]]
+  c(record, list(label = label))
 }
 
-# What the page shows: the edited items, or the draft's when the edit did not come back.
+# The postdoc drafts with the analyst's message; the faculty reviewer edits the draft, or sends it
+#   back with objections for one revision. Returns draft (the last draft that came back), refine
+#   (the edited set, only when the reviewer approved it), verdict (outcome "agreed", "revised",
+#   "disagreed" or "none", with the objections and why) and calls (every turn, in order). progress()
+#   is told before each step, so a screen can say which it is.
+run_write <- function(form, make_chat, message = NULL, progress = function(msg) NULL) {
+  f = tryCatch(clean_form(form), error = function(e) e)
+  if (inherits(f, "error"))
+    return(list(draft = list(status = "failed", error = conditionMessage(f)), refine = NULL, verdict = NULL, calls = list()))
+  draft_ok = reply_validator("draft", n_items = f$n_items)
+  faculty_ok = faculty_write_validator(f$n_items)
+  result = function(draft, calls, outcome, check = NULL, issues = list(), why = NULL) {
+    refine = if (!is.null(check))
+      utils::modifyList(check, list(reply = check$reply$edited, checks = names(checklist_of(reflexes_in_force(f, "draft")))))
+    list(draft = draft, refine = refine, verdict = list(outcome = outcome, issues = issues, why = why), calls = calls)
+  }
+  progress("The postdoc is drafting the items")
+  postdoc = write_chat(f, "postdoc", make_chat, LLM_MAX_TOKENS[["draft"]])
+  d = write_turn(f, postdoc, "postdoc", "postdoc draft", build_role_task(f, "draft", message = message), draft_ok)
+  if (!identical(d$status, "ok")) return(list(draft = d, refine = NULL, verdict = NULL, calls = list(d)))
+  progress("The faculty reviewer is checking the draft")
+  faculty = write_chat(f, "faculty", make_chat, LLM_MAX_TOKENS[["refine"]])
+  c1 = write_turn(f, faculty, "faculty", "faculty check",
+                  build_role_task(f, "edit", message = message, draft = d$reply), faculty_ok)
+  if (!identical(c1$status, "ok")) return(result(d, list(d, c1), "none", why = c1$error))
+  if (identical(c1$reply$decision, "approve")) return(result(d, list(d, c1), "agreed", check = c1))
+  progress("The postdoc is revising")
+  r = write_turn(f, postdoc, "postdoc", "postdoc revision", build_role_task(f, "revise", issues = c1$reply$issues), draft_ok)
+  if (!identical(r$status, "ok"))
+    return(result(d, list(d, c1, r), "disagreed", issues = c1$reply$issues,
+                  why = paste("The postdoc's revision did not come back:", r$error)))
+  progress("The faculty reviewer is checking the revision")
+  c2 = write_turn(f, faculty, "faculty", "faculty second check", build_role_task(f, "recheck", draft = r$reply), faculty_ok)
+  calls = list(d, c1, r, c2)
+  if (!identical(c2$status, "ok")) return(result(r, calls, "none", why = c2$error))
+  if (identical(c2$reply$decision, "approve")) return(result(r, calls, "revised", check = c2))
+  result(r, calls, "disagreed", issues = c2$reply$issues)
+}
+
+# What the page shows: the faculty reviewer's edited items, or the draft's when there are none.
 final_reply <- function(w) if (identical(w$refine$status, "ok")) w$refine$reply else w$draft$reply
 
 
