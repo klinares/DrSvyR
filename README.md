@@ -16,7 +16,7 @@ app computes is presented as a decision the analyst did not make.
 |---|---|
 | [`svysegment`](svysegment/) | Finds respondent types in a battery of survey questions with a weighted latent class model, and compares them across groups with design-based intervals. |
 | [`QuestionR`](QuestionR/) | Helps a public opinion analyst draft survey items and review a questionnaire. Every model call is steered by text files grounded in survey methodology, and every output is labelled a first draft or an expert-review appraisal, not a pretest. In development (see its `STATUS.md`). |
-| [`SurvAI_Expert`](SurvAI_Expert/) | Answers survey methodology questions from a library of course materials, with the passages it used, formulas shown as stored and R examples. It also advises on a described situation: the options, their trade-offs by source of error, and a recommendation. |
+| [`Surv_ExpeRt`](SurvAI/) | One chat for survey work. It answers survey methodology questions from a library, with formulas and R code, and it returns means and proportions from a survey file with a margin of error that respects the sample design. A team of AI roles proposes the design, a reviewer checks it, and nothing that can change a result is used until the analyst approves it. The folder is `SurvAI/`. |
 
 ## Running an app
 
@@ -47,6 +47,12 @@ DrSvyR/
   images/          the repository's own images (this README)
   svysegment/      one app: app.R, R/, www/, data/, README.md
   QuestionR/       one app: app.R, R/, www/ (reflexes/, logo/), tests/ (home only), README.md
+  SurvAI/          one app, Surv_ExpeRt: app.R, R/, www/ (roles/, skills/, pipeline/), build/, tests/, README.md
+  store/           not an app: the survey methodology library the tools read, and how it is rebuilt
+  SurvAI_Expert/   the earlier question-answering app; kept because the store is still rebuilt from its documents
+  template/        not an app to publish: the starting point for a new one, and the files every tool shares
+  home/            the landing page that leads to the tools
+  planning/        notes and briefs
 ```
 
 ## Adding an app
