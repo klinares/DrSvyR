@@ -327,6 +327,10 @@ omission.
 
 ## 13. QuestionR on the engine (T3, 2026-12-11)
 
+Since 2026-12-25 QuestionR's reviews and items are made by a team of two roles that load skills
+(`QuestionR/README.md`). The prompts named below are no longer sent; what is pinned now is each
+role's system prompt, each task message and each skill file. This section is kept as the record of T3.
+
 The manager's rulings, Kevin's to overrule. The full text is `phaseT3_prompt.md`.
 
 1. QuestionR estimates nothing. What must reproduce is every prompt, character for character

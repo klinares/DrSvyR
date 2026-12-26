@@ -15,7 +15,7 @@ app computes is presented as a decision the analyst did not make.
 | App | What it does |
 |---|---|
 | [`svysegment`](svysegment/) | Finds respondent types in a battery of survey questions with a weighted latent class model, and compares them across groups with design-based intervals. |
-| [`QuestionR`](QuestionR/) | Helps a public opinion analyst draft survey items and review a questionnaire. Every model call is steered by text files grounded in survey methodology, and every output is labelled a first draft or an expert-review appraisal, not a pretest. In development (see its `STATUS.md`). |
+| [`QuestionR`](QuestionR/) | Helps a public opinion analyst draft survey items and review a questionnaire. A team of two AI roles does the work: a postdoc reviews or drafts, and a faculty reviewer checks that work and can send it back once. Each role loads skills written from survey methodology, the tool checks every reply, and every output is labelled a first draft or an expert-review appraisal, not a pretest. |
 | [`Surv_ExpeRt`](SurvAI/) | One chat for survey work. It answers survey methodology questions from a library, with formulas and R code, and it returns means and proportions from a survey file with a margin of error that respects the sample design. A team of AI roles proposes the design, a reviewer checks it, and nothing that can change a result is used until the analyst approves it. The folder is `SurvAI/`. |
 
 ## Running an app
