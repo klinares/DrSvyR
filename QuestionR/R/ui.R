@@ -68,14 +68,9 @@ sources_ui <- function(sources)
 METHODOLOGY_FILE <- file.path("www", "methodology.md")
 
 # A markdown text drawn as written (commonmark with GitHub tables, a table given Bootstrap's own
-#   table classes). A file that cannot be read is said in words, not a crash.
+#   table classes).
 md_html <- function(txt)
   tags$div(class = "qr-note", HTML(gsub("<table>", "<table class=\"table table-sm\">", shiny::markdown(txt), fixed = TRUE)))
-
-md_page <- function(path)
-  tryCatch(md_html(paste(readLines(path, encoding = "UTF-8", warn = FALSE), collapse = "\n")),
-           error = function(e) warn_box(tags$strong(paste0("The page ", basename(path), " could not be shown. ")),
-                                        substr(conditionMessage(e), 1, 400)))
 
 
 # ---- a document as blocks, drawn twice ------------------------------------------------------

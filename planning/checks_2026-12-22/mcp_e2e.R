@@ -1,5 +1,0 @@
-D<-commandArgs(TRUE)[1];tl<-mcptools::mcp_tools(file.path(D,"mcp_cfg.json"))
-ch<-ellmer::chat_openai_compatible(base_url="http://127.0.0.1:18432/v1",model="stub",credentials=function()"none",echo="none")
-ch$set_tools(tl);r<-ch$chat("use the tool",echo="none");print(r);print(ch)
-q<-jsonlite::read_json(file.path(D,"mcp_req1.json"));cat("tools in request 1:\n",jsonlite::toJSON(q$tools,auto_unbox=TRUE),"\n")
-q<-jsonlite::read_json(file.path(D,"mcp_req2.json"));cat("last message in request 2:\n",jsonlite::toJSON(q$messages[[length(q$messages)]],auto_unbox=TRUE),"\n")

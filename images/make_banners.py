@@ -60,17 +60,6 @@ page('SurvAI', '#7dd3fc', 'rgba(56,189,248,.15)', 'One chat · questions and est
      "A survey methodology assistant: ask it a question, or hand it a file and get estimates you can defend.",
      "It has read the technical report. Yes, all of it. Even the appendix.", art)
 
-# 4 Surv_estimatoR
-rows = [('Overall', 250, 26), ('Urban', 285, 40), ('Rural', 205, 52), ('Age 18–24', 300, 150)]
-svg = "<svg viewBox='0 0 520 500' width='520' height='500'><line x1='150' y1='60' x2='150' y2='420' stroke='rgba(255,255,255,.18)'/>"
-for i, (lab, x, w) in enumerate(rows):
-    y = 110 + i * 90; col = '#fbbf24' if i < 3 else '#fb7185'
-    svg += f"<text x='136' y='{y+6}' text-anchor='end' fill='#b9c6d8' font-size='18' font-family='Segoe UI'>{lab}</text><line x1='{x-w}' y1='{y}' x2='{x+w}' y2='{y}' stroke='{col}' stroke-width='4' stroke-linecap='round'/><line x1='{x-w}' y1='{y-10}' x2='{x-w}' y2='{y+10}' stroke='{col}' stroke-width='4' stroke-linecap='round'/><line x1='{x+w}' y1='{y-10}' x2='{x+w}' y2='{y+10}' stroke='{col}' stroke-width='4' stroke-linecap='round'/><circle cx='{x}' cy='{y}' r='10' fill='{col}'/>"
-svg += "<text x='300' y='426' text-anchor='middle' fill='#fb7185' font-size='17' font-family='Cascadia Code,Consolas,monospace'>n = 12. Brave.</text><text x='150' y='48' fill='#6f7f96' font-size='14' font-family='Cascadia Code,Consolas,monospace'>estimate, 95% interval</text></svg>"
-page('Surv_estimatoR', '#fbbf24', 'rgba(251,191,36,.13)', 'Design-based means and proportions', "Surv_estimato<b>R</b>",
-     "Means and proportions from a survey file, with a margin of error that respects how the sample was drawn.",
-     "The ± you were hoping to skip.", svg)
-
 # 5 SurvAI_Expert
 spines = [('#7c3aed', 58, 300, 'Sampling'), ('#2563eb', 50, 340, 'Weighting'), ('#0d9488', 64, 280, 'Variance'), ('#d97706', 46, 320, 'Nonresponse'), ('#db2777', 56, 250, 'Questionnaires')]
 x = 20; svg = "<svg viewBox='0 0 520 500' width='520' height='500'>"

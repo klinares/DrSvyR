@@ -1,6 +1,0 @@
-ip <- installed.packages()
-pk <- c("btw","commons","ellmer","shinychat","shiny","mcptools","bslib","skimr","callr","processx","mirai","nanonext","rstudioapi","sessioninfo","pkgsearch","survey","srvyr","yaml","frontmatter","promises","later","coro","S7","htr2","jsonlite","cli","rlang","lifecycle","clipr","fs","xml2","rmarkdown","withr","dplyr","pandoc","chromote","devtools","testthat","pkgload")
-print(data.frame(pkg = pk, ver = ip[match(pk, rownames(ip)), "Version"], lib = ip[match(pk, rownames(ip)), "LibPath"]), row.names = FALSE)
-print(.libPaths())
-d <- packageDescription("btw")
-print(d[c("Version","Depends","Imports","Suggests","RemoteType","RemoteSha","RemoteRef","Repository","Built","Packaged","Remotes")])

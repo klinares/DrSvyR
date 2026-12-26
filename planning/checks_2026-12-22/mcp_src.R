@@ -1,1 +1,0 @@
-for(f in c("mcp_server_http","configure_connect_http_security","read_connect_server_config","handle_http_post","execute_tool_call","as_tool_call_result","handle_http_get","mcp_config_headers","socket_url")){cat("\n#####",f,"\n");print(get(f,asNamespace("mcptools")))}

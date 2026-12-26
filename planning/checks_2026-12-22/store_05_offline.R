@@ -1,5 +1,0 @@
-S <- commandArgs(TRUE)[1]; d <- file.path(S,"store_05_empty_ext"); dir.create(d, showWarnings=FALSE)
-con <- DBI::dbConnect(duckdb::duckdb(shared_home=FALSE), config=list(extension_directory=d, custom_extension_repository=file.path(S,"no_such_repo"), autoinstall_known_extensions="false"))
-cat("INSTALL with no reachable repository: ", tryCatch({DBI::dbExecute(con,"INSTALL fts; LOAD fts;");"ok"}, error=conditionMessage), "\n")
-print(DBI::dbGetQuery(con,"select array_cosine_similarity([1,0,1]::FLOAT[3],[1,1,0]::FLOAT[3]) as cos_without_extension"))
-DBI::dbDisconnect(con, shutdown=TRUE)
