@@ -23,7 +23,7 @@ START_STEPS_TEXT <- c(
 #   before the first heading. The estimates' own limits are method_limits() (R/tool_estimator.R).
 METHODOLOGY_MD <- "www/methodology.md"
 METHOD_CARDS <- list(
-  what = c("intro", "How it was built", "What is in the library", "How an answer is produced"),
+  what = c("intro", "How it was built", "How the assistants work together", "What is in the library", "How an answer is produced"),
   addresses = "The sources of error",
   tested = "How it was tested",
   more = c("What it does for you", "How it keeps answers accurate", "Advice", "Limits"))
