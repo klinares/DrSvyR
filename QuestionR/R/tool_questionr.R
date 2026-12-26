@@ -54,10 +54,45 @@ questionr_summary <- function(state, stage) {
   c(questionnaire = paste0(length(qs), if (length(qs) == 1L) " question" else " questions", "; the first: ", first))
 }
 
+# Where things stand, in one sentence, for each job: not approved (new), approved and not run, the
+#   result on the page, a result from an earlier brief (approved again or not), and a run that
+#   returned nothing. No digits, so a model copies none.
+RUN_STATUS <- list(
+  write = c(new = "Nothing has been written yet. Press Approve under the summary, then Run on the Questions tab.",
+            approved = "Nothing has been written yet. Press Run on the Questions tab and the tool writes the items.",
+            done = "The items are on the Questions tab, under The items.",
+            stale = "The items on the Questions tab are from an earlier brief. Approve the new one, then press Run.",
+            stale_approved = "The items on the Questions tab are from an earlier brief. Press Run to write new ones.",
+            failed = "The last run did not return items. Press Run to try again."),
+  evaluate = c(new = "Nothing has been reviewed yet. Press Approve under the summary, then Run on the Questions tab.",
+               approved = "Nothing has been reviewed yet. Press Run on the Questions tab and the tool reviews the questions.",
+               done = "The review is on the Questions tab, under The review.",
+               stale = "The review on the Questions tab is from an earlier brief. Approve the new one, then press Run.",
+               stale_approved = "The review on the Questions tab is from an earlier brief. Press Run to review again.",
+               failed = "The last run did not return a review. Press Run to try again."))
+
+# The job whose result is spoken of: the one chosen, and after a start over the one with a result.
+status_job <- function(state)
+  field_value(state, "job") %||% if (is.null(state$wr) && !is.null(state$ev)) "evaluate" else "write"
+
+run_failed <- function(run, job) {
+  if (identical(job, "evaluate")) identical(run$review$status, "failed") && !length(run$review$batches)
+  else !identical(run$draft$status, "ok")
+}
+
+run_status <- function(state) {
+  job = status_job(state)
+  run = run_of(state, job)
+  approved = approval_holds(state, APP_FIELDS, "all")
+  case = if (is.null(run)) { if (approved) "approved" else "new" }
+         else if (run_stale(state, job)) { if (approved) "stale_approved" else "stale" }
+         else if (run_failed(run, job)) "failed" else "done"
+  RUN_STATUS[[job]][[case]]
+}
+
 # R's line after the analyst's Approve (mod_chat_server(approved =)). Approve confirms the full
 #   request; Run stays the analyst's.
-QUESTIONR_APPROVED <- "Approved. Run is ready on the Questions tab: it sends the full request, as you approved it."
-questionr_approved <- function(stage, state) QUESTIONR_APPROVED
+questionr_approved <- function(stage, state) paste(APPROVED_LINE, run_status(state))
 
 # What Run says when the approval does not hold.
 RUN_WAITS <- "Press Approve under the summary in the chat first: Run sends only what you approved."
@@ -103,7 +138,7 @@ asked_about <- function(state, ids) {
   sort(unique(c(by_id, by_pos[by_pos >= 1L & by_pos <= length(ids)])))
 }
 
-# FACTS: the questions R found; after a review, the bottom line and each question's chip and flags
+# FACTS: first where things stand, so the length cut never takes it out; then the questions R found; after a review, the bottom line and each question's chip and flags
 #   as R shaped them (label, level, why), with the text of a question the analyst asks about; after
 #   a write run, the final items and what the faculty reviewer changed. Never the key; at most FACTS_MAX_CHARS.
 questionr_facts <- function(state) {
@@ -136,7 +171,8 @@ questionr_facts <- function(state) {
         if (nzchar(it$changes)) paste0("\nWhat the faculty reviewer changed: ", it$changes) else "",
         paste0("\n", objections_of(wr$verdict)[[it$uid]], recycle0 = TRUE, collapse = ""))))
   })
-  txt = paste(c(found %||% "No questionnaire applied.", review, items), collapse = "\n")
+  none = if (identical(field_value(state, "job"), "evaluate")) "No questionnaire applied."
+  txt = paste(c(paste("WHERE THINGS STAND:", run_status(state)), found %||% none, review, items), collapse = "\n")
   txt = scrub_secrets(txt, known_keys())
   if (nchar(txt) > FACTS_MAX_CHARS) paste0(substr(txt, 1, FACTS_MAX_CHARS), "\n[FACTS cut here: the rest is on the page.]") else txt
 }

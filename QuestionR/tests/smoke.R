@@ -836,7 +836,7 @@ local({
     ok("Approve on the strip confirms what the model is told, says Run is ready, and enables Run",
        identical(field_slot(state, "message")$status, "confirmed") && approval_holds(state, APP_FIELDS, "all") &&
          any(purrr::map_lgl(state$log, function(x) identical(x$field, "message") && identical(x$event, "confirmed by Approve"))) &&
-         startsWith(last$text, QUESTIONR_APPROVED) && !grepl("disabled", run_ui(), fixed = TRUE))
+         identical(last$text, paste(APPROVED_LINE, RUN_STATUS$evaluate[["approved"]])) && !grepl("disabled", run_ui(), fixed = TRUE))
     session$setInputs(`questions-run` = 2)
     ok("Run sends exactly the approved text: every call of the postdoc's carries it",
        !is.null(state$ev) && identical(state$ev$prompt$sent, approved) && length(team$asked) == 6L &&
@@ -987,9 +987,15 @@ transcript <- function(state) purrr::walk(shiny::isolate(state$chat_log), functi
   cat("    ", if (m$who %in% c("you", "suggestion")) "You: " else "Chat: ", m$text,
       if (!is.null(m$note)) paste0("\n      [note] ", m$note), "\n", sep = ""))
 
+brisket_replies[["Where are the new items?"]] <- list(type = "explain",
+  text = "They have not been written yet. Press Run on the Questions tab and the tool writes them.")
+brisket_replies[["And now, where are they?"]] <- list(type = "explain", text = "They are on the Questions tab, under The items.")
+brisket_prompt <- ""
 local({
   asks = function(id, state) field_ask(field_by_id(APP_FIELDS, id), state)
-  shiny::testServer(interview_server(new_state(), brisket_stub, NULL), {
+  team = scripted_team(function(role, text) if (role == "postdoc") draft_reply(5) else approve_reply(5), format = "anthropic")
+  stub = function(prompt, system_prompt) { brisket_prompt <<- prompt; brisket_stub(prompt, system_prompt) }
+  team$run(shiny::testServer(interview_server(new_state(), stub, team$make_chat), {
     state$key_ok <- TRUE
     session$flushReact()
     talk(session, "Write")
@@ -1013,8 +1019,59 @@ local({
        identical(log[[n - 1L]]$text, paste("Face-to-face, good.", asks("message", state))) &&
          length(summaries_of(state)) == 1L && identical(log[[n]]$text, summaries_of(state)[[1]]$text) &&
          !grepl("Task:", log[[n]]$text, fixed = TRUE))
+    llm_clear_counters(session$token)
+    calls = state$chat_calls
+    session$setInputs(`chat-approve` = 1)
+    ok("Approve says that nothing has been written yet, and makes no call: no run starts",
+       identical(chat_said(state)$text, paste(APPROVED_LINE, RUN_STATUS$write[["approved"]])) && team$used == 0L &&
+         is.null(state$wr) && identical(state$chat_calls, calls))
+    talk(session, "Where are the new items?")
+    ok("asked where the items are before a run, the model is given where things stand, and its reply is shown",
+       grepl(paste("WHERE THINGS STAND:", RUN_STATUS$write[["approved"]]), brisket_prompt, fixed = TRUE) &&
+         !grepl("No questionnaire applied.", brisket_prompt, fixed = TRUE) &&
+         identical(chat_said(state)$text, brisket_replies[["Where are the new items?"]]$text) && team$used == 0L)
     transcript(state)
+    session$setInputs(`questions-run` = 1)
+    talk(session, "And now, where are they?")
+    ok("after a run the prompt says the items are on the tab",
+       identical(state$wr$draft$status, "ok") &&
+         grepl(paste("WHERE THINGS STAND:", RUN_STATUS$write[["done"]]), brisket_prompt, fixed = TRUE) &&
+         identical(chat_said(state)$text, brisket_replies[["And now, where are they?"]]$text))
+  }))
+})
+
+# Where things stand, case by case, for both jobs.
+local({
+  cases = function(job, values, result) isolate({
+    s = new_state()
+    set = function(v) purrr::iwalk(v, function(x, id) field_set(s, APP_FIELDS, id, x, by = "analyst"))
+    build = function() { assemble_message_field(s); approve_now(s) }
+    set(c(list(job = job), values))
+    assemble_message_field(s)
+    new = run_status(s)
+    build()
+    approved = run_status(s)
+    f = fields_form(s)
+    run = c(list(form = f, prompt = list(assembled = assemble_message(f), sent = field_value(s, "message"))), result$ok)
+    if (job == "evaluate") s$ev <- run else s$wr <- run
+    done = run_status(s)
+    if (job == "evaluate") s$ev <- utils::modifyList(run, result$failed) else s$wr <- utils::modifyList(run, result$failed)
+    failed = run_status(s)
+    if (job == "evaluate") s$ev <- run else s$wr <- run
+    set(list(population = "Someone else"))
+    assemble_message_field(s)
+    stale = run_status(s)
+    approve_now(s)
+    c(new = new, approved = approved, done = done, failed = failed, stale = stale, stale_approved = run_status(s))
   })
+  common = list(research_question = "Energy use", population = "Adults", country = NOT_KNOWN, modes = "web")
+  got = list(
+    write = cases("write", c(common, list(kind = "attitudinal", construct = "Trust", n_items = 3)),
+                  list(ok = list(draft = list(status = "ok")), failed = list(draft = list(status = "failed")))),
+    evaluate = cases("evaluate", c(common, list(questionnaire = long_q)),
+                     list(ok = list(review = list(status = "ok")), failed = list(review = list(status = "failed")))))
+  ok("where things stand: not approved, approved and not run, run, failed, and from an earlier brief, for writing and reviewing",
+     all(purrr::map_lgl(c("write", "evaluate"), function(j) identical(got[[j]], RUN_STATUS[[j]][names(got[[j]])]))))
 })
 
 # Through the interview, the reference briefs still give the reference prompts, character for
