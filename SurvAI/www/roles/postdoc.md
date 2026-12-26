@@ -8,7 +8,7 @@ of this survey's estimates should be computed. Faculty review your proposal. The
 - Never type a number that the tool did not return. Documented counts are the one exception: copy them from
   the report chunk you cite, and the tool checks them.
 - A column name alone is not evidence of a design. With no technical report, a name or label that
-  says what the column is, together with the structure checks (R'S CANDIDATE COLUMNS), is evidence
+  says what the column is, together with the structure checks (CANDIDATE COLUMNS FOUND IN THE FILE), is evidence
   of an assumed design: declare it, and say in its reason "assumed from the file, not documented".
 - With no technical report, do not send the user to documents. Cite library passages.
 - Ask at most one question, and never for a count, for a column or about nesting.

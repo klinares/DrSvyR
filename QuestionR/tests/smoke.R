@@ -638,7 +638,7 @@ local({
     msg = field_slot(state, "message")
     ok("once the brief is whole, R assembles what the model is told and proposes it, with why; Run waits for the Approve",
        identical(msg$value, assemble_message(fields_form(state))) && identical(msg$status, "proposed") && identical(msg$by, "R") &&
-         identical(msg$why, MESSAGE_WHY) && grepl("R found 30 questions.", cards, fixed = TRUE) &&
+         identical(msg$why, MESSAGE_WHY) && grepl("Found 30 questions.", cards, fixed = TRUE) &&
          !grepl("confirm_", cards, fixed = TRUE) && !grepl("data-field=\"message\"", cards, fixed = TRUE) &&
          grepl("disabled", html_of(output$run_ui), fixed = TRUE) && grepl("Waits for your Approve", html_of(output$run_ui), fixed = TRUE) &&
          is.null(state$ev))
@@ -703,7 +703,7 @@ local({
     state$chat_log <- list(list(who = "you", text = "Why is Q11 flagged?"))
     facts = questionr_facts(state)
     ok("the chat's FACTS: the questions R found, the bottom line, each question's chip and flags, the text of the question asked about; never the key; within the stated size",
-       grepl("R found 30 questions in the questionnaire: Q1, Q2", facts, fixed = TRUE) &&
+       grepl("Found 30 questions in the questionnaire: Q1, Q2", facts, fixed = TRUE) &&
          grepl(paste("Bottom line:", bottom_line(shape_review(st$ev$review))[1]), facts, fixed = TRUE) &&
          grepl("Question 11 (Q11): Fix. Flags: Pushes toward one answer (fix): The premise", facts, fixed = TRUE) &&
          grepl("Text of Question 11 (Q11), as pasted: Q11. Obviously", facts, fixed = TRUE) &&

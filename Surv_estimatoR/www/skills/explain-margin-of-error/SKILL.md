@@ -1,6 +1,6 @@
 ---
 name: explain-margin-of-error
-description: Plain words for explaining an estimate and its margin of error to users who do not know design effects or complex samples. Use when writing about results R has returned.
+description: Plain words for explaining an estimate and its margin of error to users who do not know design effects or complex samples. Use when writing about results the tool has returned.
 ---
 
 # Explain the margin of error
@@ -12,7 +12,7 @@ to trust it. Use no jargon.
 
 - Write only numbers R supplied, copied as given. Do not round, convert, add, subtract or compare by
   your own arithmetic. That includes turning a proportion into a percentage.
-- No number for a held row. Give R's reason instead.
+- No number for a held row. Give the reason instead.
 - If R supplied no figure for something, describe it in words.
 
 ## Which margin
@@ -28,14 +28,14 @@ The table says how the margin was made (`moe_basis`).
 
 ## Sentences to adapt
 
-Replace each bracket with what R returned.
+Replace each bracket with what the tool returned.
 
 - "About [estimate] of [group] [did what]. Allowing for which people happened to be sampled, the
   plausible range is [low] to [high]."
 - "Another sample drawn the same way would give a somewhat different figure. The margin of error,
   [moe], describes that difference."
-- "This group is small in the sample, so treat the figure with caution." (status "review", with R's note)
-- "R did not show a figure for [group]: [reason]."
+- "This group is small in the sample, so treat the figure with caution." (status "review", with the note)
+- "The tool did not show a figure for [group]: [reason]."
 
 ## What the interval means
 

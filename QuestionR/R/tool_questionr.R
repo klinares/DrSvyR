@@ -55,7 +55,7 @@ QUESTIONR_APPROVED <- "Approved. Run is ready on the Questions tab: it sends wha
 questionr_approved <- function(stage, state) QUESTIONR_APPROVED
 
 # What Run says when the approval does not hold.
-RUN_WAITS <- "Press Approve under R's summary in the chat first: Run sends only what you approved."
+RUN_WAITS <- "Press Approve under the summary in the chat first: Run sends only what you approved."
 
 # ---- the runs, kept in the state --------------------------------------------------------
 
@@ -105,7 +105,7 @@ questionr_facts <- function(state) {
   q = field_value(state, "questionnaire")
   found = if (!is.null(q)) tryCatch({
     ids = purrr::imap_chr(split_questions(q), question_id)
-    paste0("R found ", length(ids), if (length(ids) == 1L) " question" else " questions", " in the questionnaire: ",
+    paste0("Found ", length(ids), if (length(ids) == 1L) " question" else " questions", " in the questionnaire: ",
            paste(ids, collapse = ", "), ".")
   }, error = function(e) NULL)
   ev = state$ev
@@ -139,7 +139,7 @@ mod_questions_ui <- function(id) {
   ns <- NS(id)
   tool_tab(APP_TOOL,
     tags$p(class = "qr-lead", "The chat interviews you and fills the brief; paste the questions to review in their box here. ",
-           "R shows every value, and last what the model is told, in its summary in the chat: Run waits for your Approve there, ",
+           "The tool shows every value, and last what the model is told, in its summary in the chat: Run waits for your Approve there, ",
            "and Run is yours."),
     uiOutput(ns("cards")),
     uiOutput(ns("run_ui")),
@@ -198,7 +198,7 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
                                                                          rows = 12, width = "100%", resize = "vertical"), "questionnaire")),
                      help_line("Leave a blank line between questions, or start each with its label (Q1., 1., 1), A1). ",
                                "Do not paste anything you may not share with the AI service this office uses."),
-                     if (!is.null(found)) advice_box(paste0("R found ", found, if (found == 1L) " question." else " questions."),
+                     if (!is.null(found)) advice_box(paste0("Found ", found, if (found == 1L) " question." else " questions."),
                                                      " If that is wrong, put a blank line between questions and use them again.")),
                    card_state("questionnaire", APP_FIELDS, state)),
         # Every other field is the interview's, and behind the one "Fill in by hand" link.
@@ -236,7 +236,7 @@ mod_questions_server <- function(id, state, make_ask = progress_ask, make_ask_al
                tagAppendAttributes(actionButton(ns("run"), "Run", class = "btn-primary"), disabled = if (!ready) NA),
                tags$span(class = "small text-muted ms-2",
                          if (ready) "Sends what the model is told, as you approved it."
-                         else "Waits for your Approve, under R's summary in the chat.")),
+                         else "Waits for your Approve, under the summary in the chat.")),
         if (!is.null(problem())) warn_box(problem()),
         if (!is.null(state$ev) || !is.null(state$wr))
           tags$p(downloadButton(ns("report"), "Download the report", class = "btn-sm btn-outline-secondary"),

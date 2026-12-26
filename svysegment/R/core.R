@@ -442,7 +442,7 @@ WISE_HELP <- list(
   recode = paste(
     "Each value of the variable needs a group. Typing the same name against",
     "two values merges them. Don't know, refused and no answer become 'Not",
-    "stated' on their own. Apply is offered only once R's checks pass: every",
+    "stated' on their own. Apply is offered only once the checks pass: every",
     "value mapped once, nonresponse kept as missing, only neighbours merged",
     "when the values are in order, distinct names, no respondent lost, and",
     "every new group with at least 30 interviews and present in every",

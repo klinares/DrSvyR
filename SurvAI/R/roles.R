@@ -312,9 +312,9 @@ role_design_check_tool <- function(ctx) {
         counts <- intersect(decl$dropped, DECL_COUNTS)
         others <- setdiff(decl$dropped, DECL_COUNTS)
         paste(c(
-          if (nrow(found)) paste(found$action, found$chat) else "R's checks found nothing.",
+          if (nrow(found)) paste(found$action, found$chat) else "The checks found nothing.",
           if (length(counts)) {
-            paste0("R could not find these documented counts in the cited chunk, and set them ",
+            paste0("The tool could not find these documented counts in the cited chunk, and set them ",
                    "aside: ", paste(counts, collapse = ", "), ".")
           },
           if (length(others)) {
@@ -323,7 +323,7 @@ role_design_check_tool <- function(ctx) {
       }, "design_check")
     },
     name = "design_check",
-    description = paste("Run R's checks on a trial declaration. Returns messages only, never an",
+    description = paste("Run the tool's checks on a trial declaration. Returns messages only, never an",
                         "estimate or a standard error."),
     arguments = list(declaration = role_declaration_type(questions = FALSE)),
     convert = FALSE)
@@ -517,7 +517,7 @@ role_survey <- function(ctx) {
     if (is.null(ctx$chunks) || !nrow(ctx$chunks)) {
       "There is no technical report: search the library also for what to do when the design is not documented."
     },
-    "", "R'S CANDIDATE COLUMNS", design_find_text(ctx$data))
+    "", "CANDIDATE COLUMNS FOUND IN THE FILE", design_find_text(ctx$data))
 }
 
 # A declaration (decl_new, passed through decl_verify), or an "est_refusal".
@@ -583,11 +583,11 @@ role_findings <- function(ctx) {
     if ("user" %in% cited) return(" Cleared on the user's answer.")
     paste0(" Cleared on the postdoc's citation of report chunk ",
            paste(intersect(cited, ctx$chunks$chunk_id), collapse = ", "),
-           "; R has not checked that the chunk supports it.")
+           "; the tool has not checked that the chunk supports it.")
   })
-  c(if (nrow(found)) paste0(found$action, " ", found$chat, basis) else "R's checks found nothing.",
+  c(if (nrow(found)) paste0(found$action, " ", found$chat, basis) else "The checks found nothing.",
     if (length(ctx$decl$dropped)) {
-      paste0("Set aside by R because no acceptable evidence held them: ",
+      paste0("Set aside because no acceptable evidence held them: ",
              paste(ctx$decl$dropped, collapse = ", "), ".")
     })
 }
@@ -691,11 +691,11 @@ role_review_task <- function(ctx, stage) {
   paste(c(
     paste0("Review at stage \"", stage, "\"."),
     "", "REQUESTS", role_requests(ctx),
-    "", paste("DECLARATION. For a count citing a report chunk, R checked that the chunk holds the",
+    "", paste("DECLARATION. For a count citing a report chunk, the tool checked that the chunk holds the",
               "number; for the other answers, only that the cited chunk exists. Evidence",
               "\"user\" is the user's own word."),
     role_declaration_shown(ctx),
-    "", "R'S FINDINGS", role_findings(ctx),
+    "", "FINDINGS OF THE CHECKS", role_findings(ctx),
     role_survey(ctx),
     "", "TECHNICAL REPORT", role_document(ctx),
     if (stage == "results") {

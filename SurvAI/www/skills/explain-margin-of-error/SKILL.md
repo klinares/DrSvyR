@@ -1,6 +1,6 @@
 ---
 name: explain-margin-of-error
-description: Plain words for explaining an estimate and its margin of error to users who do not know design effects or complex samples. Use when writing about results R has returned.
+description: Plain words for explaining an estimate and its margin of error to users who do not know design effects or complex samples. Use when writing about results the tool has returned.
 ---
 
 # Explain the margin of error

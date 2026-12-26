@@ -20,7 +20,7 @@ START_WHAT <- paste(
   "them against the same rules. You decide what to keep. It is not a pretest.")
 START_STEPS_TEXT <- c(
   "Paste a key above for the chat, or choose Fill in by hand on the Questions tab.",
-  "Answer the chat's questions, then press Approve under R's summary, which ends with what the model is told.",
+  "Answer the chat's questions, then press Approve under the summary, which ends with what the model is told.",
   "Press Run, read the result, edit it, and copy it into Word.")
 
 # The two jobs, as the cards and the interview name them.

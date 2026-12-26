@@ -216,7 +216,7 @@ mod_setup_server <- function(id, state) {
         body <- tagList(
           field_ui(fns, fld("design"), state, evidence = if (identical(s$status, "proposed")) design_evidence(s$value),
                    control = design_control(tried %||% s$value)),
-          if (!is.null(tried)) tags$div(class = "mt-2", tags$h6("R's checks on the design it refused"),
+          if (!is.null(tried)) tags$div(class = "mt-2", tags$h6("Checks on the design that was refused"),
                                         design_evidence(tried)),
           if (identical(s$status, "confirmed")) design_evidence(s$value))
         p <- if (!is.null(s$value)) design_parts(s$value)
@@ -361,7 +361,7 @@ mod_setup_server <- function(id, state) {
       b <- if (!is.null(bv) && !is.null(seg_raw(state))) seg_battery(state, bv)
       if (is.null(b) || inherits(b, "error")) return("Choose the battery for a time estimate.")
       s <- fit_seconds(seq(input$k_range[1], input$k_range[2]), sum(b$frame$in_analysis), length(b$frame$items))
-      paste0("Roughly ", seg_eta_words(s), ". The search starts when you press Approve under R's summary in the chat; ",
+      paste0("Roughly ", seg_eta_words(s), ". The search starts when you press Approve under the summary in the chat; ",
              "the page does not respond while it runs.")
     })
 

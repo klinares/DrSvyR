@@ -77,13 +77,13 @@ decl <- s$run(role_postdoc(ctx, s$make_chat))
 
 ok("every scripted reply was used", s$left() == 0)
 ok("the postdoc's task holds R's candidate columns and what is known of the survey",
-   grepl("R'S CANDIDATE COLUMNS", s$text(1), fixed = TRUE) && grepl("Weight candidates: pw", s$text(1), fixed = TRUE) &&
+   grepl("CANDIDATE COLUMNS FOUND IN THE FILE", s$text(1), fixed = TRUE) && grepl("Weight candidates: pw", s$text(1), fixed = TRUE) &&
      grepl("File: apistrat marker", s$text(1), fixed = TRUE))
 ctx_shown <- new_ctx(about = "File: apistrat marker")
 ctx_shown$decl <- decl
 task <- role_review_task(ctx_shown, "design")
 ok("and so does the faculty's task",
-   all(map_lgl(c("R'S CANDIDATE COLUMNS", "Weight candidates: pw", "File: apistrat marker"),
+   all(map_lgl(c("CANDIDATE COLUMNS FOUND IN THE FILE", "Weight candidates: pw", "File: apistrat marker"),
                grepl, x = task, fixed = TRUE)) && !grepl("ZQXRESPONDENT", task))
 ok("the postdoc returns a declaration", !inherits(decl, "est_refusal") && startsWith(decl$design_id, "d-"))
 ok("it is the one proposed", decl$weight == "pw" && identical(decl$strata, "stype") &&
@@ -99,7 +99,7 @@ sent <- s$text()
 ok("the report chunk came back from search_report", grepl(paste("chunk id:", sample_id), sent, fixed = TRUE))
 ok("the passages came back from search_library", grepl(paste("passage id:", library_ref(passage_ids[1])), sent, fixed = TRUE))
 ok("list_columns ran", grepl("\"n_distinct\"", sent, fixed = TRUE))
-ok("design_check returned messages", grepl("R's checks found nothing|C1: The counts were not compared", sent))
+ok("design_check returned messages", grepl("The checks found nothing|C1: The counts were not compared", sent))
 ok("the skill was loaded", grepl("# Choose the variance estimator", sent, fixed = TRUE))
 ok("another role's skill is refused",
    grepl("That skill is not one of yours", sent, fixed = TRUE) &&
@@ -289,7 +289,7 @@ ok("the faculty loads its skill and no other",
      grepl("That skill is not one of yours", design_sent, fixed = TRUE) &&
      !grepl("# Choose the variance estimator", design_sent, fixed = TRUE))
 ok("the design request holds the requests, declaration, findings and report",
-   all(map_lgl(c("REQUESTS", "DECLARATION", "R'S FINDINGS", "The counts were not compared: clusters",
+   all(map_lgl(c("REQUESTS", "DECLARATION", "FINDINGS OF THE CHECKS", "The counts were not compared: clusters",
                  "TECHNICAL REPORT", "Schools were sampled by type"), grepl, x = design_sent, fixed = TRUE)))
 ok("the design request holds no contrast table and no estimates",
    !grepl("DESIGN CONTRAST TABLE|\"se_ratio\"|\"moe\"", design_sent))
@@ -421,7 +421,7 @@ cleared_ctx$decl <- decl_new(sampling = "probability", weight = "pw",
                              evidence = list(weight_only_reason = sample_id))
 ok("one cleared by the postdoc's citation names the chunk and says R did not check it",
    any(grepl(paste0("CLEARED A1.*citation of report chunk ", sample_id,
-                    "; R has not checked that the chunk supports it"), role_findings(cleared_ctx))))
+                    "; the tool has not checked that the chunk supports it"), role_findings(cleared_ctx))))
 
 # ---- a long report ------------------------------------------------------------------------------
 

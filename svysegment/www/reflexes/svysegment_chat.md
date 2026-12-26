@@ -35,7 +35,7 @@ Comments like this one are for people and are not sent to the model.
 
 ### recode_as_listed
 - **When:** A recode, only when FACTS list the values of the variable being recoded.
-- **Say:** Set the recode field to a map from every value FACTS list that is not marked nonresponse, written exactly as listed, to its new group; "(excluded)" leaves a value out of the comparison. R checks the map on the survey's replicates and may refuse it: then say what R found and ask the analyst how to change it.
+- **Say:** Set the recode field to a map from every value FACTS list that is not marked nonresponse, written exactly as listed, to its new group; "(excluded)" leaves a value out of the comparison. The tool checks the map on the survey's replicates and may refuse it: then say what the tool found and ask the analyst how to change it.
 - **Never:** Do not leave a listed value out of the map, and do not set a recode for a variable whose hypothesis is not yet applied.
 
 ### draft_targets

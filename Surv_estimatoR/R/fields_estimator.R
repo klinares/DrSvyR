@@ -35,12 +35,12 @@ APP_TAB <- "Estimates"
 START_WHAT <- paste(
   "Means and proportions from your survey file, with a margin of error that respects its sample design.",
   "You say what to estimate, how the sample was drawn and which figures were published.",
-  "R checks every answer and computes every number. With a key, a faculty agent reviews the design",
+  "The tool checks every answer and computes every number. With a key, a faculty agent reviews the design",
   "and the results; a report needs both approved. With no key, results are marked 'Not reviewed',",
   "without a report.")
 START_STEPS_TEXT <- c(
   "Paste a key above, or choose Fill in by hand on the Estimates tab.",
-  "Give the file, the question and the design, and press Approve under each of R's summaries.",
+  "Give the file, the question and the design, and press Approve under each summary.",
   "Read the margin of error first, then the estimate and the notes beside it.")
 
 APP_CARDS <- c(data = "The data file", report = "The technical report", survey = "The survey",
@@ -358,7 +358,7 @@ fld_check_all_taken <- function(value, state) {
   if (!identical(as.character(value), "yes")) {
     paste("A population size on a cluster can be used only when everyone in each selected cluster",
           "was taken. If only some were taken, either add the column of the later stage to the",
-          "cluster field (R then asks for the population sizes again: one for each stage), or set",
+          "cluster field (the tool then asks for the population sizes again: one for each stage), or set",
           "the population size to none (the with-replacement method). If you do not know, set it to",
           "none.")
   }
@@ -862,7 +862,7 @@ tool_facts <- function(state) {
     paste0("The chosen file has ", nrow(data), " rows and these columns:"),
     paste0("- ", columns$name, ": ", columns$type, ", missing ", columns$n_missing,
            ", distinct ", columns$n_distinct),
-    if (NROW(found)) c("R's checks of the design so far:", paste("-", found$action, found$chat))),
+    if (NROW(found)) c("The checks of the design so far:", paste("-", found$action, found$chat))),
     collapse = "\n")
 }
 

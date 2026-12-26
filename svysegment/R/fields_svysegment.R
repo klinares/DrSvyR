@@ -18,7 +18,7 @@ START_WHAT <- paste(
 START_STEPS_TEXT <- c(
   "Paste a key above for the chat, or choose Fill in by hand on the Segments tab.",
   "Choose the file on the Segments tab and answer the chat's questions about the survey, the design and the battery.",
-  "Press Approve under R's summary in the chat at each of the five steps, from the design to the groups, then download the report.")
+  "Press Approve under the summary in the chat at each of the five steps, from the design to the groups, then download the report.")
 
 # The cards on the Segments tab, in order. The last four are the Workspace's.
 SEG_CARDS <- c(data = "The survey", context = "Your survey and research question", design = "The sample design",
@@ -229,7 +229,7 @@ check_k <- function(value, state) {
   kr = k_range_parts(field_value(state, "k_range"))
   if (!K %in% kr$range) return(paste0("Choose a count the search fitted: from ", kr$from, " to ", kr$to, "."))
   if (is.null(state$cfg)) return(character(0))
-  if (is.null(state$search)) return("The search has not run yet: it starts when you press Approve under R's summary of the survey.")
+  if (is.null(state$search)) return("The search has not run yet: it starts when you press Approve under the summary of the survey.")
   if (!search_current(state))
     return("The battery, the range or the file has changed since the search ran, so its facts no longer describe this analysis. Approve the survey again to run it.")
   if (is.null(state$search$fits[[as.character(K)]])) paste0("The search holds no fit at ", K, " segments. Approve the survey again to run it.")
@@ -432,7 +432,7 @@ APP_FIELDS <- list(
   # Needs only the file (T8): it is part of the survey's summary, which the design and the
   #   battery wait in, so it cannot wait for them to be applied.
   list(id = "k_range", card = "counts", label = "Counts to fit",
-       ask = "Shall the search fit from two to six segments? Say another range if you want one; the search starts when you press Approve under R's summary.",
+       ask = "Shall the search fit from two to six segments? Say another range if you want one; the search starts when you press Approve under the summary.",
        type = "map", check = check_k_range, gated = FALSE, needs = "data", required = TRUE,
        example = function(state) list(from = "2", to = "3"), stage = "survey"),
   list(id = "k", card = "segments", label = "Count to use",
@@ -529,7 +529,7 @@ setup_facts <- function(state) {
     "COLUMNS WHOSE NAME OR LABEL MATCHES A DESIGN ROLE (candidates only, not evidence of the design)",
     paste0("  ", nom$role, ": ", nom$variable, " (", dplyr::coalesce(nom$label, ""), ")"),
     design_guess_line(nom),
-    if (!is.null(d) && !inherits(d, "error")) c("R'S CHECKS ON THE PROPOSED DESIGN",
+    if (!is.null(d) && !inherits(d, "error")) c("CHECKS ON THE PROPOSED DESIGN",
       paste0("  ", d$checks$check, ": ", d$checks$value, " [", d$checks$status, "] ", dplyr::coalesce(d$checks$note, ""))),
     "QUESTIONS THAT CAN BE IN A BATTERY (variable: label)",
     paste0("  ", cand$variable, ": ", cand$label),
@@ -549,7 +549,7 @@ design_guess_line <- function(nom) {
     dplyr::mutate(primary = grepl("prim|pri$", paste(variable, dplyr::coalesce(label, "")), ignore.case = TRUE)) |>
     dplyr::arrange(role, dplyr::desc(primary)) |>
     dplyr::distinct(role, .keep_all = TRUE)
-  paste0("R'S BEST GUESS AT A DOCUMENTED DESIGN (names and labels only; offer it whole for the analyst's yes): ",
+  paste0("THE TOOL'S BEST GUESS AT A DOCUMENTED DESIGN (names and labels only; offer it whole for the analyst's yes): ",
          paste0(pick$role, " = ", pick$variable, collapse = ", "), ".")
 }
 
@@ -560,14 +560,14 @@ SEG_INTERVIEW_PLAN <- paste(sep = "\n",
   "  Survey details: read what you can from the file's name and labels and offer it as a yes-or-no question, for example the survey, producer, year and country the file name shows. When the analyst says yes, set those fields from the question's words (survey and year, and with also the country and population); when one message gives several details, set them all at once with also. Never ask again for a detail already given.",
   "  Research question: ask it once, before any result, and record the analyst's words; if it is vague, probe once (compared with what, among whom). None yet is an answer.",
   "  Ask questions a plain yes or no can answer, with your best guess inside the question; never an either-or question.",
-  "  Design: in one question, offer R's best guess above as a documented probability sample with no quotas, naming each column, and say these are matched by name only and should match the producer's documentation. If the analyst says yes, set the design map at once (kind documented, quota no, and those columns); do not ask again for each column or for the quota. If the analyst says no or names other columns, ask only what differs.",
+  "  Design: in one question, offer the tool's best guess above as a documented probability sample with no quotas, naming each column, and say these are matched by name only and should match the producer's documentation. If the analyst says yes, set the design map at once (kind documented, quota no, and those columns); do not ask again for each column or for the quota. If the analyst says no or names other columns, ask only what differs.",
   "  Battery: from the topic, offer the questions whose labels fit it and the answer codes labelled as nonresponse, fitted on respondents who answered every item (complete = yes), and ask whether to use that list. If the analyst says yes, set the battery map at once. complete is about which respondents are fitted, never about whether the list is the whole battery. Do not ask the analyst to name the questions first.",
   "  Counts: propose fitting from two to six segments unless the analyst wants another range.",
   "  Count to use: from the search's facts, name the count you would weigh most seriously and why (rank on BIC, the smallest segment, convergence), and the one alternative to rule out; ask whether to use it. If the analyst says yes, set it.",
   "  Items: say which item the facts show separating the segments least, and propose keeping every item unless one is flagged; ask whether to keep them all. If yes, set the items to the full list.",
   "  Names: without being asked, draft a name for segment one from its profile; after each accepted draft, draft the next. Tell the analyst the drafts go into the boxes on card 3, Names, where they edit them and press Accept the names.",
-  "  Classification: before the report, R asks whether the report keeps this office's marking. A yes sets that marking; another marking is set as the analyst gives it.",
+  "  Classification: before the report, the tool asks whether the report keeps this office's marking. A yes sets that marking; another marking is set as the analyst gives it.",
   "  Comparison: offer one variable to compare the segments by that fits the research question or the topic, found by its label in the list of variables the segments can be compared by, and ask whether to use it. When the analyst names a concept (age, region), match it to a variable by its label and offer that one. One variable at a time; offer the others after.",
   "  Hypothesis: ask, before any result, which segments the analyst expects to be more common in which groups. If the answer does not say which segments or which groups (for example higher trust), probe once, neutrally: which groups, and which segments? Then record their words.",
-  "  Recode: R asks whether to keep the categories as coded; a yes sets the map that keeps every category as its own group. For a variable with many values, such as age in years, do not ask how to group it: propose groups yourself (for age, about four bands that keep the ages the hypothesis is about together) and ask whether to use them.",
-  "  Each stage has an Approve under R's summary, and R's own note says so; do not repeat it.")
+  "  Recode: the tool asks whether to keep the categories as coded; a yes sets the map that keeps every category as its own group. For a variable with many values, such as age in years, do not ask how to group it: propose groups yourself (for age, about four bands that keep the ages the hypothesis is about together) and ask whether to use them.",
+  "  Each stage has an Approve under the summary, and the tool's own note says so; do not repeat it.")

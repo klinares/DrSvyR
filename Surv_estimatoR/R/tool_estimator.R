@@ -11,7 +11,7 @@ mod_tool_ui <- function(id) {
   ns <- NS(id)
   tool_tab(APP_TOOL,
     div(class = "ws-strip",
-        tags$span("Fill the fields by chat or by hand, then press Approve under R's summary in the chat.")),
+        tags$span("Fill the fields by chat or by hand, then press Approve under the summary in the chat.")),
     uiOutput(ns("cards")),
     run_panel_ui(ns))
 }
@@ -299,7 +299,7 @@ method_limits <- function() {
 method_page <- function() {
   method_ui(
     what = tags$p("Estimates of means and proportions under a declared complex sample design. The analyst",
-                  "declares the design and approves it; R checks it and computes every number."),
+                  "declares the design and approves it; the tool checks it and computes every number."),
     addresses = tagList(
       tags$p("On the representation side of total survey error: sampling error, and the adjustment the",
              "producer built into the weight."),

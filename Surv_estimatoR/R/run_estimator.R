@@ -46,7 +46,7 @@ RUN_SAY <- list(
                       "made."),
   no_key = "There is no key, so no design can be proposed. Fill in the sample design by hand.",
   no_proposal = "The postdoc gave no usable proposal.",
-  checks = "R's checks could not be run on this design.",
+  checks = "The checks could not be run on this design.",
   design_review = "The faculty reviewer did not approve the design.",
   weight_only = paste("The faculty reviewer did not accept the reason for a design with a weight",
                       "and nothing else."),

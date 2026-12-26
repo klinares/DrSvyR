@@ -42,7 +42,7 @@ mod_tool_ui <- function(id) {
   ns <- NS(id)
   tool_tab(APP_TOOL,
     div(class = "ws-strip",
-        tags$span("The chat interviews you and fills the fields; R shows them in the chat for your Approve."),
+        tags$span("The chat interviews you and fills the fields; the tool shows them in the chat for your Approve."),
         div(class = "ms-auto", downloadButton(ns("report"), "Download report", class = "btn-sm btn-success"))),
     uiOutput(ns("cards")))
 }

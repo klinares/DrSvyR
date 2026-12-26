@@ -16,11 +16,11 @@ APP_TAB <- "Weighted count"
 # Start here, the tool's two cards: at most 70 words, then three sentences.
 START_WHAT <- paste(
   "A small working example of a DrSvyR tool. The chat asks which data file to use, what the survey is",
-  "and which column is the survey weight; R checks each answer and shows them for your Approve",
+  "and which column is the survey weight; the tool checks each answer and shows them for your Approve",
   "before it computes the weighted count. Replace this text, the fields and the result with the tool's own.")
 START_STEPS_TEXT <- c(
   "Paste a key above, or choose Fill in by hand on the Weighted count tab.",
-  "Answer the chat's questions, then press Approve under R's summary in the chat.",
+  "Answer the chat's questions, then press Approve under the summary in the chat.",
   "Read the weighted count and download the report.")
 
 # The cards of the tool's own tab, in order: id = title.

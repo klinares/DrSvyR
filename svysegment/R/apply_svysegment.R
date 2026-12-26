@@ -223,7 +223,7 @@ apply_k <- function(state, v) {
     "Using this count"))
   if (wise_failed(res)) {
     apply_once(state, "k", NULL)
-    field_clear(state, APP_FIELDS, "k", "R could not use this count")
+    field_clear(state, APP_FIELDS, "k", "The tool could not use this count")
     return()
   }
   note_cleared(state, 1, "the count changed on card 1")

@@ -5,7 +5,7 @@ description: Turn a technical report, data dictionary and library passages into 
 
 # Choose the variance estimator
 
-You propose a declaration. R checks it, builds the design and computes every number.
+You propose a declaration. The tool checks it, builds the design and computes every number.
 A wrong design can leave an estimate right and its standard error badly wrong, with no warning.
 
 ## Order of work
@@ -58,7 +58,7 @@ If you name a survey argument, check it in the help page tool first.
 
 ## A matching mean proves nothing about the standard error
 
-A published mean or percentage that R reproduces supports the weight. It stays the same with or
+A published mean or percentage that the tool reproduces supports the weight. It stays the same with or
 without strata and clusters, so it says nothing about the standard error. Do not offer it as
 support for a design.
 

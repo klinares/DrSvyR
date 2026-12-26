@@ -2,7 +2,7 @@
 
 Surv_ExpeRt is one tool with two uses, in one chat. Ask a question, with no file, and it answers and
 gives advice, writing from a library of survey methodology. Or choose a survey file, and it computes
-means and proportions under the sample design you declare: you approve the design, R checks it and
+means and proportions under the sample design you declare: you approve the design, the tool checks it and
 computes every number, and a faculty agent reviews the design and the results. Both are built around the Total Survey Error framework: every survey
 number can differ from the truth for more than one reason, and each reason can be checked.
 
@@ -49,8 +49,8 @@ Each document was split into short passages. Most passages keep the page they ca
    the most relevant first.
 3. The answer is written from what was found. The model is told to tie each statement to a passage
    and to label anything else "Not from the library". It does not always do so.
-4. R then checks the answer and adds a note under it when it points to a source or a formula that
-   was not found, or when its R code is not valid R. R reads the code but does not run it. The answer
+4. The tool then checks the answer and adds a note under it when it points to a source or a formula that
+   was not found, or when its R code is not valid R. The tool reads the code but does not run it. The answer
    is still shown.
 
 <details><summary>More detail</summary>
@@ -153,7 +153,7 @@ With a survey file, it computes means and proportions under the sample design yo
 You say once what you want to estimate. The columns, the statistic and the design are proposed from
 your file and the library, shown in one summary with reasons, and nothing is computed until you
 press Approve. With no technical report the design is assumed from the file's column names, labels
-and structure, and is marked as assumed. The counts of cases, strata and clusters that R reads from
+and structure, and is marked as assumed. The counts of cases, strata and clusters that the tool reads from
 your file are not documented counts: they cannot confirm that the design is right.
 
 When you ask a question with a file chosen, the assistant is told the column names, their labels and

@@ -90,7 +90,7 @@ sent <- s$text()
 ok("the report chunk came back from search_report", grepl(paste("chunk id:", sample_id), sent, fixed = TRUE))
 ok("the passages came back from search_library", grepl(paste("passage id:", passage_ids[1]), sent, fixed = TRUE))
 ok("list_columns ran", grepl("\"n_distinct\"", sent, fixed = TRUE))
-ok("design_check returned messages", grepl("R's checks found nothing|C1: The counts were not compared", sent))
+ok("design_check returned messages", grepl("The checks found nothing|C1: The counts were not compared", sent))
 ok("the skill was loaded", grepl("# Choose the variance estimator", sent, fixed = TRUE))
 ok("another role's skill is refused",
    grepl("That skill is not one of yours", sent, fixed = TRUE) &&
@@ -279,7 +279,7 @@ ok("the faculty loads its skill and no other",
      grepl("That skill is not one of yours", design_sent, fixed = TRUE) &&
      !grepl("# Choose the variance estimator", design_sent, fixed = TRUE))
 ok("the design request holds the requests, declaration, findings and report",
-   all(map_lgl(c("REQUESTS", "DECLARATION", "R'S FINDINGS", "The counts were not compared: clusters",
+   all(map_lgl(c("REQUESTS", "DECLARATION", "FINDINGS OF THE CHECKS", "The counts were not compared: clusters",
                  "TECHNICAL REPORT", "Schools were sampled by type"), grepl, x = design_sent, fixed = TRUE)))
 ok("the design request holds no contrast table and no estimates",
    !grepl("DESIGN CONTRAST TABLE|\"se_ratio\"|\"moe\"", design_sent))
@@ -411,7 +411,7 @@ cleared_ctx$decl <- decl_new(sampling = "probability", weight = "pw",
                              evidence = list(weight_only_reason = sample_id))
 ok("one cleared by the postdoc's citation names the chunk and says R did not check it",
    any(grepl(paste0("CLEARED A1.*citation of report chunk ", sample_id,
-                    "; R has not checked that the chunk supports it"), role_findings(cleared_ctx))))
+                    "; the tool has not checked that the chunk supports it"), role_findings(cleared_ctx))))
 
 # ---- a long report ------------------------------------------------------------------------------
 

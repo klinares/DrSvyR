@@ -277,7 +277,7 @@ mod_workspace_server <- function(id, state) {
 
     output$gate <- renderUI({
       if (is.null(state$cfg))
-        tags$p(class = "text-muted", "Approve the design and the battery first, under R's summary in the chat; the four cards follow.")
+        tags$p(class = "text-muted", "Approve the design and the battery first, under the summary in the chat; the four cards follow.")
     })
 
     # ---- cards ----------------------------------------------------------------
@@ -471,7 +471,7 @@ mod_workspace_server <- function(id, state) {
           tags$p("Nothing in this report was drafted by AI. Every table and figure is in it.")
         else tagList(
           tags$p(class = "small", "Each paragraph was drafted by AI. Edit it if it needs it ",
-                 "and tick Reviewed. R checks every number in it against the figures it ",
+                 "and tick Reviewed. The tool checks every number in it against the figures it ",
                  "was drafted from. A paragraph not reviewed, or whose numbers fail, is ",
                  "marked \u201cdrafted by AI, not reviewed\u201d in the report."),
           purrr::imap(items, function(it, i) div(class = "border-top pt-2",
@@ -550,7 +550,7 @@ mod_workspace_server <- function(id, state) {
       req(state$cfg)
       tagList(help_box("search"),
               tags$p(class = "small", if (is.null(state$search))
-                       "The search starts when you press Approve under R's summary of the survey, in the chat."
+                       "The search starts when you press Approve under the summary of the survey, in the chat."
                      else paste0("Counts fitted: ", min(state$cfg$K_range), " to ", max(state$cfg$K_range), ".")))
     })
 
@@ -875,7 +875,7 @@ mod_workspace_server <- function(id, state) {
             }),
             if (keyed()) actionButton(ns("suggest"), "Suggest groupings")),
           if (length(check_failed()))
-            warn_box(tags$strong("R refused this recode:"), tags$ul(purrr::map(check_failed(), tags$li))),
+            warn_box(tags$strong("This recode was refused:"), tags$ul(purrr::map(check_failed(), tags$li))),
           actionButton(ns("check"), "Check and propose this recode", class = "btn-primary")))
     })
 
@@ -952,7 +952,7 @@ mod_workspace_server <- function(id, state) {
             tags$img(style = "max-width:100%;", src = plot_data_uri(
               screen_figure(plot_domain(e$dom, v, labs(), e$levels, estimator_label = dw$estimator_label)),
               6.4, plot_domain_height(e$dom, v, labs(), e$levels), bg = APP_PLOT_BG)),
-            tags$h6("Pairs R found to differ"),
+            tags$h6("Pairs found to differ"),
             tags$pre(class = "small", resolved_pairs(e, v, labs())),
             if (!is.null(r)) advice_box(tags$p(r$finding),
                                         tags$p(tags$strong("What the design changed: "), r$caution)),

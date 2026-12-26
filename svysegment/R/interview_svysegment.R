@@ -30,7 +30,7 @@ seg_eta_words <- function(s) if (s < 90) paste(round(s), "seconds") else paste(r
 seg_summary <- function(state, stage)
   tryCatch(switch(stage, design = summary_design_stage(state), survey = summary_survey(state), count = summary_count(state),
                   items = summary_items(state), groups = summary_groups(state), character(0)),
-           error = function(e) paste("R could not describe this step:", conditionMessage(e)))
+           error = function(e) paste("The tool could not describe this step:", conditionMessage(e)))
 
 # The first stage (since the user's T8 review): the file, the survey's details and the
 #   design, approved on their own, so the design is never left waiting for the battery.
@@ -65,7 +65,7 @@ summary_design <- function(state, v) {
          "; ", paste(DESIGN_ROLE_LABELS[names(p$map)], p$map, collapse = ", "),
          ". Selected by quota: ", if (p$quota) "yes" else "no", ". The intervals come from ", w$method,
          " and are ", w$estimator, ".", if (nzchar(w$caveat)) paste0(" ", w$caveat),
-         " R's checks: stops ", sum(chk$status == "stop"), ", warnings ", sum(chk$status == "warn"),
+         " The checks: stops ", sum(chk$status == "stop"), ", warnings ", sum(chk$status == "warn"),
          if (nrow(flagged)) paste0(" (", paste0(flagged$check, " ", flagged$value, collapse = "; "), ")"), ".")
 }
 
@@ -79,7 +79,7 @@ summary_battery <- function(state, v) {
   paste0("The battery: ", length(p$items), " items (", paste(p$items, collapse = ", "), "); answer codes read as ",
          "don't know or refused: ", if (length(p$na_codes)) paste(p$na_codes, collapse = ", ") else "none",
          "; ", if (p$complete) "fitted on item-complete cases only" else "fitted on every respondent with enough answers",
-         ". R's check: ", seg_n(sum(fr$in_analysis)), " of ", seg_n(nrow(fr$item_dat)), " respondents qualify",
+         ". The check: ", seg_n(sum(fr$in_analysis)), " of ", seg_n(nrow(fr$item_dat)), " respondents qualify",
          if (nrow(fl)) paste0("; flagged: ", paste0(fl$item, " (", fl$flag, ")", collapse = ", ")), ".")
 }
 
@@ -116,7 +116,7 @@ summary_items <- function(state) {
   c(paste0("Kept: ", paste(kept, collapse = ", "), ". Dropped: ", paste(drop, collapse = ", "), ", because: ",
            if (nzchar(why)) why else "no reason given", "."),
     paste("Approve removes them from the battery and logs the round. The search, the count and everything after",
-          "them are cleared, and R shows the survey again: its Approve runs the search on the items kept."))
+          "them are cleared, and the tool shows the survey again: its Approve runs the search on the items kept."))
 }
 
 # The names, the comparison and its hypothesis, and any recode.
@@ -159,7 +159,7 @@ seg_approved <- function(stage, state) switch(stage,
 #   keeps it and what follows from it, as a design change kept it before.
 approved_design <- function(state) {
   apply_fields(state)
-  if (is.null(state$design_dat)) return("Approved, but R could not build the design: see the message on the page.")
+  if (is.null(state$design_dat)) return("Approved, but the tool could not build the design: see the message on the page.")
   # A design changed after the search: the battery and the search were approved already and
   #   still hold, so the configuration is written again and the search kept, not run again.
   if (seg_step_ok(state, "survey") && !is.null(state$search))
@@ -181,7 +181,7 @@ approved_survey <- function(state) {
 
 approved_count <- function(state) {
   apply_fields(state)
-  if (is.null(state$dimension)) return("Approved, but R could not use this count: see the message on the page.")
+  if (is.null(state$dimension)) return("Approved, but the tool could not use this count: see the message on the page.")
   paste0("Approved. Using ", state$dimension, " segments: their profiles, with intervals from every replicate, ",
          "are on cards 2 and 3 of the Segments tab.")
 }
@@ -192,7 +192,7 @@ approved_items <- function(state) {
   apply_fields(state)
   if (!length(drop)) return("Approved. Every item is kept and the model is accepted.")
   paste0("Approved. ", paste(drop, collapse = ", "), " left the battery and the round is logged. The search, the count ",
-         "and the cards after them are cleared: R shows the survey again, and its Approve runs the search on the items kept.")
+         "and the cards after them are cleared: the tool shows the survey again, and its Approve runs the search on the items kept.")
 }
 
 approved_groups <- function(state) {
@@ -291,6 +291,6 @@ seg_snapshot_cards <- function(state) isolate({
         tags$h6(aux_heading(state, v)), tags$p(class = "small", tags$em("Hypothesis: "), e$hypothesis),
         img(plot_domain(e$dom, v, labs, e$levels, estimator_label = dw$estimator_label),
             plot_domain_height(e$dom, v, labs, e$levels)),
-        tags$h6("Pairs R found to differ"), tags$pre(class = "small", resolved_pairs(e, v, labs)))))
+        tags$h6("Pairs found to differ"), tags$pre(class = "small", resolved_pairs(e, v, labs)))))
     })))
 })
