@@ -32,7 +32,9 @@ Rscript --no-init-file tests/live_check.R   # real calls, at most 12; needs ANTH
    box stays on the tab; every other card goes inside `hand_route()`. A tool with several
    approvals gives each field a `stage`. The tool's step after an Approve is
    `mod_chat_server(approved =)`, and what R adds to its summary is `summary_extra =`; the step
-   itself checks `approval_holds()`. A text field is `verbatim` (the analyst's own words) unless
+   itself checks `approval_holds()`. A button from the chat to one of the tool's tabs is
+   `mod_chat_server(go_to =)`; it shows the tab and nothing else. A field the tool writes from the
+   others has a `composed` sentence, which the summary shows in place of its value. A text field is `verbatim` (the analyst's own words) unless
    it says otherwise; give a field `unknown = "Not known"` (or its own words) when the work can
    go on without an answer. Call `results_shown(state)` where the tool first draws a result.
 4. Do not edit the shared files. Run `tests/smoke.R`, which runs the contract test.

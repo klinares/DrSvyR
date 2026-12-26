@@ -444,12 +444,14 @@ section holds. It is the only flow: the old Confirm button and the `interview` s
 2. The chat interviews, one field at a time, and its `set` replies fill the fields. A gated field
    is only proposed. `field_next()` skips a field whose proposal waits for Approve.
 3. When a stage's required fields are filled, R posts one summary in the chat, through
-   `chat_tell()`, with no model call and with or without a key: each field's label, its value
-   ("not given" for an empty optional one, "waiting for your Approve: Y" for a proposal) and who set
-   it, the proposals last, then what the tool adds (`summary_extra`).
+   `chat_tell()`, with no model call and with or without a key: each field's label and its value
+   ("waiting for your Approve: Y" for a proposal; an empty optional field is left out), with who set
+   it only when the tool did, the proposals last, then what the tool adds (`summary_extra`). A field
+   with `composed` is shown as that sentence.
 4. Under the conversation a strip holds **Approve** and **Change something**. Approve confirms
    every proposal of the stage and records the approval; the stage's next step needs it to hold.
-   Any later change to a value in use ends it, and R posts a new summary that says what changed.
+   Any later change to a value in use ends it, and R posts a new summary that begins "Since your
+   last Approve:" and names, without old values, what was added, changed or removed.
 5. **Start over** is in the chat's header, and a message that says "start over", "start again",
    "restart", "go back to the beginning" or "begin again" (whole words) brings the same question.
    R asks first; only the strip's Start over resets. Results already shown stay, marked stale.
@@ -459,6 +461,10 @@ section holds. It is the only flow: the old Confirm button and the `interview` s
 **Field parts (optional), in `R/fields.R`.**
 - `own_box = TRUE`: the analyst's own material, in a box that stays on the tab. FIELDS tells the
   chat to point to the box.
+- `composed = function(state)`: the tool writes the field from the others. The summary shows the
+  sentence it returns in place of the value, FIELDS does not give the value to the chat, Change
+  something does not offer the field, and the change line and `approval_missing()` name it only
+  when nothing else is listed. An Approve still covers the full value.
 - `stage = "<name>"`: which approval the field belongs to; `"all"` by default. Stages come in the
   order they first appear in `APP_FIELDS`, and a stage's summary waits until the stages before it
   are approved and still hold.
@@ -473,7 +479,8 @@ section holds. It is the only flow: the old Confirm button and the `interview` s
 - `approval_holds(state, fields, stage)`: approved, the snapshot unchanged, and every earlier stage
   holds. Nothing is written when a field changes; the approval just stops holding.
 - `approval_pending(fields, state, stage)`: ready, and not approved or with a proposal waiting.
-- `approval_changes(fields, state, stage)`: "Label: was X" for each value changed since the approval.
+- `approval_changes(fields, state, stage)`: up to three strings, "Added: ...", "Changed: ..." and
+  "Removed: ...", of the labels changed since the approval; a field with a proposal waiting is changed.
 - `approval_shown(state, stage, rows)`: what the chat module records when it posts a summary.
 - `field_approve(state, fields, stage, summary_extra = NULL)`: the analyst's Approve. Refused
   unless the stage is ready and its rows are those of the last summary shown, so an old Approve
@@ -498,11 +505,17 @@ section holds. It is the only flow: the old Confirm button and the `interview` s
 **`R/chat.R`.**
 - `mod_chat_ui(id)`: the header with Start over, the shinychat box, and the strip (`uiOutput`).
 - `mod_chat_server(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL,
-  evidence = NULL, stages = NULL, approved = NULL, summary_extra = NULL)`. `stages` names each
+  evidence = NULL, stages = NULL, approved = NULL, summary_extra = NULL, gate = NULL,
+  box_asks = NULL, go_to = NULL)`. `stages` names each
   stage for the summary's heading and must be named by the stages in order. `approved(stage, state)`
   is the tool's step after an Approve and returns R's line ("Approved." when NULL or empty); if it
   does not fail, `approval_keep()` follows. On a refused Approve the stage's summary is dropped, R
   says why, and the summary is posted again.
+- A `set` reply's text is a short acknowledgement: R adds no "Applied to" note, and ends the text
+  with the next question unless the reply asks one itself. A refusal, a value already applied and a
+  gated proposal still get R's note.
+- `go_to(state)` returns NULL or `list(label, tab)`. When nothing waits for Approve and nothing is
+  missing, the strip draws that button; pressing it selects the tab and does nothing else.
 - Change something asks "Which value do you want to change?" with the stage's labels as
   suggestions; the next message reaches the interviewer with a CHANGE line in FIELDS, and skips the
   tool's own turn.
@@ -519,7 +532,8 @@ new summary with the proposal waiting. A proposal on a field with `holds = FALSE
 approval ends and the step waits. `field_value()`, `field_set()` and `field_confirm()` are unchanged.
 
 **Each tool's step after Approve.** template: the weighted count. QuestionR: Run is enabled
-(Approve confirms `message`; Run stays the analyst's button). SurvAI_Expert: the question is asked.
+(Approve confirms `message`; R says where things stand; Run stays the analyst's button, and `go_to`
+opens its tab). SurvAI_Expert: the question is asked.
 chaRt: what one row is reaches the dictionary, and the charts open. svysegment, four stages
 (survey, count, items, groups): the search, the profiles, the refit or the accepted model, the
 comparison and the report, each through the same `apply_fields()` and `run_search()` the Fit and

@@ -20,18 +20,21 @@ one report.
 - **Questions.** Both jobs. The chat interviews for the brief; only the questionnaire box is on
   the tab, and the other cards are behind **Fill in by hand** (first, with no key):
   1. *What you want to do*: evaluate questions you have, or write new ones.
-  2. *The brief*: the research question, population, country, survey mode; for Evaluate, the
-     kinds of question in the questionnaire; for Write, the kind of item, the construct, the
-     number of items (1 to 10) and, for behavioral items, the reference period.
+  2. *The brief*: the research question; for Evaluate, the kinds of question in the
+     questionnaire; for Write, the kind of item, the construct and the number of items (1 to 10);
+     then population, country and survey mode (the analyst may answer "not known", or "not decided"
+     for the mode) and, for behavioral items, the reference period.
   3. *The questionnaire* (Evaluate only): pasted in its box on the tab by the analyst. The tool
      says how many questions it found.
-  4. *What the model is told*: the tool assembles it from the brief once the brief is whole. The
-     analyst may edit it on its card.
+  4. *The full request*: the tool writes it from the brief once every value it asks for is filled.
+     The analyst may edit it on its card.
 
-  When the brief is whole, the tool posts its summary in the chat: each value, who set it, the
-  questionnaire as "N questions; the first: ...", and last what the model is told, in full.
-  **Approve**, under the conversation, confirms it, and **Run** is enabled only while that
-  approval holds: any later change ends it and a new summary is shown. **Start over**, in the
+  When the brief is whole, the tool posts its summary in the chat: each value, the
+  questionnaire as "N questions; the first: ...", and last a sentence saying where the full
+  request is, not its text. **Approve**, under the conversation, confirms it, and says where
+  things stand: nothing is written or reviewed until **Run** is pressed, and a button in the chat
+  opens the Questions tab. **Run** is enabled only while that approval holds: any later change
+  ends it and a new summary says what was added, changed or removed. **Start over**, in the
   chat's header, clears every field and approval; results already shown stay, marked stale, and
   stay in the report.
 
@@ -45,7 +48,7 @@ one report.
   an example, the limits, the reflexes in force and the sources.
 
 The chat asks for the fields, explains the review and points to the questionnaire box. It does not review,
-rewrite or write a question, never sets the questionnaire or what the model is told, sets the
+rewrite or write a question, never sets the questionnaire or the full request, sets the
 research question and the construct only in the analyst's own words, and never calls a question
 fine or the tool a pretest. Every field can also be filled by hand, and that route ends in the
 same summary and the same Approve.
