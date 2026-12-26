@@ -1,11 +1,12 @@
 # Publishes the Home page, and only the Home page, as the GitHub Pages site.
-# The site holds home/index.html, the logo it shows, and a root page that leads to it.
+# The site holds home/index.html, the logo it shows, a root page that leads to it, and each tool's
+#   README as a page with its banner, which the Home page's "Read" links open.
 name: Home page
 
 on:
   push:
     branches: [main]
-    paths: ["home/**", "images/drsvyr.jpeg", ".github/workflows/pages.yml"]
+    paths: ["home/**", "images/**", "*/README.md", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +33,23 @@ jobs:
           cp images/drsvyr.jpeg _site/images/drsvyr.jpeg
           printf '%s\n' '<!doctype html><meta charset="utf-8"><title>DrSvyR</title><meta http-equiv="refresh" content="0; url=home/"><a href="home/">DrSvyR</a>' > _site/index.html
           touch _site/.nojekyll
+      - name: Each tool's README as a page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in SurvAI svysegment QuestionR; do
+            mkdir -p "_site/$t"
+            cp "images/$t.png" "_site/images/$t.png"
+            {
+              printf '%s\n' '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+              printf '<title>%s</title>\n' "$t"
+              printf '%s\n' '<style>body{font:16px/1.6 system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1f2328}img{max-width:100%}pre{background:#f6f8fa;padding:1rem;overflow:auto}code{background:#f6f8fa;padding:.1em .3em}pre code{padding:0}table{border-collapse:collapse}td,th{border:1px solid #d0d7de;padding:.3em .6em}a{color:#0969da}</style></head><body>'
+              printf '%s\n' '<p><a href="../home/">Back to DrSvyR</a></p>'
+              gh api markdown -f mode=gfm -F text=@"$t/README.md"
+              printf '%s\n' '</body></html>'
+            } > "_site/$t/README.html"
+          done
+          sed -i 's#/README\.md"#/README.html"#g' _site/home/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
