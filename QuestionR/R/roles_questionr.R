@@ -17,9 +17,13 @@ QR_ROLE_DIR <- file.path("www", "roles")
 ROLE_MAX_LOADS <- 8L
 ROLE_MAX_TIMES <- 3L
 ROLE_SESSION_CAP <- 10L
+# Requests a chat may make for one message, the tool calls between them included. A model that goes
+#   on asking for skills is stopped there, before the next request is sent.
+ROLE_MAX_REQUESTS <- 8L
 
 ROLE_TOO_MANY <- "The limit on loading skills is reached. Answer with what you have."
 ROLE_NOT_YOURS <- "That skill is not one of yours. Load only those listed in your instructions."
+ROLE_NO_ANSWER <- "The assistant kept asking for skills and did not answer."
 
 # The model of the chat (interviewer) and of each role, on APP_LLM's endpoint: chosen[[role]], or
 #   APP_LLM's when it is NULL; override, when set, replaces all of them (a home run on a cheaper
@@ -75,7 +79,8 @@ skills_line <- function(skills)
            paste0("\nLoad these as well, only where the questions call for them: ",
                   paste(skills$optional, collapse = ", "), "."))
 
-# A new chat for a role that may load the named skills and no other, at most ROLE_MAX_LOADS times.
+# A new chat for a role that may load the named skills and no other, at most ROLE_MAX_LOADS times,
+#   in at most ROLE_MAX_REQUESTS requests a message.
 role_chat <- function(role, skills, make_chat, max_tokens) {
   old = options(btw.skills.paths = role_skills_dir())
   on.exit(options(old), add = TRUE)
@@ -83,6 +88,14 @@ role_chat <- function(role, skills, make_chat, max_tokens) {
   chat$register_tools(unname(btw::btw_tools("btw_tool_skill")))
   used = new.env(parent = emptyenv())
   used$loads = 0L
+  used$requests = 0L
+  # ellmer's tool loop has no limit of its own; an error raised before a request ends it. A request
+  #   whose new turn holds no tool result is a new message.
+  chat$on_request_start(function(turns) {
+    back = purrr::some(turns[[length(turns)]]@contents, function(x) S7::S7_inherits(x, ellmer::ContentToolResult))
+    used$requests = if (back) used$requests + 1L else 1L
+    if (used$requests > ROLE_MAX_REQUESTS) stop(errorCondition(ROLE_NO_ANSWER, class = "qr_request_cap"))
+  })
   chat$on_tool_request(function(request) {
     used$loads = used$loads + 1L
     if (used$loads > ROLE_MAX_LOADS) ellmer::tool_reject(ROLE_TOO_MANY)
@@ -131,13 +144,15 @@ role_error <- function(e, chat, key)
 # A job's reply, judged: list(done = the result or the error that ends the job), or
 #   list(reason =, raw =) for a reply that is sent back. A reply cut off at the ceiling ends the job.
 role_judge <- function(job, out, key) {
+  served = paste0("[", job$chat$get_model(), "] ")
+  fail = function(msg, class = NULL, raw = NULL)
+    tryCatch(llm_fail(msg, class = class, raw = raw), error = function(e) e)
+  if (inherits(out, "qr_request_cap")) return(list(done = fail(paste0(served, ROLE_NO_ANSWER))))
   if (inherits(out, "error")) return(list(done = role_error(out, job$chat, key)))
   raw = out$text
-  served = paste0("[", job$chat$get_model(), "] ")
-  fail = function(msg, class = NULL) tryCatch(llm_fail(msg, class = class, raw = raw), error = function(e) e)
   if (identical(job$chat$last_turn()@finish_reason, "max_tokens"))
     return(list(done = fail(paste0(served, "The reply reached the token limit without finishing, so it was cut off."),
-                            class = "llm_truncated")))
+                            class = "llm_truncated", raw = raw)))
   missing = setdiff(job$needs, role_loaded(job$chat))
   if (length(missing))
     return(list(reason = paste0("You have not loaded these skills: ", paste(missing, collapse = ", "),

@@ -120,6 +120,22 @@ purrr::walk(c("openai", "anthropic"), function(format) {
        all(purrr::map_lgl(1:5, function(i) grepl(paste("Task", i), records[[i]]$user, fixed = TRUE))))
 })
 
+# ---- the cap on one chat's requests ------------------------------------------------------
+purrr::walk(c("openai", "anthropic"), function(format) {
+  label <- function(x) paste0(format, ": ", x)
+  asking <- rep(list(load_skills(skills$required[[1]])), 30L)
+  r <- one(asking, format)
+  ok(label("a model that goes on asking for skills is stopped at the request cap and not asked again"),
+     r$record$status == "failed" && grepl("kept asking for skills and did not answer", r$record$error, fixed = TRUE) &&
+       r$s$used == ROLE_MAX_REQUESTS && r$record$requests == ROLE_MAX_REQUESTS && r$record$attempts == 1L)
+  r <- one(c(list(say("x")), asking), format)
+  ok(label("the cap counts each message by itself, a correction included"),
+     r$record$status == "failed" && r$record$attempts == 2L && r$s$used == 1L + ROLE_MAX_REQUESTS)
+  r <- one(c(asking[seq_len(ROLE_MAX_REQUESTS - 1L)], list(good)), format, needs = skills$required[[1]])
+  ok(label("an answer in the last request allowed is taken"),
+     r$record$status == "ok" && r$record$requests == ROLE_MAX_REQUESTS)
+})
+
 # ---- the session's cap on repeats -------------------------------------------------------
 clear()
 s <- scripted_chat(list(loads, say("x"), say("y"), good))
