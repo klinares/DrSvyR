@@ -2,12 +2,12 @@
 #   items), the facts the chat is given, and the Methodology page. A run is built from applied
 #   fields only: fields_form() for the brief and field_value(state, "message") for the text sent.
 #   Since phase T8 the questionnaire box stays on the tab, the job, brief and
-#   message cards are behind hand_route(), R's summary in the chat ends with what the model is
-#   told, and Run waits for the analyst's Approve there (approval_holds()).
+#   message cards are behind hand_route(), R's summary in the chat ends by saying where the full
+#   request is, and Run waits for the analyst's Approve there (approval_holds()).
 #   Function definitions and constants only.
 
 
-# ---- what the model is told, assembled by R ------------------------------------------------
+# ---- the full request, assembled by R ------------------------------------------------------
 
 MESSAGE_WHY <- "assembled from the brief"
 MESSAGE_WHY_RUN <- "the text sent in the last run of this job, from the same brief"
@@ -18,6 +18,11 @@ MESSAGE_WHY_RUN <- "the text sent in the last run of this job, from the same bri
 #   brief, the text it sent is put back, so going to the other job and back loses no edit. It is
 #   proposed, set by R with its reason, and waits for the analyst's Approve.
 assemble_message_field <- function(state) {
+  # Not before every other required field that applies is filled: the interview asks for each of
+  #   them first, and then says it has what it needs.
+  waiting = purrr::some(APP_FIELDS, function(f) !identical(f$id, "message") && isTRUE(f$required) &&
+                          field_applies(f, state) && is.null(field_value(state, f$id)))
+  if (waiting) return(invisible(FALSE))
   job = field_value(state, "job")
   form = tryCatch(fields_form(state), error = function(e) NULL)
   if (is.null(form)) return(invisible(FALSE))
@@ -38,7 +43,7 @@ SUMMARY_FIRST_CHARS <- 80L
 
 # What QuestionR adds to R's summary (mod_chat_server(summary_extra =)): the questionnaire as
 #   "N questions; the first: ...", in place of its text. Every other brief field is shown as it
-#   is, and what the model is told, waiting for Approve, comes last and in full (approval_rows()).
+#   is, and the full request, waiting for Approve, comes last as one sentence (its composed).
 questionr_summary <- function(state, stage) {
   q = field_value(state, "questionnaire")
   if (is.null(q) || !field_applies(field_by_id(APP_FIELDS, "questionnaire"), state)) return(character(0))
@@ -49,9 +54,9 @@ questionr_summary <- function(state, stage) {
   c(questionnaire = paste0(length(qs), if (length(qs) == 1L) " question" else " questions", "; the first: ", first))
 }
 
-# R's line after the analyst's Approve (mod_chat_server(approved =)). Approve confirms what the
-#   model is told; Run stays the analyst's.
-QUESTIONR_APPROVED <- "Approved. Run is ready on the Questions tab: it sends what the model is told, as you approved it."
+# R's line after the analyst's Approve (mod_chat_server(approved =)). Approve confirms the full
+#   request; Run stays the analyst's.
+QUESTIONR_APPROVED <- "Approved. Run is ready on the Questions tab: it sends the full request, as you approved it."
 questionr_approved <- function(stage, state) QUESTIONR_APPROVED
 
 # What Run says when the approval does not hold.
@@ -65,7 +70,7 @@ RUN_WAITS <- "Press Approve under the summary in the chat first: Run sends only 
 run_of <- function(state, job) if (identical(job, "evaluate")) state$ev else state$wr
 
 # A result is stale when a field it was run from has changed, or, while its job is the one chosen,
-#   what the model is told is no longer the text it sent. Changing the job alone makes neither stale.
+#   the full request is no longer the text it sent. Changing the job alone makes neither stale.
 run_stale <- function(state, job) {
   run = run_of(state, job)
   if (is.null(run)) return(FALSE)
@@ -81,7 +86,7 @@ run_from <- function(run)
     if (identical(run$form$task, "evaluate"))
       c(paste("Kinds of question:", paste(run$form$kinds, collapse = ", ")),
         paste("Questions:", length(split_questions(run$form$questionnaire)))),
-    if (!identical(run$prompt$assembled, run$prompt$sent)) "What the model is told: edited by you")
+    if (!identical(run$prompt$assembled, run$prompt$sent)) "The full request: edited by you")
 
 # ---- what the chat is given ---------------------------------------------------------------------
 
@@ -142,7 +147,7 @@ mod_questions_ui <- function(id) {
   ns <- NS(id)
   tool_tab(APP_TOOL,
     tags$p(class = "qr-lead", "The chat interviews you and fills the brief; paste the questions to review in their box here. ",
-           "The tool shows every value, and last what the model is told, in its summary in the chat: Run waits for your Approve there, ",
+           "The tool shows every value in its summary in the chat: Run waits for your Approve there, ",
            "and Run is yours."),
     uiOutput(ns("cards")),
     uiOutput(ns("run_ui")),
@@ -177,7 +182,8 @@ mod_questions_server <- function(id, state, make_team = function() make_chat_liv
     }
     session$onSessionEnded(function() llm_clear_counters(session$token))
 
-    observe(assemble_message_field(state))
+    # Before the chat's summary observer, so one change brings one summary, with the new request.
+    observe(assemble_message_field(state), priority = 10)
     # After a start over the same brief, typed again, is assembled again (state$restarts is NULL
     #   until the first one).
     observeEvent(state$restarts, state$message_key <- NULL)
@@ -231,9 +237,9 @@ mod_questions_server <- function(id, state, make_team = function() make_chat_liv
                                                                   min = 1, max = MAX_ITEMS_PER_RUN, step = 1), "n_items")),
                      ui("reference_period"), if (applies("reference_period")) help_line("For example: the past 7 days.")),
                    card_state("brief", APP_FIELDS, state)),
-          app_card(APP_CARDS[["message"]], "The tool assembles it from the brief and shows it last in its summary in the chat; you may edit it here, and Approve confirms it.",
+          app_card(APP_CARDS[["message"]], "The tool writes it from the brief; you may edit it here, and Approve confirms it.",
                    ui("message", control = tagList(
-                     textAreaInput(fns("in_message"), "What the model is told (you can edit it)", value = val("message") %||% "",
+                     textAreaInput(fns("in_message"), "The full request (you can edit it)", value = val("message") %||% "",
                                    rows = 10, width = "100%", resize = "vertical"),
                      actionButton(fns("use_message"), "Propose this text", class = "btn-sm"))),
                    card_state("message", APP_FIELDS, state)))))
@@ -246,7 +252,7 @@ mod_questions_server <- function(id, state, make_team = function() make_chat_liv
         tags$p(class = "qr-run",
                tagAppendAttributes(actionButton(ns("run"), "Run", class = "btn-primary"), disabled = if (!ready) NA),
                tags$span(class = "small text-muted ms-2",
-                         if (ready) "Sends what the model is told, as you approved it."
+                         if (ready) "Sends the full request, as you approved it."
                          else "Waits for your Approve, under the summary in the chat.")),
         if (!is.null(problem())) warn_box(problem()),
         if (!is.null(state$ev) || !is.null(state$wr))
@@ -426,7 +432,7 @@ written_blocks <- function(state, run)
   draft_blocks(final_items(state$wr_items, state$wr_edits), final_reply(run)$needs_from_analyst %||% list(),
                write_notice(run), verdict_line(run$verdict), objections_of(run$verdict))
 
-# The sections of one result: what it was run from, what the model was told, the result, the calls.
+# The sections of one result: what it was run from, the full request, the result, the calls.
 run_sections <- function(state, job) {
   run = run_of(state, job)
   name = JOBS[[job]]
@@ -448,7 +454,7 @@ run_sections <- function(state, job) {
          body = tagList(
            if (stale) tags$p(tags$strong("Stale: "), "a field this result was run from has changed since. It is the result of the brief below."),
            tags$ul(purrr::map(c(paste("Run:", format(run$time %||% Sys.time(), "%Y-%m-%d %H:%M")), run_from(run)), tags$li)))),
-    list(title = paste0(name, ": what the model was told"),
+    list(title = paste0(name, ": the full request"),
          body = tagList(tags$p(if (edited) "As sent, edited by the analyst from the text the tool assembled."
                                else "As sent: the text the tool assembled, approved by the analyst."),
                         tags$pre(style = "white-space: pre-wrap; font-size: 13px; background:#f6f6f6; padding:8px;", run$prompt$sent))),

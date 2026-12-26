@@ -1,7 +1,7 @@
 # fields_questionr.R: QuestionR's fields, its Start here text, and the form the prompts are built
 #   from. The fields are the analyst's inputs of the two task pages before T3, one each, plus two:
-#   job (which page it was) and message (the box "What the model is told", now a field the analyst
-#   confirms with Approve, under R's summary in the chat: phase T8). The questionnaire is the
+#   job (which page it was) and message (the box "The full request", a field the tool writes from the
+#   brief and the analyst confirms with Approve, under R's summary in the chat: phase T8). The questionnaire is the
 #   analyst's own material, pasted in its box on the Questions tab (own_box). Every check calls a
 #   part of clean_form() (R/reflexes.R), so a field and the whole form cannot disagree. One stage.
 #   Function definitions and constants only.
@@ -20,7 +20,7 @@ START_WHAT <- paste(
   "second one checks it. You decide what to keep. It is not a pretest.")
 START_STEPS_TEXT <- c(
   "Paste a key above for the chat, or choose Fill in by hand on the Questions tab.",
-  "Answer the chat's questions, then press Approve under the summary, which ends with what the model is told.",
+  "Answer the chat's questions, then press Approve under the summary.",
   "Press Run, read the result, edit it, and copy it into Word.")
 
 # The two jobs, as the cards and the interview name them.
@@ -28,7 +28,7 @@ JOBS <- c(evaluate = "Evaluate questions", write = "Write questions")
 
 # The cards of the tab, in order: id = title.
 APP_CARDS <- c(job = "What you want to do", brief = "The brief", questionnaire = "The questionnaire",
-               message = "What the model is told")
+               message = "The full request")
 
 # ---- when a field applies ----------------------------------------------------------
 
@@ -44,7 +44,7 @@ no_check <- function(value, state) character(0)
 check_questionnaire <- function(value, state)
   tryCatch({ review_plan(form_questionnaire(value)); character(0) }, error = conditionMessage)
 
-# What the model is told: not empty, and the brief it goes with is whole (the one check of the
+# The full request: not empty, and the brief it goes with is whole (the one check of the
 #   whole form, clean_form(), run on the fields as applied).
 check_message <- function(value, state) {
   if (!nzchar(trimws(paste(value, collapse = " ")))) return("The text is empty: there is nothing to send.")
@@ -52,9 +52,21 @@ check_message <- function(value, state) {
 }
 
 # What the chat may not set (rulings on the chat, 2): the questionnaire is pasted on its card, and
-#   what the model is told is assembled by R and edited only by the analyst.
+#   the full request is assembled by R and edited only by the analyst.
 QUESTIONNAIRE_CHAT <- "The questionnaire is pasted on its card by the analyst; the chat does not set it. Point to the card."
-MESSAGE_CHAT <- "The tool assembles what the model is told, and only the analyst may edit it, on its card. Point to the card."
+MESSAGE_CHAT <- "The tool writes the full request, and only the analyst may edit it, on its card. Point to the card."
+
+# What R's summary says in place of the full request's text (the field's composed), and whether
+#   the analyst has edited it from what the tool writes from the brief.
+MESSAGE_ON_TAB <- "The full request is on the Questions tab, under Fill in by hand."
+MESSAGE_EDITED <- "It includes your edits."
+message_composed <- function(state) {
+  sent = field_slot(state, "message")$value
+  built = tryCatch(assemble_message(fields_form(state)), error = function(e) NULL)
+  flat = function(x) trimws(gsub("\r\n?", "\n", x))
+  edited = !is.null(built) && !is.null(sent) && !identical(flat(sent), flat(built))
+  paste(c(MESSAGE_ON_TAB, if (edited) MESSAGE_EDITED), collapse = " ")
+}
 
 # For the contract test only (the app never calls it): applies passing values to the fields of the
 #   job that the message's check needs, so its gate can be driven.
@@ -116,9 +128,9 @@ APP_FIELDS <- list(
        ask = "What reference period should the items use, for example the past week?",
        type = "text", check = no_check,
        gated = FALSE, needs = character(0), required = FALSE, applies = is_behavioral),
-  list(id = "message", card = "message", label = "What the model is told",
-       ask = "The tool assembles what the model is told once the brief is whole and shows it last in its summary in the chat; read it, and press Approve, or edit it under Fill in by hand.",
-       type = "text", check = check_message, chat_check = function(value, state) MESSAGE_CHAT, verbatim = FALSE,
+  list(id = "message", card = "message", label = "The full request",
+       ask = "That is all I need. Check the summary and press Approve.",
+       type = "text", composed = message_composed, check = check_message, chat_check = function(value, state) MESSAGE_CHAT, verbatim = FALSE,
        gated = TRUE, holds = FALSE, needs = c("job", "research_question"), required = TRUE, prepare = prepare_message))
 
 # ---- the form the prompts are built from -------------------------------------------------------

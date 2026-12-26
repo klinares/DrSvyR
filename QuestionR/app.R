@@ -5,8 +5,8 @@
 # On the DrSvyR engine (template/). A plain Shiny app directory, not a package. Three pages:
 #   Start here, Questions (both jobs: Evaluate questions and Write questions), Methodology. The
 #   chat is docked on the right; it interviews the analyst and fills the fields of APP_FIELDS,
-#   but it does not review or write a question, and never sets the questionnaire or what the
-#   model is told. R shows every value in a summary in the chat, what the model is told last,
+#   but it does not review or write a question, and never sets the questionnaire or the full
+#   request. R shows every value in a summary in the chat, and where the full request is,
 #   and Run waits for the analyst's Approve there (the interview, phase T8).
 #     app.R        this file: settings, packages, state, layout, server
 #     R/           function definitions and constants only, sourced below.

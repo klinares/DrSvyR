@@ -817,14 +817,15 @@ local({
     sm = summaries_of(state)
     txt = if (length(sm)) sm[[1]]$text else ""
     hand_rows <<- shiny::isolate(state$summaries$all$rows)
-    ok("the brief whole, R assembles what the model is told and posts one summary, with no model call: each brief field with its setter, the questionnaire as N questions and the first, and last what the model is told, in full",
+    ok("the brief whole, R assembles the full request and posts one summary, with no model call: each brief field, the questionnaire as N questions and the first, and last where the full request is, with none of its text",
        identical(msg$status, "proposed") && identical(msg$by, "R") && length(sm) == 1L && asked == 0L &&
          grepl("Research question: Energy use at home", txt, fixed = TRUE) &&
          grepl("Country: [country]", txt, fixed = TRUE) &&
          grepl("Kinds of question in the questionnaire: attitudinal, behavioral", txt, fixed = TRUE) &&
          grepl("Questions with their response options: 30 questions; the first: Q1. ", txt, fixed = TRUE) &&
          !grepl(substr(split_questions(long_q)[[2]], 1L, 30L), txt, fixed = TRUE) &&
-         endsWith(txt, paste0("What the model is told: waiting for your Approve: ", msg$value, " (set by the tool: ", MESSAGE_WHY, ")")) &&
+         endsWith(txt, MESSAGE_ON_TAB) && !grepl("Task:", txt, fixed = TRUE) && !grepl("waiting for your Approve", txt, fixed = TRUE) &&
+         !grepl(substr(read_reflex_file("core.md")$guidelines[[1]], 1L, 30L), txt, fixed = TRUE) &&
          identical(utils::tail(hand_rows$id, 1L), "message"))
     session$setInputs(`questions-run` = 1)
     ok("Run is disabled until Approve, and pressed anyway it sends nothing",
@@ -849,7 +850,8 @@ local({
     session$setInputs(`questions-run` = 3)
     ok("a message edit after the approval disables Run, and R posts a new summary saying what changed",
        !approval_holds(state, APP_FIELDS, "all") && grepl("disabled", run_ui(), fixed = TRUE) && length(team$asked) == n_calls &&
-         length(sm2) == 2L && grepl("Since your last Approve: Changed: what the model is told.", sm2[[2]]$text, fixed = TRUE))
+         length(sm2) == 2L && grepl("Since your last Approve: Changed: the full request.", sm2[[2]]$text, fixed = TRUE) &&
+         grepl(MESSAGE_EDITED, sm2[[2]]$text, fixed = TRUE) && !grepl("Be brief.", sm2[[2]]$text, fixed = TRUE))
     session$setInputs(`chat-approve` = 2)
     session$setInputs(`questions-run` = 4)
     ok("approved again, Run sends the edited text",
@@ -875,6 +877,29 @@ local({
     ok("the same brief typed again after the start over is assembled again, and R posts its summary again",
        identical(field_slot(state, "message")$status, "proposed") && identical(field_slot(state, "message")$by, "R") &&
          identical(field_slot(state, "message")$value, ev$prompt$sent) && length(summaries_of(state)) == n_sm + 1L)
+  }))
+})
+
+# A change to the brief after the Approve: one new summary, naming what changed, without the old request.
+local({
+  team = review_team()
+  stub = function(prompt, system_prompt) list(type = "ask", text = "Which one?", field = "job")
+  team$run(shiny::testServer(interview_server(new_state(), stub, team$make_chat), {
+    session$flushReact()
+    purrr::iwalk(eval_brief, function(v, id) hand_set(session, id, v))
+    tick_set(session, "modes", "web")
+    hand_set(session, "questionnaire", long_q)
+    session$flushReact()
+    session$setInputs(`chat-approve` = 1)
+    old = field_slot(state, "message")$value
+    hand_set(session, "population", "Retirees")
+    session$flushReact()
+    sm = summaries_of(state)
+    new = if (length(sm) == 2L) sm[[2]]$text else ""
+    ok("a population change after the Approve brings exactly one new summary, 'Changed: target population.', without the old request",
+       length(sm) == 2L && grepl("Since your last Approve: Changed: target population.", new, fixed = TRUE) &&
+         grepl("Target population: Retirees", new, fixed = TRUE) && !grepl("Adults", new, fixed = TRUE) &&
+         !grepl("Task:", new, fixed = TRUE) && !identical(field_slot(state, "message")$value, old))
   }))
 })
 
