@@ -353,33 +353,6 @@ plain_message <- function(e) substr(conditionMessage(e), 1, 600)
 safe_ui <- function(expr)
   tryCatch(expr, error = function(e) warn_box(tags$strong("This part could not be drawn. "), plain_message(e)))
 
-# What the engine last said it was about to do, for progress_ask() to put on the page.
-PROGRESS_NOTE <- new.env()
-
-# What a run hands the engine as `ask` and `ask_all`: they say on the page what is going out, then
-#   call qr_json() or qr_json_all(). Must run inside withProgress().
-progress_ask <- function(total) {
-  n = 0L
-  function(user, m, system_prompt = NULL, max_tokens = NULL, validate = NULL) {
-    n <<- n + 1L
-    setProgress(value = (n - 1L) / total, message = paste0("Call ", n, " of ", total),
-                detail = paste0("Asking ", m$id, ". This can take a minute."))
-    qr_json(user, m, system_prompt = system_prompt, max_tokens = max_tokens, validate = validate)
-  }
-}
-
-progress_ask_all <- function(total) {
-  function(requests) {
-    note = PROGRESS_NOTE$msg %||% ""
-    PROGRESS_NOTE$msg <- NULL
-    setProgress(value = 0, message = if (nzchar(note)) note else paste("Sending", length(requests), "calls together"),
-                detail = "They run side by side; this can take a minute or two.")
-    qr_json_all(requests)
-  }
-}
-
-
-
 # The drafting tasks, as the kind of item offers them.
 DRAFT_TASKS <- names(purrr::keep(TASKS, function(t) t$kind == "draft"))
 

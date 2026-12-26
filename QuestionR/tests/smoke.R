@@ -135,36 +135,49 @@ forms <- list(
                    population = "Adults", modes = "face_to_face", n_items = 2L),
   evaluate = list(task = "evaluate", research_question = "Satisfaction with services", population = "Adults",
                   modes = "web", questionnaire = "Q1. How satisfied are you with the bus and the train?\n1 Very\n2 Not\n\nQ2. Do you own a car?\n1 Yes\n2 No"))
-prompt_of <- function(fm) if (fm$task == "evaluate") build_step_prompt(fm, "items", part = review_plan(fm$questionnaire)[[1]]) else build_prompt(fm)
+# What a form sends a role: its system prompt and its first message.
+prompt_of <- function(fm) {
+  f = clean_form(fm)
+  step = if (fm$task == "evaluate") "review" else "draft"
+  part = if (step == "review") review_plan(f$questionnaire)[[1]]
+  list(system = role_system("postdoc", unlist(skills_for(f, "postdoc"), use.names = FALSE)),
+       user = build_role_task(f, step, part = part))
+}
+files_of <- function(fm) names(reflexes_in_force(clean_form(fm), if (fm$task == "evaluate") "items" else "draft"))
+modes_of <- function(fm) names(reflexes_in_force(clean_form(fm), "draft")[["mode.md"]]$reflexes)
 built <- purrr::map(forms, prompt_of)
+skills_sent <- paste(purrr::map_chr(names(SKILLS), function(n) paste(readLines(skill_path(n), encoding = "UTF-8"), collapse = "\n")),
+                     collapse = "\n")
 persona <- persona_split(rfiles[["core.md"]]$persona)
 raw_text <- purrr::map_chr(file.path(REFLEXES_DIR, REFLEX_FILES), function(p) paste(readLines(p, encoding = "UTF-8", warn = FALSE), collapse = "\n"))
 sources <- unlist(purrr::map(rfiles, function(s) purrr::map_chr(unname(s$reflexes), "source")))
 sources <- sources[!is.na(sources)]
 comments <- trimws(substr(gsub("\\s+", " ", sub("^<!--", "", unlist(regmatches(raw_text, gregexpr("(?s)<!--.*?-->", raw_text, perl = TRUE))))), 1, 50))
-everything_sent <- paste(purrr::map_chr(built, function(p) paste(p$system, p$user)), collapse = "\n")
+everything_sent <- paste(c(purrr::map_chr(built, function(p) paste(p$system, p$user)), skills_sent), collapse = "\n")
 ok("the same form gives the same prompt, character for character, and a changed word changes the hash",
    identical(prompt_of(forms$attitudinal), built$attitudinal) && identical(prompt_of(forms$evaluate), built$evaluate) &&
-     !identical(build_prompt(utils::modifyList(forms$attitudinal, list(construct = "Trust in the police")))$hash, built$attitudinal$hash))
+     !identical(prompt_hash(built$attitudinal$system, prompt_of(utils::modifyList(forms$attitudinal, list(construct = "Trust in the police")))$user),
+                prompt_hash(built$attitudinal$system, built$attitudinal$user)))
 ok("no Source line, no Label, no HTML comment and no field label reaches any prompt",
    length(sources) > 20L && length(comments) > 3L &&
      !any(purrr::map_lgl(check_labels(), function(l) grepl(l, everything_sent, fixed = TRUE))) &&
      !any(purrr::map_lgl(sources, function(s) grepl(s, everything_sent, fixed = TRUE))) &&
      !any(purrr::map_lgl(comments, function(s) grepl(s, gsub("\\s+", " ", everything_sent), fixed = TRUE))) &&
      !grepl("**Source:**", everything_sent, fixed = TRUE) && !grepl("**Check:**", everything_sent, fixed = TRUE))
-ok("the files used are core, the task's own file and mode (Evaluate: the files of the kinds ticked, all three by default); a country is one line of the brief and adds no file",
-   identical(built$attitudinal$files, c("core.md", "generate.md", "attitudinal.md", "mode.md")) &&
-     identical(built$evaluate$files, c("core.md", "evaluate.md", "attitudinal.md", "behavioral.md", "sensitive.md", "mode.md")) &&
-     identical(prompt_of(c(forms$evaluate, list(kinds = "behavioral")))$files, c("core.md", "evaluate.md", "behavioral.md", "mode.md")) &&
+ok("the rule files in force are core, the task's own file and mode (Evaluate: the files of the kinds ticked, all three by default); a country is one line of the brief and adds no file",
+   identical(files_of(forms$attitudinal), c("core.md", "generate.md", "attitudinal.md", "mode.md")) &&
+     identical(files_of(forms$evaluate), c("core.md", "evaluate.md", "attitudinal.md", "behavioral.md", "sensitive.md", "mode.md")) &&
+     identical(files_of(c(forms$evaluate, list(kinds = "behavioral"))), c("core.md", "evaluate.md", "behavioral.md", "mode.md")) &&
      grepl("\nCountry: [country]\n", built$attitudinal$user, fixed = TRUE))
-ok("mode.md keeps any_mode, the modes chosen, and mixed_mode only with more than one",
-   grepl("- mixed_mode (", built$attitudinal$system, fixed = TRUE) && grepl("- telephone (", built$attitudinal$system, fixed = TRUE) &&
-     !grepl("- mixed_mode (", built$behavioral$system, fixed = TRUE) && !grepl("- paper (", built$behavioral$system, fixed = TRUE))
-ok("the persona's first sentence opens the message and the rest opens the system prompt; the prohibitions close it",
-   all(purrr::map_lgl(built, function(p) startsWith(p$user, persona$first) && startsWith(p$system, persona$rest) &&
-                        !grepl(persona$first, p$system, fixed = TRUE) && nchar(persona$rest) > 100L &&
-                        grepl("PROHIBITIONS (override anything from training)\n- Never", p$system, fixed = TRUE))))
-fails <- function(msg, form) grepl(msg, tryCatch({ build_prompt(form); "no error" }, error = conditionMessage), fixed = TRUE)
+ok("the rules in force keep any_mode, the modes chosen, and mixed_mode only with more than one",
+   identical(modes_of(forms$attitudinal), c("any_mode", "web", "telephone", "mixed_mode")) &&
+     identical(modes_of(forms$behavioral), c("any_mode", "web")))
+ok("the persona's first sentence opens the message and the rest is in the skill every job loads, with the prohibitions",
+   all(purrr::map_lgl(built, function(p) startsWith(p$user, persona$first) && !grepl(persona$first, p$system, fixed = TRUE) &&
+                        grepl("\nLoad these with btw_tool_skill, all in one go, before you answer: question-rules, ", p$user, fixed = TRUE))) &&
+     nchar(persona$rest) > 100L && grepl(persona$rest, skill_text("question-rules"), fixed = TRUE) &&
+     grepl("PROHIBITIONS (override anything from training)\n- Never", skill_text("question-rules"), fixed = TRUE))
+fails <- function(msg, form) grepl(msg, tryCatch({ clean_form(form); "no error" }, error = conditionMessage), fixed = TRUE)
 ok("a form that cannot make a prompt stops, saying why: no research question, no questionnaire, a bad field, mode or count",
    fails("research question is required", utils::modifyList(forms$attitudinal, list(research_question = " "))) &&
      fails("questionnaire pasted in", utils::modifyList(forms$evaluate, list(questionnaire = ""))) &&
@@ -195,62 +208,9 @@ ok("no JSON, or JSON past repair, fails and says so; the echoed template is no a
      grepl("could not be repaired", conditionMessage(parsed('{"a": ')), fixed = TRUE) &&
      is_placeholder_reply(list(stem = "...")) && !is_placeholder_reply(list(stem = "Real?")))
 
-reply <- function(txt, finish = "success") structure(txt, finish = finish, provider = "mock")
-scripted <- function(...) {
-  replies = list(...)
-  st = new.env()
-  st$calls = 0L
-  st$seen = list()
-  list(state = st, complete = function(m, system_prompt, user, max_tokens, key, timeout = NULL) {
-    st$calls = st$calls + 1L
-    st$seen[[st$calls]] = list(user = user, key = key, system = system_prompt)
-    r = replies[[min(st$calls, length(replies))]]
-    if (is.function(r)) r() else r
-  })
-}
 m_fake <- list(api = "openai", base_url = "http://mock.invalid/v1", id = "mock/model")
-good_json <- '{"stem": "Real question?", "options": ["a", "b"]}'
-run_json <- function(sc, ..., fresh = TRUE) {
-  if (fresh) llm_clear_counters(llm_session_id())
-  qr_json(user = "Question?", m = m_fake, system_prompt = "SYS", max_tokens = 100L, key = "k-test",
-           complete = sc$complete, pause_base = 0.01, pause_min = 0.01, ...)
-}
-sc <- scripted(reply(good_json))
-res <- run_json(sc)
-ok("a good reply comes back parsed with the raw text and one attempt; what is sent is the prompt and the quote rule",
-   identical(res$obj$stem, "Real question?") && res$attempts == 1L &&
-     identical(sc$state$seen[[1]]$user, paste0("Question?\n\n", QR_JSON_QUOTE_RULE)) && identical(sc$state$seen[[1]]$system, "SYS"))
-sc <- scripted(reply("Sorry."), function() llm_fail("HTTP 503"), reply(good_json))
-res <- run_json(sc)
-ok("a reply that is not JSON and a transient error are tried again; the third attempt is returned, with why the first two were refused",
-   res$attempts == 3L && length(res$refused) == 2L && grepl("HTTP 503", res$refused[[2]], fixed = TRUE) &&
-     identical(call_result(res, 1, "items")$refused, res$refused))
-sc <- scripted(reply("not json"))
-err <- fails_with(run_json(sc))
-ok("a reply that never parses fails after three attempts, naming the model and carrying the raw reply",
-   !is.null(err) && sc$state$calls == 3L && grepl("[mock/model via mock", conditionMessage(err), fixed = TRUE) &&
-     identical(err$raw, "not json"))
-sc <- scripted(reply(good_json, finish = "max_tokens"))
-ok("a reply cut off at the ceiling fails at once and is not tried again",
-   !is.null(fails_with(run_json(sc), "llm_truncated")) && sc$state$calls == 1L)
-sc <- scripted(function() llm_fail("HTTP 401", class = "llm_client_error"))
-ok("a client error is raised at once and not tried again", !is.null(fails_with(run_json(sc), "llm_client_error")) && sc$state$calls == 1L)
-need_items <- function(o) if (is.null(o$items)) stop("the reply has no items field") else invisible(o)
-sc <- scripted(reply('{"a": "x"}'))
-err <- fails_with(run_json(sc, validate = need_items))
-ok("a reply that fails the validator is retried, and the validator's words reach the analyst",
-   !is.null(err) && sc$state$calls == 3L && grepl("the reply has no items field", conditionMessage(err), fixed = TRUE))
-llm_clear_counters(llm_session_id())
-invisible(fails_with(run_json(scripted(reply("x")), session_cap = 2L, fresh = FALSE)))
-sc <- scripted(reply(good_json))
-ok("once the session's retry allowance is used the next call fails at once and makes no call",
-   grepl("retry cap of 2", conditionMessage(fails_with(run_json(sc, session_cap = 2L, fresh = FALSE))), fixed = TRUE) &&
-     sc$state$calls == 0L)
-llm_clear_counters(llm_session_id())
-sc <- scripted(reply(good_json))
-ok("no key is a client error before any call, and says to paste one",
-   grepl("Paste a key", conditionMessage(fails_with(qr_json("Q?", m_fake, "S", 100L, key = "", complete = sc$complete), "llm_client_error")), fixed = TRUE) &&
-     sc$state$calls == 0L)
+ok("no key is a client error before any chat is made, and says to paste one",
+   grepl("Paste a key", conditionMessage(fails_with(qr_chat(m_fake, "S", 100L, key = ""), "llm_client_error")), fixed = TRUE))
 
 Sys.setenv(ANTHROPIC_API_KEY = "env-key-of-the-server")
 ok("a key in the environment is not used by a copy with a key box: only a pasted key",
@@ -1025,18 +985,26 @@ local({
        identical(calls$item, c("F1", "F2", "F3")) && identical(calls$status, c("ok", "ok", "failed")) &&
        identical(calls$attempts, c("2", "1", NA)) && identical(calls$refused, c("too long", "", "HTTP 500")) &&
        !grepl("the prompt", paste(readLines(file.path(run, "reviews.json"), warn = FALSE), collapse = ""), fixed = TRUE))
-  # The script's AT_ONCE line, run as written: it must reach the REVIEW_AT_ONCE send_parts() reads.
+  # The script's AT_ONCE line, run as written: it must reach the REVIEW_AT_ONCE role_turns() reads,
+  #   which its matching calls go through.
   line = grep("assign(\"REVIEW_AT_ONCE\"", readLines(file.path("tests", "gold_test.R"), warn = FALSE), fixed = TRUE, value = TRUE)
   before = REVIEW_AT_ONCE
   env$AT_ONCE = 14L
   eval(parse(text = line), env)
-  f = clean_form(utils::modifyList(forms$evaluate, list(questionnaire = "Q1. Are you well?\nYes / No")))
-  parts = rep(list(c(review_plan(f$questionnaire)[[1]], list(form = f))), 27)
+  team = scripted_team(function(role, text) list(matches = list()), format = "anthropic")
+  llm_clear_counters(llm_session_id())
+  # role_send() sends one group: its sizes are the groups.
+  send = role_send
   sizes = integer(0)
-  out = send_parts(function(requests) { sizes <<- c(sizes, length(requests)); purrr::map(requests, function(r) list(items = list(list(id = "Q1", flags = list(), summary = "", rewrite = NULL)))) },
-                   APP_MODEL, f, parts, message = NULL)
-  assign("REVIEW_AT_ONCE", before, envir = environment(send_parts))
-  ok("gold_test.R's AT_ONCE reaches what send_parts() reads: with 14, the 27 reviews go out in 2 groups (14 and 13)",
+  assign("role_send", function(chats, says, wait) { sizes <<- c(sizes, length(chats)); send(chats, says, wait) },
+         envir = environment(role_turns))
+  jobs = purrr::map(1:27, function(i)
+    list(chat = team$make_chat("postdoc", "Match.", 100L), role = "postdoc", say = paste("Question", i),
+         validate = function(obj) invisible(obj), needs = character(0), step = "evaluate"))
+  out = team$run(role_turns(jobs))
+  assign("REVIEW_AT_ONCE", before, envir = environment(role_turns))
+  assign("role_send", send, envir = environment(role_turns))
+  ok("gold_test.R's AT_ONCE reaches what role_turns() reads: with 14, 27 calls go out in groups of 14 and 13",
      length(line) == 1L && identical(sizes, c(14L, 13L)) && length(out) == 27L && all(purrr::map_chr(out, "status") == "ok") &&
        REVIEW_AT_ONCE == 4L)
 })

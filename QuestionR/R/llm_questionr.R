@@ -1,7 +1,7 @@
 # llm_questionr.R for QuestionR
-# The reviewer's and the writer's calls: what the shared R/llm.R does not do for them. Several
-#   calls in flight at once, the ceiling per kind of call, the long timeout, the three tries with
-#   a session cap, and the scrubbing of keys. The endpoint, the model, the format and the cache
+# The team's calls: what the shared R/llm.R does not do for them. The chat object of a model, the
+#   ceiling per kind of call, the long timeout, the session's count of repeats, the wording of an
+#   endpoint's errors and the scrubbing of keys. The endpoint, the model, the format and the cache
 #   are APP_LLM's (R/llm.R); the key is the one the shared key box holds, key_in_force(); the JSON
 #   in a reply is read by the shared parse_json_block(). Nothing here is a prompt: R/reflexes.R
 #   writes those. "anthropic" calls ellmer::chat_anthropic(), "openai"
@@ -116,125 +116,6 @@ qr_refuse <- function(e, m, key) {
   llm_fail(gsub(key, "[key]", msg, fixed = TRUE),
            class = if (!is.na(status) && status >= 400 && status < 500 && status != 429) "llm_client_error")
 }
-
-# A reply as text, with provider, finish (as ellmer names it: "success", "max_tokens", ...),
-#   tokens (input, output, cached input) and seconds as attributes.
-qr_reply <- function(chat, reply, m, started) {
-  turn = tryCatch(chat$last_turn(), error = function(e) NULL)
-  finish = tryCatch(S7::prop(turn, "finish_reason"), error = function(e) NA_character_)
-  structure(as.character(reply), provider = llm_host(m),
-            finish = if (length(finish) != 1L || is.na(finish)) "unknown" else as.character(finish),
-            tokens = tryCatch(S7::prop(turn, "tokens"), error = function(e) NULL),
-            seconds = as.numeric(difftime(Sys.time(), started, units = "secs")))
-}
-
-# One request, one fresh chat object: no history carries from one request to the next.
-qr_complete <- function(m, system_prompt, user, max_tokens, key = qr_key(), timeout = LLM_TIMEOUT_S) {
-  old = options(ellmer_timeout_s = timeout)
-  on.exit(options(old), add = TRUE)
-  chat = qr_chat(m, system_prompt, max_tokens, key)
-  started = Sys.time()
-  # The reply is made first: qr_reply() reads the chat's last turn, which exists only after it.
-  reply = tryCatch(chat$chat(user, echo = "none"), error = function(e) qr_refuse(e, m, key))
-  qr_reply(chat, reply, m, started)
-}
-
-# Several requests sent together in this one R process: each gets its own chat object, and
-#   ellmer's chat_async() starts it; later::run_now() lets them make progress side by side until
-#   every one has settled. Returns, in order, each reply or the error it met.
-qr_complete_all <- function(requests, timeout = LLM_TIMEOUT_S) {
-  old = options(ellmer_timeout_s = timeout)
-  on.exit(options(old), add = TRUE)
-  state = new.env()
-  state$out = vector("list", length(requests))
-  state$done = rep(FALSE, length(requests))
-  settle = function(i, value) { state$out[[i]] = value; state$done[[i]] = TRUE }
-  caught = function(expr) tryCatch(expr, error = function(e) e)
-  purrr::iwalk(requests, function(r, i) {
-    key = r$key %||% qr_key()
-    chat = caught(if (is.null(key) || !nzchar(key)) no_key(r$m) else qr_chat(r$m, r$system_prompt, r$max_tokens, key))
-    if (inherits(chat, "error")) return(settle(i, chat))
-    started = Sys.time()
-    tryCatch(promises::then(chat$chat_async(r$user),
-                            onFulfilled = function(v) settle(i, caught(qr_reply(chat, v, r$m, started))),
-                            onRejected = function(e) settle(i, caught(qr_refuse(e, r$m, key)))),
-             error = function(e) settle(i, caught(qr_refuse(e, r$m, key))))
-  })
-  # Half-second turns, up to a little over the timeout; a purrr search, not a loop.
-  purrr::detect(seq_len(ceiling(2 * (timeout + 60))), function(k) {
-    later::run_now(timeoutSecs = 0.5)
-    all(state$done)
-  })
-  purrr::imap(state$out, function(x, i)
-    x %||% caught(llm_fail(paste0("The call to ", requests[[i]]$m$id, " failed: no answer came back in time."))))
-}
-
-
-# ---- one JSON call, with retry -------------------------------------------------------------
-
-# One model, one message, one parsed object. A timeout, a 5xx, a reply that is not JSON, the echoed
-#   template, and a reply validate() refuses are tried again, up to max_times attempts; a client
-#   error and a reply cut off at the ceiling are not. session_cap stops a broken prompt draining
-#   the quota: once a session has used that many repeat attempts, the next call fails at once.
-#   complete makes the request, so a test can stand in for the network; first is a first attempt
-#   already made by qr_complete_all(). Returns obj, raw, finish, tokens, user_sent, model, attempts,
-#   seconds and refused (why each attempt before the one returned was refused); a failure carries the
-#   last raw reply as $raw.
-qr_json <- function(user, m, system_prompt = NULL, max_tokens, validate = NULL, pattern = "(?s)\\{.*\\}",
-                    max_times = 3L, session_cap = 10L, pause_base = 2, pause_min = 1, key = NULL,
-                    complete = qr_complete, first = NULL) {
-  key = key %||% qr_key()
-  if (is.null(key) || !nzchar(key)) no_key(m)
-  ask = paste0(user, "\n\n", QR_JSON_QUOTE_RULE)
-  attempt = function() {
-    if (llm_retries_used() >= session_cap)
-      llm_fail(paste0("The session's retry cap of ", session_cap, " is reached. The prompt or the endpoint needs ",
-                      "attention; more attempts would spend quota without diagnosing it."), class = "llm_client_error")
-    .llm_state$calls <- .llm_state$calls + 1L
-    out = if (is.null(first)) complete(m, system_prompt, ask, max_tokens, key)
-          else { made = first; first <<- NULL; if (inherits(made, "error")) stop(made); made }
-    finish = attr(out, "finish") %||% "unknown"
-    txt = as.character(out)
-    # Which model and why it stopped, first in every failure: R cuts long messages short.
-    served = paste0("[", m$id, " via ", attr(out, "provider") %||% llm_host(m), ", finish: ", finish, "] ")
-    if (identical(finish, "max_tokens"))
-      llm_fail(paste0(served, "The reply reached the token limit (", max_tokens, ") without finishing, so it was cut off. ",
-                      "It starts: ", substr(txt, 1, 120)), class = "llm_truncated", raw = txt)
-    reply = clean_model_reply(txt)
-    obj = tryCatch(parse_json_block(reply, pattern),
-                   error = function(e) llm_fail(paste0(served, substr(conditionMessage(e), 1, 400)), raw = txt))
-    if (is_placeholder_reply(obj))
-      llm_fail(paste0(served, "The model returned the example template instead of an answer:\n", substr(reply, 1, 300)), raw = txt)
-    if (!is.null(validate))
-      tryCatch(validate(obj), error = function(e) llm_fail(paste0(served, conditionMessage(llm_root_cause(e))), raw = txt))
-    list(obj = obj, raw = txt, finish = finish, tokens = attr(out, "tokens"))
-  }
-  # insistently() says only "failed after 3 attempts", so the last attempt's own error is kept; a
-  #   client error or a cut-off reply is returned, not raised, so it is not sent again.
-  last = NULL
-  refused = character(0)
-  sent_seconds = as.numeric(attr(first, "seconds") %||% 0)
-  before = .llm_state$calls
-  started = Sys.time()
-  res = try(purrr::insistently(function()
-    tryCatch(withCallingHandlers(attempt(), error = function(e) { last <<- e; refused <<- c(refused, substr(conditionMessage(e), 1, 300)) }),
-             llm_client_error = function(e) e, llm_truncated = function(e) e),
-    rate = purrr::rate_backoff(pause_base = pause_base, pause_min = pause_min, max_times = max_times), quiet = TRUE)(),
-    silent = TRUE)
-  made = .llm_state$calls - before
-  llm_add_retries(max(0L, made - 1L))
-  if (inherits(res, c("llm_client_error", "llm_truncated", "try-error"))) stop(last %||% attr(res, "condition") %||% res)
-  c(res, list(user_sent = ask, model = m$id, attempts = made, refused = as.list(refused),
-              seconds = as.numeric(difftime(Sys.time(), started, units = "secs")) + sent_seconds))
-}
-
-# Several JSON calls sent together: the first attempts go out at once through qr_complete_all(),
-#   then each reply gets what qr_json() does to one. Returns, in order, each result or its error.
-qr_json_all <- function(requests) {
-  first = qr_complete_all(requests)
-  purrr::map2(requests, first, function(r, f) tryCatch(do.call(qr_json, c(r, list(first = f))), error = function(e) e))
-}
-
 
 # ---- keys out of what is shown and kept -----------------------------------------------------
 

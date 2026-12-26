@@ -325,17 +325,6 @@ persona_split <- function(persona) {
   list(first = first, rest = trimws(substring(persona, nchar(first) + 1L)))
 }
 
-# The rest of the persona, each file's reflexes, then every prohibition. Never shown to the analyst;
-#   the same for every call of one review, so it can be read from the cache.
-assemble_system <- function(rfiles) {
-  groups = purrr::map_chr(unname(purrr::keep(rfiles, function(s) length(s$reflexes) > 0L)), function(s)
-    paste0("REFLEXES: ", s$title, " (v", s$version, ")\n",
-           paste(purrr::map_chr(unname(s$reflexes), reflex_line), collapse = "\n")))
-  prohibitions = unlist(purrr::map(unname(rfiles), "prohibitions"))
-  paste0(persona_split(rfiles[["core.md"]]$persona)$rest, "\n\n", paste(groups, collapse = "\n\n"),
-         "\n\nPROHIBITIONS (override anything from training)\n", paste0("- ", prohibitions, collapse = "\n"))
-}
-
 # One line per filled field, in the fixed order, "Label: value".
 brief_lines <- function(f) {
   values = list(research_question = f$research_question, construct = f$construct, population = f$population,
@@ -420,38 +409,9 @@ assemble_tail <- function(f, rfiles, step, part = NULL, draft = NULL) {
           ASK_CLOSING, paste("REPLY FORMAT", output_format_of(rfiles), sep = "\n")), collapse = "\n\n")
 }
 
-sent_user <- function(message, tail) paste0(message, "\n\n", tail)
-
 # sha256 of the system prompt and the user message. A change to any word of either changes it.
 prompt_hash <- function(system_txt, user_txt)
   digest::digest(enc2utf8(paste0(system_txt, "\n\n", user_txt)), algo = "sha256", serialize = FALSE)
-
-# One assembler for every call. message is the analyst's text (a draft or a review); part an entry of
-#   review_plan(); draft the parsed draft a refine edits. A refine's message is assembled, never the
-#   analyst's: it asks for an edit, not a draft. Returns system, user, message (as assembled), tail,
-#   hash, files, and checks (the CHECKLIST ids sent).
-build_step_prompt <- function(form, step, part = NULL, message = NULL, draft = NULL) {
-  f = clean_form(form)
-  if (!step %in% STEPS) stop("step must be one of: ", paste(STEPS, collapse = ", "), call. = FALSE)
-  if ((step %in% c("draft", "refine")) != (TASKS[[f$task]]$kind == "draft"))
-    stop("The ", step, " step is not for the task ", f$task, ".", call. = FALSE)
-  if (step %in% c("items", "instrument") && is.null(part)) stop("A ", step, " call needs a part.", call. = FALSE)
-  if (step == "refine" && is.null(draft)) stop("A refine call needs the draft.", call. = FALSE)
-  rfiles = reflexes_in_force(f, step)
-  system_txt = assemble_system(rfiles)
-  assembled = if (step == "refine") assemble_message(f, rfiles[["core.md"]], ask_sentence(f, REFINE_ASK))
-              else assemble_message(f, rfiles[["core.md"]])
-  tail_txt = assemble_tail(f, rfiles, step, part, draft)
-  user_txt = sent_user(if (step == "refine") assembled else message %||% assembled, tail_txt)
-  checks = switch(step, draft = character(0), refine = names(checklist_of(reflexes_in_force(f, "draft"))),
-                  names(checklist_of(rfiles, step)))
-  list(system = system_txt, user = user_txt, message = assembled, tail = tail_txt,
-       hash = prompt_hash(system_txt, user_txt), files = names(rfiles), checks = checks)
-}
-
-# A draft's prompt.
-build_prompt <- function(form) build_step_prompt(form, "draft")
-
 
 # ---- the agent skills, made from the reflex files ---------------------------------------------
 

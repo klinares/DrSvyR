@@ -148,7 +148,7 @@ REPLY_RULES <- list(
         paste0("The reply gives ", length(obj$instrument), " points about the whole; the limit is ", MAX_INSTRUMENT_FLAGS),
       unlist(purrr::imap(obj$instrument, function(fl, j) flag_problems(fl, checks, paste0("Point ", j, " "), quoted = FALSE)))))
 
-# A validator for qr_json(): stops with a readable sentence when the reply is not what the
+# A validator for a reply: stops with a readable sentence when the reply is not what the
 #   format asks for. Extra arguments go to the rules. A reply that fails is a failed attempt, so
 #   it is retried, and the sentence is what the analyst reads if every attempt fails.
 reply_validator <- function(format, ...) {
@@ -347,9 +347,8 @@ bottom_line <- function(sh) {
 
 # ==== flows: what happens in each task =============================================================
 
-# A model is reached only through ask(user, m, system_prompt, max_tokens, validate), which returns
-#   the parsed reply or qr_json()'s result, or ask_all(requests), a list of those with an error in
-#   place of a failed one; tests hand in fakes. A key is never looked up here.
+# A model is reached only through make_chat(role, system_prompt, max_tokens) (R/roles_questionr.R);
+#   tests hand in scripted chats. A key is never looked up here.
 
 
 # ---- one call, as a record ------------------------------------------------------------
@@ -375,59 +374,10 @@ call_result <- function(out, seconds, step) {
        raw = if (full) out$raw else out$raw %||% NA_character_)
 }
 
-# The `ask_all` for a given `ask`: the real qr_json() sends requests together (qr_json_all);
-#   any other ask answers them one after the other, each caught.
-ask_all_for <- function(ask) {
-  if (identical(ask, qr_json)) return(qr_json_all)
-  function(requests) purrr::map(requests, function(r) tryCatch(do.call(ask, r), error = function(e) e))
-}
-
-# Several calls sent together, each caught, so one failure does not lose the rest.
-call_all <- function(ask_all, requests, step) {
-  started = Sys.time()
-  outs = tryCatch(ask_all(requests), error = function(e) rep(list(e), length(requests)))
-  batch = as.numeric(difftime(Sys.time(), started, units = "secs"))
-  purrr::map(outs, call_result, seconds = batch, step = step)
-}
-
-
 # ---- a review -----------------------------------------------------------------------------
 
 # How many calls of a review go out together.
 REVIEW_AT_ONCE <- 4L
-
-# The prompt of one call of a review. message is the analyst's text, the same for every call.
-review_prompt <- function(f, part, message = NULL)
-  tryCatch(build_step_prompt(f, part$kind, part = part, message = message), error = function(e) e)
-
-# One call of a review as a record: its part, and how it came out.
-review_record <- function(part, p, r = NULL) {
-  bad = inherits(p, "error")
-  c(part[c("kind", "k", "n", "first", "ids", "questions")],
-    if (bad) list(status = "failed", error = conditionMessage(p), hash = NA_character_, user = NA_character_, reply = NULL)
-    else c(list(hash = p$hash, user = p$user, checks = p$checks), r))
-}
-
-# The calls of a review, sent REVIEW_AT_ONCE at a time; a call whose prompt cannot be built is a
-#   failed record and is not sent. progress(msg) is told before each group, so a screen can say so.
-#   A part with its own `form` is asked with it (tests/gold_test.R sends 27 one-question reviews).
-send_parts <- function(ask_all, m, f, parts, message, progress = function(msg) NULL) {
-  prompts = purrr::map(parts, function(part) review_prompt(part$form %||% f, part, message))
-  groups = split(seq_along(parts), ceiling(seq_along(parts) / REVIEW_AT_ONCE))
-  results = unlist(purrr::map(unname(groups), function(at) {
-    progress(paste0("Sending ", if (length(at) == 1L) "call " else "calls ", min(at),
-                    if (length(at) > 1L) paste0(" to ", max(at)), " of ", length(parts)))
-    ok = at[!purrr::map_lgl(prompts[at], function(p) inherits(p, "error"))]
-    out = rep(list(NULL), length(at))
-    out[at %in% ok] = call_all(ask_all, purrr::map(ok, function(i) {
-      kind = parts[[i]]$kind
-      list(user = prompts[[i]]$user, m = m, system_prompt = prompts[[i]]$system, max_tokens = LLM_MAX_TOKENS[[kind]],
-           validate = reply_validator(kind, checks = prompts[[i]]$checks, n_questions = length(parts[[i]]$questions)))
-    }), "evaluate")
-    out
-  }), recursive = FALSE)
-  purrr::pmap(list(parts, prompts, results), review_record)
-}
 
 # What the page is told before the calls of these parts go out.
 postdoc_says <- function(parts) {
@@ -745,28 +695,7 @@ final_reply <- function(w) if (identical(w$refine$status, "ok")) w$refine$reply 
 
 # ---- the run log --------------------------------------------------------------------------
 
-# One row per model call: what ran, how it ended, how long, and what it cost in tokens.
-call_rows <- function(m, calls)
-  purrr::map(calls, function(x)
-    list(call = x$label, model = x$model %||% m$id, status = x$status, seconds = x$seconds %||% NA_real_,
-         finish = x$finish %||% NA_character_, attempts = x$attempts %||% NA_integer_,
-         tokens_in = x$tokens$input %||% NA_real_, tokens_out = x$tokens$output %||% NA_real_,
-         tokens_cached = x$tokens$cached_input %||% NA_real_, error = x$error %||% NA_character_))
-
-# The calls of a run, each with a label, in order.
-run_calls <- function(draft = NULL, review = NULL, refine = NULL)
-  c(if (!is.null(draft)) list(c(draft, list(label = "draft"))),
-    if (!is.null(refine)) list(c(refine, list(label = "refine"))),
-    review$calls)
-
-# A run, for the log: the time, the form, the message as assembled and as sent, the call summary,
-#   then every call in full. The key is never in these lists: a call record holds no request.
-flow_round <- function(form, m = APP_MODEL, draft = NULL, review = NULL, refine = NULL, prompt = NULL,
-                       analyst = NULL, time = Sys.time())
-  list(time = format(time, "%Y-%m-%dT%H:%M:%S%z"), model = m$id, form = form,
-       message_assembled = prompt$assembled, message_sent = prompt$sent, edited = !identical(prompt$assembled, prompt$sent),
-       summary = call_rows(m, run_calls(draft, review, refine)), draft = draft, refine = refine, review = review,
-       analyst = analyst)
-
+# A record of a run as JSON (tests/llm_check.R keeps one): the key is never in it, since a call
+#   record holds no request.
 flow_log_json <- function(x)
   jsonlite::toJSON(x, auto_unbox = TRUE, pretty = TRUE, null = "null", na = "null", force = TRUE)

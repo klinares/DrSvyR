@@ -1,9 +1,11 @@
 # gold_test.R: the 20-question test of the Evaluate reviewer, at home or at work.
 #
 # What it does: reviews 27 test questions (20 with 48 planted faults, 7 well-tested ones) one at a
-#   time, the way the Evaluate tab does (27 calls); asks the main model, in a separate chat, which
-#   flag describes which planted fault (20 calls); counts what was found; and writes
-#   www/gold_summary.md (the paragraph on the Methodology page) and a summary.md in the run folder.
+#   time, the way the Evaluate tab does: the postdoc reviews and the faculty reviewer checks, four
+#   requests a question and up to two more with a revision (about 110 to 160). It then asks the
+#   postdoc's model, in a chat with no tools, which flag describes which planted fault (20 requests);
+#   counts what was found; and writes www/gold_summary.md (the paragraph on the Methodology page) and
+#   a summary.md in the run folder. The run folder's flow.txt says which flow reviewed it.
 #
 # Run it from inside QuestionR/, in R or from a shell:
 #   Rscript --no-init-file tests/gold_test.R
@@ -18,15 +20,16 @@
 
 RUN_REVIEWS  <- TRUE     # FALSE: reuse the flags of the latest run folder
 RUN_MATCHING <- TRUE     # FALSE: reuse matches.csv as it stands (after a person has corrected it)
-AT_ONCE      <- 14L      # calls sent together. 27 sends every review in one go; lower it if the service refuses calls for coming too fast
+AT_ONCE      <- 10L      # matching calls sent together; lower it if the service refuses calls for coming too fast
 
 
-# 1. Load the app's functions (the model is APP_LLM's, in R/llm.R), and read the test questions. The questions
+# 1. Load the app's functions (the roles' models are app.R's), and read the test questions. The questions
 #    and their planted faults are from Sturgis, Roberts and Robinson (2026), Appendix B.
 stopifnot("Run this from inside QuestionR/" = file.exists("app.R") && dir.exists("tests"))
 app <- shiny::shinyAppDir(".")
 invisible(app$serverFuncSource())
-m <- APP_MODEL
+m <- APP_ROLES$postdoc
+model_ids <- paste(unique(purrr::map_chr(APP_ROLES[QR_ROLES], "id")), collapse = " and ")
 lines <- readLines(file.path("tests", "gold_items.csv"), encoding = "UTF-8", warn = FALSE)
 gold <- utils::read.csv(text = lines[!startsWith(lines, "#")], colClasses = "character")
 faults <- gold |> dplyr::filter(set == "flawed")
@@ -47,26 +50,34 @@ key <- Sys.getenv("QUESTIONR_KEY")
 if (!nzchar(key) && (RUN_REVIEWS || RUN_MATCHING))
   key <- if (requireNamespace("askpass", quietly = TRUE)) askpass::askpass("QuestionR key: ") else readline("QuestionR key: ")
 say <- function(msg) cat(format(Sys.time(), "%H:%M:%S"), msg, "\n")
-ask_all <- function(requests) qr_json_all(purrr::map(requests, function(r) c(r, list(key = key))))
+scrub <- function(txt) if (nzchar(key)) gsub(key, "[key]", txt, fixed = TRUE) else txt
 
 
-# 2. Review each question alone, AT_ONCE at a time, through send_parts(), which the Evaluate tab uses
-#    for every review. What comes back is saved to reviews.json at once, before anything is done
-#    with it, so an error further down never costs the 27 calls a second time.
+# 2. Review each question alone, through run_review(), which the Evaluate tab uses. reviews.json is
+#    written after every question, so a run that stops keeps what it paid for.
 if (RUN_REVIEWS) {
   run <- file.path("tests", "gold_runs", paste0(format(Sys.time(), "%Y-%m-%d-%H%M%S"), "_", gsub("[^A-Za-z0-9.-]", "-", m$id)))
   dir.create(run, recursive = TRUE, showWarnings = FALSE)
-  forms <- purrr::map(items$shown, function(txt)
-    clean_form(list(task = "evaluate", research_question = "Evaluate this survey question",
-                    population = "Adults in the general population", modes = "web", questionnaire = txt)))
-  parts <- purrr::map(forms, function(f) c(review_plan(f$questionnaire)[[1]], list(form = f)))
-  # send_parts() sends REVIEW_AT_ONCE calls together (4 in the app, to suit one analyst). The test
-  #   raises it for this session only, so the 27 reviews go out in two or three groups, not seven.
-  assign("REVIEW_AT_ONCE", as.integer(AT_ONCE), envir = environment(send_parts))
-  batches <- send_parts(ask_all, m, forms[[1]], parts, message = NULL, progress = say)
-  kept <- c("reply", "status", "seconds", "attempts", "refused", "error")   # the reply and its call record; no prompt, no key
-  jsonlite::write_json(purrr::map(batches, function(b) b[intersect(names(b), kept)]),
-                       file.path(run, "reviews.json"), auto_unbox = TRUE, null = "null", na = "null")
+  writeLines(paste("team: a postdoc reviews and a faculty reviewer checks; models", model_ids), file.path(run, "flow.txt"))
+  make_chat <- make_chat_live(APP_ROLES, key)
+  review_one <- function(i) {
+    say(paste("Reviewing", items$id[i], paste0("(", i, " of ", nrow(items), ")")))
+    llm_clear_counters(llm_session_id())
+    rv <- run_review(list(task = "evaluate", research_question = "Evaluate this survey question",
+                          population = "Adults in the general population", modes = "web", questionnaire = items$shown[i]), make_chat)
+    if (!length(rv$batches)) return(list(status = "failed", error = rv$error))
+    b <- rv$batches[[1]]
+    list(reply = b$reply, status = b$status, error = b$error, verdict = rv$verdict$outcome,
+         seconds = sum(purrr::map_dbl(rv$calls, function(x) as.numeric(x$seconds %||% 0))),
+         attempts = sum(purrr::map_int(rv$calls, function(x) as.integer(x$attempts %||% 0L))),
+         refused = unlist(purrr::map(rv$calls, "refused")))
+  }
+  invisible(purrr::reduce(seq_len(nrow(items)), function(done, i) {
+    done <- c(done, list(review_one(i)))
+    writeLines(scrub(as.character(jsonlite::toJSON(done, auto_unbox = TRUE, null = "null", na = "null"))),
+               file.path(run, "reviews.json"), useBytes = TRUE)
+    done
+  }, .init = list()))
 } else {
   # The latest run folder that holds a review (an empty folder left by a stopped run is skipped).
   runs <- sort(list.dirs(file.path("tests", "gold_runs"), recursive = FALSE))
@@ -102,10 +113,10 @@ calls <- utils::read.csv(file.path(run, "calls.csv"))
 model_id <- sub("^[^_]*_", "", basename(run))
 
 
-# 3. Match the flags to the planted faults. One call per flawed question, to the main model, in a
-#    fresh chat that is not the review's. It sees the question, its planted faults and its flags,
-#    and says which flag (if any) describes each fault. R refuses a reply that uses a flag twice
-#    or leaves a fault out; a refused reply is tried again, as in the app.
+# 3. Match the flags to the planted faults. One call per flawed question, to the postdoc's model, in
+#    a fresh chat with no tools that is not the review's. It sees the question, its planted faults
+#    and its flags, and says which flag (if any) describes each fault. A reply that uses a flag twice
+#    or leaves a fault out is refused and tried again, as in the app.
 MATCH_INSTRUCTIONS <- paste(
   "You compare an expert review of one survey question with the faults that were planted in it.",
   "For each planted fault, give the number of the one flag that describes it, or null.",
@@ -117,7 +128,8 @@ MATCH_INSTRUCTIONS <- paste(
   "{\"matches\": [{\"problem_id\": \"F1-P1\", \"flag\": 2, \"match\": \"exact\"}, {\"problem_id\": \"F1-P2\", \"flag\": null, \"match\": \"none\"}]}")
 if (RUN_MATCHING) {
   flawed <- items |> dplyr::filter(set == "flawed")
-  requests <- purrr::map(flawed$id, function(i) {
+  match_chat <- make_chat_live(APP_ROLES, key)
+  jobs <- purrr::map(flawed$id, function(i) {
     fs = faults |> dplyr::filter(id == i)
     fl = flags |> dplyr::filter(item == i)
     user = paste0("THE QUESTION\n", flawed$shown[flawed$id == i], "\n\nPLANTED FAULTS\n",
@@ -136,17 +148,20 @@ if (RUN_MATCHING) {
                    if (any(purrr::map_lgl(ms, function(x) is.null(x$flag) != identical(x$match, "none")))) "a null flag goes with none, and only then")
       if (length(problems)) stop(paste(problems, collapse = "; "), call. = FALSE)
     }
-    list(user = user, m = m, system_prompt = MATCH_INSTRUCTIONS, max_tokens = 8000L, validate = validate)
+    list(chat = match_chat("postdoc", MATCH_INSTRUCTIONS, 8000L), role = "postdoc", say = user, validate = validate,
+         needs = character(0), step = "evaluate")
   })
-  replies <- unlist(purrr::map(unname(split(seq_along(requests), ceiling(seq_along(requests) / AT_ONCE))), function(at) {
-    say(paste("Matching", paste(flawed$id[at], collapse = ", ")))
-    ask_all(requests[at])
-  }), recursive = FALSE)
-  failed <- flawed$id[purrr::map_lgl(replies, function(r) inherits(r, "error"))]
+  # role_turns() sends REVIEW_AT_ONCE calls together (4 in the app, to suit one analyst). The test
+  #   raises it for this session only.
+  assign("REVIEW_AT_ONCE", as.integer(AT_ONCE), envir = environment(role_turns))
+  say(paste("Matching", length(jobs), "questions"))
+  llm_clear_counters(llm_session_id())
+  replies <- role_turns(jobs)
+  failed <- flawed$id[purrr::map_lgl(replies, function(r) r$status != "ok")]
   if (length(failed)) stop("The matching did not come back for ", paste(failed, collapse = ", "), ". Run it again.", call. = FALSE)
   matches <- purrr::map2(replies, flawed$id, function(r, i) {
     fl = flags |> dplyr::filter(item == i)
-    ms = r$obj$matches
+    ms = r$reply$matches
     n = purrr::map_int(ms, function(x) if (is.null(x$flag)) NA_integer_ else as.integer(x$flag))
     tibble::tibble(problem_id = purrr::map_chr(ms, "problem_id"), match = purrr::map_chr(ms, "match"),
                    flag_check = fl$check[n], flag_level = fl$level[n], flag_why = fl$why[n], checked_by = "")
@@ -157,7 +172,7 @@ if (RUN_MATCHING) {
   calls <- calls |> dplyr::filter(step != "match") |>
     dplyr::bind_rows(tibble::tibble(step = "match", item = flawed$id, status = "ok",
                                     seconds = purrr::map_dbl(replies, "seconds"), attempts = purrr::map_int(replies, "attempts"),
-                                    refused = purrr::map_chr(replies, function(r) paste(unlist(r$refused), collapse = " || "))))
+                                    refused = purrr::map_chr(replies, function(r) scrub(paste(unlist(r$refused), collapse = " || ")))))
   utils::write.csv(matches, file.path(run, "matches.csv"), row.names = FALSE, na = "")
   utils::write.csv(calls, file.path(run, "calls.csv"), row.names = FALSE)
 }
@@ -178,9 +193,13 @@ q_control_consider <- dplyr::n_distinct(controls$item[controls$level == "conside
 n_checked <- sum(found$found & nzchar(trimws(found$checked_by)))
 
 
-# 5. Write the paragraph for the Methodology page, and the run's summary.
+# 5. Write the paragraph for the Methodology page, and the run's summary. A run folder with no
+#    flow.txt was reviewed by the earlier version.
+team_run <- file.exists(file.path(run, "flow.txt"))
+flow <- if (team_run) "in which a postdoc reviews each question and a faculty reviewer checks the review" else
+  "of the earlier version, in which one assistant did the whole review"
 paragraph <- paste0(
-  "In the latest run (", substr(basename(run), 1, 10), ", model ", model_id, ") the reviewer flagged ", n_found,
+  "In that run (", substr(basename(run), 1, 10), ", model ", model_id, "), ", flow, ", the reviewer flagged ", n_found,
   " of the 48 planted faults (", round(100 * n_found / 48), " percent): ", n_fix, " as \"fix\" and ", n_found - n_fix,
   " as \"consider\". By kind of fault it found ", paste0(by_type$type, ": ", by_type$found, " of ", by_type$known, collapse = ", "),
   ". On the 7 well-tested questions it raised ", n_control_fix, " \"fix\" flags, on ", q_control_fix, " of them, and \"consider\" flags on ",

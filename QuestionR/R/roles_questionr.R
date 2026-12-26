@@ -13,7 +13,7 @@ QR_ROLES <- c("postdoc", "faculty")
 QR_ROLE_DIR <- file.path("www", "roles")
 
 # Skills a chat may load, in all. Replies a job may give, the first included. Repeat replies a
-#   session may spend, as in qr_json().
+#   session may spend.
 ROLE_MAX_LOADS <- 8L
 ROLE_MAX_TIMES <- 3L
 ROLE_SESSION_CAP <- 10L
