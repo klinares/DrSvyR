@@ -31,7 +31,8 @@ APP_OFFICE <- ""
 
 # Largest questionnaire Evaluate accepts, in characters; nothing is truncated. Its questions are
 #   packed into parts of at most APP_BATCH_QUESTIONS questions and APP_BATCH_CHARS characters, one
-#   call each, sent four at a time, and one more call looks at the questionnaire as a whole.
+#   chat of the postdoc's each, four at a time, one more looks at the questionnaire as a whole, and
+#   the faculty reviewer then checks them all.
 APP_MAX_PASTE_CHARS <- 60000
 APP_BATCH_QUESTIONS <- 8
 APP_BATCH_CHARS <- 8000
@@ -70,8 +71,13 @@ local({
 })
 
 # The ellmer functions and arguments R/llm_questionr.R calls, checked here so a different ellmer
-#   stops the app with a plain message, not in the middle of a call. Built and tested with ellmer 0.4.2.
+#   stops the app with a plain message, not in the middle of a call. The cap on a role's requests
+#   (R/roles_questionr.R) needs $on_request_start(), new in ellmer 0.5.0. Built and tested with
+#   ellmer 0.5.2.
 local({
+  if (packageVersion("ellmer") < "0.5.0")
+    stop("The installed ellmer (", as.character(packageVersion("ellmer")), ") is older than 0.5.0, which QuestionR ",
+         "needs: install it with install.packages(\"ellmer\") and start the app again.", call. = FALSE)
   calls = list(chat_anthropic = c("system_prompt", "params", "model", "cache", "base_url", "credentials", "echo"),
                chat_openai_compatible = c("base_url", "name", "system_prompt", "credentials", "model", "params",
                                           "api_args", "echo"),
@@ -83,7 +89,7 @@ local({
   }))
   if (length(gone))
     stop("The installed ellmer (", as.character(packageVersion("ellmer")), ") has no ",
-         paste(gone, collapse = "; "), ". QuestionR needs ellmer 0.4.2 or a later version that has them: ",
+         paste(gone, collapse = "; "), ". QuestionR needs ellmer 0.5.0 or a later version that has them: ",
          "install it with install.packages(\"ellmer\") and start the app again.", call. = FALSE)
 })
 

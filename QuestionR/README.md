@@ -2,13 +2,15 @@
 
 <img src="../images/QuestionR.png" alt="QuestionR: a draft survey question marked up as leading and double-barrelled" width="100%">
 
-What goes to work is `app.R`, `R/` and `www/` without the PDFs in `www/reflex_materials/`.
+What goes to work is `app.R`, `R/` and `www/` (with `www/skills/` and `www/roles/`) without the PDFs
+in `www/reflex_materials/`.
 
 A Shiny app that puts a language model in the role of an expert reviewer and item writer for a
-public opinion analyst. It works on one part of Total Survey Error: measurement error that comes
+public opinion analyst. The work is done by a team of two roles: a postdoc does the first pass and a
+faculty reviewer checks it. It works on one part of Total Survey Error: measurement error that comes
 from the questionnaire itself (wording, response options, order). It is one of the DrSvyR tools
 and runs on their shared engine (`template/`): three pages, a chat docked on the right that
-interviews the analyst and fills the fields, R's summary in the chat with one **Approve**, and
+interviews the analyst and fills the fields, the tool's summary in the chat with one **Approve**, and
 one report.
 **It is not a pretest.**
 
@@ -21,21 +23,22 @@ one report.
   2. *The brief*: the research question, population, country, survey mode; for Evaluate, the
      kinds of question in the questionnaire; for Write, the kind of item, the construct, the
      number of items (1 to 10) and, for behavioral items, the reference period.
-  3. *The questionnaire* (Evaluate only): pasted in its box on the tab by the analyst. R says
-     how many questions it found.
-  4. *What the model is told*: R assembles it from the brief once the brief is whole. The
+  3. *The questionnaire* (Evaluate only): pasted in its box on the tab by the analyst. The tool
+     says how many questions it found.
+  4. *What the model is told*: the tool assembles it from the brief once the brief is whole. The
      analyst may edit it on its card.
 
-  When the brief is whole, R posts its summary in the chat: each value, who set it, the
+  When the brief is whole, the tool posts its summary in the chat: each value, who set it, the
   questionnaire as "N questions; the first: ...", and last what the model is told, in full.
   **Approve**, under the conversation, confirms it, and **Run** is enabled only while that
-  approval holds: any later change ends it and R shows a new summary. **Start over**, in the
+  approval holds: any later change ends it and a new summary is shown. **Start over**, in the
   chat's header, clears every field and approval; results already shown stay, marked stale, and
   stay in the report.
 
   Below the cards: the review (a bottom line, then one row per question with a chip: Fix,
   Consider, None found) and the written items (the final questions, editable, with what the
-  editor changed behind Details). Both can be on the page. A result whose brief has changed since
+  faculty reviewer changed behind Details). Both can be on the page. Each says how the faculty
+  reviewer's look ended, and shows each objection that still stands beside its question or item. A result whose brief has changed since
   is marked stale, not removed. Each has **Copy for Word**, and **Download the report** gives one
   file with every result on the page.
 - **Methodology.** What the tool is, the error it addresses, how it was tested, the frameworks,
@@ -47,6 +50,29 @@ research question and the construct only in the analyst's own words, and never c
 fine or the tool a pretest. Every field can also be filled by hand, and that route ends in the
 same summary and the same Approve.
 
+## The team
+
+A review or a set of new items is made by two roles, each an `ellmer` chat with one tool, btw's
+`btw_tool_skill`. The role files are `www/roles/postdoc.md` and `faculty.md`.
+
+| | Postdoc | Faculty reviewer |
+|---|---|---|
+| Evaluate | reviews each part of the questionnaire, and the whole, in a chat each, four side by side | checks every flag and rewrite: a flag that does not hold, a fault missed, a wrong level, a bad rewrite |
+| Write | drafts the items | edits the draft into the final items, or sends it back with objections |
+
+The faculty reviewer may send work back once. Only what it objected to is redone, and it looks at
+that once more. The page then says agreed, agreed after one revision, does not agree (with each
+objection beside its question or item), or that it gave no verdict, which is not an approval.
+Agreement is about the review or the edit, never a finding that a question is sound.
+
+The tool reads and checks every reply. A refused reply gets the reason back in the same chat, up to
+3 replies a turn; a session stops after 10 repeats. A chat that goes on asking for skills is stopped
+after 8 requests for one message.
+
+The skills in `www/skills/<name>/SKILL.md` are made from the reflex files by `build/make_skills.R`
+and committed. After a change to `www/reviewer/`, run `Rscript --no-init-file build/make_skills.R`
+from inside `QuestionR/`; the app and the tests stop while the two differ.
+
 ## What is in this folder
 
 | Path | What it is |
@@ -54,11 +80,13 @@ same summary and the same Approve.
 | `app.R` | The settings, the packages check, the state, the layout and the server |
 | `R/shell.R`, `R/fields.R`, `R/chat.R`, `R/llm.R`, `R/report.R` | **Shared** with every DrSvyR tool, the same bytes as `template/`: the pages, the field engine, the chat, the endpoint (`APP_LLM`) and key box, the report. Never edit them here: change `template/` and copy |
 | `R/fields_questionr.R` | The fields, their checks (parts of `clean_form()`), Start here's text, `fields_form()` |
-| `R/tool_questionr.R` | The Questions tab, R's assembly of the message, the chat's facts, the report, Methodology |
-| `R/llm_questionr.R` | The reviewer's and writer's calls: several in flight, ceilings per call, three tries, key scrubbing |
-| `R/reflexes.R` | Reads the reviewer's reflex files and builds every prompt |
+| `R/tool_questionr.R` | The Questions tab, the assembly of the message, the chat's facts, the report, Methodology |
+| `R/roles_questionr.R` | The two roles: their models, chats, skill loading, turns and checks on a reply |
+| `R/llm_questionr.R` | The calls' settings: ceilings, timeout, endpoint errors, key scrubbing |
+| `R/reflexes.R` | Reads the reflex files, writes every message and renders the skills |
 | `R/review.R` | Checks replies, splits a questionnaire, builds the bottom line, runs a review or a Write run |
 | `R/ui.R` | What a result is made of and how it is drawn, and Copy for Word |
+| `www/roles/`, `www/skills/`, `build/make_skills.R` | The two role files, the eight skills and the script that writes them |
 | `www/reviewer/` | The reviewer's and writer's reflex files, checksummed in `tests/smoke.R`. `www/reviewer/README.md` has the format |
 | `www/reflexes/` | The chat's reflexes: `interviewer.md` (shared) and `questionr.md` |
 | `www/drsvyr.css`, `www/questionr.css` | The shared styles, and QuestionR's own (scoped to its tab) |
@@ -70,33 +98,44 @@ same summary and the same Approve.
 ## Install and run
 
 ```r
-install.packages(c("shiny", "bslib", "purrr", "stringr", "digest", "ellmer", "httr2", "jsonlite",
-                   "later", "promises", "rlang", "S7", "shinychat", "tibble"))
+install.packages(c("shiny", "bslib", "purrr", "stringr", "digest", "ellmer", "btw", "frontmatter",
+                   "htmltools", "httr2", "jsonlite", "later", "promises", "rlang", "S7", "shinychat", "tibble"))
 shiny::runApp("QuestionR")
 ```
 
-Built and tested with ellmer 0.4.2; the app stops at start-up, naming anything missing.
+Built and tested with ellmer 0.5.2 and btw 1.5.1; ellmer 0.5.0 or later is needed. The app stops at
+start-up, naming anything missing. `ellmer` and `btw` need a newer `S7` than some libraries hold. On
+the home machine the newer one is in a side library (`4.6-s7fix`): set `R_LIBS` to it before
+running the app or `tests/smoke.R`.
 
-## The model and the key
+## The models and the key
 
-The endpoint and the model are `APP_LLM` in the shared `R/llm.R`: `claude-sonnet-5-5` on
-Anthropic's API, for the reviewer, the writer and the chat. One model drafts and edits. The
-profiles (`APP_PROFILES`, `APP_DEFAULT_PROFILE`), the environment variable `QUESTIONR_PROFILE` and
-the setting for a second drafting model are gone.
+The endpoint is `APP_LLM` in the shared `R/llm.R`, and its model, `claude-sonnet-5-5` on Anthropic's
+API, is what the chat and both roles use. `APP_ROLE_MODELS` in `app.R` can give the chat
+(`interviewer`), the `postdoc` or the `faculty` reviewer another model at that endpoint. The
+environment variable `QUESTIONR_MODEL` sets all three at once, for a cheaper run at home
+(`claude-haiku-5-5`). A Claude model with an OpenRouter address stops the app.
 
-In `app.R`, section 1: the logo, the size limits, and `APP_CALLS`,
-two settings only the reviewer's and writer's calls read: `reasoning_effort` and
-`max_tokens_name` (`"max_tokens"` for an endpoint that wants the older name for the reply limit).
-The chat does not read `max_tokens_name`.
+In `app.R`, section 1: the logo, the size limits, `APP_ROLE_MODELS` and `APP_CALLS`, two settings
+only the team's calls read: `reasoning_effort` and `max_tokens_name` (`"max_tokens"` for an endpoint
+that wants the older name for the reply limit). The chat does not read `max_tokens_name`.
 
 The key is pasted into the box on Start here and checked by asking the endpoint for its list of
-models (no prompt is sent). It is held for that session only, in the R process's memory: never
-saved, and never written into the page, the Word copy or the report. When no key is pasted, the
-shared key box uses the server's environment variable `ANTHROPIC_API_KEY` (`APP_LLM$key_var`), if
-it is set.
+models (no prompt is sent), each model the app uses. It is held for that session only, in the R
+process's memory: never saved, and never written into the page, the Word copy or the report. When no
+key is pasted, the shared key box uses the server's environment variable `ANTHROPIC_API_KEY`
+(`APP_LLM$key_var`), if it is set.
 
-At work the limit is the number of calls (300 every 4 hours): a review of 30 questions is 5
-calls, a Write run 2, each chat answer 1, and a failed reply is tried up to 3 times.
+At work the limit is the number of calls (300 every 4 hours), and one request is one call. A turn is
+normally two requests: the role loads its skills together, then answers.
+
+| Job | No revision | With the one revision |
+|---|---|---|
+| Review of 30 questions | 12 | up to 18 |
+| Write questions | 4 | 6 |
+| Run a part of a review again | 4 | up to 6 |
+
+Each chat answer is 1 more, and a refused reply is tried again, up to 3 replies a turn.
 
 ## Setting up at work
 
@@ -114,47 +153,51 @@ calls, a Write run 2, each chat answer 1, and a failed reply is tried up to 3 ti
 | "No key yet" | No key pasted, none on the server | Paste the key |
 | "The call to ... failed" | The address is not reachable | `base_url`; the network |
 | "refused the request ... (HTTP 401)" or "403" | The key is wrong or not allowed this model | The key |
-| "refused the request ... (HTTP 404)" | The model id or the address is wrong | `model`, `base_url` |
+| "refused the request ... (HTTP 404)" | The model id or the address is wrong | `model`, `base_url`, `APP_ROLE_MODELS` |
 | "refused the request ... (HTTP 400)" about a parameter | The endpoint rejects the name of the reply limit | `max_tokens_name = "max_tokens"` |
 | "refused the request ... (HTTP 429)" | Rate limit; the app tries again | Wait |
 | "reached the token limit" | The reply was longer than the app allows | Fewer items; fewer questions |
+| "kept asking for skills and did not answer" | The model did not stop using the skill tool | Run again; if it goes on, another model |
 
 ## Posit Connect
 
 Publish with `rsconnect::deployApp("QuestionR", appName = "QuestionR")`; `.rscignore` keeps
-`tests/` and this README out, and `www/reflex_materials/.rscignore` the PDFs. A review sends its
-parts four at a time inside the one R process, which is busy until they finish.
+`tests/`, `build/` and this README out, and `www/reflex_materials/.rscignore` the PDFs. A review sends its
+parts four at a time inside the one R process, which is busy until the faculty reviewer is done.
 
 ## Known limits
 
 - It is not a pretest. Every flag and rewrite is a model's reading against written criteria, and
   a methodologist decides which flags need a revision.
-- Flags vary from run to run. On the 27 gold items (20 with a known fault, 7 controls), the last
+- Flags vary from run to run. The measured rates belong to the earlier version, in which one
+  assistant did the whole review: on the 27 gold items (20 with a known fault, 7 controls), its last
   run gave 3.0 fix flags per flawed item and 0.29 per control item (one control item had two), and
-  about 2 points to consider per control item.
-- A review is 8 questions a call, four calls at a time, then one call on the whole questionnaire
-  (30 questions: 5 calls, about 2 minutes). A question's own call sees only its part; the call on
-  the whole sees every question, for routing, order and scales.
+  about 2 points to consider per control item. The team has not been measured.
+- A review is 8 questions a part, four parts at a time, then one look at the whole questionnaire,
+  then the faculty reviewer's check. A part's chat sees only its part; the look at the whole and the
+  faculty reviewer see every question, for routing, order and scales.
 - A reply that is not what was asked for (no JSON, a check not sent, a summary over 45 words, a fix
-  flag with no rewrite) is tried again, up to 3 attempts; a session stops after 10 repeat
-  attempts. The reason for each refused attempt is in the report's table of calls.
+  flag with no rewrite, a skill not loaded) is sent back with the reason. The reason for each refused
+  attempt is in the report's table of calls.
 - A flag whose quoted words are not in the question is shown with "quote not found in your text",
   never dropped.
 - Text in square brackets or capitals addressed to the programmer is not reviewed as wording; the
   model returns it under Details.
 - The reply ceilings (in `R/llm_questionr.R`) leave room for the model's reasoning: 24,000 tokens
-  for a part, 8,000 for the whole, 16,000 for a draft and 24,000 for an edit.
+  for a part, 8,000 for the whole, 16,000 for a draft or the check of a review and 24,000 for an edit.
 - The report holds the results on the page, each with the brief and message it was run from and
   its calls (model, prompt hash, tokens, seconds, refused attempts). It does not hold the system
   prompts, the full text of each call or the model's raw replies, and a result replaced by a new
   run of its job is not in it.
+- Run is a separate press after Approve.
 
 ## To check at work
 
 - `APP_LLM`: the endpoint's `base_url`, its id for Sonnet 5.5, and whether it wants
   `max_tokens_name = "max_tokens"` (the chat would then fail; see the T3 report).
 - Whether the endpoint answers a request for its list of models, which the key check uses.
-- The call budget: 300 calls every 4 hours.
+- The call budget: 300 calls every 4 hours, against 12 to 18 for a review of 30 questions.
+- That the endpoint takes tool calls: the roles load their skills with one.
 - Posit Connect: its time limits against the longest call (a part can take a minute or more), and
   whether the server reaches the endpoint.
 - Copy for Word in a real browser at work, with and without "Include details", pasted into Word.
@@ -163,26 +206,36 @@ parts four at a time inside the one R process, which is busy until they finish.
 
 Add a `### id` block to a file in `www/reviewer/` with its `When`, `Say` and, if wanted, `Never`,
 `Check`, `Label`, `Applies` and `Source` lines (`www/reviewer/README.md`). A rule with a `Check`
-line is on the checklist a review cites. The files are checksummed in `tests/smoke.R`, so a change
-there is deliberate and changes the prompts; the Methodology page lists them as they are.
+line is on the checklist a review cites. Then run `build/make_skills.R`. The files are checksummed in
+`tests/smoke.R`, so a change there is deliberate and changes what is sent; the Methodology page lists
+them as they are.
 
 The chat's own rules are `www/reflexes/questionr.md`, in the shared format with no digits.
 
 ## At home: the tests
 
-From inside `QuestionR/`, with no model calls: `Rscript --no-init-file tests/smoke.R`. It rebuilds
-every prompt and compares it with `tests/reference_prompts.rds` (saved before T3), checks the
-reflex checksums, and runs the DrSvyR contract test (`tests/contract.R`, shared).
+From inside `QuestionR/`, with no model calls (a scripted model stands in for the endpoint):
+
+| Test | What it checks |
+|---|---|
+| `Rscript --no-init-file tests/smoke.R` | The app, the screens, what is sent against `tests/reference_prompts.rds`, the reflex checksums, and the DrSvyR contract test (`tests/contract.R`, shared) |
+| `tests/test_skills.R` | The skills match the reflex files and btw loads each |
+| `tests/test_roles.R` | A role's chat on both API formats: skills, refused replies, errors, caps |
+| `tests/test_write.R` | Write questions with the team, every outcome |
+| `tests/test_review.R` | A review with the team, every outcome (a few minutes) |
+
+`tests/make_reference.R write` rewrites the reference, only when a change to what is sent is meant.
 
 `tests/llm_check.R review30` (with an optional model id) makes real calls; it does nothing until
 review30 is named.
 
-`tests/gold_test.R` is the 20-question test, at home or at work: it reviews the 27 test questions
-(27 calls), asks the model in a separate chat which flag matches which planted fault (20 calls),
-and writes `www/gold_summary.md` (the paragraph on the Methodology page) and a `summary.md` in a
-new folder in `tests/gold_runs/`. To correct the matching by hand: edit `match` in that folder's
-`matches.csv`, put a name in `checked_by`, set `RUN_REVIEWS` and `RUN_MATCHING` to `FALSE` and run
-it again; it rebuilds both files with no calls.
+`tests/gold_test.R` is the 20-question test, at home or at work: the team reviews the 27 test
+questions one at a time (4 requests each, up to 6 with a revision), a chat with no tools matches the
+flags to the planted faults (20 requests), and it writes `www/gold_summary.md` (the paragraph on the
+Methodology page) and a `summary.md` in a new folder in `tests/gold_runs/`, with `flow.txt` naming
+what was tested. To correct the matching by hand: edit `match` in that folder's `matches.csv`, put a
+name in `checked_by`, set `RUN_REVIEWS` and `RUN_MATCHING` to `FALSE` and run it again; it rebuilds
+both files with no calls.
 
 The history of QuestionR before the engine (phases 1 to 11, the earlier STATUS and DESIGN) was
 removed from the folder in commit `b3157da` and is in git.

@@ -712,7 +712,7 @@ local({
          grepl(st$wr$draft$hash, report, fixed = TRUE) && grepl(st$wr$refine$hash, report, fixed = TRUE) &&
          grepl("postdoc draft", report, fixed = TRUE) && grepl("faculty check", report, fixed = TRUE) &&
          grepl("Calls: 4", report, fixed = TRUE) && grepl(VERDICT_LINES[["agreed"]], see_text(report), fixed = TRUE) &&
-         grepl("As sent: the text R assembled", report, fixed = TRUE) && !grepl("Evaluate questions:", report, fixed = TRUE))
+         grepl("As sent: the text the tool assembled", report, fixed = TRUE) && !grepl("Evaluate questions:", report, fixed = TRUE))
   }))
 })
 
@@ -1037,7 +1037,7 @@ ok("the Methodology page: no placeholder left, the test summary or its stand-in,
    local({
      src = read_sources()
      !grepl("{{", meth_html, fixed = TRUE) &&
-       grepl(if (file.exists(GOLD_SUMMARY_FILE)) "In the latest run" else "The test has not been run on this installation yet.", meth_html, fixed = TRUE) &&
+       grepl(if (file.exists(GOLD_SUMMARY_FILE)) "In that run" else "The test has not been run on this installation yet.", meth_html, fixed = TRUE) &&
        all(file.exists(file.path("www", "reflex_materials", src$markdown))) &&
        all(purrr::map_lgl(src$markdown, function(f) grepl(paste0("href=\"reflex_materials/", f, "\" target=\"_blank\">text</a>"), meth_html, fixed = TRUE))) &&
        !grepl(".pdf\"", meth_html, fixed = TRUE)

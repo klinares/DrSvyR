@@ -14,10 +14,10 @@ APP_TAB <- "Questions"
 
 # Start here, the tool's two cards: at most 70 words, then three sentences.
 START_WHAT <- paste(
-  "QuestionR reads survey questions the way a survey methodologist would, against written rules of",
-  "questionnaire design called AI reflexes. Evaluate: it says which of your questions are likely to give",
-  "wrong answers, why, and how to reword them. Write: it drafts new questions from a short brief and edits",
-  "them against the same rules. You decide what to keep. It is not a pretest.")
+  "QuestionR reads survey questions against written rules of questionnaire design called AI reflexes.",
+  "Evaluate: it says which of your questions are likely to give wrong answers, why, and how to reword",
+  "them. Write: it drafts new questions from a short brief. Each time one AI assistant does the work and a",
+  "second one checks it. You decide what to keep. It is not a pretest.")
 START_STEPS_TEXT <- c(
   "Paste a key above for the chat, or choose Fill in by hand on the Questions tab.",
   "Answer the chat's questions, then press Approve under the summary, which ends with what the model is told.",
@@ -54,7 +54,7 @@ check_message <- function(value, state) {
 # What the chat may not set (rulings on the chat, 2): the questionnaire is pasted on its card, and
 #   what the model is told is assembled by R and edited only by the analyst.
 QUESTIONNAIRE_CHAT <- "The questionnaire is pasted on its card by the analyst; the chat does not set it. Point to the card."
-MESSAGE_CHAT <- "R assembles what the model is told, and only the analyst may edit it, on its card. Point to the card."
+MESSAGE_CHAT <- "The tool assembles what the model is told, and only the analyst may edit it, on its card. Point to the card."
 
 # For the contract test only (the app never calls it): applies passing values to the fields of the
 #   job that the message's check needs, so its gate can be driven.
@@ -117,7 +117,7 @@ APP_FIELDS <- list(
        type = "text", check = no_check,
        gated = FALSE, needs = character(0), required = FALSE, applies = is_behavioral),
   list(id = "message", card = "message", label = "What the model is told",
-       ask = "R assembles what the model is told once the brief is whole and shows it last in its summary in the chat; read it, and press Approve, or edit it under Fill in by hand.",
+       ask = "The tool assembles what the model is told once the brief is whole and shows it last in its summary in the chat; read it, and press Approve, or edit it under Fill in by hand.",
        type = "text", check = check_message, chat_check = function(value, state) MESSAGE_CHAT, verbatim = FALSE,
        gated = TRUE, holds = FALSE, needs = c("job", "research_question"), required = TRUE, prepare = prepare_message))
 

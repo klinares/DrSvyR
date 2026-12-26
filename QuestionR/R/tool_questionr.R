@@ -231,7 +231,7 @@ mod_questions_server <- function(id, state, make_team = function() make_chat_liv
                                                                   min = 1, max = MAX_ITEMS_PER_RUN, step = 1), "n_items")),
                      ui("reference_period"), if (applies("reference_period")) help_line("For example: the past 7 days.")),
                    card_state("brief", APP_FIELDS, state)),
-          app_card(APP_CARDS[["message"]], "R assembles it from the brief and shows it last in its summary in the chat; you may edit it here, and Approve confirms it.",
+          app_card(APP_CARDS[["message"]], "The tool assembles it from the brief and shows it last in its summary in the chat; you may edit it here, and Approve confirms it.",
                    ui("message", control = tagList(
                      textAreaInput(fns("in_message"), "What the model is told (you can edit it)", value = val("message") %||% "",
                                    rows = 10, width = "100%", resize = "vertical"),
@@ -449,8 +449,8 @@ run_sections <- function(state, job) {
            if (stale) tags$p(tags$strong("Stale: "), "a field this result was run from has changed since. It is the result of the brief below."),
            tags$ul(purrr::map(c(paste("Run:", format(run$time %||% Sys.time(), "%Y-%m-%d %H:%M")), run_from(run)), tags$li)))),
     list(title = paste0(name, ": what the model was told"),
-         body = tagList(tags$p(if (edited) "As sent, edited by the analyst from the text R assembled."
-                               else "As sent: the text R assembled, approved by the analyst."),
+         body = tagList(tags$p(if (edited) "As sent, edited by the analyst from the text the tool assembled."
+                               else "As sent: the text the tool assembled, approved by the analyst."),
                         tags$pre(style = "white-space: pre-wrap; font-size: 13px; background:#f6f6f6; padding:8px;", run$prompt$sent))),
     list(title = paste0(name, ": the result"), body = result),
     list(title = paste0(name, ": the calls"),

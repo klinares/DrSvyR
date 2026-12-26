@@ -14,8 +14,8 @@ QuestionR uses an AI model as an **expert reviewer** of survey questions and as 
 ![How QuestionR works: the analyst pastes questions or describes a construct; the AI reviewer applies the reflexes; the analyst reads the bottom line and fixes; the analyst copies into Word.](how_it_works.svg)
 
 1. You paste questions, or describe what you want to measure.
-2. The AI model applies the reflexes. For new questions the model writes a draft and then, in a separate request, edits it into the final version.
-3. You read the result, change anything that is not right, and copy it into Word.
+2. Two AI assistants apply the reflexes, one after the other. The first, in a postdoc role, reviews your questions or drafts new ones. The second, in a faculty reviewer role, checks that work: it approves it, or sends it back once with its objections. For new questions it also edits the draft into the final version.
+3. You read the result, with how the second look ended,, change anything that is not right, and copy it into Word.
 
 ## The sources of error it addresses
 
@@ -110,12 +110,12 @@ Each change removes one source of measurement error:
 
 ## How the AI reviewer is kept in check
 
-- **The rules are written down.** Every request carries the same reflexes, and the program, not the model, assembles the instructions. The same input gives the same instructions.
+- **The rules are written down.** The reflexes are made into skills, one per kind of job or question, and each role loads the skills of its job before it answers. The program, not the model, writes each request and reads every reply.
 - **Every flag must point at words.** A flag has to quote the words in your question that cause the problem. The program checks that the quote is really there and marks any flag where it is not.
 - **Restraint is a rule.** The model is told to report only problems specific to the question and likely to change answers, and is warned about what AI reviewers over-report (sensitivity, burden) and what they miss (assumptions that do not hold for everyone, terms read differently by part of the population).
 - **No facts about your country.** Local terms, dates and thresholds are left as [placeholders] for you.
-- **New questions are edited, not just generated.** The model writes a draft and then, in a separate request, checks it against the rules and repairs what fails before you see it. One model does both, so the edit is a second pass and not an independent review.
-- **Everything is recorded.** Each result can be downloaded with the model, the date, the reflex versions and the instructions sent.
+- **A second look.** The faculty reviewer checks the postdoc's review or draft and may send it back once. The page says whether it agreed, shows each objection that still stands beside its question, and says so when it gave no verdict. Agreement is about the review or the edit, never about whether a question is sound. Two roles on the same model can share a blind spot, so this is a second pass and not an independent review.
+- **Everything is recorded.** Each result can be downloaded with the models, the date, the reflex versions, the message you approved and a record of every turn.
 
 ## Limits
 
@@ -131,7 +131,7 @@ Each change removes one source of measurement error:
 
 A reflex is one written rule. It says when it applies, what to do, what never to do, and, for most rules, a yes-or-no question the reviewer asks of every question. The eight general guidelines for writing survey questions each have their own reflex, and there are further reflexes for behavioral, attitudinal and sensitive questions, for survey mode, and for the questionnaire as a whole. Changing the AI model does not change the rules.
 
-The list below is read from the reflex files themselves, so it is what every model is given. Open a group to see its rules and where each one comes from.
+The list below is read from the reflex files themselves, so it is what the roles' skills are made from. Open a group to see its rules and where each one comes from.
 
 {{reflexes}}
 
