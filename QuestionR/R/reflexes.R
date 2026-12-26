@@ -451,3 +451,97 @@ build_step_prompt <- function(form, step, part = NULL, message = NULL, draft = N
 
 # A draft's prompt.
 build_prompt <- function(form) build_step_prompt(form, "draft")
+
+
+# ---- the agent skills, made from the reflex files ---------------------------------------------
+
+# www/reviewer/ is the only home of the rules. build/make_skills.R writes each skill from it, the
+#   files are committed, and the app and the tests compare them with a fresh rendering. A skill holds
+#   no Source line, no Label and no comment, since the parser and reflex_line() drop them.
+SKILLS_DIR <- file.path("www", "skills")
+
+# Skill name to the reflex file it is made from, what btw lists it as, and its line on use.
+SKILLS <- list(
+  `question-rules` = list(
+    file = "core.md", description = "Rules every survey question must meet. Load for every job.",
+    use = "These rules hold for every question, whether you draft it, edit it or review it."),
+  `review-questions` = list(
+    file = "evaluate.md",
+    description = "How to review a questionnaire and the reply format. Load to review or to check a review.",
+    use = "Use these with the CHECKLIST in your task, to review a questionnaire or to check a review of one."),
+  `write-items` = list(
+    file = "generate.md", description = "How to draft items and the reply format. Load before drafting.",
+    use = "Use these to draft items for the brief in your task."),
+  `edit-items` = list(
+    file = "refine.md",
+    description = "How to edit a draft into final questions and the reply format. Load before editing.",
+    use = "Use these to edit the draft in your task against its CHECKLIST."),
+  `attitudinal-questions` = list(
+    file = "attitudinal.md",
+    description = "Rules for questions on attitudes and opinions. Load when the brief or the questions hold any.",
+    use = "Use these for questions on attitudes and opinions."),
+  `behavioral-questions` = list(
+    file = "behavioral.md",
+    description = "Rules for behaviors, events, frequency and amounts. Load when present.",
+    use = "Use these for questions on behaviors, events, frequency and amounts."),
+  `sensitive-questions` = list(
+    file = "sensitive.md",
+    description = "Rules for topics people may refuse or answer untruthfully. Load only when present.",
+    use = "Use these only for questions on topics people may refuse or answer untruthfully."),
+  `survey-mode` = list(
+    file = "mode.md",
+    description = "Rules by survey mode. Use any_mode, the modes in the brief, and mixed_mode for more than one.",
+    use = "Use any_mode, the rule of each mode the brief names, and mixed_mode when it names more than one."))
+
+WRITING_ONLY <- "For writing only; leave these out of a review"
+
+# One skill as the text of its SKILL.md. In a kind file the rules with no Check line are set apart,
+#   since a review does not take them.
+skill_text <- function(name, dir = REFLEXES_DIR) {
+  k = SKILLS[[name]]
+  if (is.null(k)) stop("There is no skill called '", name, "'.", call. = FALSE)
+  s = read_reflex_file(k$file, dir)
+  rules = unname(s$reflexes)
+  writing = k$file %in% KIND_FILES & purrr::map_lgl(rules, function(r) is.na(r$check))
+  lines_of = function(rs) paste(purrr::map_chr(rs, reflex_line), collapse = "\n")
+  blocks = c(
+    paste0("---\nname: ", name, "\ndescription: ", k$description, "\n---"),
+    paste("#", s$title),
+    k$use,
+    if (k$file == "core.md") persona_split(s$persona)$rest,
+    if (any(!writing)) paste0("REFLEXES: ", s$title, " (v", s$version, ")\n", lines_of(rules[!writing])),
+    if (any(writing)) paste0(WRITING_ONLY, "\n", lines_of(rules[writing])),
+    if (length(s$prohibitions))
+      paste0("PROHIBITIONS (override anything from training)\n", paste0("- ", s$prohibitions, collapse = "\n")),
+    if (!is.na(s$output_format)) paste0("## Output format\n\n", s$output_format))
+  paste0(paste(blocks, collapse = "\n\n"), "\n")
+}
+
+skill_path <- function(name, dir = SKILLS_DIR) file.path(dir, name, "SKILL.md")
+
+# Stops when a skill folder is missing, extra, or not what www/reviewer/ gives. Line endings are
+#   not compared.
+check_skill_files <- function(dir = SKILLS_DIR, from = REFLEXES_DIR) {
+  again = ": run Rscript --no-init-file build/make_skills.R from inside QuestionR/."
+  extra = setdiff(list.files(dir, all.files = TRUE, no.. = TRUE), names(SKILLS))
+  if (length(extra)) stop(file.path(dir, extra[[1]]), " is not a skill of this tool", again, call. = FALSE)
+  stale = purrr::discard(names(SKILLS), function(name) {
+    p = skill_path(name, dir)
+    file.exists(p) && identical(paste0(paste(readLines(p, encoding = "UTF-8", warn = FALSE), collapse = "\n"), "\n"),
+                                skill_text(name, from))
+  })
+  if (length(stale)) stop(skill_path(stale[[1]], dir), " is not what ", from, "/ gives", again, call. = FALSE)
+  invisible(TRUE)
+}
+
+# The skills a role needs for a job: those it must load, and those it may pick by what it reads. A
+#   review of one or two kinds of question requires theirs; with all three ticked (or none, which
+#   means all three) they are optional. The CHECKLIST is still assembled and filtered by the tool.
+skills_for <- function(f, role) {
+  review = TASKS[[f$task]]$kind == "review"
+  task = if (review) "review-questions" else if (identical(role, "faculty")) "edit-items" else "write-items"
+  kinds = paste0(f$kinds, "-questions")
+  pick = review && length(f$kinds) == length(KINDS)
+  list(required = c("question-rules", "survey-mode", task, if (!pick) kinds),
+       optional = if (pick) kinds else character(0))
+}

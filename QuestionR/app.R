@@ -97,10 +97,11 @@ list2env(list(APP_MODEL = APP_MODEL, APP_MAX_PASTE_CHARS = APP_MAX_PASTE_CHARS,
               APP_BATCH_QUESTIONS = APP_BATCH_QUESTIONS, APP_BATCH_CHARS = APP_BATCH_CHARS),
          envir = globalenv())
 
-# Every reflex file parsed now, so one that has lost its shape stops the app here, named; and the
-#   fields checked.
+# Every reflex file parsed now, so one that has lost its shape stops the app here, named; the
+#   skills compared with them; and the fields checked.
 local({
   check_reflex_files()
+  check_skill_files()
   p = fields_problems(APP_FIELDS)
   if (length(p)) stop("APP_FIELDS is not right: ", paste(p, collapse = "; "), call. = FALSE)
 })
