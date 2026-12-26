@@ -904,7 +904,7 @@ isolate({
      approval_holds(s, T8F, "one") && approval_pending(T8F, s, "one") && approval_holds(s, T8F, "two"))
   field_set(s, T8F, "c", "Some words.")
   ok("an applied change ends the approval, and every later stage's; approval_changes() says what was",
-     !approval_holds(s, T8F, "one") && !approval_holds(s, T8F, "two") && identical(approval_changes(T8F, s, "one"), "C: was not given"))
+     !approval_holds(s, T8F, "one") && !approval_holds(s, T8F, "two") && identical(approval_changes(T8F, s, "one"), "Added: C."))
   approved_one = !length(show_and_approve(s, "one"))
   field_set(s, T8F, "b", "b2")
   s$refuse_b <- TRUE
@@ -1032,8 +1032,8 @@ iv_drive(ask_null = TRUE, function(state, session, calls) {
   session$flushReact()
   sm = purrr::keep(state$chat_log, function(m) startsWith(m$text, SUMMARY_HEAD))
   ok("with no key and no model call, R posts one summary once the fields are filled: the file as R found it, the weight waiting, R's check",
-     length(sm) == 1L && calls() == 0L && grepl("Data file: example.csv, 120 rows and 5 columns (set by you)", sm[[1]]$text, fixed = TRUE) &&
-       grepl("Weight column: waiting for your Approve: wt (set by you)", sm[[1]]$text, fixed = TRUE) &&
+     length(sm) == 1L && calls() == 0L && grepl("Data file: example.csv, 120 rows and 5 columns", sm[[1]]$text, fixed = TRUE) && !grepl("(set by", sm[[1]]$text, fixed = TRUE) &&
+       grepl("Weight column: waiting for your Approve: wt", sm[[1]]$text, fixed = TRUE) &&
        grepl("Found: the weight wt is numeric", sm[[1]]$text, fixed = TRUE) && is.null(weighted_count(state)))
   session$setInputs(approve = 1)
   ok("Approve on the strip confirms the weight, R says the tool's line, and the weighted count is computed",
@@ -1043,7 +1043,7 @@ iv_drive(ask_null = TRUE, function(state, session, calls) {
   session$flushReact()
   last = utils::tail(state$chat_log, 1)[[1]]$text
   ok("a change ends the approval: the count is gone, and R's new summary says what changed",
-     is.null(weighted_count(state)) && startsWith(last, SUMMARY_HEAD) && grepl(paste0("Survey context: was ", CONTEXT_TEXT), last, fixed = TRUE))
+     is.null(weighted_count(state)) && startsWith(last, SUMMARY_HEAD) && grepl("Since your last Approve: Changed: survey context.", last, fixed = TRUE) && !grepl(CONTEXT_TEXT, last, fixed = TRUE))
   session$setInputs(change = 1)
   m = utils::tail(state$chat_log, 1)[[1]]
   ok("Change something asks which value, with the labels as suggestions",
@@ -1067,6 +1067,46 @@ iv_drive(replies = list(list(type = "ask", text = "Which value?", field = "conte
      calls() == 2L && grepl("CHANGE: the analyst pressed Change something", p1, fixed = TRUE) &&
        !grepl("CHANGE:", last_prompt, fixed = TRUE) && grepl("APPROVAL: approved by the analyst.", p1, fixed = TRUE))
 })
+
+# A field the tool writes from the others (composed): the summary shows its sentence, not its
+#   text, and an Approve still covers the text.
+CF = list(list(id = "a", card = "c", label = "Survey topic", ask = "A?", type = "text", check = function(value, state) NULL,
+               gated = FALSE, needs = character(0), required = TRUE, verbatim = FALSE),
+          list(id = "w", card = "c", label = "Full text", ask = "W?", type = "text", check = function(value, state) NULL,
+               gated = TRUE, holds = FALSE, needs = character(0), required = TRUE, verbatim = FALSE,
+               composed = function(state) "The full text is on its card."))
+testServer(mod_chat_server, args = list(state = reactiveValues(fields = fields_init(CF), log = list(), chat_log = list()),
+                                        fields = CF, facts = function(s) "", ask = replay(list())), {
+  summ = function() purrr::keep(state$chat_log, function(m) identical(m$who, "tool") && startsWith(m$text %||% "", SUMMARY_HEAD))
+  session$flushReact()
+  ok("what is missing does not name a composed field beside another, and does when it is alone",
+     identical(approval_missing(CF, state, "all"), "Survey topic") &&
+       local({ field_set(state, CF, "a", "a1"); identical(approval_missing(CF, state, "all"), "Full text") }))
+  field_set(state, CF, "w", "Long secret wording.", by = "R", why = "a test")
+  session$flushReact()
+  txt = summ()[[1]]$text
+  ok("a composed field's text is not in the summary or in FIELDS; its sentence is in the summary",
+     grepl("The full text is on its card.", txt, fixed = TRUE) && !grepl("Long secret wording", txt, fixed = TRUE) &&
+       !grepl("Long secret wording", fields_block(CF, state), fixed = TRUE) &&
+       grepl("written by the tool from the other fields, awaiting Approve", fields_block(CF, state), fixed = TRUE))
+  field_set(state, CF, "w", "Other secret wording.")
+  ok("an edit of a composed field still refuses the Approve of the summary shown before it",
+     identical(field_approve(state, CF, "all"), APPROVE_CHANGED))
+  session$flushReact()
+  session$setInputs(approve = 1)
+  field_set(state, CF, "w", "Third wording.")
+  ok("the change line names a composed field when nothing else changed",
+     identical(approval_changes(CF, state, "all"), "Changed: full text."))
+  field_set(state, CF, "a", "a2")
+  ok("the change line leaves a composed field out when another changed, and lower-cases the label",
+     identical(approval_changes(CF, state, "all"), "Changed: survey topic."))
+  session$flushReact()
+  session$setInputs(change = 1)
+  ok("Change something does not offer a composed field",
+     identical(utils::tail(state$chat_log, 1)[[1]]$suggestions, "Survey topic"))
+})
+ok("a composed that is not a function is named",
+   identical(fields_problems(list(utils::modifyList(CF[[1]], list(composed = "x")))), "Field 'a' has a composed that is not a function"))
 
 # Item 7: the contract test states its one limit.
 ok("tests/contract.R states that it cannot prove the computing code uses only applied values",

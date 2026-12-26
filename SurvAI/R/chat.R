@@ -115,7 +115,10 @@ fields_block <- function(fields, state) {
     paste0("- ", f$id, ": ", f$label, " | card ", f$card, " | ", f$type,
            if (isTRUE(f$gated)) " | gated (needs the analyst's Approve)" else " | not gated",
            if (isTRUE(f$required)) " | required" else " | optional",
-           " | ", switch(s$status, empty = "empty",
+           " | ", if (field_composed(f) && !identical(s$status, "empty"))
+                     paste0("written by the tool from the other fields",
+                            if (identical(s$status, "proposed")) paste0(", awaiting ", gate))
+                   else switch(s$status, empty = "empty",
                          proposed = if (is.null(field_value(state, f$id)))
                            paste0("proposed by ", s$by, ", awaiting ", gate, ": ", format_value(s$value))
                          else paste0("applied: ", format_value(field_value(state, f$id)), "; a proposal by ", s$by,
@@ -520,9 +523,16 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       ch = approval_changes(fields, state, st)
       fr = rows[!is.na(rows$id), ]
       ex = rows[is.na(rows$id), ]
+      # A field's line: "label: value", with who set it only when the tool did; a field the tool
+      #   writes from the others is its own sentence.
+      line = function(id, label, value, by) {
+        f = field_by_id(fields, id)
+        if (field_composed(f)) return(paste(f$composed(state), collapse = " "))
+        paste0(label, ": ", value, if (startsWith(by, "the tool")) paste0(" (set by ", by, ")"))
+      }
       list(paste0(SUMMARY_HEAD, if (nzchar(lab)) paste0(", ", lab), ": check each value, then press Approve under the conversation, or Change something."),
-           if (length(ch)) paste("What changed since your last Approve:", paste(ch, collapse = "; ")),
-           if (nrow(fr)) paste0(fr$label, ": ", fr$value, ifelse(nzchar(fr$by), paste0(" (set by ", fr$by, ")"), "")),
+           if (length(ch)) paste("Since your last Approve:", paste(ch, collapse = " ")),
+           if (nrow(fr)) purrr::pmap_chr(fr[c("id", "label", "value", "by")], line),
            if (nrow(ex)) paste0(ex$label, ": ", ex$value))
     }
     post_summaries = function() purrr::walk(fields_stages(fields), function(st) {
@@ -602,7 +612,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
     observeEvent(input$change, {
       st = strip_stage() %||% fields_stages(fields)[1]
       state$change_pending <- st
-      r_tell(CHANGE_ASK, suggestions = purrr::map_chr(stage_fields(fields, state, st), "label"))
+      r_tell(CHANGE_ASK, suggestions = purrr::map_chr(purrr::discard(stage_fields(fields, state, st), field_composed), "label"))
     })
     observeEvent(input$restart, ask_restart())
     observeEvent(input$restart_no, {

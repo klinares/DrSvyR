@@ -910,7 +910,7 @@ shiny::testServer(server, {
   stopifnot(identical(state$item_frame, old_fr8), identical(state$cfg$items, setdiff(fr$items, drop8)),
             is.null(state$search), is.null(state$model), NROW(state$item_drops) == 1L,
             identical(field_slot(state, "battery")$by, "R"), !approval_holds(state, APP_FIELDS, "survey"),
-            grepl("Battery: was ", last_summary(), fixed = TRUE))
+            grepl("Changed: [^.]*battery", last_summary()))
   press()
   srch5 = search_sizes(state$cfg, dat_now())
   stopifnot(approval_holds(state, APP_FIELDS, "survey"), identical(state$search$stats, srch5$stats))
@@ -968,7 +968,7 @@ shiny::testServer(server, {
   # A change in an early stage ends every later approval; approved again, the search is kept.
   ok_set("notes", "For the board.")
   session$flushReact()
-  stopifnot(!any(holds_all(state)), !seg_step_ok(state, "groups"), grepl("Anything else the names should reflect: was not given", last_summary(), fixed = TRUE))
+  stopifnot(!any(holds_all(state)), !seg_step_ok(state, "groups"), grepl("Added: [^.]*anything else the names should reflect", last_summary()))
   search_before = state$search
   press()
   stopifnot(all(holds_all(state)), identical(state$search, search_before), names(state$domains) == "estratosec")

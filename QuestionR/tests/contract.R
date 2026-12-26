@@ -518,7 +518,7 @@ rule_14 <- function(t) {
       new = chat_summaries(e, state)
       c(if (!ended) paste0("Changing '", ch$id, "' after the approval did not end it."),
         if (length(new) != n_before + 1L) "After a change ended the approval, R did not show one new summary.",
-        if (length(new) > n_before && !grepl(": was ", utils::tail(new, 1L)[[1]]$text, fixed = TRUE)) "The new summary does not say what changed.")
+        if (length(new) > n_before && !grepl("(Added|Changed|Removed): ", utils::tail(new, 1L)[[1]]$text)) "The new summary does not say what changed.")
     }
     # A proposal waiting on a field that holds leaves the approval in force, and R shows it.
     press_approve(session)

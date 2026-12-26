@@ -36,6 +36,10 @@ FIELD_PARTS <- c("id", "card", "label", "ask", "type", "check", "gated", "needs"
 #   for it (phase T8). stage: which approval the field belongs to, "all" by
 #   default; the stages come in the order they first appear in APP_FIELDS, and
 #   each stage's summary waits until the stages before it are approved (T8).
+#   composed: function(state) returning a sentence, which marks a field the tool
+#   writes from the others: R's summary shows that sentence in place of the value,
+#   the chat is not given the value, Change something does not offer the field, and
+#   the change line and what is missing name it only when nothing else is listed.
 VERBATIM_REASON <- "Use the analyst's own words for this field, exactly as they typed them."
 
 # What is wrong with a tool's declaration, field by field; character(0) when
@@ -57,6 +61,7 @@ fields_problems <- function(fields) {
       if (!is.null(f$prepare) && !is.function(f$prepare)) "has a prepare that is not a function",
       if (!is.null(f$chat_check) && !is.function(f$chat_check)) "has a chat_check that is not a function",
       if (!is.null(f$applies) && !is.function(f$applies)) "has an applies that is not a function",
+      if (!is.null(f$composed) && !is.function(f$composed)) "has a composed that is not a function",
       if (!is.null(f$unknown) && !(is.character(f$unknown) && length(f$unknown) == 1L && nzchar(f$unknown))) "has an unknown that is not one piece of text or NULL",
       if (!is.null(f$own_box) && !(is.logical(f$own_box) && length(f$own_box) == 1L && !is.na(f$own_box))) "has an own_box that is not TRUE or FALSE",
       if (!is.null(f$stage) && !(is.character(f$stage) && length(f$stage) == 1L && !is.na(f$stage) && nzchar(f$stage))) "has a stage that is not one piece of text",
@@ -96,6 +101,19 @@ field_value <- function(state, id) {
   now = rlang::set_names(purrr::map(names(a$basis), function(n) field_applied(state, n)$value), names(a$basis))
   if (identical(a$basis %||% now, now)) a$value
 }
+
+# Whether the tool writes the field from the others (composed).
+field_composed <- function(f) is.function(f$composed)
+
+# Of the ids to be named in a line, the fields the tool writes itself only when there is no other.
+composed_if_alone <- function(fields, ids) {
+  rest = purrr::discard(ids, function(id) field_composed(field_by_id(fields, id)))
+  if (length(rest)) rest else ids
+}
+
+# A label inside a sentence: its first letter in lower case when the second one is.
+label_in_line <- function(x)
+  if (grepl("^.[[:lower:]]", x)) paste0(tolower(substr(x, 1L, 1L)), substr(x, 2L, nchar(x))) else x
 
 # A field's question: its ask, or ask(state) when the question is built from what R
 #   knows (the file's name, a variable's categories), so the interviewer can offer a guess.
@@ -558,24 +576,31 @@ approval_missing <- function(fields, state, stage, stage_names = NULL) {
   stale = purrr::keep(fs, field_stale, state = state)
   empty = purrr::keep(fs, function(f) isTRUE(f$required) && !field_stale(f, state) &&
                         is.null(field_value(state, f$id)) && !field_waiting(state, f$id))
+  # A field the tool writes from the others is named only when nothing else is missing.
+  if (length(before) || !all(purrr::map_lgl(c(stale, empty), field_composed))) {
+    stale = purrr::discard(stale, field_composed)
+    empty = purrr::discard(empty, field_composed)
+  }
   c(purrr::map_chr(before, function(b) paste0("the earlier stage '", lab(b), "' is not approved")),
     purrr::map_chr(stale, function(f) paste0(f$label, " (out of date: set it again)")),
     purrr::map_chr(empty, function(f) paste0(f$label, if (!field_needs_met(f, state))
       paste0(" (waits for: ", paste(purrr::map_chr(unlist(f$needs), function(n) field_by_id(fields, n)$label %||% n), collapse = ", "), ")"))))
 }
 
-# "Label: was X", for each value in use that differs from the stage's last approval.
+# What differs from the stage's last approval, by label only: up to three strings, "Added: ...",
+#   "Changed: ..." and "Removed: ...". A field with a proposal waiting is changed, not removed.
 approval_changes <- function(fields, state, stage) {
   a = (state$approvals %||% list())[[stage]]
   if (is.null(a)) return(character(0))
   now = approval_snapshot(fields, state, stage)
   ids = union(names(a$snapshot), names(now))
-  changed = purrr::keep(ids, function(id) !identical(a$snapshot[[id]], now[[id]]))
-  purrr::map_chr(changed, function(id) {
-    f = field_by_id(fields, id)
-    was = a$snapshot[[id]]
-    paste0(f$label %||% id, ": was ", if (is.null(was)) "not given" else approval_show(f, was))
-  })
+  changed = composed_if_alone(fields, purrr::keep(ids, function(id) !identical(a$snapshot[[id]], now[[id]])))
+  how = purrr::map_chr(changed, function(id)
+    if (field_waiting(state, id)) "Changed" else if (is.null(a$snapshot[[id]])) "Added"
+    else if (is.null(now[[id]])) "Removed" else "Changed")
+  labels = purrr::map_chr(changed, function(id) label_in_line(field_by_id(fields, id)$label %||% id))
+  purrr::map_chr(intersect(c("Added", "Changed", "Removed"), how), function(k)
+    paste0(k, ": ", paste(labels[how == k], collapse = ", "), "."))
 }
 
 # What the chat module records when it shows a stage's summary: the rows the analyst saw.
