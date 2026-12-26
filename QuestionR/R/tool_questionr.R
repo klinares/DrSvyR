@@ -113,6 +113,7 @@ questionr_facts <- function(state) {
     sh = shape_review(ev$review)
     want = asked_about(state, purrr::map_chr(sh$questions, "id"))
     c(paste0("THE REVIEW", if (run_stale(state, "evaluate")) " (stale: a field it was run from has changed since)", ":"),
+      if (!is.null(ev$review$verdict)) doc_text(verdict_blocks(sh, ev$review$verdict)),
       paste("Bottom line:", paste(bottom_line(sh), collapse = " ")),
       purrr::map_chr(sh$questions, function(x) paste0(question_header(x), ": ", question_chip(x),
         if (length(x$flags)) paste0(". Flags: ", paste(purrr::map_chr(x$flags, function(fl)
@@ -317,7 +318,8 @@ mod_questions_server <- function(id, state, make_team = function() make_chat_liv
       HTML(scrub_secrets(as.character(review_page(rv, ns)), known_keys()))
     }))
 
-    ev_blocks <- reactive(review_blocks(shape_review(state$ev$review), details = isTRUE(input$details)))
+    ev_blocks <- reactive(review_blocks(shape_review(state$ev$review), details = isTRUE(input$details),
+                                        verdict = state$ev$review$verdict))
 
     output$bottom <- renderUI(safe_ui({
       req(state$ev$review)
@@ -407,8 +409,8 @@ calls_table <- function(calls, m = APP_MODEL)
 #   with flags shows them, with the question as pasted (the quoted words marked), and one to fix its
 #   summary and suggested wording; then the points on the questionnaire as a whole. Fuller than the
 #   Word copy, which holds only the questions to fix.
-report_review_blocks <- function(sh)
-  c(list(blk_h("Bottom line", 2L)), purrr::map(bottom_line(sh), blk_p),
+report_review_blocks <- function(sh, verdict = NULL)
+  c(list(blk_h("Bottom line", 2L)), purrr::map(bottom_line(sh), blk_p), verdict_blocks(sh, verdict),
     unlist(purrr::map(sh$questions, function(q)
       c(list(blk_h(paste0(question_header(q), ": ", question_chip(q)), 3L)),
         if (question_chip(q) == "Fix") fix_blocks(q) else if (nzchar(q$summary %||% "")) list(blk_p(q$summary)),
@@ -438,7 +440,7 @@ run_sections <- function(state, job) {
   used = utils::modifyList(APP_MODEL, list(id = paste(models %||% APP_MODEL$id, collapse = ", ")))
   result = if (identical(job, "evaluate")) {
     if (identical(run$review$status, "failed") && !length(run$review$batches)) tags$p(run$review$error)
-    else doc_html(report_review_blocks(shape_review(run$review)))
+    else doc_html(report_review_blocks(shape_review(run$review), run$review$verdict))
   } else if (!identical(run$draft$status, "ok")) tags$p("The draft did not come back: ", run$draft$error)
   else doc_html(written_blocks(state, run))
   list(

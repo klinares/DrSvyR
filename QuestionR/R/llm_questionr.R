@@ -14,7 +14,7 @@
 # max_tokens per kind of call; the model's thinking counts against it (Sonnet 5.5 thinks by default,
 #   at effort high). A reply that reaches the ceiling is a failure, not a short answer,
 #   and is not retried: the same prompt is cut off at the same place.
-LLM_MAX_TOKENS <- c(items = 24000L, instrument = 8000L, draft = 16000L, refine = 24000L)
+LLM_MAX_TOKENS <- c(items = 24000L, instrument = 8000L, draft = 16000L, refine = 24000L, check = 16000L)
 
 # What a cut-off reply tells the analyst to do, by kind of call.
 LLM_CUTOFF_ADVICE <- c(draft = "Ask for fewer items and run again.", evaluate = "Paste fewer questions and run again.")

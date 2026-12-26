@@ -29,17 +29,30 @@ review_answer <- function(text) {
   list(items = purrr::map(q, fake_item))
 }
 
-# A team whose postdoc answers with answer(text).
-review_team <- function(answer = review_answer, format = "anthropic")
-  scripted_team(function(role, text) answer(text), format = format)
+# The positions of the questions under THE REVIEW in the faculty reviewer's message.
+checked_of <- function(text)
+  as.list(as.integer(sub("^.*: ", "", regmatches(text, gregexpr("\"question\": [0-9]+", text))[[1]])))
 
-# What a review's form sends: the postdoc's system prompt, each part's message and the skills.
+approve_review <- function(text) list(decision = "approve", checked = checked_of(text), issues = list())
+
+# A team whose postdoc answers with answer(text) and whose faculty reviewer with faculty(text).
+review_team <- function(answer = review_answer, faculty = approve_review, format = "anthropic")
+  scripted_team(function(role, text) if (role == "faculty") faculty(text) else answer(text), format = format)
+
+# What a review's form sends: each role's system prompt, each part's message, the faculty
+#   reviewer's and the postdoc's revision messages (with a fixed review in them), and the skills.
 ref_review <- function(fm) {
   f = clean_form(fm)
   plan = review_plan(f$questionnaire)
-  skills = skills_for(f, "postdoc")
-  list(systems = list(postdoc = role_system("postdoc", unlist(skills, use.names = FALSE))),
+  roles = purrr::set_names(QR_ROLES)
+  skills = purrr::map(roles, function(role) skills_for(f, role))
+  entry = list(pos = 1L, text = plan[[1]]$questions[[1]], item = fake_item("Q11"),
+               issues = list(list(question = 1L, kind = "false_flag", check = "one_thing", quote = "", problem = "It is one thing.")))
+  list(systems = purrr::map(roles, function(role) role_system(role, unlist(skills[[role]], use.names = FALSE))),
        tasks = purrr::set_names(purrr::map(plan, function(part) build_role_task(f, "review", part = part)),
                                 purrr::map_chr(plan, function(part) paste0(part$kind, "_", part$k))),
-       skills = list(postdoc = skills))
+       faculty = list(check = build_role_task(f, "check", entries = list(entry), points = list(instrument = list())),
+                      revise = revision_task(f, "items", named = list(entry)),
+                      again = build_role_task(f, "check_again", entries = list(entry))),
+       skills = skills)
 }

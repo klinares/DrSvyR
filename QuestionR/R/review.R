@@ -477,9 +477,146 @@ review_parts <- function(f, parts, make_chat, message = NULL, progress = functio
        calls = purrr::map2(records, parts, function(r, part) c(r, list(label = part_label(part)))))
 }
 
+# ---- the faculty reviewer's look at a review -----------------------------------------------
+
+# A validator for the faculty reviewer's reply on a review. positions: the questions sent; checks:
+#   the CHECKLIST ids; texts: each question's text, by position; whole: whether the points about the
+#   whole were sent, so that 0 may be named.
+faculty_review_validator <- function(positions, checks, texts, whole = FALSE) {
+  function(obj) {
+    no = function(...) stop(..., call. = FALSE)
+    if (!is.list(obj)) no("The reply is not a JSON object.")
+    decision = if (type_ok(obj[["decision"]], "text")) obj$decision else ""
+    if (!decision %in% c("approve", "revise")) no("'decision' must be approve or revise.")
+    checked = suppressWarnings(as.numeric(unlist(obj[["checked"]])))
+    if (!"checked" %in% names(obj) || anyNA(checked) || !setequal(checked, positions) || anyDuplicated(checked))
+      no("'checked' must list each position sent once: ", if (length(positions)) and_list(positions) else "none", ".")
+    if (!"issues" %in% names(obj) || !(is.list(obj$issues) || !length(obj$issues))) no("'issues' must be a list.")
+    if (decision == "approve" && length(obj$issues)) no("approve goes with an empty list of issues.")
+    if (decision == "revise" && !length(obj$issues)) no("revise goes with at least one issue.")
+    purrr::iwalk(obj$issues, function(x, i) {
+      at = if (is.list(x) && type_ok(x$question, "id")) suppressWarnings(as.numeric(x$question)) else NA_real_
+      if (is.na(at) || !at %in% c(positions, if (whole) 0))
+        no("Issue ", i, " must name a question sent, by its position", if (whole) ", or 0 for the whole", ".")
+      if (!type_ok(x$kind, "text") || !x$kind %in% ISSUE_KINDS) no("Issue ", i, " must have a kind: ", paste(ISSUE_KINDS, collapse = ", "), ".")
+      if (!type_ok(x$check, "text") || !x$check %in% checks) no("Issue ", i, " cites a check that is not in the CHECKLIST.")
+      if (x$kind == "missed_fault" && at > 0 && !quote_found(x$quote, texts[[as.character(at)]]))
+        no("Issue ", i, " is a missed_fault whose quote is not in the question.")
+      if (!type_ok(x$problem, "text")) no("Issue ", i, " has no problem.")
+      if (n_words(x$problem) > MAX_PROBLEM_WORDS) no("Issue ", i, " has a problem of more than 30 words.")
+    })
+    invisible(obj)
+  }
+}
+
+# The questions reviewed, as the faculty reviewer is shown them: position, text and the postdoc's item.
+review_entries <- function(batches)
+  unlist(purrr::map(purrr::keep(batches, function(b) identical(b$kind, "items") && identical(b$status, "ok")), function(b)
+    purrr::map(seq_along(b$questions), function(j)
+      list(pos = b$first + j - 1L, text = b$questions[[j]], item = b$reply$items[[j]]))), recursive = FALSE) %||% list()
+
+# The place in the batches of the part that holds a position (0: the call on the whole).
+part_of <- function(batches, position)
+  purrr::detect_index(batches, function(b)
+    if (position == 0L) identical(b$kind, "instrument")
+    else identical(b$kind, "items") && position >= b$first && position < b$first + length(b$questions))
+
+# The postdoc's job on the objections to one part, in its own chat, or in a new one when the chat
+#   is not held. issues are those of this part.
+revision_job <- function(f, batch, chat, issues, make_chat)
+  tryCatch({
+    fresh = is.null(chat)
+    skills = skills_for(f, "postdoc")
+    if (fresh) chat = role_chat("postdoc", unlist(skills, use.names = FALSE), make_chat, LLM_MAX_TOKENS[[batch$kind]])
+    at = sort(unique(purrr::map_int(issues, "question")))
+    named = if (batch$kind == "items") purrr::map(at, function(p) {
+      j = p - batch$first + 1L
+      list(pos = p, text = batch$questions[[j]], item = batch$reply$items[[j]],
+           issues = purrr::keep(issues, function(x) x$question == p))
+    }) else list()
+    say = revision_task(f, batch$kind, named = named, points = batch$reply$instrument, whole = issues,
+                        questionnaire = paste(batch$questions, collapse = "\n\n"), fresh = fresh)
+    list(chat = chat, role = "postdoc", say = say,
+         validate = reply_validator(batch$kind, checks = batch$checks, n_questions = length(named)),
+         needs = skills$required, step = "evaluate", positions = at)
+  }, error = function(e) e)
+
+# A revised part: only the questions named change, by their positions; the whole is replaced.
+merge_revision <- function(batch, reply, positions) {
+  if (batch$kind == "instrument") batch$reply = reply
+  else batch$reply$items[positions - batch$first + 1L] = reply$items
+  batch
+}
+
+# The faculty reviewer's one look at the parts reviewed; on revise, the parts objected to go back to
+#   the postdoc once, and the reviewer takes one last turn on what changed. Returns the batches as
+#   they stand, the calls made, and verdict (outcome "agreed", "revised", "disagreed" or "none",
+#   the objections and why), NULL when no part came back and the reviewer was not asked.
+faculty_look <- function(f, batches, chats, make_chat, message = NULL, progress = function(msg) NULL) {
+  entries = review_entries(batches)
+  if (!length(entries)) return(list(batches = batches, calls = list(), verdict = NULL))
+  done = function(batches, calls, outcome, issues = list(), why = NULL)
+    list(batches = batches, calls = calls, verdict = list(job = "evaluate", outcome = outcome, issues = issues, why = why))
+  points = function(batches) {
+    b = purrr::detect(batches, function(b) identical(b$kind, "instrument") && identical(b$status, "ok"))
+    if (!is.null(b)) list(instrument = b$reply$instrument)
+  }
+  texts = purrr::set_names(purrr::map_chr(entries, "text"), purrr::map_int(entries, "pos"))
+  reviewer = write_chat(f, "faculty", make_chat, LLM_MAX_TOKENS[["check"]])
+  turn = function(label, say, positions, whole) {
+    record = team_turns(list(if (inherits(reviewer, "error")) reviewer else
+      list(chat = reviewer, role = "faculty", say = say,
+           validate = faculty_review_validator(positions, names(review_checklist(f)), texts, whole),
+           needs = skills_for(f, "faculty")$required, step = "evaluate")), "faculty")[[1]]
+    c(record, list(label = label))
+  }
+  issues_of = function(record) purrr::map(record$reply$issues, function(x)
+    utils::modifyList(x, list(question = as.integer(x$question))))
+
+  progress("The faculty reviewer is checking the review")
+  first = turn("faculty check",
+               build_role_task(f, "check", message = message, entries = entries, points = points(batches)),
+               purrr::map_int(entries, "pos"), !is.null(points(batches)))
+  if (!identical(first$status, "ok")) return(done(batches, list(first), "none", why = first$error))
+  if (identical(first$reply$decision, "approve")) return(done(batches, list(first), "agreed"))
+
+  issues = issues_of(first)
+  where = purrr::map_int(issues, function(x) part_of(batches, x$question))
+  affected = sort(unique(where))
+  jobs = purrr::map(affected, function(i) revision_job(f, batches[[i]], chats[[i]], issues[where == i], make_chat))
+  progress("The postdoc is revising")
+  records = team_turns(jobs, "postdoc")
+  records = purrr::map2(records, affected, function(r, i)
+    c(r, list(label = paste(part_label(batches[[i]]), "revision", sep = ", "))))
+  came = purrr::map_lgl(records, function(r) identical(r$status, "ok"))
+  revised = purrr::reduce(which(came), function(all, k)
+    replace(all, affected[[k]], list(merge_revision(all[[affected[[k]]]], records[[k]]$reply, jobs[[k]]$positions))),
+    .init = batches)
+  lost = issues[where %in% affected[!came]]
+  why = if (length(lost))
+    paste("The postdoc's revision did not come back:", records[[which(!came)[[1]]]]$error)
+  calls = c(list(first), records)
+  if (!any(came)) return(done(batches, calls, "disagreed", issues, why))
+
+  changed = unlist(purrr::map(which(came), function(k) if (batches[[affected[[k]]]]$kind == "items") jobs[[k]]$positions)) %||% integer(0)
+  whole = any(purrr::map_lgl(affected[came], function(i) batches[[i]]$kind == "instrument"))
+  progress("The faculty reviewer is checking the revision")
+  again = purrr::keep(review_entries(revised), function(e) e$pos %in% changed)
+  second = turn("faculty second check",
+                build_role_task(f, "check_again", entries = again, points = if (whole) points(revised)),
+                purrr::map_int(again, "pos"), whole)
+  calls = c(calls, list(second))
+  if (!identical(second$status, "ok")) return(done(revised, calls, "none", issues, second$error))
+  left = c(issues_of(second), lost)
+  if (length(left)) return(done(revised, calls, "disagreed", left, why))
+  done(revised, calls, "revised")
+}
+
+
 # A review: the postdoc takes each part of review_plan() and, with more than one question, the
-#   whole, each in a chat of its own. Every one is sent the analyst's message, then its own tail.
-#   Fields: status ("ok", "partial", "failed"), error, batches (one per part, in order) and calls.
+#   whole, each in a chat of its own, then the faculty reviewer checks them (faculty_look()). Every
+#   part is sent the analyst's message, then its own tail. Fields: status ("ok", "partial",
+#   "failed"), error, batches (one per part, in order), calls and verdict.
 run_review <- function(form, make_chat, message = NULL, progress = function(msg) NULL) {
   stopped = function(e) list(status = "failed", error = conditionMessage(e), batches = list(), calls = list())
   f = tryCatch(clean_form(form), error = function(e) e)
@@ -487,28 +624,33 @@ run_review <- function(form, make_chat, message = NULL, progress = function(msg)
   plan = tryCatch(review_plan(f$questionnaire), error = function(e) e)
   if (inherits(plan, "error")) return(stopped(plan))
   done = review_parts(f, plan, make_chat, message, progress)
-  review_result(done$batches, done$calls)
+  look = faculty_look(f, done$batches, done$chats, make_chat, message, progress)
+  review_result(look$batches, c(done$calls, look$calls), look$verdict)
 }
 
 # The same review with one part run again, for a part that failed: index is its place in
-#   rv$batches. The other parts are kept as they were, and every call made stays in calls.
+#   rv$batches. The other parts are kept as they were, the faculty reviewer looks at the whole
+#   again, and every call made stays in calls.
 rerun_review_part <- function(form, make_chat, rv, index, message = NULL, progress = function(msg) NULL) {
   f = clean_form(form)
   plan = review_plan(f$questionnaire)
   if (length(plan) != length(rv$batches) || index < 1L || index > length(plan))
     stop("There is no part ", index, " to run again.", call. = FALSE)
   again = review_parts(f, plan[index], make_chat, message, progress)
-  calls = purrr::map(again$calls, function(x) utils::modifyList(x, list(label = paste0(x$label, ", run again"))))
-  review_result(replace(rv$batches, index, again$batches), c(rv$calls, calls))
+  chats = replace(vector("list", length(plan)), index, again$chats)
+  look = faculty_look(f, replace(rv$batches, index, again$batches), chats, make_chat, message, progress)
+  calls = purrr::map(c(again$calls, look$calls), function(x) utils::modifyList(x, list(label = paste0(x$label, ", run again"))))
+  review_result(look$batches, c(rv$calls, calls), look$verdict)
 }
 
-review_result <- function(batches, calls = list()) {
+review_result <- function(batches, calls = list(), verdict = NULL) {
   ok = purrr::map_lgl(batches, function(b) identical(b$status, "ok"))
   why = purrr::map_chr(batches[!ok], function(b)
     paste0(if (identical(b$kind, "instrument")) "The questionnaire as a whole" else paste0("Part ", b$k, " of ", b$n),
            " did not come back: ", b$error))
   list(status = if (all(ok)) "ok" else if (any(ok)) "partial" else "failed",
-       error = if (all(ok)) NA_character_ else paste(why, collapse = " "), batches = batches, calls = calls)
+       error = if (all(ok)) NA_character_ else paste(why, collapse = " "), batches = batches, calls = calls,
+       verdict = verdict)
 }
 
 

@@ -160,7 +160,9 @@ role_judge <- function(job, out, key) {
   reply = clean_model_reply(raw)
   obj = tryCatch(parse_json_block(reply), error = function(e) e)
   if (inherits(obj, "error")) return(list(reason = substr(conditionMessage(obj), 1, 300), raw = raw))
-  if (is_placeholder_reply(obj))
+  # An object holding only empty lists ({"instrument": []}: no point about the whole) is an answer,
+  #   which the validator judges.
+  if (length(unlist(obj)) && is_placeholder_reply(obj))
     return(list(reason = "The reply is the example template, not an answer.", raw = raw))
   bad = tryCatch({ job$validate(obj); NULL }, error = function(e) conditionMessage(llm_root_cause(e)))
   if (!is.null(bad)) return(list(reason = bad, raw = raw))

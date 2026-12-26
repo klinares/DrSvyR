@@ -156,8 +156,8 @@ details_blocks <- function(q)
 
 # The review as it is copied to Word: the bottom line, then each question with a fix flag, its header,
 #   summary and suggested wording; with details, its flags too.
-review_blocks <- function(sh, details = FALSE)
-  c(list(blk_h("Bottom line", 2L)), purrr::map(bottom_line(sh), blk_p),
+review_blocks <- function(sh, details = FALSE, verdict = NULL)
+  c(list(blk_h("Bottom line", 2L)), purrr::map(bottom_line(sh), blk_p), verdict_blocks(sh, verdict),
     unlist(purrr::map(purrr::keep(sh$questions, function(q) question_chip(q) == "Fix"), function(q)
       c(list(blk_h(question_header(q), 3L)), fix_blocks(q), if (details) flag_blocks(q))), recursive = FALSE))
 
@@ -246,19 +246,42 @@ VERDICT_LINES <- c(
                     "Each objection is beside its item."),
   none = "The faculty reviewer gave no verdict. This is not an approval.")
 
-# The line of a written result, with why when there is one; NULL when no draft came back. With no
-#   verdict, any objections held are the first check's, made before the revision that is shown.
-verdict_line <- function(v) if (!is.null(v))
-  paste(c(VERDICT_LINES[[v$outcome]], v$why,
-          if (v$outcome == "none" && length(v$issues))
-            "What it objected to in the first draft is beside each item."), collapse = " ")
+# The same for a review. Agreement is about the review, never about a question.
+REVIEW_VERDICT_LINES <- c(
+  agreed = "The faculty reviewer agreed that this review may be shown.",
+  revised = "The faculty reviewer agreed after one revision by the postdoc.",
+  disagreed = "The faculty reviewer does not agree with all of this review. Each objection is beside its question.",
+  none = "The faculty reviewer gave no verdict. This is not an approval.")
 
-# The objections of a result as lines, by the item's position in the draft (its uid).
+# The line of a result, with why when there is one; NULL when the reviewer was not asked. With no
+#   verdict, any objections held are the first check's, made before the revision that is shown.
+verdict_line <- function(v) if (!is.null(v)) {
+  review = identical(v$job, "evaluate")
+  paste(c((if (review) REVIEW_VERDICT_LINES else VERDICT_LINES)[[v$outcome]], v$why,
+          if (v$outcome == "none" && length(v$issues))
+            paste("What it objected to in the first", if (review) "review is beside each question." else "draft is beside each item.")),
+        collapse = " ")
+}
+
+# The objections of a result as lines, by the item's position in the draft (its uid), or by the
+#   question's position in a review ("0" for the questionnaire as a whole).
 objections_of <- function(v) {
-  lead = if (identical(v$outcome, "none")) "The faculty reviewer objected to the first draft:"
-         else "The faculty reviewer does not agree:"
+  lead = if (!identical(v$outcome, "none")) "The faculty reviewer does not agree:"
+         else paste("The faculty reviewer objected to the first", if (identical(v$job, "evaluate")) "review:" else "draft:")
   lines = purrr::map_chr(v$issues %||% list(), function(x) paste(lead, x$problem))
-  split(lines, purrr::map_chr(v$issues %||% list(), function(x) as.character(x$item)))
+  split(lines, purrr::map_chr(v$issues %||% list(), function(x) as.character(x$item %||% x$question)))
+}
+
+# How a review's second look ended, and every objection held, each under the question it is about.
+verdict_blocks <- function(sh, v) {
+  if (is.null(v)) return(list())
+  objections = objections_of(v)
+  about = function(k) {
+    q = purrr::detect(sh$questions, function(q) as.character(q$pos) == k)
+    if (is.null(q)) "The questionnaire as a whole" else question_header(q)
+  }
+  lines = unlist(purrr::imap(objections, function(x, k) paste0(about(k), ". ", x)), use.names = FALSE)
+  c(list(blk_p(verdict_line(v))), if (length(lines)) list(blk_list(lines)))
 }
 
 # What an open question collects, in plain words; a part's lead ("If Yes:").
@@ -376,12 +399,15 @@ set_button <- function(label, input, value, ns, class = "btn btn-sm btn-outline-
 review_page <- function(rv, ns) {
   sh = shape_review(rv)
   failed = which(!purrr::map_lgl(rv$batches, function(b) identical(b$status, "ok")))
+  objections = objections_of(rv$verdict)
+  said = function(k) purrr::map(objections[[k]], warn_box)
   row = function(q) {
+    at = as.character(q$pos)
     chip = question_chip(q)
     head = tagList(tags$span(class = "fw-semibold me-2", question_header(q)), tags$span(class = paste("badge", CHIP_CLASS[[chip]]), chip))
-    if (!length(q$flags)) return(tags$div(class = "border-bottom py-1", head))
-    tags$details(class = "border-bottom py-1", open = if (chip == "Fix") NA, tags$summary(head),
-                 tags$div(class = "ms-3 mt-2",
+    if (!length(q$flags)) return(tags$div(class = "border-bottom py-1", head, said(at)))
+    tags$details(class = "border-bottom py-1", open = if (chip == "Fix" || length(objections[[at]])) NA, tags$summary(head),
+                 tags$div(class = "ms-3 mt-2", said(at),
                           doc_html(if (chip == "Fix") fix_blocks(q) else if (nzchar(q$summary)) list(blk_p(q$summary))),
                           tags$details(class = "mb-2", tags$summary(class = "small", "Details"), doc_html(details_blocks(q)))))
   }
@@ -390,7 +416,10 @@ review_page <- function(rv, ns) {
       tags$strong("Part of the review did not come back. "), "Its questions are marked as not reviewed, not as clear.",
       tags$ul(class = "mb-0", purrr::map(failed, function(i) tags$li(
         rv$batches[[i]]$error, " ", set_button("Run this part again", "rerun", i, ns, "btn btn-sm btn-primary"))))),
-    tags$h4("Bottom line"), purrr::map(bottom_line(sh), tags$p),
+    if (!is.null(rv$verdict))
+      if (rv$verdict$outcome %in% c("agreed", "revised")) tags$p(tags$em(verdict_line(rv$verdict)))
+      else warn_box(verdict_line(rv$verdict)),
+    tags$h4("Bottom line"), purrr::map(bottom_line(sh), tags$p), said("0"),
     tags$div(class = "qr-rows", purrr::map(sh$questions, row)))
 }
 

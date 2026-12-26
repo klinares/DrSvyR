@@ -560,6 +560,68 @@ FACULTY_WRITE_FORMAT <- paste(
   "",
   "Nothing else.", sep = "\n")
 
+# The kinds of objection a faculty reviewer makes to a review, and how its reply is laid out.
+ISSUE_KINDS <- c("false_flag", "missed_fault", "wrong_level", "bad_rewrite")
+
+FACULTY_REVIEW_FORMAT <- paste(
+  "Return one JSON object with these fields.",
+  "",
+  "- \"decision\": \"approve\" or \"revise\".",
+  "- \"checked\": the positions, as numbers, of all the questions given to you under THE REVIEW in this message.",
+  "- \"issues\": a list; empty when you approve, at least one entry when you ask for a revision. Each has \"question\" (its position; 0 for the questionnaire as a whole), \"kind\" (false_flag, missed_fault, wrong_level or bad_rewrite), \"check\" (the id of a CHECKLIST line), \"quote\" (words copied exactly from the question; needed for a missed_fault) and \"problem\" (at most 30 words: what is wrong with the review).",
+  "",
+  "Nothing else.", sep = "\n")
+
+json_text <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, pretty = TRUE, null = "null"))
+
+# The CHECKLIST lines of both kinds of call of a review: the questions, then the whole.
+review_checklist <- function(f) {
+  rfiles = reflexes_in_force(f, "items")
+  c(checklist_of(rfiles, "items"), checklist_of(rfiles, "instrument"))
+}
+
+# What the faculty reviewer is shown of the postdoc's work. entries: per question reviewed, pos,
+#   text and the postdoc's item; points: the postdoc's points about the whole, or NULL.
+question_blocks_of <- function(entries)
+  if (length(entries)) paste(c("QUESTIONS, each with its position",
+                               purrr::map_chr(entries, function(e) paste0("[", e$pos, "] ", e$text))), collapse = "\n\n")
+
+review_block <- function(entries, points = NULL) {
+  shown = purrr::map(entries, function(e) list(
+    question = e$pos,
+    flags = purrr::map(e$item$flags, function(fl)
+      c(fl[intersect(c("check", "stage", "level", "quote", "why"), names(fl))],
+        list(quote_found = quote_found(fl$quote, e$text)))),
+    summary = e$item$summary, rewrite = e$item$rewrite))
+  paste(c(paste("THE REVIEW", json_text(shown), sep = "\n"),
+          if (!is.null(points)) paste("THE REVIEW OF THE QUESTIONNAIRE AS A WHOLE", json_text(points), sep = "\n")),
+        collapse = "\n\n")
+}
+
+review_objection_lines <- function(issues)
+  paste(c("OBJECTIONS", purrr::map_chr(issues, function(x)
+    paste0("- ", x$kind, ", check ", x$check, if (type_ok(x$quote, "text")) paste0(", \"", x$quote, "\""), ": ", x$problem))),
+    collapse = "\n")
+
+# The postdoc's second turn on one part. named: the entries objected to (none for the whole), each
+#   with its issues; points and whole: the postdoc's points and the objections to them. fresh: the
+#   chat has not seen the part, so it is told which skills to load.
+revision_task <- function(f, kind, named = list(), points = NULL, whole = list(), questionnaire = NULL, fresh = FALSE) {
+  rfiles = reflexes_in_force(f, kind)
+  asked = if (kind == "items")
+    c(purrr::map_chr(named, function(e)
+      paste(paste0("[", e$pos, "] ", e$text), paste("YOUR ENTRY", json_text(e$item), sep = "\n"),
+            review_objection_lines(e$issues), sep = "\n\n")),
+      paste0("Review ", if (length(named) == 1L) "this question" else paste("these", length(named), "questions"),
+             " again, in the order given. Reply with the \"items\" object only, one entry per question shown here."))
+  else c(paste("QUESTIONNAIRE", questionnaire, sep = "\n"), paste("YOUR POINTS", json_text(points), sep = "\n"),
+         review_objection_lines(whole),
+         "Look at the questionnaire as a whole again. Reply with the \"instrument\" object only.")
+  paste(c("The faculty reviewer does not accept part of your review. Repair what it objects to; keep a flag you still stand behind.",
+          if (fresh) skills_line(skills_for(f, "postdoc")), asked, checklist_block(checklist_of(rfiles, kind)), ASK_CLOSING,
+          paste("REPLY FORMAT", output_format_of(rfiles), sep = "\n")), collapse = "\n\n")
+}
+
 draft_block <- function(draft)
   paste("DRAFT", jsonlite::toJSON(list(items = draft$items), auto_unbox = TRUE, pretty = TRUE), sep = "\n")
 
@@ -570,8 +632,11 @@ objection_lines <- function(issues)
 #   and the tail of a part of review_plan()), "draft" (the postdoc: the analyst's message, the skills to load
 #   and the draft's tail), "edit" (the faculty reviewer: the task, the brief, the analyst's text when
 #   edited, the draft and the CHECKLIST), "revise" (the postdoc, with the objections) or "recheck"
-#   (the faculty reviewer, with the revised draft). The analyst's message is never changed.
-build_role_task <- function(f, step, message = NULL, draft = NULL, issues = NULL, part = NULL) {
+#   (the faculty reviewer, with the revised draft); "check" (the faculty reviewer, with the postdoc's
+#   review: entries and points) or "check_again" (the same, with what was revised). The analyst's
+#   message is never changed.
+build_role_task <- function(f, step, message = NULL, draft = NULL, issues = NULL, part = NULL, entries = list(),
+                            points = NULL) {
   assembled = assemble_message(f)
   message = message %||% assembled
   join = function(...) paste(c(...), collapse = "\n\n")
@@ -591,5 +656,12 @@ build_role_task <- function(f, step, message = NULL, draft = NULL, issues = NULL
                          "as before, with all ", f$n_items, if (f$n_items == 1L) " item." else " items.")),
     recheck = join("The postdoc revised the draft after your objections. Judge it the same way and edit it.",
                    draft_block(draft), format_block),
+    check = join("Check the postdoc's review of the questionnaire below.",
+                 paste(c("Brief:", brief_lines(f)), collapse = "\n"),
+                 if (!identical(message, assembled)) paste("THE ANALYST'S TEXT, as the reviewer was told", message, sep = "\n"),
+                 skills_line(skills_for(f, "faculty")), question_blocks_of(entries), review_block(entries, points),
+                 checklist_block(review_checklist(f)), ASK_CLOSING, paste("REPLY FORMAT", FACULTY_REVIEW_FORMAT, sep = "\n")),
+    check_again = join("The postdoc revised what you objected to. Only the revised entries are below; judge them the same way.",
+                       review_block(entries, points), paste("REPLY FORMAT", FACULTY_REVIEW_FORMAT, sep = "\n")),
     stop("There is no step '", step, "'.", call. = FALSE))
 }

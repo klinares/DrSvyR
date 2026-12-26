@@ -317,13 +317,13 @@ long_form <- utils::modifyList(forms$evaluate, list(questionnaire = long_q))
 rv <- reviewed(long_form)
 sh <- shape_review(rv)
 calls_users <- purrr::map_chr(rv$team$asked, "text")
-ok("a 30-question review is five chats of the postdoc's, each sent the same message and its own questions, checks and ceiling",
-   identical(rv$status, "ok") && length(rv$team$asked) == 5L && rv$team$used == 10L &&
-     identical(purrr::map_chr(rv$calls, "label"), c(paste("part", 1:4, "of 4"), "whole questionnaire")) &&
-     all(startsWith(calls_users, assemble_message(clean_form(long_form)))) &&
+ok("a 30-question review is five chats of the postdoc's and one of the faculty reviewer's, twelve requests; each of the postdoc's is sent the same message and its own questions, checks and ceiling",
+   identical(rv$status, "ok") && length(rv$team$asked) == 6L && rv$team$used == 12L && identical(rv$verdict$outcome, "agreed") &&
+     identical(purrr::map_chr(rv$calls, "label"), c(paste("part", 1:4, "of 4"), "whole questionnaire", "faculty check")) &&
+     all(startsWith(calls_users[1:5], assemble_message(clean_form(long_form)))) &&
      grepl("Q8.", calls_users[1], fixed = TRUE) && !grepl("Q9.", calls_users[1], fixed = TRUE) &&
-     identical(rv$team$ceilings, unname(LLM_MAX_TOKENS[c(rep("items", 4), "instrument")])) &&
-     length(unique(purrr::map_chr(rv$team$chats, function(x) x$get_system_prompt()))) == 1L)
+     identical(rv$team$ceilings, unname(LLM_MAX_TOKENS[c(rep("items", 4), "instrument", "check")])) &&
+     length(unique(purrr::map_chr(rv$team$chats[1:5], function(x) x$get_system_prompt()))) == 1L)
 ok("an item call carries the question checks and not the instrument checks; the instrument call only those",
    grepl("\none_thing: ", calls_users[1], fixed = TRUE) && !grepl("\ncontext_and_order: ", calls_users[1], fixed = TRUE) &&
      grepl("\ncontext_and_order: ", calls_users[5], fixed = TRUE) && !grepl("\none_thing: ", calls_users[5], fixed = TRUE))
@@ -428,8 +428,9 @@ ok("a part that fails leaves its questions not reviewed, never clear; the rest i
        t = review_team()
        llm_clear_counters(llm_session_id())
        again = t$run(rerun_review_part(long_form, t$make_chat, rv2, 1L))
-       identical(again$status, "ok") && t$used == 2L && length(again$calls) == 6L &&
-         identical(again$calls[[6]]$label, "part 1 of 4, run again") && shape_review(again)$questions[[1]]$reviewed
+       identical(again$status, "ok") && t$used == 4L && length(again$calls) == 8L &&
+         identical(purrr::map_chr(again$calls[7:8], "label"), c("part 1 of 4, run again", "faculty check, run again")) &&
+         shape_review(again)$questions[[1]]$reviewed
      }))
 
 # ---- Write questions, on a scripted team ----------------------------------------------------
@@ -607,7 +608,7 @@ local({
          !grepl("What to fix first|All questions", h) && length(rows) == 30L &&
          all(purrr::imap_lgl(rows, function(r, i) grepl(paste0("Question ", i, " (Q", i, ")"), r, fixed = TRUE))) &&
          n_in(">Fix</span>", h) == 3L && n_in(">None found</span>", h) == 22L && n_in(">Consider</span>", h) == 5L &&
-         grepl("How this was produced", b, fixed = TRUE) && grepl("Calls: 10", b, fixed = TRUE) && !grepl("[0-9a-f]{64}", paste(h, b)) &&
+         grepl("How this was produced", b, fixed = TRUE) && grepl("Calls: 12", b, fixed = TRUE) && !grepl("[0-9a-f]{64}", paste(h, b)) &&
          grepl("The review", html_of(output$ev_card), fixed = TRUE))
     ok("a question with a fix flag is open on its summary and suggested wording; its original and flags are in a closed Details, and a programming text not in the original is shown, tagged",
        local({
@@ -624,7 +625,8 @@ local({
     word_of = function(x) see_text(sub("(?s)^.*?<div id=\"[^\"]*word_[a-z]+\"[^>]*>(.*?)</div>\\s*<p class=\"mt-4\".*$", "\\1", x, perl = TRUE))
     word = word_of(b)
     ok("Copy for Word holds the bottom line and, for each question with a fix flag, its header, summary and suggested wording; Include details adds the flags",
-       identical(words_of(word), words_of(doc_text(review_blocks(shape_review(st$ev$review))))) &&
+       identical(words_of(word), words_of(doc_text(review_blocks(shape_review(st$ev$review), verdict = st$ev$review$verdict)))) &&
+         grepl(REVIEW_VERDICT_LINES[["agreed"]], word, fixed = TRUE) &&
          grepl("Question 11 (Q11)", word, fixed = TRUE) && grepl("Summary of Q11", word, fixed = TRUE) &&
          grepl("Rewrite of Q11", word, fixed = TRUE) && !grepl("The premise is stated", word, fixed = TRUE) &&
          !grepl("Question 13", word, fixed = TRUE) && grepl("Include details", b, fixed = TRUE) &&
@@ -875,9 +877,9 @@ local({
          any(purrr::map_lgl(state$log, function(x) identical(x$field, "message") && identical(x$event, "confirmed by Approve"))) &&
          startsWith(last$text, QUESTIONR_APPROVED) && !grepl("disabled", run_ui(), fixed = TRUE))
     session$setInputs(`questions-run` = 2)
-    ok("Run sends exactly the approved text: every call of the review carries it",
-       !is.null(state$ev) && identical(state$ev$prompt$sent, approved) && length(team$asked) == 5L &&
-         all(purrr::map_lgl(team$asked, function(x) grepl(approved, x$text, fixed = TRUE))))
+    ok("Run sends exactly the approved text: every call of the postdoc's carries it",
+       !is.null(state$ev) && identical(state$ev$prompt$sent, approved) && length(team$asked) == 6L &&
+         all(purrr::map_lgl(team$asked[1:5], function(x) grepl(approved, x$text, fixed = TRUE))))
     # An edit of what the model is told after the approval ends it.
     session$setInputs(`fields-hand_open` = 2)
     hand_set(session, "message", paste(approved, "Be brief."))
@@ -955,8 +957,10 @@ local({
     session$setInputs(`chat-approve` = 1)
     session$setInputs(`questions-run` = 1)
     ok("Evaluate through the interview: Approve, then Run sends the reference prompts, character for character",
-       identical(purrr::map_chr(team$asked, "text"), unname(paste0(unlist(REF$evaluate$tasks), "\n\n", QR_JSON_QUOTE_RULE))) &&
-         all(purrr::map_lgl(team$chats, function(x) identical(x$get_system_prompt(), REF$evaluate$systems$postdoc))))
+       identical(purrr::map_chr(team$asked[seq_along(REF$evaluate$tasks)], "text"),
+                 unname(paste0(unlist(REF$evaluate$tasks), "\n\n", QR_JSON_QUOTE_RULE))) &&
+         identical(unname(purrr::map_chr(team$chats, function(x) x$get_system_prompt())),
+                   unname(unlist(REF$evaluate$systems[team$roles]))))
   }))
 })
 local({
