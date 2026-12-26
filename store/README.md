@@ -1,5 +1,7 @@
 # The knowledge store
 
+<img src="../images/store.png" alt="The knowledge store: passages, formulas and code" width="100%">
+
 The survey methodology library that the DrSvyR tools read: passages from course materials, books and
 added readings, with keyword and vector search, parent sections and a theme tree. It is migrated from
 `SurvAI_Expert` with the same documents, passage ids and search code, and extended. This folder is not

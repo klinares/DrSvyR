@@ -1,5 +1,7 @@
 # The DrSvyR app template
 
+<img src="../images/template.png" alt="The template: the layout every DrSvyR tool is copied from" width="100%">
+
 The starting point for a new tool, and a small tool itself: a weighted count. The chat
 interviews the analyst for three fields (a data file, the survey's context, the weight
 column), R checks each value and shows them all in one summary in the chat, the analyst

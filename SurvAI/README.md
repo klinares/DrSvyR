@@ -1,5 +1,7 @@
 # Surv_ExpeRt
 
+<img src="../images/SurvAI.png" alt="Surv_ExpeRt: a chat that answers a methodology question and returns an estimate with its margin of error" width="100%">
+
 One tool for survey work, in one chat. The analyst opens it, pastes one key, and can ask a survey
 methodology question or get design-based estimates with a reviewed report. Either works on its own.
 

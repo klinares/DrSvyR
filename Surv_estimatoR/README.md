@@ -1,5 +1,7 @@
 # Surv_estimatoR
 
+<img src="../images/Surv_estimatoR.png" alt="Surv_estimatoR: estimates with their 95% intervals" width="100%">
+
 Means and proportions from a survey file, with a margin of error that respects the sample
 design. A first slice: Taylor linearisation only (strata, one or more stages of clusters,
 weights, an optional finite population correction). Replicate weights are refused.

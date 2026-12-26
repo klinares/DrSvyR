@@ -1,5 +1,7 @@
 # SurvAI Expert
 
+<img src="../images/SurvAI_Expert.png" alt="SurvAI Expert: answers from a library, with sources" width="100%">
+
 A Shiny app that answers survey methodology questions and gives advice, with the Total Survey Error
 framework as its lens, from a library of lecture notes, exercises, open survey books and training decks
 (about 470 documents, 9,000 passages, 4,700 formulas, 5,000 R code blocks), not from a model's memory.

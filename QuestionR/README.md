@@ -1,5 +1,7 @@
 # QuestionR
 
+<img src="../images/QuestionR.png" alt="QuestionR: a draft survey question marked up as leading and double-barrelled" width="100%">
+
 What goes to work is `app.R`, `R/` and `www/` without the PDFs in `www/reflex_materials/`.
 
 A Shiny app that puts a language model in the role of an expert reviewer and item writer for a
