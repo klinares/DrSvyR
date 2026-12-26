@@ -11,7 +11,7 @@ from the four T5 files chaRt's notes link to. Read any of them with
 
 ## 1. What Kevin asked for
 
-Every tool except inteRn follows one structure and one theme, and the template forces it. The
+Every tool follows one structure and one theme, and the template forces it. The
 template is in effect a skill: how Claude builds a DrSvyR Shiny app. The engine of every tool
 is a chat that acts as a survey methodologist: it interviews the analyst, fills in the fields
 the work needs, and carries the project through as an expert colleague would.
@@ -33,7 +33,7 @@ that is only copied from, and never checked against, does not hold.
 
 | Topic | Ruling |
 |---|---|
-| Scope | All tools except inteRn |
+| Scope | All tools |
 | The chat | It interviews the analyst and fills the fields. R checks every value. Anything that changes an estimate waits for one confirm click by the analyst |
 | Enforcement | Identical copies of the shared files in each tool, plus a contract test that fails when a copy drifts or the structure is broken. A Claude skill in the repository tells Claude how to build and check a tool |
 | Order | The template first, then svysegment as the pilot, then QuestionR, SurvAI_Expert, and chaRt last |
@@ -226,7 +226,7 @@ its own reflex files, its own tests, and the text of its Start here and Methodol
 ## 7. The skill
 
 `.claude/skills/drsvyr-app/SKILL.md`, committed. It tells Claude: when it applies (building or
-changing any DrSvyR tool except inteRn), to copy `template/` and never edit a shared file
+changing any DrSvyR tool), to copy `template/` and never edit a shared file
 inside a tool, how to declare fields, how to write a tool's reflexes, and to finish with the
 contract test passing. It points at this file for the contract; it does not repeat it.
 

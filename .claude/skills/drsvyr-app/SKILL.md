@@ -1,6 +1,6 @@
 ---
 name: drsvyr-app
-description: Build or change a DrSvyR Shiny tool (svysegment, QuestionR, SurvAI_Expert or a new one; not inteRn). Use before editing any tool's app.R, R/, www/ or tests/.
+description: Build or change a DrSvyR Shiny tool (svysegment, QuestionR, SurvAI_Expert or a new one). Use before editing any tool's app.R, R/, www/ or tests/.
 ---
 
 # Building a DrSvyR tool

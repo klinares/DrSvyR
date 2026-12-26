@@ -2,7 +2,7 @@
 
 A repository of Shiny apps for complex survey data. Each app is a
 self-contained folder at the top level; `svysegment/` is the first and
-`QuestionR/` the second. `inteRn/` is not an app. There is no R package any more.
+`QuestionR/` the second. There is no R package any more.
 
 ## Layout
 
@@ -17,7 +17,6 @@ self-contained folder at the top level; `svysegment/` is the first and
 | `svysegment/data/` | LAPOP Ecuador 2023 demo `.sav`, found by `demo_survey_path()` |
 | `svysegment/tests/smoke.R` | Smoke test, kept out of the bundle by `.rscignore` |
 | `QuestionR/` | An AI reviewer and item writer for questionnaires: Evaluate questions and Write questions, one model. Read `QuestionR/README.md` first. Its reflex files, `www/reflexes/*.md`, are checksummed in `tests/smoke.R` and are edited in the Claude project, not by code. `tests/` is home only. Test: `Rscript --no-init-file tests/smoke.R` from inside `QuestionR/` (no API calls); `tests/llm_check.R review30` or `gold` make live calls |
-| `inteRn/` | Not an app: an AI coding intern for RStudio. One script, `inteRn/inteRn.R`, set up with `source("inteRn/install.R")`. Test: `Rscript --no-init-file inteRn/tests/smoke.R` (no API calls); `inteRn/tests/live.R` asks the real model (needs the key, costs a little) |
 | `SurvAI_Expert/` | Answers survey methodology questions from a library of course materials, with sources, formulas shown as stored and R examples; also advises on a described situation. Read `SurvAI_Expert/README.md` first; at work, read `SurvAI_Expert/WORK_GUIDE.md` before anything else. The store, `data/store/survai.duckdb`, is built from the text in `data/markdown/` and `data/catalog/` by `Rscript --no-init-file build/store.R` (from inside `SurvAI_Expert/`) and is never copied. `build/home/convert.R` and `build/home/catalog.R` run at home; `build/inbox.R` adds new files at home or at work (README, "Adding documents"). Test: `Rscript --no-init-file tests/smoke.R` from inside `SurvAI_Expert/` (no API calls) |
 
 ## svysegment settings (top of app.R)

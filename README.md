@@ -16,7 +16,6 @@ app computes is presented as a decision the analyst did not make.
 |---|---|
 | [`svysegment`](svysegment/) | Finds respondent types in a battery of survey questions with a weighted latent class model, and compares them across groups with design-based intervals. |
 | [`QuestionR`](QuestionR/) | Helps a public opinion analyst draft survey items and review a questionnaire. Every model call is steered by text files grounded in survey methodology, and every output is labelled a first draft or an expert-review appraisal, not a pretest. In development (see its `STATUS.md`). |
-| [`inteRn`](inteRn/) | Not an app: an AI coding assistant for RStudio, built by a survey methodologist for survey methodologists. It sees the names, types and labels of the objects in your R session, never their values, and asks before it runs code or writes a file. |
 | [`SurvAI_Expert`](SurvAI_Expert/) | Answers survey methodology questions from a library of course materials, with the passages it used, formulas shown as stored and R examples. It also advises on a described situation: the options, their trade-offs by source of error, and a recommendation. |
 
 ## Running an app
@@ -48,7 +47,6 @@ DrSvyR/
   images/          the repository's own images (this README)
   svysegment/      one app: app.R, R/, www/, data/, README.md
   QuestionR/       one app: app.R, R/, www/ (reflexes/, logo/), tests/ (home only), README.md
-  inteRn/          not an app: inteRn.R, install.R, system.md, www/, tests/, README.md
 ```
 
 ## Adding an app
