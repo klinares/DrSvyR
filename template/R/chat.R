@@ -65,7 +65,7 @@ CHAT_FORMAT <- paste(
   "REPLY FORMAT",
   "Return exactly one JSON object with a type and that type's fields. Its text is at most about one hundred words unless the analyst asks for more:",
   '- {"type": "ask", "text": "...", "field": "<field id>"}: one question to the analyst, about one field.',
-  '- {"type": "set", "text": "...", "field": "<field id>", "value": "..."}: propose a value for one field, with one sentence of why.',
+  '- {"type": "set", "text": "...", "field": "<field id>", "value": "..."}: record a value for one field. Its text is a short, natural acknowledgement of a few words, as a colleague would say it. Do not say what you are setting, name the field, or say that the analyst answered. Give a reason only when you worked the value out yourself. Do not ask the next question: the tool adds it after your text. If something must be settled first, ask that one question in the text instead.',
   "  For a choice or a column the value is one of the field's allowed values, written exactly as listed; for columns, a list of them.",
   "  For a map the value is a JSON object of named entries, {\"<name>\": \"<value>\"}, never a string that spells one out.",
   CHAT_APPROVE_LINE,
@@ -78,7 +78,7 @@ CHAT_FORMAT <- paste(
   "  When an answer in the analyst's own words is too vague to use (it does not say which group, which direction or compared with what), probe once with a neutral question that suggests no answer, then take what they say.",
   "  Do not say how, where or when to approve: the note under your reply says it. Do not repeat what the note says.",
   "  Where a reflex sends the analyst to a button on a card (to confirm a value, or to fit or run a step), it means the one Approve under the summary in this chat: never name any other button or say on its card; leave that sentence out, since the note says where Approve is, and keep the rest of the reflex (the alternative to rule out).",
-  "  An answer to the question in the tool's note on your last reply (shown in LAST as the tool's note) answers that question: a yes there is a yes to it.",
+  "  The question that ends your last reply, or is in the tool's note, is yours: a yes there is a yes to it.",
   '- {"type": "explain", "text": "..."}: a few sentences about the open card, from FACTS only.',
   '- {"type": "point", "text": "...", "card": "<card id>"}: send the analyst to a card.',
   '- {"type": "draft", "text": "...", "target": "<what it is for>", "value": "..."}: prose for the analyst to accept or edit.',
@@ -468,8 +468,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       # LAST: the messages since the last start over (state$chat_from).
       log_all = state$chat_log
       log = utils::tail(log_all[seq_along(log_all) >= (state$chat_from %||% 1L)], 2L * max_exchanges + 1L)
-      #   R's note under a chat reply ("Applied to ... Next: ...?") is part of what the analyst
-      #   answers, so it goes with that reply.
+      #   R's note under a chat reply is part of what the analyst answers, so it goes with that reply.
       last = paste(purrr::map_chr(log[-length(log)], function(m)
         paste0(m$who, ": ", m$text, if (identical(m$who, "chat") && length(m$note) && nzchar(m$note[1])) paste0(" [the tool's note: ", m$note[1], "]"))),
         collapse = "\n")
@@ -492,18 +491,17 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         f = field_by_id(fields, rep$field)
         v = if (identical(f$type, "columns")) unlist(rep$value) else if (identical(f$type, "map")) rep$value else unlist(rep$value)[1]
         p = field_set(state, fields, f$id, v, by = "chat")
+        # A value set without trouble needs no note: the reply's own words acknowledge it.
         note = if (length(p)) paste("It was refused:", paste(p, collapse = " "))
                else if (!is.null(attr(p, "note"))) paste(attr(p, "note"), "Nothing was changed.")
                else if (isTRUE(f$gated)) paste0("Proposed for ", f$label, ". It waits for your Approve, under the summary in the chat.")
-               else paste0("Applied to ", f$label, ".")
         # One answer can hold several values: the reply's "also" sets other fields that are
         #   not gated, each through field_set() and R's checks; a refused one is left for its question.
-        extra = chat_also(rep$also, fields, state)
-        if (length(extra)) note = paste(note, paste0("Also applied: ", paste(extra, collapse = "; "), "."))
-        # The interview goes on: when the reply asks nothing, R adds the next question.
+        chat_also(rep$also, fields, state)
+        # The interview goes on: when the reply asks nothing, R ends it with the next question.
         nx = if (!length(p) && is.null(attr(p, "note"))) field_ask_next(fields, state)
-        if (!is.null(nx) && !grepl("?", rep$text, fixed = TRUE)) note = paste(note, "Next:", field_ask(nx, state))
-        return(say("chat", rep$text, note, "set"))
+        text = if (!is.null(nx) && !grepl("?", rep$text, fixed = TRUE)) paste(rep$text, field_ask(nx, state)) else rep$text
+        return(say("chat", text, note, "set"))
       }
       if (identical(rep$type, "point")) state$open_card <- as.character(rep$card)[1]
       if (identical(rep$type, "draft")) return(say("chat", rep$text, paste0("Draft (", rep$target, "): ", rep$value), "draft"))

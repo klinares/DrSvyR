@@ -251,26 +251,30 @@ ok("md_text() keeps an address from becoming a link",
    identical(md_text("http://x.org"), "http<span>\\:</span>\\/\\/x\\.org") && identical(md_text("www.x.org"), "www<span>\\.</span>x\\.org") &&
      identical(md_text("a@b"), "a<span>@</span>b"))
 evil_label = "Weight <img src=x onerror=alert(1)> [see](javascript:alert(1)) **now**"
-evil_fields = purrr::map(APP_FIELDS, function(f) if (identical(f$id, "data")) utils::modifyList(f, list(label = evil_label)) else f)
+evil_fields = purrr::map(APP_FIELDS, function(f) if (identical(f$id, "weight")) utils::modifyList(f, list(label = evil_label)) else f)
 evil = NULL
 testServer(mod_chat_server, args = list(state = st_new(), fields = evil_fields, facts = tool_facts,
                                         ask = replay(list(list(type = "set", text = "<script>alert(1)</script> See [here](http://x.org).",
-                                                               field = "data", value = "example.csv")))), {
+                                                               field = "weight", value = "wt")))), {
+  field_set(state, evil_fields, "data", "example.csv")
   session$flushReact()
-  session$setInputs(chat_user_input = "Use the example file.")
-  evil <<- utils::tail(state$chat_log, 1)[[1]]$shown
+  session$setInputs(chat_user_input = "wt is the weight.")
+  evil <<- utils::tail(purrr::keep(state$chat_log, function(m) identical(m$who, "chat")), 1)[[1]]$shown
 })
 ok("a reply holding HTML and markdown links, and a note holding a label with them, are shown as text",
-   startsWith(evil, paste0(md_text("<script>alert(1)</script> See [here](http://x.org)."), "\n\n*", md_text(paste0("Applied to ", evil_label, ".")))) &&
+   startsWith(evil, md_text("<script>alert(1)</script> See [here](http://x.org).")) &&
+     grepl(paste0("\n\n*", md_text(paste0("Proposed for ", evil_label, "."))), evil, fixed = TRUE) &&
      !grepl("<(script|img)", evil) && !grepl("](", evil, fixed = TRUE) && !grepl("http:", evil, fixed = TRUE) && grepl("&lt;img", evil, fixed = TRUE))
 ok("the prompt carries the fields, the facts and the next field, and no respondent row",
-   grepl("FIELDS", last_prompt) && grepl("NEXT FIELD: data", last_prompt) && grepl("Files available: example.csv", last_prompt) &&
+   grepl("FIELDS", last_prompt) && grepl("NEXT FIELD: context", last_prompt) && grepl("example.csv", last_prompt) &&
      !grepl("North,", last_prompt, fixed = TRUE))
 
 d = chat_drive(list(list(type = "set", text = "The example file.", field = "data", value = "example.csv")))
-ok("a set that passes is applied to a field that is not gated, marked as the chat's",
+ok("a set that passes is applied to a field that is not gated, marked as the chat's, with no note, and the reply ends with the next question",
    identical(isolate(field_value(d$state, "data")), "example.csv") && identical(isolate(field_slot(d$state, "data")$by), "chat") &&
-     grepl("Applied", d$log[[3]]$note))
+     is.null(d$log[[3]]$note) && identical(d$log[[3]]$text, paste("The example file.", APP_FIELDS[[2]]$ask)))
+d = chat_drive(list(list(type = "set", text = "Right. Shall I go on?", field = "data", value = "example.csv")))
+ok("a set reply that asks its own question gets no second one", identical(d$log[[3]]$text, "Right. Shall I go on?"))
 
 d = chat_drive(list(list(type = "set", text = "wt is the weight.", field = "weight", value = "wt")),
                setup = function(s) field_set(s, APP_FIELDS, "data", "example.csv"))
