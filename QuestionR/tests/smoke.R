@@ -962,6 +962,61 @@ local({
   })
 })
 
+# The whole write interview, from recorded replies: they prove the plumbing, not the judgement. The
+#   replies are what a live model is asked to give; the questions are the tool's own.
+BRISKET_MISMATCH <- paste("One thing to settle: behavioral items ask what people do, while flavors sound like something they",
+                          "perceive. Do you want what they do, or what they think of the flavors?")
+brisket_set <- function(text, field, value, ...) list(type = "set", text = text, field = field, value = value, ...)
+brisket_replies <- list(
+  "Write" = brisket_set("Happy to help.", "job", "write"),
+  "What makes for great smoked brisket" = brisket_set("Great topic.", "research_question", "What makes for great smoked brisket"),
+  "Behaviros" = brisket_set("Behavioral, good.", "kind", "behavioral"),
+  "Smoked brisket Flavors" = brisket_set(BRISKET_MISMATCH, "construct", "Smoked brisket Flavors"),
+  "What they think of them" = brisket_set("Attitudinal, then.", "kind", "attitudinal"),
+  "5" = brisket_set("Five items, good.", "n_items", 5),
+  "Pit masters in Argentina" = brisket_set("Good, a group that knows the subject.", "population", "Pit masters",
+                                           also = list(list(field = "country", value = "Argentina"))),
+  "Face-to-face" = brisket_set("Face-to-face, good.", "modes", list("face_to_face")))
+brisket_stub <- function(prompt, system_prompt) {
+  said = sub("(?s)^.*\nMESSAGE\n<<<\n(.*)\n>>>$", "\\1", prompt, perl = TRUE)
+  brisket_replies[[said]] %||% list(type = "cannot", text = "No recorded reply.")
+}
+chat_said <- function(state) utils::tail(purrr::keep(shiny::isolate(state$chat_log), function(m) m$who %in% c("chat", "tool")), 1L)[[1]]
+talk <- function(session, text) session$setInputs(`chat-chat_user_input` = text)
+transcript <- function(state) purrr::walk(shiny::isolate(state$chat_log), function(m)
+  cat("    ", if (m$who %in% c("you", "suggestion")) "You: " else "Chat: ", m$text,
+      if (!is.null(m$note)) paste0("\n      [note] ", m$note), "\n", sep = ""))
+
+local({
+  asks = function(id, state) field_ask(field_by_id(APP_FIELDS, id), state)
+  shiny::testServer(interview_server(new_state(), brisket_stub, NULL), {
+    state$key_ok <- TRUE
+    session$flushReact()
+    talk(session, "Write")
+    talk(session, "What makes for great smoked brisket")
+    talk(session, "Behaviros")
+    talk(session, "Smoked brisket Flavors")
+    ok("a kind and a construct that do not fit: the construct is set and the reply's own question is the only one",
+       identical(field_value(state, "construct"), "Smoked brisket Flavors") && identical(chat_said(state)$text, BRISKET_MISMATCH) &&
+         is.null(chat_said(state)$note))
+    talk(session, "What they think of them")
+    ok("the answer changes the kind, and the next question asks for the number of items",
+       identical(field_value(state, "kind"), "attitudinal") &&
+         identical(chat_said(state)$text, paste("Attitudinal, then.", asks("n_items", state))))
+    talk(session, "5")
+    talk(session, "Pit masters in Argentina")
+    talk(session, "Face-to-face")
+    session$flushReact()
+    log = shiny::isolate(state$chat_log)
+    n = length(log)
+    ok("every field filled: the closing line, then one summary with no text of the full request",
+       identical(log[[n - 1L]]$text, paste("Face-to-face, good.", asks("message", state))) &&
+         length(summaries_of(state)) == 1L && identical(log[[n]]$text, summaries_of(state)[[1]]$text) &&
+         !grepl("Task:", log[[n]]$text, fixed = TRUE))
+    transcript(state)
+  })
+})
+
 # Through the interview, the reference briefs still give the reference prompts, character for
 #   character: the hand route, the strip's Approve, then Run.
 local({
