@@ -316,7 +316,8 @@ APPROVE_NOT_YET <- "There is nothing to approve yet. The summary appears, with t
 # A Start over button in the header, and under the conversation the strip,
 #   where R draws Approve and Change something, or Start over and Keep going,
 #   only while they apply. These are the only Approve and Start over buttons; no
-#   reply and no tool file can draw or press one. title, intro and placeholder,
+#   reply and no tool file can draw or press one. A tool may also have the strip
+#   draw a button to one of its tabs (mod_chat_server(go_to =)). title, intro and placeholder,
 #   when given, replace the chat's own.
 mod_chat_ui <- function(id, title = NULL, intro = NULL, placeholder = NULL) {
   ns <- NS(id)
@@ -381,8 +382,12 @@ mod_chat_ui <- function(id, title = NULL, intro = NULL, placeholder = NULL) {
 # box_asks, optional: box_asks(state) says whether R asks the next question after a box on
 #   the page is filled. NULL: always. A tool whose own turn fills the remaining fields
 #   returns FALSE once it has what it needs, so R does not ask what the tool will find.
+# go_to, optional: go_to(state) returns NULL, or list(label, tab) for a button the strip draws when
+#   nothing waits for Approve and nothing is missing; pressing it shows that tab of the page
+#   (app_shell()'s "stage"), and does nothing else.
 mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges = 3L, own = NULL, evidence = NULL,
-                            stages = NULL, approved = NULL, summary_extra = NULL, gate = NULL, box_asks = NULL) {
+                            stages = NULL, approved = NULL, summary_extra = NULL, gate = NULL, box_asks = NULL,
+                            go_to = NULL) {
   if (!is.null(stages) && !identical(names(stages), fields_stages(fields)))
     stop("mod_chat_server(stages =) must be named by the stages of APP_FIELDS, in their order: ",
          paste(fields_stages(fields), collapse = ", "), call. = FALSE)
@@ -576,6 +581,11 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
         b = blocked()
         started = !is.null(b) && any(purrr::map_lgl(stage_fields(fields, state, b$stage), function(f)
           !identical(field_slot(state, f$id)$status, "empty")))
+        if (is.null(b) && is.function(go_to)) {
+          go = go_to(state)
+          if (!is.null(go))
+            return(tags$div(class = "app-strip-row", actionButton(session$ns("go_to"), go$label, class = "btn-sm btn-primary app-go-to")))
+        }
         if (!started || !length(b$missing)) return(NULL)
         return(tags$div(class = "app-strip-row app-strip-waiting small text-muted",
                         paste0("Approve appears here once the tool has: ", paste(b$missing, collapse = "; "), ".")))
@@ -583,6 +593,10 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       tags$div(class = "app-strip-row",
                actionButton(session$ns("approve"), "Approve", class = "btn-sm btn-success app-approve"),
                actionButton(session$ns("change"), "Change something", class = "btn-sm"))
+    })
+    observeEvent(input$go_to, {
+      go = if (is.function(go_to)) go_to(state)
+      if (!is.null(go)) bslib::nav_select("stage", go$tab, session = session$rootScope())
     })
     observeEvent(input$approve, {
       st = strip_stage()

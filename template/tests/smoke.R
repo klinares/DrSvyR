@@ -1108,6 +1108,30 @@ testServer(mod_chat_server, args = list(state = reactiveValues(fields = fields_i
 ok("a composed that is not a function is named",
    identical(fields_problems(list(utils::modifyList(CF[[1]], list(composed = "x")))), "Field 'a' has a composed that is not a function"))
 
+# The strip's button to a tab (go_to): absent unless the tool gives one, drawn after the Approve.
+go_drive = function(go_to) {
+  out = NULL
+  testServer(mod_chat_server, args = list(state = st_new(), fields = APP_FIELDS, facts = tool_facts, ask = replay(list()),
+                                          approved = template_approved, summary_extra = template_summary, go_to = go_to), {
+    strip = function() paste(output$strip$html, collapse = "")
+    session$flushReact()
+    fill_all(state)
+    session$flushReact()
+    before = strip()
+    session$setInputs(approve = 1)
+    after = strip()
+    n = length(state$chat_log)
+    session$setInputs(go_to = 1)
+    out <<- list(before = before, after = after, quiet = length(state$chat_log) == n)
+  })
+  out
+}
+x = go_drive(NULL)
+ok("with no go_to the strip draws no button to a tab", !grepl("go_to", paste(x$before, x$after)))
+x = go_drive(function(state) if (approval_holds(state, APP_FIELDS, "all")) list(label = "Go to the count", tab = APP_TAB))
+ok("with go_to, the button is drawn after the Approve and not while the summary waits, and pressing it says nothing",
+   !grepl("app-go-to", x$before) && grepl("app-go-to", x$after) && grepl("Go to the count", x$after, fixed = TRUE) && x$quiet)
+
 # Item 7: the contract test states its one limit.
 ok("tests/contract.R states that it cannot prove the computing code uses only applied values",
    any(grepl("ITS ONE LIMIT", readLines("tests/contract.R", warn = FALSE))))

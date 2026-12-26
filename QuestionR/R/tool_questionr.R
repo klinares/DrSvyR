@@ -94,6 +94,17 @@ run_status <- function(state) {
 #   request; Run stays the analyst's.
 questionr_approved <- function(stage, state) paste(APPROVED_LINE, run_status(state))
 
+# The strip's button (mod_chat_server(go_to =)): to the tab where Run is, while the brief is approved
+#   and there is no result from it. It never runs anything.
+GO_TO_RUN <- "Go to Run on the Questions tab"
+questionr_go_to <- function(state) {
+  if (is.null(field_value(state, "job")) || !approval_holds(state, APP_FIELDS, "all")) return(NULL)
+  job = status_job(state)
+  run = run_of(state, job)
+  if (!is.null(run) && !run_stale(state, job) && !run_failed(run, job)) return(NULL)
+  list(label = GO_TO_RUN, tab = APP_TAB)
+}
+
 # What Run says when the approval does not hold.
 RUN_WAITS <- "Press Approve under the summary in the chat first: Run sends only what you approved."
 

@@ -759,7 +759,7 @@ ok("app.R's chat has questionr_approved() and questionr_summary()",
        is.call(e) && identical(as.character(e[[1]]), "<-") && identical(as.character(e[[2]]), "server"))
      cl = purrr::detect(as.list(srv[[3]][[3]])[-1], function(e) is.call(e) && identical(as.character(e[[1]]), "mod_chat_server"))
      !is.null(cl) && identical(cl$approved, as.name("questionr_approved")) &&
-       identical(cl$summary_extra, as.name("questionr_summary"))
+       identical(cl$summary_extra, as.name("questionr_summary")) && identical(cl$go_to, as.name("questionr_go_to"))
    }))
 
 # The modules as app.R's server runs them, with a stub interviewer (counted) and a fake model for
@@ -769,7 +769,7 @@ interview_server <- function(new, ask, make_team) function(input, output, sessio
   state <- new
   mod_fields_server("fields", state, APP_FIELDS)
   mod_chat_server("chat", state, APP_FIELDS, questionr_facts, ask = ask,
-                  approved = questionr_approved, summary_extra = questionr_summary)
+                  approved = questionr_approved, summary_extra = questionr_summary, go_to = questionr_go_to)
   mod_questions_server("questions", state, make_team = function() make_team)
 }
 # A field filled by hand, through its card (fields module), and a field filled by its ticks.
@@ -1021,10 +1021,16 @@ local({
          !grepl("Task:", log[[n]]$text, fixed = TRUE))
     llm_clear_counters(session$token)
     calls = state$chat_calls
+    strip = function() html_of(output[["chat-strip"]])
+    ok("no button to Run before the Approve", !grepl("app-go-to", strip(), fixed = TRUE) && is.null(questionr_go_to(state)))
     session$setInputs(`chat-approve` = 1)
     ok("Approve says that nothing has been written yet, and makes no call: no run starts",
        identical(chat_said(state)$text, paste(APPROVED_LINE, RUN_STATUS$write[["approved"]])) && team$used == 0L &&
          is.null(state$wr) && identical(state$chat_calls, calls))
+    drawn = strip()
+    session$setInputs(`chat-go_to` = 1)
+    ok("after the Approve the strip draws the button to Run; pressing it runs nothing",
+       grepl("app-go-to", drawn, fixed = TRUE) && grepl(GO_TO_RUN, drawn, fixed = TRUE) && team$used == 0L && is.null(state$wr))
     talk(session, "Where are the new items?")
     ok("asked where the items are before a run, the model is given where things stand, and its reply is shown",
        grepl(paste("WHERE THINGS STAND:", RUN_STATUS$write[["approved"]]), brisket_prompt, fixed = TRUE) &&
@@ -1032,6 +1038,7 @@ local({
          identical(chat_said(state)$text, brisket_replies[["Where are the new items?"]]$text) && team$used == 0L)
     transcript(state)
     session$setInputs(`questions-run` = 1)
+    ok("once the items are written the button is gone", !grepl("app-go-to", strip(), fixed = TRUE))
     talk(session, "And now, where are they?")
     ok("after a run the prompt says the items are on the tab",
        identical(state$wr$draft$status, "ok") &&

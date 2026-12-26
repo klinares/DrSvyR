@@ -158,7 +158,7 @@ server <- function(input, output, session) {
   mod_key_server("key", state, check = function(key) check_models(key, unique(purrr::map_chr(APP_ROLES, "id"))))
   mod_fields_server("fields", state, APP_FIELDS)
   mod_chat_server("chat", state, APP_FIELDS, questionr_facts,
-                  approved = questionr_approved, summary_extra = questionr_summary)
+                  approved = questionr_approved, summary_extra = questionr_summary, go_to = questionr_go_to)
   mod_questions_server("questions", state)
 }
 
