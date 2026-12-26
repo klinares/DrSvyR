@@ -184,7 +184,7 @@ parts four at a time inside the one R process, which is busy until the faculty r
 - Text in square brackets or capitals addressed to the programmer is not reviewed as wording; the
   model returns it under Details.
 - The reply ceilings (in `R/llm_questionr.R`) leave room for the model's reasoning: 24,000 tokens
-  for a part, 8,000 for the whole, 16,000 for a draft or the check of a review and 24,000 for an edit.
+  for a part, 8,000 for the whole, 16,000 for a draft, 24,000 for an edit and 32,000 for the check of a review.
 - The report holds the results on the page, each with the brief and message it was run from and
   its calls (model, prompt hash, tokens, seconds, refused attempts). It does not hold the system
   prompts, the full text of each call or the model's raw replies, and a result replaced by a new

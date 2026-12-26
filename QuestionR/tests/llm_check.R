@@ -34,7 +34,7 @@ if (!nzchar(key)) {
   quit(status = 1)
 }
 models <- if (length(args) > match(mode, args))
-  role_models(APP_LLM, override = args[[match(mode, args) + 1L]], calls = APP_CALLS) else APP_ROLES
+  purrr::map(APP_ROLES, function(m) utils::modifyList(m, list(id = args[[match(mode, args) + 1L]]))) else APP_ROLES
 model_ids <- paste(unique(purrr::map_chr(models[QR_ROLES], "id")), collapse = " and ")
 scrub <- function(txt) gsub(key, "[key]", txt, fixed = TRUE)
 say <- function(msg) cat(format(Sys.time(), "%H:%M:%S"), msg, "\n")
