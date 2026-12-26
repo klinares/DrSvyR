@@ -542,7 +542,7 @@ run_write <- function(form, make_chat, message = NULL, progress = function(msg) 
   progress("The faculty reviewer is checking the revision")
   c2 = write_turn(f, faculty, "faculty", "faculty second check", build_role_task(f, "recheck", draft = r$reply), faculty_ok)
   calls = list(d, c1, r, c2)
-  if (!identical(c2$status, "ok")) return(result(r, calls, "none", why = c2$error))
+  if (!identical(c2$status, "ok")) return(result(r, calls, "none", issues = c1$reply$issues, why = c2$error))
   if (identical(c2$reply$decision, "approve")) return(result(r, calls, "revised", check = c2))
   result(r, calls, "disagreed", issues = c2$reply$issues)
 }

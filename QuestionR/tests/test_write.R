@@ -103,6 +103,11 @@ purrr::walk(c("anthropic", "openai"), function(format) {
   w <- run(t)
   ok(label("the second check fails: the revised draft is shown, with no verdict"),
      identical(w$verdict$outcome, "none") && grepl("revised", w$draft$reply$items[[2]]$stem) && is.null(w$refine))
+  ok(label("and the first check's objections are shown with the no verdict line, as about the first draft"),
+     grepl("gave no verdict. This is not an approval.", verdict_line(w$verdict), fixed = TRUE) &&
+       grepl("objected to in the first draft", verdict_line(w$verdict), fixed = TRUE) &&
+       names(objections_of(w$verdict)) == "2" &&
+       startsWith(objections_of(w$verdict)[["2"]], "The faculty reviewer objected to the first draft: "))
 })
 
 t <- team_of(list(draft_reply(3)), list(approve_reply(3)))

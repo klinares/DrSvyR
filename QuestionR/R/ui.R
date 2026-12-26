@@ -246,12 +246,18 @@ VERDICT_LINES <- c(
                     "Each objection is beside its item."),
   none = "The faculty reviewer gave no verdict. This is not an approval.")
 
-# The line of a written result, with why when there is one; NULL when no draft came back.
-verdict_line <- function(v) if (!is.null(v)) paste(c(VERDICT_LINES[[v$outcome]], v$why), collapse = " ")
+# The line of a written result, with why when there is one; NULL when no draft came back. With no
+#   verdict, any objections held are the first check's, made before the revision that is shown.
+verdict_line <- function(v) if (!is.null(v))
+  paste(c(VERDICT_LINES[[v$outcome]], v$why,
+          if (v$outcome == "none" && length(v$issues))
+            "What it objected to in the first draft is beside each item."), collapse = " ")
 
 # The objections of a result as lines, by the item's position in the draft (its uid).
 objections_of <- function(v) {
-  lines = purrr::map_chr(v$issues %||% list(), function(x) paste("The faculty reviewer does not agree:", x$problem))
+  lead = if (identical(v$outcome, "none")) "The faculty reviewer objected to the first draft:"
+         else "The faculty reviewer does not agree:"
+  lines = purrr::map_chr(v$issues %||% list(), function(x) paste(lead, x$problem))
   split(lines, purrr::map_chr(v$issues %||% list(), function(x) as.character(x$item)))
 }
 
