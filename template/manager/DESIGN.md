@@ -5,8 +5,8 @@ by Claude Code one phase at a time; each phase ends with a report in `template/m
 the manager reviews before the next starts. Claims about method are marked (a) consensus,
 (b) defensible but contested, (c) the manager's inference.
 
-The phase prompts, answers and reports this file names (T1 to T8) were removed on 2026-12-14, apart
-from the four T5 files chaRt's notes link to. Read any of them with
+The phase prompts, answers and reports this file names (T1 to T8) were removed on 2026-12-14, and the
+last two (`answers_T5a.md`, `answers_T5b.md`) on 2026-12-26, when chaRt had moved to its own repository. Read any of them with
 `git show 8858cee:template/manager/<file>`.
 
 ## 1. What Kevin asked for
