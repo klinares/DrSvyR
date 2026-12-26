@@ -1,0 +1,39 @@
+# Publishes the Home page, and only the Home page, as the GitHub Pages site.
+# The site holds home/index.html, the logo it shows, and a root page that leads to it.
+name: Home page
+
+on:
+  push:
+    branches: [main]
+    paths: ["home/**", "images/drsvyr.jpeg", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect the site
+        run: |
+          mkdir -p _site/home _site/images
+          cp home/index.html _site/home/index.html
+          cp images/drsvyr.jpeg _site/images/drsvyr.jpeg
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>DrSvyR</title><meta http-equiv="refresh" content="0; url=home/"><a href="home/">DrSvyR</a>' > _site/index.html
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
