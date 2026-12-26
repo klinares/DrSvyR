@@ -80,13 +80,25 @@
   .rules h3 { font-size:17px; font-weight:650; }
   .rules p { color:var(--text-2); font-size:15px; margin-top:.25rem; }
 
+  .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:1rem; }
+  .card ul { margin:.6rem 0 0; padding-left:1.1rem; color:var(--text-2); font-size:15px; }
+  .card li { margin-top:.35rem; }
+  .card > p { color:var(--text-2); font-size:15px; margin-top:.5rem; }
+  .steps { list-style:none; margin:2rem 0 0; padding:0; display:grid; grid-template-columns:repeat(4, 1fr); gap:1rem;
+           counter-reset:step; }
+  .steps li { counter-increment:step; background:var(--surface-2); border-radius:14px; padding:1.1rem 1.2rem;
+              color:var(--text-2); font-size:15px; }
+  .steps li::before { content:counter(step); display:block; font-weight:700; color:var(--accent); margin-bottom:.3rem; }
+  .steps strong { color:var(--text); font-weight:650; }
+  .sub { font-size:18px; font-weight:650; margin-top:2.5rem; }
+
   footer { border-top:1px solid var(--line); padding:1.75rem 0 3rem; color:var(--muted); font-size:14px; }
 
   @media (max-width: 860px) {
     .hero .wrap { grid-template-columns:1fr; }
     .hero img { width:140px; height:140px; }
     .hero h1 { font-size:30px; }
-    .pair, .grid, .rules { grid-template-columns:1fr; }
+    .pair, .grid, .grid3, .rules, .steps { grid-template-columns:1fr; }
     .topnav .wrap { gap:1rem; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } .btn { transition:none; } }
@@ -99,6 +111,7 @@
     <a class="mark" href="#top">DrSvyR</a>
     <a href="#survai">Surv_ExpeRt</a>
     <a href="#tools">Specialized tools</a>
+    <a href="#method">Methodology</a>
     <a href="#design">How it was designed</a>
   </div>
 </nav>
@@ -175,15 +188,67 @@
         <p>Wording, response options and question order cause measurement error that is cheap to fix before
           fieldwork and costly after.</p>
         <p class="lab">What it does</p>
-        <p>Drafts survey items and reviews a questionnaire. Every output is labelled a first draft or an expert
-          review, never a pretest.</p>
+        <p>Drafts survey items and reviews a questionnaire, with a postdoc assistant doing the work and a faculty
+          reviewer checking it. Every output is labelled a first draft or an expert review, never a pretest.</p>
         <a class="more" href="../QuestionR/README.md">Read about QuestionR</a>
       </article>
     </div>
   </div>
 </section>
 
-<section class="band alt" id="design">
+<section class="band alt" id="method">
+  <div class="wrap">
+    <div class="head">
+      <h2>Methodology: a harness, a team and skills</h2>
+      <p>No tool here is one AI model answering on its own. Each is a program that runs a small team of AI
+        assistants, gives each a narrow job, and checks what each returns before you see it.</p>
+    </div>
+    <div class="grid3">
+      <article class="card">
+        <h3>The harness</h3>
+        <p>The tool's own program around the models. It runs the work in a fixed order and stays in charge of it.</p>
+        <ul>
+          <li>Decides what each assistant may see: column names and labels, never a respondent's values.</li>
+          <li>Computes every estimate itself.</li>
+          <li>Checks each reply, and sends back one that fails with the reason.</li>
+          <li>Holds anything that can change a result until you approve.</li>
+          <li>Limits how many requests an assistant can make.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <h3>The team</h3>
+        <p>Each assistant has a written role: who it is, what it must never do, and the form of its reply.</p>
+        <ul>
+          <li><strong>Interviewer:</strong> fills in the fields from what you say.</li>
+          <li><strong>Postdoc:</strong> does the first pass. It proposes a sample design, reviews questions or drafts items.</li>
+          <li><strong>Faculty reviewer:</strong> takes an independent second look and approves or sends the work back.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <h3>The skills</h3>
+        <p>A skill is a short written method for one task, drawn from experience of doing it.</p>
+        <ul>
+          <li>An assistant sees the list of its skills and opens only the ones its task needs.</li>
+          <li>Surv_ExpeRt's cover choosing a variance estimator, reviewing bias and variance, and explaining a margin of error.</li>
+          <li>QuestionR's cover reviewing, drafting and editing questions, and the rules for attitudinal, behavioral and sensitive items.</li>
+        </ul>
+      </article>
+    </div>
+    <h3 class="sub">One run, step by step</h3>
+    <ol class="steps">
+      <li><strong>You ask.</strong> A question, a file to estimate from, or a questionnaire to review.</li>
+      <li><strong>The postdoc proposes.</strong> It opens its skills, searches the library where there is one, and returns a proposal.</li>
+      <li><strong>The tool checks.</strong> Form, quotations and citations are verified before anything moves on.</li>
+      <li><strong>The faculty reviewer looks again.</strong> It approves, or sends the work back once with its objections.</li>
+      <li><strong>You see one summary,</strong> with the reasons and how the review ended.</li>
+      <li><strong>You approve.</strong> Nothing that can change a result is used before this.</li>
+      <li><strong>The tool computes.</strong> Estimates and margins of error come from the tool, not from a model.</li>
+      <li><strong>The result is labelled.</strong> Reviewed or not reviewed, documented or assumed. No verdict is never shown as an approval.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" id="design">
   <div class="wrap">
     <div class="head">
       <h2>How it was designed</h2>

@@ -15,7 +15,36 @@ QuestionR uses an AI model as an **expert reviewer** of survey questions and as 
 
 1. You paste questions, or describe what you want to measure.
 2. Two AI assistants apply the reflexes, one after the other. The first, in a postdoc role, reviews your questions or drafts new ones. The second, in a faculty reviewer role, checks that work: it approves it, or sends it back once with its objections. For new questions it also edits the draft into the final version.
-3. You read the result, with how the second look ended,, change anything that is not right, and copy it into Word.
+3. You read the result, with how the second look ended, change anything that is not right, and copy it into Word.
+
+### The team, its skills and the tool around them
+
+QuestionR is not one AI model answering on its own. It is a program, the harness, that runs two AI
+assistants, gives each a narrow job, and checks what each returns before you see it.
+
+**The harness** is the tool's own program around the models. It splits a long questionnaire into parts, sends
+each part to an assistant, and checks every reply: that it has the form asked for, that words it
+quotes are really in your question, and that a flag marked "fix" comes with a rewrite. A reply that
+fails is sent back with the reason; a reply gets three attempts at most. It also limits how many requests an assistant
+can make for one message, and nothing is sent to a model before you approve the brief and press **Run**.
+
+**The team.** Each assistant has a written role: who it is, what it must never do, and the form of its reply.
+
+| Role | What it does |
+|---|---|
+| Interviewer | Asks you for the brief in the chat. It never reviews or writes a question |
+| Postdoc | Reviews your questions, one part at a time, or drafts the new items |
+| Faculty reviewer | Reads the questions itself, then checks the postdoc's work: a flag that does not hold, a fault that was missed, a rewrite that adds a fault. For new items it edits the draft into the final version |
+
+The faculty reviewer can send the work back once. The result says how that ended: agreed, agreed
+after one revision, not agreed (with the objection beside the question), or no verdict. No verdict
+is never shown as an approval, and "agreed" is about the review, never a statement that a question is fine.
+
+**The skills.** A skill is a short written method for one kind of question or task. There are eight,
+made from the reflexes listed at the foot of this page: the rules every question must meet,
+how to review, how to draft, how to edit, and the rules for attitudinal, behavioral and sensitive
+questions and for the survey mode. An assistant opens only the skills its task needs, so a
+questionnaire with no sensitive items is not reviewed against the sensitive-item rules.
 
 ## The sources of error it addresses
 

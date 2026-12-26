@@ -15,6 +15,51 @@ situation, it lays out your options, what each does to the sources of error, and
 and it marks its own judgment as such. A formula shown on its own line is copied from the library. A
 short formula inside a sentence is written by the model: check it.
 
+## How the assistants work together
+
+The tool is not one AI model answering on its own. It is a program, the harness, that runs a small
+team of AI assistants, gives each a narrow job, and checks what each returns before you see it.
+
+**The harness** is the tool's own program around the models. It decides which assistant gets a message, what
+that assistant is allowed to see, and what happens to its reply.
+
+- It removes long runs of digits, and names and codes found in your file, from what you type before
+  an assistant reads it. An assistant sees column names and labels, never a respondent's values.
+- It computes every estimate and margin of error itself. An assistant never types one.
+- It checks each reply: that it has the form asked for, and that every passage it cites was really
+  returned by a search. A reply that fails is sent back with the reason.
+- It holds everything that can change a result until you press **Approve**.
+- It limits how many requests an assistant can make for one message.
+
+**The team.** Each assistant has a written role: who it is, what it must never do, and the form of its reply.
+
+| Role | What it does |
+|---|---|
+| Interviewer | Fills in the fields from what you say in the chat |
+| Worker, adviser and manager | Plan a question, search the library, and write the answer |
+| Postdoc | Proposes the columns and the sample design from your file, the technical report and the library, with a reason for each choice |
+| Faculty reviewer | Reviews the design, and later the results, for what each choice does to bias and to variance |
+
+The faculty reviewer works in a conversation of its own and reads the documents itself, so it does
+not simply repeat the postdoc's reasoning. It answers approve, revise or ask the analyst. When it
+gives no verdict, the result is marked **Not reviewed**; that is never shown as an approval.
+
+**The skills.** A skill is a short written method for one task, drawn from experience of doing that
+task: choosing a variance estimator, reviewing a design for bias and variance, explaining a margin of
+error, and explaining a point before asking you about it. An assistant sees the list of its skills
+and opens the one it needs before it starts that task. The roles say who an assistant is; the skills
+say how the work is done.
+
+**One estimate, step by step.**
+
+1. You choose a file and say what you want to estimate.
+2. The tool finds candidate weight, stratum and cluster columns and checks how they combine.
+3. The postdoc proposes the design. The tool checks the proposal.
+4. The faculty reviewer reviews it and can send it back.
+5. You read one summary and press **Approve**.
+6. The tool computes the estimates.
+7. The faculty reviewer reviews the results. The report can be downloaded only when both reviews approve.
+
 ## What is in the library
 
 The library draws on graduate-level survey methodology materials and published texts, in four
