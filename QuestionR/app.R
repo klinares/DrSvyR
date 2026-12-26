@@ -13,11 +13,13 @@
 #                  Shared, the same bytes in every tool (tests/contract.R):
 #                  shell.R, fields.R, chat.R, llm.R, report.R. QuestionR's own:
 #                  fields_questionr.R, tool_questionr.R, llm_questionr.R (the reviewer's
-#                  and writer's calls), reflexes.R (the prompts), review.R (the flow), ui.R
+#                  and writer's calls), roles_questionr.R (the postdoc and the faculty reviewer),
+#                  reflexes.R (the prompts and the skills), review.R (the flow), ui.R
 #                  (what a result is made of and how it is drawn).
 #     www/         drsvyr.css (shared), questionr.css (the Questions tab only),
 #                  reflexes/ (the chat's: interviewer.md shared, questionr.md),
-#                  reviewer/ (the reviewer's and writer's reflexes), methodology.md, logo/
+#                  reviewer/ (the reviewer's and writer's reflexes), skills/ (made from them by
+#                  build/make_skills.R), roles/ (the two role files), methodology.md, logo/
 # The endpoint and model are APP_LLM in R/llm.R: Claude Sonnet 5.5. README.md says how to set it up.
 
 
@@ -47,6 +49,11 @@ APP_TAGLINE <- "An AI reviewer and item writer for questionnaires, steered by wr
 #                      older name for the reply limit (ellmer sends max_completion_tokens)
 APP_CALLS <- list(reasoning_effort = NULL, max_tokens_name = NULL)
 
+# The model of the chat (interviewer) and of each role of the team, at APP_LLM's endpoint. NULL is
+#   APP_LLM's model. At home, the environment variable QUESTIONR_MODEL sets all three at once
+#   (claude-haiku-5-5, to try the tool cheaply).
+APP_ROLE_MODELS <- list(interviewer = NULL, postdoc = NULL, faculty = NULL)
+
 
 # ---- 2. packages ------------------------------------------------------------
 
@@ -54,8 +61,8 @@ library(shiny)
 library(bslib)
 
 # Called as pkg::fn() in R/ and never attached; listed so a missing one stops the app here, by name.
-APP_PACKAGES <- c("digest", "ellmer", "htmltools", "httr2", "jsonlite", "later", "promises", "purrr", "rlang",
-                  "S7", "shinychat", "stringr", "tibble")
+APP_PACKAGES <- c("btw", "digest", "ellmer", "frontmatter", "htmltools", "httr2", "jsonlite", "later", "promises",
+                  "purrr", "rlang", "S7", "shinychat", "stringr", "tibble")
 
 local({
   missing = purrr::discard(APP_PACKAGES, requireNamespace, quietly = TRUE)
@@ -88,12 +95,17 @@ purrr::walk(sort(list.files("R", pattern = "[.]R$", full.names = TRUE)), functio
   tryCatch(sys.source(f, envir = globalenv()),
            error = function(e) stop("Failed loading ", f, ": ", conditionMessage(e), call. = FALSE)))
 
-# The model of the reviewer's and writer's calls: APP_LLM's endpoint and model, and APP_CALLS.
+# The team's models and the chat's. The chat and the key box read APP_LLM, in the global
+#   environment, so the chat's model is put there.
+APP_ROLES <- role_models(APP_LLM, APP_ROLE_MODELS, Sys.getenv("QUESTIONR_MODEL"), APP_CALLS)
+assign("APP_LLM", utils::modifyList(APP_LLM, list(model = APP_ROLES$interviewer$id)), envir = globalenv())
+
+# The model of a review's calls (the one-model path): APP_LLM's endpoint and model, and APP_CALLS.
 APP_MODEL <- questionr_model(APP_LLM, APP_CALLS)
 
 # runApp() evaluates this file in an environment of its own, so the settings R/ reads are put
 #   in the global environment, where R/ lives.
-list2env(list(APP_MODEL = APP_MODEL, APP_MAX_PASTE_CHARS = APP_MAX_PASTE_CHARS,
+list2env(list(APP_MODEL = APP_MODEL, APP_ROLES = APP_ROLES, APP_MAX_PASTE_CHARS = APP_MAX_PASTE_CHARS,
               APP_BATCH_QUESTIONS = APP_BATCH_QUESTIONS, APP_BATCH_CHARS = APP_BATCH_CHARS),
          envir = globalenv())
 
@@ -137,7 +149,7 @@ ui <- app_shell(
 
 server <- function(input, output, session) {
   state <- new_state()
-  mod_key_server("key", state)
+  mod_key_server("key", state, check = function(key) check_models(key, unique(purrr::map_chr(APP_ROLES, "id"))))
   mod_fields_server("fields", state, APP_FIELDS)
   mod_chat_server("chat", state, APP_FIELDS, questionr_facts,
                   approved = questionr_approved, summary_extra = questionr_summary)

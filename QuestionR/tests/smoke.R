@@ -43,11 +43,12 @@ ok("one model, APP_LLM's: Claude Sonnet 5.5 at its endpoint in its format; no pr
      !exists("APP_PROFILES") && !exists("APP_PROFILE") && !exists("app_models") &&
      identical(names(formals(run_write)), c("form", "m", "ask", "message")) &&
      identical(questionr_model(APP_LLM, list(reasoning_effort = "low", max_tokens_name = NULL))$reasoning_effort, "low"))
-ok("no file the app runs reads the environment except the shared key box's fallback to the server's key",
+ok("no file the app runs reads the environment except the shared key box's fallback to the server's key and app.R's home model",
    local({
      code = unlist(purrr::map(c("app.R", list.files("R", full.names = TRUE)), readLines, warn = FALSE))
      calls = grep("Sys.getenv(", code, fixed = TRUE, value = TRUE)
-     length(calls) == 1L && any(grepl("Sys.getenv(", deparse(body(key_in_force)), fixed = TRUE))
+     length(calls) == 2L && any(grepl("Sys.getenv(", deparse(body(key_in_force)), fixed = TRUE)) &&
+       any(grepl("Sys.getenv(\"QUESTIONR_MODEL\")", calls, fixed = TRUE))
    }))
 ok("no two files in R/ define the same name",
    local({
