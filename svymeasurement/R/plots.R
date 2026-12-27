@@ -1,6 +1,6 @@
 # plots.R for DrSvyR
-# The theme every figure shares, then the three figures of the working cards:
-#   eigenvalues, loadings and group means. Each draws what the engine returned
+# The theme every figure shares, then the four figures of the working cards:
+#   eigenvalues, loadings, group means and the model drawn out as a path diagram. Each draws what the engine returned
 #   and computes nothing.
 
 # ---- theme -------------------------------------------------------------
@@ -236,28 +236,32 @@ loading_panels <- function(rows, labels = NULL) {
            series = factor(unname(LOADING_SERIES[role]), intersect(LOADING_SERIES, LOADING_SERIES[role])))
 }
 
-plot_loadings <- function(rows, labels = NULL, width = FIG_WIDTH_IN) {
+# Bars, each with its interval as a line across the bar's end. ink is the colour of
+#   those lines and of the words: the screen's own on screen.
+plot_loadings <- function(rows, labels = NULL, width = FIG_WIDTH_IN, ink = WISE_INK) {
   d = loading_panels(rows, labels)
-  known = filter(d, !undetermined)
+  # A loading the data do not determine keeps its place among the bars, with no length.
+  d = mutate(d, loading = if_else(undetermined, 0, loading))
   series = levels(d$series)
-  dodge = position_dodge(width = if (length(series) > 1) 0.6 else 0.1)
-  ggplot(known, aes(loading, item, colour = series, group = series)) +
+  dodge = position_dodge(width = 0.72)
+  ggplot(d, aes(loading, item, fill = series, group = series)) +
+    geom_col(width = if (length(series) > 1) 0.68 else 0.55, position = dodge, orientation = "y") +
+    geom_linerange(data = function(x) filter(x, !undetermined, is.finite(lo), is.finite(hi)), aes(xmin = lo, xmax = hi),
+                   orientation = "y", linewidth = 0.7, colour = ink, position = dodge) +
     geom_vline(xintercept = 0, colour = WISE_MUTED, linewidth = 0.4) +
-    geom_errorbar(data = function(x) filter(x, is.finite(lo), is.finite(hi)), aes(xmin = lo, xmax = hi),
-                  orientation = "y", width = 0.25, linewidth = 0.8, position = dodge) +
-    geom_point(size = 2.8, position = dodge) +
-    geom_text(data = filter(d, undetermined), aes(x = 0.03, label = "not determined"), hjust = 0,
+    geom_text(data = filter(d, undetermined), aes(x = 0.03, label = "not determined"), hjust = 0, colour = ink,
               size = 3, fontface = "italic", position = dodge, show.legend = FALSE) +
     facet_grid(panel ~ ., scales = "free_y", space = "free_y", drop = FALSE,
                labeller = label_wrap_gen(width = 16)) +
     expand_limits(x = c(0, 1)) +
-    wise_colour(name = NULL, limits = series) +
-    guides(colour = if (length(series) > 1) guide_legend(nrow = legend_rows(series, width)) else "none") +
+    wise_fill(name = NULL, limits = series) +
+    guides(fill = if (length(series) > 1) guide_legend(nrow = legend_rows(series, width)) else "none") +
     labs(x = "Loading", y = NULL,
-         caption = fig_caption(if (all(is.na(rows$lo))) "This model has no intervals." else "Bars are 95 percent intervals.",
+         caption = fig_caption(if (all(is.na(rows$lo))) "This model has no intervals." else "The line across the end of each bar is its 95 percent interval.",
                                "The nearer to 1, the more closely the item follows the factor.", width = width)) +
     wise_theme() +
-    theme(strip.text.y = element_text(angle = 0, hjust = 0, margin = margin(l = 8)), panel.spacing.y = unit(0.8, "lines"))
+    theme(strip.text.y = element_text(angle = 0, hjust = 0, margin = margin(l = 8)), panel.spacing.y = unit(0.8, "lines"),
+          panel.grid.major.y = element_blank())
 }
 
 # Inches: room for every item, twice over where each has two loadings.
@@ -313,4 +317,120 @@ plot_group_means_height <- function(dom, labels = NULL, width = FIG_WIDTH_IN) {
   strip = wrap_lines(factor_label(f, labels), panel_wrap(str_wrap(lv, MEANS_Y_WRAP), ncol, width))
   h = ceiling(length(f) / ncol) * (length(lv) * (0.34 + 0.12 * wrap_lines(lv, MEANS_Y_WRAP)) + 0.45 + 0.26 * strip) + 1.3
   max(3.0, min(11, h))
+}
+
+# ---- the model drawn out ----------------------------------------------------
+
+# The fitted model as a path diagram: a node for each factor, a label for each item
+#   and a line for each loading, thicker and darker the stronger it is, with the
+#   loading written on it. Correlated factors are joined by an arc that carries their
+#   correlation. A second-order model has its general factor to the left of the
+#   others, joined to each by its loading on it. A bifactor model has the general
+#   factor on the left and the narrower factors on the right, the items between.
+#   A loading the data do not determine is a thin dashed line with the words on it.
+# rows is loading_rows(); links and second are correlation_rows() and
+#   second_order_rows(), NULL for a model with no intervals. ink, muted, paper and
+#   node are the colours of the words, the arcs, the page and the nodes.
+DIAGRAM_GAP <- 0.7      # extra room between one factor's items and the next's
+
+diagram_layout <- function(rows, spec, labels = NULL) {
+  bif = identical(spec$type, "bifactor")
+  gen = if (spec$type %in% c("second_order", "bifactor")) spec$general
+  fac = names(spec$factors)
+  home = rows |> filter(role %in% c("factor", "specific")) |> distinct(item, .keep_all = TRUE)
+  x_fac = if (bif) 0.93 else if (!is.null(gen)) 0.33 else 0.24
+  x_item = if (bif) 0.50 else x_fac + 0.34
+  items = distinct(rows, item, question) |>
+    mutate(home = home$factor[match(item, home$item)], block = coalesce(match(home, fac), length(fac) + 1L)) |>
+    arrange(block) |>
+    mutate(y = -(row_number() + DIAGRAM_GAP * (dplyr::dense_rank(block) - 1)),
+           text = str_trunc(if_else(is.na(question) | !nzchar(question), item, paste(item, question)), if (bif) 27L else 42L))
+  nodes = items |> filter(!is.na(home)) |> group_by(factor = home) |> summarise(y = mean(y), .groups = "drop") |>
+    mutate(x = x_fac)
+  general = if (!is.null(gen)) tibble(factor = gen, x = if (bif) 0.07 else 0.06,
+                                      y = if (bif) mean(items$y) else mean(nodes$y))
+  list(items = items, nodes = bind_rows(nodes, general) |> mutate(label = str_wrap(factor_label(factor, labels), 13)),
+       bif = bif, gen = gen, x_fac = x_fac, x_item = x_item)
+}
+
+plot_diagram <- function(rows, spec, links = NULL, second = NULL, labels = NULL, width = FIG_WIDTH_IN,
+                         ink = WISE_INK, muted = WISE_MUTED, paper = "white", node = "#eef0f3") {
+  lay = diagram_layout(rows, spec, labels)
+  items = lay$items; nodes = lay$nodes; bif = lay$bif; gen = lay$gen
+  at = function(f, what) nodes[[what]][match(f, nodes$factor)]
+  # Where each loading's line starts and ends. A second-order model's general loadings
+  #   on the items are worked out from the others and are not paths of their own.
+  pad = 0.035
+  edges = rows |>
+    filter(!(role == "general" & !bif)) |>
+    mutate(y = items$y[match(item, items$item)], ny = at(factor, "y"), nx = at(factor, "x"),
+           left = nx < lay$x_item,
+           x0 = nx + if_else(left, pad, -pad),
+           x1 = if (bif) lay$x_item + if_else(left, -0.16, 0.16) else lay$x_item - 0.02,
+           strength = if_else(undetermined, 0, pmin(1, abs(loading))),
+           written = if_else(undetermined, "not determined", sprintf("%.2f", loading)),
+           series = factor(factor_label(factor, labels), unique(factor_label(c(gen, names(spec$factors)), labels))),
+           kind = factor(if_else(undetermined | role == "cross_loading", "other", "own"), c("own", "other")))
+  # The general factor's loadings on the others, in a second-order model.
+  upper = if (!is.null(gen) && !bif) tibble(factor = names(spec$factors)) |>
+    mutate(est = second$estimate[match(factor, second$factor)] %||% NA_real_,
+           und = coalesce(second$undetermined[match(factor, second$factor)] %||% NA, FALSE),
+           x0 = at(gen, "x") + pad, y0 = at(gen, "y"), x1 = at(factor, "x") - pad, y1 = at(factor, "y"),
+           strength = if_else(und | is.na(est), 0, pmin(1, abs(est))),
+           written = if_else(und, "not determined", if_else(is.na(est), "", sprintf("%.2f", est))))
+  # The correlations between factors, as half ellipses to the left of the nodes: the
+  #   further apart two factors are, the further out their arc runs.
+  cors = if (NROW(links)) filter(links, kind == "factor_correlation", a %in% nodes$factor, b %in% nodes$factor)
+  arcs = if (NROW(cors)) {
+    span = max(abs(at(cors$a, "y") - at(cors$b, "y")))
+    cors |> mutate(pair = row_number(), ya = at(a, "y"), yb = at(b, "y"),
+                   reach = 0.035 + 0.13 * abs(ya - yb) / span,
+                   written = if_else(undetermined, "not determined", sprintf("%.2f", estimate)))
+  }
+  arc_path = if (NROW(arcs)) pmap(arcs[c("pair", "ya", "yb", "reach")], function(pair, ya, yb, reach) {
+    t = seq(-pi / 2, pi / 2, length.out = 40)
+    tibble(pair = pair, x = lay$x_fac - pad - reach * cos(t), y = (ya + yb) / 2 + abs(ya - yb) / 2 * sin(t))
+  }) |> list_rbind()
+  shown = levels(droplevels(edges$series))
+  words = c(
+    "Each line is a loading, written on it: the thicker and darker the line, the more closely the item follows the factor.",
+    if (NROW(arcs)) "The arcs are the correlations between factors.",
+    if (NROW(upper)) "The lines from the general factor are each factor's loading on it.",
+    if (any(edges$role == "cross_loading")) "A dashed line is an item's second loading.",
+    if (any(grepl("~~", spec$free %||% character(0), fixed = TRUE))) "Links freed between two items are in the tables, not drawn.")
+  ggplot(edges) +
+    geom_curve(aes(x = x0, y = ny, xend = x1, yend = y, linewidth = strength, alpha = strength, colour = series, linetype = kind),
+               curvature = 0.08, lineend = "round") +
+    (if (NROW(upper)) geom_segment(data = upper, aes(x = x0, y = y0, xend = x1, yend = y1, linewidth = strength, alpha = strength),
+                                   colour = muted, lineend = "round")) +
+    (if (NROW(upper)) geom_label(data = upper, aes(x = (x0 + x1) / 2, y = (y0 + y1) / 2, label = written), size = 2.9, colour = ink,
+                                 fill = paper, linewidth = 0, label.padding = unit(1.5, "pt"))) +
+    (if (NROW(arcs)) geom_path(data = arc_path, aes(x, y, group = pair), colour = muted, linewidth = 0.45)) +
+    (if (NROW(arcs)) geom_label(data = arcs, aes(x = lay$x_fac - pad - reach, y = (ya + yb) / 2, label = written), size = 2.9,
+                                colour = ink, fill = paper, linewidth = 0, label.padding = unit(1.5, "pt"))) +
+    geom_label(aes(x = x0 + (x1 - x0) * 0.62, y = ny + (y - ny) * 0.62, label = written, colour = series), size = 2.7,
+               fill = paper, linewidth = 0, label.padding = unit(1.2, "pt"), show.legend = FALSE) +
+    geom_text(data = items, aes(x = lay$x_item, y = y, label = text), hjust = if (bif) 0.5 else 0, size = 3.1, colour = ink) +
+    geom_label(data = nodes, aes(x = x, y = y, label = label), size = 3.1, fontface = "bold", colour = ink, fill = node,
+               label.r = unit(8, "pt"), label.padding = unit(6, "pt"), lineheight = 0.9) +
+    scale_linewidth(range = c(0.3, 2.4), limits = c(0, 1), guide = "none") +
+    scale_alpha(range = c(0.35, 0.95), limits = c(0, 1), guide = "none") +
+    scale_linetype_manual(values = c(own = "solid", other = "dashed"), guide = "none") +
+    wise_colour(name = NULL, limits = shown, guide = "none") +
+    scale_x_continuous(limits = c(if (NROW(arcs)) -0.02 else 0, if (bif) 1.0 else 1.12), expand = expansion(0.01)) +
+    scale_y_continuous(expand = expansion(add = 0.7)) +
+    labs(x = NULL, y = NULL, caption = fig_caption(paste(words, collapse = " "), width = width)) +
+    wise_theme() +
+    diagram_void()
+}
+
+# The diagram has no axes and no grid. Added again after the screen's theme, which
+#   would bring them back.
+diagram_void <- function()
+  theme(axis.text = element_blank(), axis.title = element_blank(), panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(), legend.position = "none")
+
+plot_diagram_height <- function(rows) {
+  n = n_distinct(rows$item)
+  max(3.4, min(11, 1.3 + 0.36 * n + 0.25 * n_distinct(rows$factor)))
 }

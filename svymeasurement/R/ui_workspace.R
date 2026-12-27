@@ -386,6 +386,20 @@ comparison_tables <- function(e, labs, dict, dw) tagList(
   ws_small("A check against the questionnaire: the average answer to the item that follows each factor most closely."),
   tags$h6("The groups"), ws_table(marginal_table(e$marg, e$dom$variable[1])), ws_table(recode_table(e)))
 
+# The fitted model as a path diagram. on_screen: in the page's colours; FALSE draws it
+#   on white, for the report.
+model_diagram <- function(state, on_screen = TRUE) {
+  if (is.null(state$model)) return(NULL)
+  L = loading_rows(state$model, state$measure, state$analysis$dictionary)
+  ms = state$measure
+  draw = function(...) plot_diagram(L, state$spec, if (!is.null(ms)) correlation_rows(ms), if (!is.null(ms)) second_order_rows(ms),
+                                    factor_labels(state), ...)
+  g = if (on_screen) screen_figure(draw(ink = APP_PLOT_INK, muted = APP_PLOT_MUTED, paper = APP_PLOT_BG, node = APP_PLOT_GRID)) + diagram_void()
+      else draw()
+  tags$img(style = "max-width:100%;", alt = "The model as a diagram: each factor, its items and the loadings between them",
+           src = plot_data_uri(g, FIG_WIDTH_IN, plot_diagram_height(L), bg = if (on_screen) APP_PLOT_BG else "white"))
+}
+
 # on_screen: the figure in the page's colours; FALSE draws it on white, for the report.
 comparison_body <- function(state, v, on_screen = TRUE) {
   e = state$domains[[v]]
@@ -516,7 +530,8 @@ ws_card_body <- function(ns, k) switch(k,
   c1 = ws_card(uiOutput(ns("note_c1")), hover_plot(ns("scree"), "340px"), uiOutput(ns("search_ui")),
                uiOutput(ns("search_ev")), wide = tagList(uiOutput(ns("solutions_ui")), uiOutput(ns("structure_ui")))),
   c2 = ws_card(tagList(uiOutput(ns("note_c2")), uiOutput(ns("model_top"))), uiOutput(ns("loadings_box")),
-               tagList(uiOutput(ns("fit_ui")), uiOutput(ns("items_ui"))), NULL, wide = uiOutput(ns("model_sections"))),
+               tagList(uiOutput(ns("fit_ui")), uiOutput(ns("items_ui"))), NULL,
+               wide = tagList(uiOutput(ns("diagram_box")), uiOutput(ns("model_sections")))),
   c3 = ws_card(uiOutput(ns("note_c3")), uiOutput(ns("names_plot_box")),
                tagList(uiOutput(ns("names_draft_ui")), uiOutput(ns("names_ui")), uiOutput(ns("class_ui"))), uiOutput(ns("names_ev"))),
   # One below the other: a comparison's figure and tables need the whole width.
@@ -958,11 +973,15 @@ mod_workspace_server <- function(id, state) {
     loadings_box <- function(name) renderUI(
       hover_plot(ns(name), paste0(round(96 * plot_loadings_height(model_loadings())), "px")))
     output$loadings_box <- loadings_box("loadings")
-    hover_chart("loadings", function(w) plot_loadings(model_loadings(), factor_labels(state), w), loading_label)
+    hover_chart("loadings", function(w) plot_loadings(model_loadings(), factor_labels(state), w, ink = APP_PLOT_INK), loading_label)
 
     output$model_top <- renderUI({ req(state$model); model_top(state) })
     output$fit_ui <- renderUI({ req(state$model); model_fit(state) })
     output$model_sections <- renderUI({ req(state$model); model_sections(state) })
+    output$diagram_box <- renderUI({
+      req(state$model)
+      ws_section("The model as a diagram", open = TRUE, model_diagram(state))
+    })
 
     items_key <- box_key("keep_items", function() list(!is.null(state$model), state$model_key, state$model_check$ok,
                                                        state$cfg$items, state$items_decided, iteration_count(state)))
@@ -1051,7 +1070,7 @@ mod_workspace_server <- function(id, state) {
     })
 
     output$names_plot_box <- loadings_box("names_plot")
-    hover_chart("names_plot", function(w) plot_loadings(model_loadings(), box_labels(), w), loading_label)
+    hover_chart("names_plot", function(w) plot_loadings(model_loadings(), box_labels(), w, ink = APP_PLOT_INK), loading_label)
 
     names_key <- box_key("names", function() list(isTRUE(state$items_decided) && !is.null(state$measure), state$model_key, keyed()))
     output$names_ui <- renderUI({

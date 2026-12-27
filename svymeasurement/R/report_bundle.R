@@ -191,7 +191,10 @@ status_table <- function(state) {
       "the pairs within a variable, not for the number of variables.")),
     row("Each question works the same way in every group", "Not tested",
         "A real difference and a difference in how a question is understood look the same in these tables."),
-    row("The data settle the model: no other set of loadings fits as well", "Checked", if (state$spec$type == "bifactor")
+    row("The data settle the model: no other set of loadings fits as well",
+        if (length(weak_words(state$model))) "Warning" else "Checked",
+        if (length(weak_words(state$model))) paste(weak_words(state$model, with_help = FALSE), collapse = " ")
+        else if (state$spec$type == "bifactor")
       "By how the model's correlations respond to each loading, and by fitting it from two other starting points."
       else "By how the model's correlations respond to each loading, near this solution. It was fitted from one starting point only."),
     row("The structure is the right one", "Not included in the intervals",
@@ -285,6 +288,7 @@ report_model <- function(state) {
     ws_list(fit_sentences(state$model, state$measure, state$model_check)),
     if (length(cau)) warn_box(tags$strong("Read with care"), tags$ul(map(cau, tags$li))),
     report_figure(plot_loadings(L, labs), plot_loadings_height(L), "Loadings with their intervals"),
+    model_diagram(state, on_screen = FALSE),
     report_open(model_sections(state)))
 }
 

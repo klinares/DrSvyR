@@ -42,6 +42,12 @@ CFA_BOUND_TOL <- 1e-3
 #   with no unique solution come out near 1e-16, and those with one at 0.01 or
 #   more, so the line is not a fine judgement.
 CFA_IDENT_TOL <- 1e-3
+# For a bifactor model, the line below which it is refused outright. Between the
+#   two lines the answers settle it only weakly (a specific factor carries next
+#   to nothing, or runs in proportion to the general one): it is fitted, given
+#   its intervals and can be accepted, with a warning. Models with no unique
+#   solution on any data come out near 1e-16, well below this.
+CFA_IDENT_HARD <- 1e-8
 
 CFA_TYPES <- c(one = "One factor", correlated = "Correlated factors",
                second_order = "Second-order (hierarchical)",
@@ -566,7 +572,10 @@ vanishing_categories <- function(x, Wm) {
 #             tie    sign of each two-item specific factor's second loading
 #             scale  for continuous items, what each is divided by
 #   identified  whether the answers settle the parameters; NA when not asked,
-#             which is so for light fits (check_identified(), has_rival())
+#             which is so for light fits (check_identified())
+#   weak, rival  bifactor only, and warnings, not refusals: the answers settle
+#             it only weakly, or another start ends in other loadings that fit
+#             at least as well (has_rival())
 
 # Continuous items are divided by their weighted standard deviation in the full
 #   sample. The solution read off is standardised either way, but loadings that
@@ -661,10 +670,7 @@ fit_cfa <- function(dat, w, spec, items, ordered = TRUE, start = NULL,
   m$ref = sol[c("L", "gamma", "key")]
   if (light) return(m)
   m = check_identified(m)
-  if (isTRUE(m$identified) && has_rival(m, dat, w)) {
-    m$identified = FALSE
-    m$rival = TRUE
-  }
+  m$rival = isTRUE(m$identified) && has_rival(m, dat, w)
   m
 }
 
@@ -725,7 +731,8 @@ identification_ratio <- function(fit) {
 #   the solution in hand and would rarely find the other. So the full sample is
 #   fitted twice more, each time from starting values that give one specific
 #   factor's items to the general factor and take the others' away. TRUE when
-#   that ends somewhere else and fits at least as well, possible or not.
+#   that ends somewhere else and fits at least as well, possible or not. It is
+#   a warning: the model is still given its intervals and can be accepted.
 has_rival <- function(m, dat, w) {
   if (m$spec$type != "bifactor") return(FALSE)
   pt = as.data.frame(lavaan::parTable(m$fit))
@@ -749,10 +756,34 @@ has_rival <- function(m, dat, w) {
   })
 }
 
+# A bifactor model is refused only below CFA_IDENT_HARD; between that and
+#   CFA_IDENT_TOL it is weak, which is a warning. Every other structure is
+#   refused below CFA_IDENT_TOL.
 check_identified <- function(m) {
-  if (m$converged)
-    m$identified = identification_ratio(m$fit) >= CFA_IDENT_TOL
+  if (!m$converged) return(m)
+  r = identification_ratio(m$fit)
+  soft = identical(m$spec$type, "bifactor")
+  m$identified = r >= if (soft) CFA_IDENT_HARD else CFA_IDENT_TOL
+  m$weak = soft && m$identified && r < CFA_IDENT_TOL
   m
+}
+
+# What to be told about a bifactor model the answers settle only weakly, or
+#   that has a second solution: warnings, in sentences. NULL when neither.
+BIFACTOR_HELP <- paste("More items on the specific factors, another specific factor or an item",
+                       "on the general factor alone would help; so would a simpler structure.")
+weak_words <- function(m, with_help = TRUE) {
+  said = c(
+    if (isTRUE(m$weak)) paste(
+      "These answers settle this model only weakly. What is general and what is specific can",
+      "shift a good deal with hardly any change in how well it fits. Read the loadings, and",
+      "everything that rests on the split between general and specific, with care; the",
+      "intervals may be narrower than they should be."),
+    if (isTRUE(m$rival)) paste(
+      "Started from other values, this model ends in a different set of loadings that fits at",
+      "least as well. What is shown is one of those solutions, so do not rest a conclusion on",
+      "how it splits general from specific."))
+  if (length(said) && with_help) c(said, BIFACTOR_HELP) else said
 }
 
 
@@ -1095,12 +1126,8 @@ cfa_admissible <- function(m, sol = NULL) {
   swallowed = names(which(abs(sol$gamma %||% 0) >= 1 - CFA_BOUND_TOL))
   problems = c(
     if (isFALSE(m$identified)) paste0(
-      "The data cannot settle this model: ", if (isTRUE(m$rival))
-        "started elsewhere, it ends in a different set of loadings that fits at least as well."
-      else "more than one set of loadings fits equally well.",
-      if (m$spec$type == "bifactor") paste("",
-        "More items on the specific factors, another specific factor or an item",
-        "on the general factor alone would help; so would a simpler structure.")),
+      "The data cannot settle this model: more than one set of loadings fits equally well.",
+      if (m$spec$type == "bifactor") paste0(" ", BIFACTOR_HELP)),
     if (nrow(high)) paste0("A loading is larger than one: ",
       paste(colnames(sol$L)[high[, 2]], "on", rownames(sol$L)[high[, 1]],
             collapse = ", "), "."),
@@ -1111,7 +1138,7 @@ cfa_admissible <- function(m, sol = NULL) {
     if (length(swallowed)) paste0("The general factor explains all of: ",
       paste(swallowed, collapse = ", "), ". Nothing is left of it as a factor of its own."))
   list(ok = !length(problems), problems = problems %||% character(0),
-       identified = m$identified)
+       identified = m$identified, cautions = weak_words(m) %||% character(0))
 }
 
 # Reads fit measures by preference: the first of the names that has a value.
@@ -1571,7 +1598,7 @@ compare_structures <- function(dat, w, spec, items, ordered = TRUE, tick = NULL)
     if (isFALSE(m$identified))
       return(mutate(row, across(c(chisq, cfi, tli, rmsea, srmr), function(x) NA_real_),
                     note = problems))
-    mutate(row, note = paste(spec_notes(s, items), collapse = " "))
+    mutate(row, note = paste(c(weak_words(m, with_help = FALSE), spec_notes(s, items)), collapse = " "))
   }) |>
     list_rbind()
 }
@@ -1793,7 +1820,9 @@ domain_estimates <- function(m, dat, w, group, rep_des, keep, variable = "group"
          "fewer groups may help.", call. = FALSE)
   # The groups add parameters, so the model with them in it is asked again
   #   whether the answers settle it.
-  settled = !some(map(full$fits, check_identified), function(g) isFALSE(g$identified))
+  asked = map(full$fits, check_identified)
+  settled = !some(asked, function(g) isFALSE(g$identified))
+  weak = settled && some(asked, function(g) isTRUE(g$weak))
 
   rv = replicate_variance(rep_des, function(w, cold = FALSE) {
     g = latent(w, if (!cold) full$fits)
@@ -1831,12 +1860,18 @@ domain_estimates <- function(m, dat, w, group, rep_des, keep, variable = "group"
        anchor = anchor,
        latent = c(rv[setdiff(names(rv), c("V", "Theta"))],
                   list(warn_failed = rv$failed / rv$replicates > CFA_FAIL_WARN,
-                       admissible = full$ok && settled, identified = settled)),
+                       admissible = full$ok && settled, identified = settled, weak = weak)),
        merged = merged, degf = df, condition = cond,
-       note = if (isTRUE(cond > CFA_COND_WARN))
-         paste("The general and specific factors have nearly the same loading",
-               "pattern, so group differences on one can hardly be told from",
-               "differences on the other. Expect wide intervals."))
+       note = c(
+         if (weak) paste(
+           "With these groups in it, the answers settle the model only weakly. A group's",
+           "position on the general factor can hardly be told from its position on a specific",
+           "one. Read the group means and the tests with care; the intervals may be narrower",
+           "than they should be."),
+         if (isTRUE(cond > CFA_COND_WARN))
+           paste("The general and specific factors have nearly the same loading",
+                 "pattern, so group differences on one can hardly be told from",
+                 "differences on the other. Expect wide intervals.")))
 }
 
 

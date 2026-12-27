@@ -178,7 +178,7 @@ ok("the hypothesis, the drafted summary and its mark are there",
    all(str_detect(txt, fixed(c("People with more schooling trust institutions less.", "Example summary.", "[Drafted by AI, not reviewed.]")))))
 ok("the latent mean comes before the other two",
    str_detect(txt, "Factor Group Interviews Latent Design-based Unweighted"))
-ok("the figures are in the file", str_count(html, "src=\"data:image/png;base64,") == 3L)
+ok("the figures are in the file, the diagram among them", str_count(html, "src=\"data:image/png;base64,") == 4L && str_detect(html, "The model as a diagram"))
 ok("a script tag in the analyst's words is only words", str_detect(html, fixed("Who trusts &lt;/script&gt; institutions?")))
 
 ok("the sibling no data can settle is shown as such, without a fit",

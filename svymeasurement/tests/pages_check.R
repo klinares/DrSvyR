@@ -76,7 +76,7 @@ read_plot <- function(output, id) {
 }
 WS_OUT <- c("gate", "strip", "download", "download_before", paste0("card_ui_c", 1:4), paste0("note_c", 1:4), paste0("before_c", 1:4),
             "search_ui", "solutions_ui", "search_ev", "structure_ui", "ed_failed", "model_top", "fit_ui", "model_sections", "items_ui",
-            "loadings_box", "names_plot_box", "names_draft_ui", "names_ui", "names_ev", "add_ui", "recode_ui", "dom_list",
+            "loadings_box", "diagram_box", "names_plot_box", "names_draft_ui", "names_ui", "names_ev", "add_ui", "recode_ui", "dom_list",
             "reading_draft_ui", "dom_ev")
 SETUP_OUT <- c("card_data", "card_context", "card_design", "card_battery", "card_counts", "eta", "scale_note")
 
@@ -377,8 +377,13 @@ local({
     mutate(lo = loading - 0.1, hi = loading + 0.1, undetermined = row_number() == 1, shown = if_else(undetermined, "not determined", shown))
   g = plot_loadings(L)
   b = ggplot2::ggplot_build(g)
-  stopifnot("no point for it" = nrow(b$data[[3]]) == nrow(L) - 1, "no bar for it" = nrow(b$data[[2]]) == nrow(L) - 1,
+  stopifnot("its bar has no length" = sum(b$data[[1]]$x == 0) == 1, "no interval for it" = nrow(b$data[[2]]) == nrow(L) - 1,
             "only the words" = nrow(b$data[[4]]) == 1)
+  spec = now(state$spec)
+  dg = ggplot2::ggplot_build(plot_diagram(L, spec))
+  stopifnot("the diagram has a line for every loading" = nrow(dg$data[[1]]) == nrow(L),
+            "and says which is not determined" = sum(dg$data[[2]]$label == "not determined") == 1)
+  save_plot("diagram_undetermined", plot_diagram(L, spec), plot_diagram_height(L))
   save_plot("loadings_undetermined", g, 4.5)
 })
 

@@ -101,9 +101,14 @@ and warns; replicates that start from it stay beside it, and the intervals come 
   settled. Models with no unique solution come out near 1e-16, the four structures, 4 + 4 and
   3 + 3 with a general-only item above 0.009, and answers on which a specific factor vanishes or
   runs away between 1e-8 and 1e-4.
+- For a bifactor model the line that refuses is `CFA_IDENT_HARD` (1e-8), not `CFA_IDENT_TOL`:
+  between the two the model is `m$weak`, a warning (`weak_words()`), and it keeps its intervals
+  and can be accepted. Changed on 27 December 2026 at Kevin's request ("make the bifactor guard
+  warn instead of refuse"); on the demonstration survey the three-specific bifactor came out at
+  4.5e-7 and a comparison by gender on a settled bifactor at 1.2e-6, both refused before.
 - `has_rival()`, bifactor only: two more fits of the full sample from starting values that favour
   another split of general and specific. A different solution that fits at least as well, possible
-  or not, means the model is not settled. It costs two light fits. Warm-started replicates cross to
+  or not, sets `m$rival`, also a warning and no longer a refusal. It costs two light fits. Warm-started replicates cross to
   the other solution in only some of the replicates, so `n_wild` and the wide-interval rule catch
   most of these samples but not all.
 

@@ -307,7 +307,8 @@ free_words <- function(free, labels = NULL) {
 
 # The model, its intervals and what it is judged by. An impossible solution (or
 #   one that did not converge, or one of many that fit equally well) is returned with its problems and no intervals:
-#   it cannot be accepted, so the replicates are not spent on it.
+#   it cannot be accepted, so the replicates are not spent on it. A bifactor model the answers settle only weakly, or
+#   with a second solution, is a warning among the notes (weak_words()): it has its intervals and can be accepted.
 # tick(done, total, detail) moves a progress bar.
 fit_structure <- function(an, spec, tick = NULL) {
   tell = function(...) if (!is.null(tick)) tick(...)
@@ -319,7 +320,7 @@ fit_structure <- function(an, spec, tick = NULL) {
   siblings = compare_structures(an$dat, an$w, spec, an$items, an$ordered, tick = function(label)
     tell(0.9, 1, paste("for comparison:", tolower(label))))
   list(model = m, measure = measure,
-       check = list(ok = adm$ok, problems = adm$problems, identified = adm$identified, design_kind = an$design_kind, notes = spec_notes(spec, an$items) %||% character(0),
+       check = list(ok = adm$ok, problems = adm$problems, identified = adm$identified, design_kind = an$design_kind, notes = c(adm$cautions, spec_notes(spec, an$items)) %||% character(0),
                     fit = fit_table(m), siblings = siblings,
                     mi = if (m$converged) mi_table(m) else mi_table(list(fit = NULL))))
 }

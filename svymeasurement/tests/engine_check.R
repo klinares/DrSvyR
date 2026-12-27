@@ -253,18 +253,28 @@ m_prop <- fit_cfa(d_prop, d_prop$wt, propor$spec, it(8))
 sib_empty <- compare_structures(d_empty, d_empty$wt, list(type = "correlated", factors = empty$spec$factors), it(8))
 sib_six <- compare_structures(d6, d6$wt, list(type = "correlated", factors = six$spec$factors), it(6))
 print(as.data.frame(select(sib_empty, type, fitted, admissible, identified, cfi)))
+print(signif(c(empty = identification_ratio(m_empty$fit), proportional = identification_ratio(m_prop$fit)), 2))
 stopifnot(
   "the patterns with no unique solution have a singular Jacobian" = all(unsettled < 1e-10),
   "every model with one is far from it, the four structures included" =
     all(settled > 5 * CFA_IDENT_TOL) && isTRUE(m_44$identified) && isTRUE(m_331$identified) &&
     all(map_lgl(fits, function(f) isTRUE(f$m$identified))),
-  "a bifactor on one-factor answers is not accepted, in plain words" = isFALSE(m_empty$identified) &&
-    !cfa_admissible(m_empty)$ok && str_detect(cfa_admissible(m_empty)$problems[1], "^The data cannot settle this model"),
-  "a second solution that fits as well is found from another start" =
-    isFALSE(m_prop$identified) && isTRUE(m_prop$rival) &&
-    identification_ratio(m_prop$fit) > CFA_IDENT_TOL && !cfa_admissible(m_prop)$ok,
-  "a sibling that is not settled is shown as such, without a fit" =
-    with(filter(sib_empty, type == "bifactor"), isFALSE(identified) && is.na(cfi) && str_detect(note, "cannot settle")),
+  "a bifactor on one-factor answers is warned about, in plain words, and not refused for it" = isTRUE(m_empty$identified) &&
+    (isTRUE(m_empty$weak) || isTRUE(m_empty$rival)) && length(cfa_admissible(m_empty)$cautions) > 0 &&
+    !any(str_detect(cfa_admissible(m_empty)$problems, "cannot settle")),
+  "a second solution that fits as well is found from another start, and is a warning" =
+    isTRUE(m_prop$identified) && isTRUE(m_prop$rival) && identification_ratio(m_prop$fit) > CFA_IDENT_TOL &&
+    any(str_detect(cfa_admissible(m_prop)$cautions, "^Started from other values")) &&
+    !any(str_detect(cfa_admissible(m_prop)$problems, "cannot settle")),
+  "a sibling that is only weakly settled is shown with its fit and the warning" =
+    with(filter(sib_empty, type == "bifactor"), isTRUE(identified) && str_detect(note, "only weakly|Started from other values")),
+  "a bifactor model below the hard line is still refused" = local({
+    ratio = identification_ratio
+    identification_ratio <<- function(fit) CFA_IDENT_HARD / 10
+    m = check_identified(m_44)
+    identification_ratio <<- ratio
+    isFALSE(m$identified) && str_detect(cfa_admissible(m)$problems[1], "^The data cannot settle this model")
+  }),
   "a sibling refused by name says why" =
     with(filter(sib_six, type == "bifactor"), !fitted && str_detect(note, "No data can settle")))
 
