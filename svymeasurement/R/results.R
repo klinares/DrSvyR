@@ -370,10 +370,81 @@ report_caveats <- function(state) {
 #______________________________________________________________________________
 
 # The questions behind the codes. Answers are those fitted, merged ones together.
-dictionary_table <- function(state) transmute(
-  state$analysis$dictionary %||% state$item_frame$dictionary,
-  Code = variable, Question = question,
-  Answers = map_chr(responses, function(r) paste(seq_along(r), r, sep = " = ", collapse = "; ")))
+#   When the analyst has renamed variables for the report, the name is beside its code.
+dictionary_table <- function(state) {
+  nm = report_names(state)
+  d = transmute(
+    state$analysis$dictionary %||% state$item_frame$dictionary,
+    Code = variable, `Name in this report` = coalesce(unname(nm[variable]), variable), Question = question,
+    Answers = map_chr(responses, function(r) paste(seq_along(r), r, sep = " = ", collapse = "; ")))
+  if (length(nm)) d else select(d, -`Name in this report`)
+}
+
+# ---- the analyst's names for variables, in the report ------------------------------
+# The file's variable names stay what the tool works with and shows on screen. The
+#   report can call them something a reader will know: state$item_names, a named
+#   vector from the file's name to the report's, set beside the Download button.
+
+ITEM_NAME_MAX <- 40L
+
+# The names in use: those of the items now in the battery that differ from the file's.
+report_names <- function(state) {
+  nm = unlist(isolate(state$item_names))
+  items = isolate(state$cfg$items) %||% character(0)
+  nm = nm[names(nm) %in% items]
+  nm[nzchar(nm) & nm != names(nm)]
+}
+
+# What is wrong with a set of names (the file's name to the report's, one for every
+#   item), or NULL. An empty name means the file's own.
+check_item_names <- function(value, items) {
+  v = trimws(as.character(unlist(value)))
+  final = if_else(nzchar(v), v, names(value))
+  if (!setequal(names(value), items)) return("Give a name for each item in the battery, and no other.")
+  if (any(nchar(final) > ITEM_NAME_MAX)) return(paste0("Keep each name to ", ITEM_NAME_MAX, " characters or fewer."))
+  if (any(str_detect(final, "[<>&\"\r\n]"))) return("A name cannot contain <, >, & or a quotation mark.")
+  if (anyDuplicated(tolower(final))) return("No two variables can have the same name, and a new name cannot be the name another variable keeps.")
+  NULL
+}
+
+# Each of the file's names, wherever it stands as a word of its own, becomes the
+#   report's. One pass, so two names can be swapped.
+rename_text <- function(x, nm) {
+  if (!length(nm) || !length(x)) return(x)
+  codes = names(nm)[order(-nchar(names(nm)))]
+  pattern = paste0("(?<![\\p{L}\\p{N}_.])(", paste(str_replace_all(codes, "([^\\p{L}\\p{N}_])", "\\\\\\1"), collapse = "|"),
+                   ")(?![\\p{L}\\p{N}_])")
+  out = str_replace_all(x, pattern, function(m) unname(nm[m]))
+  attributes(out) = attributes(x)
+  out
+}
+
+# The same in a piece of the report: in its words only, never inside a tag, a figure,
+#   a script or a style.
+rename_html <- function(body, nm) {
+  if (!length(nm)) return(body)
+  html = as.character(tagList(body))
+  parts = str_extract_all(html, "(?s)<(script|style)\\b.*?</\\1>|<[^>]*>|[^<]+")[[1]]
+  words = !startsWith(parts, "<")
+  parts[words] = rename_text(parts[words], nm)
+  HTML(paste(parts, collapse = ""))
+}
+
+# And in the tables the report lets a reader save: every column of text, and a factor's levels.
+rename_tables <- function(tables, nm) {
+  if (!length(nm)) return(tables)
+  map(tables, function(d) mutate(as_tibble(d), across(where(is.character), function(x) rename_text(x, nm)),
+                                 across(where(is.factor), function(x) fct_relabel_plain(x, nm))))
+}
+fct_relabel_plain <- function(x, nm) { levels(x) = rename_text(levels(x), nm); x }
+
+# The rows a figure is drawn from, with the report's names. A renamed item drops its
+#   question from the diagram, where the name now says what it is.
+rename_rows <- function(rows, nm) {
+  if (!length(nm)) return(rows)
+  mutate(rows, question = if ("question" %in% names(rows)) if_else(item %in% names(nm), "", question),
+         item = coalesce(unname(nm[item]), item))
+}
 
 # A comparison's recode as the report prints it: each new group with the values it
 #   took, then the excluded values and Not stated, with their interviews.

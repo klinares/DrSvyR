@@ -257,12 +257,17 @@ report_design <- function(state) {
 
 report_battery <- function(state) {
   mw = merged_words(state$analysis$merged)
+  nm = report_names(state)
+  # The table that pairs each code with its name is the one place the codes stay as they are.
   tagList(
-    tags$p("Tables and figures refer to questions by their code. This is where to look one up."),
+    tags$p(if (length(nm)) paste("Tables and figures refer to questions by the names the analyst gave them for this report.",
+                                 "This is where to look one up, with its code in the survey file. The log at the end keeps the codes.")
+           else "Tables and figures refer to questions by their code. This is where to look one up."),
     ws_table(dictionary_table(state)),
-    if (length(mw)) tagList(tags$h3("Answers counted together"), ws_list(mw)),
-    if (NROW(state$item_drops)) tagList(tags$h3("Changes to the battery"),
-      ws_table(transmute(state$item_drops, `Items removed` = items, `Reason given` = reason, `Structure at the time` = structure_before))))
+    rename_html(tagList(
+      if (length(mw)) tagList(tags$h3("Answers counted together"), ws_list(mw)),
+      if (NROW(state$item_drops)) tagList(tags$h3("Changes to the battery"),
+        ws_table(transmute(state$item_drops, `Items removed` = items, `Reason given` = reason, `Structure at the time` = structure_before)))), nm))
 }
 
 report_structure <- function(state) {
@@ -287,8 +292,8 @@ report_model <- function(state) {
                   " Other structures the analyst fitted: ", max(0L, NROW(state$specs_tried) - 1L), ".")),
     ws_list(fit_sentences(state$model, state$measure, state$model_check)),
     if (length(cau)) warn_box(tags$strong("Read with care"), tags$ul(map(cau, tags$li))),
-    report_figure(plot_loadings(L, labs), plot_loadings_height(L), "Loadings with their intervals"),
-    model_diagram(state, on_screen = FALSE),
+    report_figure(plot_loadings(rename_rows(L, report_names(state)), labs), plot_loadings_height(L), "Loadings with their intervals"),
+    model_diagram(state, on_screen = FALSE, names = report_names(state)),
     report_open(model_sections(state)))
 }
 
@@ -374,6 +379,7 @@ report_decisions <- function() tagList(
 
 report_downloads <- function(state) {
   tables = report_tables(state)
+  tables = list_assign(rename_tables(tables, report_names(state)), questions = tables$questions)
   button = function(key, label) tags$button(class = "dl", type = "button", `data-dl` = key, label)
   tagList(
     tags$p("Each button saves one table as a file a spreadsheet can open. A blank number is one the data do not determine."),
@@ -391,11 +397,13 @@ REPORT_TITLE <- "What the battery measures, and how groups compare"
 #   value set and Methodology's limits. classification is not printed as a banner; the
 #   marking the analyst gave is in the log.
 build_report_html <- function(state, summary_text = NULL, not_answered = NULL, classification = meas_classification(state)) {
-  sect = function(title, ...) list(title = title, body = tagList(...))
+  nm = report_names(state)
+  sect = function(title, ...) list(title = title, body = rename_html(tagList(...), nm))
+  as_is = function(title, ...) list(title = title, body = tagList(...))
   sections = list(
     sect("Summary", tags$style(HTML(REPORT_CSS)), report_summary(state, summary_text, not_answered)),
     sect("The survey and its design", report_design(state)),
-    sect("The questions analysed", report_battery(state)),
+    as_is("The questions analysed", report_battery(state)),
     sect("How many factors", report_structure(state)),
     sect("The factors", report_factors(state)),
     sect("The model", report_model(state)),
@@ -403,7 +411,7 @@ build_report_html <- function(state, summary_text = NULL, not_answered = NULL, c
     sect("What not to overclaim", ws_list(report_caveats(state))),
     sect("How the numbers were made", report_method(state)),
     sect("Decisions, with the evidence on screen", report_decisions()),
-    sect("Tables to download", report_downloads(state)))
+    as_is("Tables to download", report_downloads(state)))
   path = wise_path("output", "report.html")
   report_html(path, REPORT_TITLE, sections, state$log, tags$div(class = "limits", METHOD_LIMITS))
   path

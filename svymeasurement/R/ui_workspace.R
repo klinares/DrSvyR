@@ -387,10 +387,10 @@ comparison_tables <- function(e, labs, dict, dw) tagList(
   tags$h6("The groups"), ws_table(marginal_table(e$marg, e$dom$variable[1])), ws_table(recode_table(e)))
 
 # The fitted model as a path diagram. on_screen: in the page's colours; FALSE draws it
-#   on white, for the report.
-model_diagram <- function(state, on_screen = TRUE) {
+#   on white, for the report. names: the analyst's names for variables (report_names()).
+model_diagram <- function(state, on_screen = TRUE, names = NULL) {
   if (is.null(state$model)) return(NULL)
-  L = loading_rows(state$model, state$measure, state$analysis$dictionary)
+  L = rename_rows(loading_rows(state$model, state$measure, state$analysis$dictionary), names)
   ms = state$measure
   draw = function(...) plot_diagram(L, state$spec, if (!is.null(ms)) correlation_rows(ms), if (!is.null(ms)) second_order_rows(ms),
                                     factor_labels(state), ...)
@@ -518,6 +518,7 @@ mod_workspace_ui <- function(id) {
     div(class = "ws-strip",
         uiOutput(ns("strip"), inline = TRUE),
         div(class = "ms-auto", uiOutput(ns("download_before"), inline = TRUE), uiOutput(ns("download"), inline = TRUE))),
+    uiOutput(ns("item_names_ui")),
     # Under each card, what it showed before a start over, marked stale, until a new
     #   result replaces it (state$before_restart, R/interview_svymeasurement.R).
     div(class = "ws-cards", map(names(WS_CARD_OF), function(card)
@@ -746,6 +747,45 @@ mod_workspace_server <- function(id, state) {
     output$download <- renderUI(
       actionButton(ns("review"), "Download report", class = paste(
         "btn-sm", if (report_ok()) "btn-success" else "btn-secondary disabled")))
+
+    # The analyst's names for the variables, used in the report in place of the file's
+    #   (report_names()). The screen keeps the file's names. Drawn again only when the
+    #   battery changes, so typing is not lost.
+    output$item_names_ui <- renderUI({
+      req(state$cfg, state$analysis)
+      items = state$cfg$items
+      dict = state$analysis$dictionary
+      isolate({
+        nm = unlist(state$item_names)
+        ws_section("Names for the variables in the report",
+          ws_small("The report can call each variable something a reader will know, in its text, tables, figures and saved files. ",
+                   "Leave a box as it is to keep the name in the survey file. The screen keeps the file's names, and the report ",
+                   "lists each new name beside the file's."),
+          tags$table(class = "table table-sm", tags$tbody(imap(items, function(it, i) tags$tr(
+            tags$td(it), tags$td(class = "small", question_of(it, dict)),
+            tags$td(textInput(ns(paste0("item_name_", i)), NULL, value = coalesce(unname(nm[it]) %||% NA_character_, it), width = "100%")))))),
+          actionButton(ns("use_item_names"), "Use these names", class = "btn-sm"),
+          uiOutput(ns("item_names_note"), inline = TRUE))
+      })
+    })
+    output$item_names_note <- renderUI({
+      n = length(report_names(state)); state$item_names
+      tags$span(class = "small text-muted ms-2", if (n) paste(n, if (n == 1) "variable is" else "variables are", "renamed in the report.")
+                else "No variable is renamed.")
+    })
+    observeEvent(input$use_item_names, {
+      req(state$cfg)
+      items = state$cfg$items
+      typed = set_names(map_chr(seq_along(items), function(i) trimws(input[[paste0("item_name_", i)]] %||% "")), items)
+      why = check_item_names(typed, items)
+      if (!is.null(why)) return(showNotification(why, type = "warning", duration = 12))
+      new = typed[nzchar(typed) & typed != items]
+      state$item_names <- new
+      log_decision("labels", "Variables renamed for the report",
+                   if (length(new)) paste0(names(new), " is called ", new, collapse = "; ") else "Every variable keeps its name in the file.")
+      showNotification(if (length(new)) paste(length(new), if (length(new) == 1) "variable is" else "variables are", "renamed in the report.")
+                       else "Every variable keeps its name in the file.", duration = 6)
+    })
 
     # The one thing that leaves the session. Download opens a review of every
     #   paragraph a model drafted: with a key, any comparison not read yet is read

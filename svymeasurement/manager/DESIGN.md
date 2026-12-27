@@ -420,3 +420,15 @@ Everything of svysegment's that began `seg_` / `SEG_` begins `meas_` / `MEAS_`; 
 Each gated field from `model` on is driven through a new session, so the test runs the search and the fit several times (2.5 minutes on the example battery of six items). Rule 13 finds no gated field with a second passing value, because `other_passing_value()` in the shared `tests/contract.R` offers none for a map or a list of columns and this tool has no gated choice. It needs a change in the template, such as an optional second example on the field.
 
 `tests/smoke.R` prints it as KNOWN, with its message, and stops on any other rule or if this one fails for another reason. Take a rule out of its `KNOWN` list when it passes.
+
+## Names for variables in the report (27 December 2026)
+
+Kevin: "Users will want the ability to rename variables before exporting reports out." The
+file's variable names stay what the tool computes with and shows on screen. `state$item_names`
+(the file's name to the report's) is set in the section under the Download button and is not a
+field: it changes no result and waits for no Approve. `report_names()` keeps the entries for the
+items now in the battery. The report applies them at its edge: `rename_html()` on each section's
+words (never inside a tag, figure, script or style), `rename_tables()` on the tables to save, and
+`rename_rows()` on the rows the two model figures are drawn from. The table of questions keeps
+each code beside its new name, and the decision log keeps the codes. A code is replaced only
+where it stands as a word of its own. The chat does not set these names.

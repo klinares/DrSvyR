@@ -184,6 +184,30 @@ ok("a script tag in the analyst's words is only words", str_detect(html, fixed("
 ok("the sibling no data can settle is shown as such, without a fit",
    str_detect(txt, "Bifactor not fitted") && str_detect(txt, "No data can settle a bifactor model with only two specific factors"))
 
+section("Variables renamed for the report")
+# b2 is not in this battery, so its name is not used.
+now(state$item_names <- c(b3 = "Rights are protected", b21 = "Trust in parties", b2 = "Not in the battery"))
+ok("names are checked before they are used",
+   is.null(check_item_names(c(b2 = "Respect", b3 = ""), c("b2", "b3"))) &&
+     str_detect(check_item_names(c(b2 = "Same", b3 = "same"), c("b2", "b3")), "same name") &&
+     str_detect(check_item_names(c(b2 = "b3", b3 = ""), c("b2", "b3")), "another variable") &&
+     is.null(check_item_names(c(b2 = "b3", b3 = "b2"), c("b2", "b3"))) &&
+     identical(rename_text("b2, b21 and b2. Not ab2 or b2x.", c(b2 = "X", b21 = "Y")), "X, Y and X. Not ab2 or b2x."))
+html_named <- read_report(now(build_report_html(state, "Example summary about b3 and b2.", "Example of what it does not answer.")))
+txt_named <- visible(html_named)
+battery <- str_match(html_named, "(?s)The questions analysed(.*?)<h2")[, 2]
+data_named <- payload(html_named)
+ok("the report uses the new names, in its words and its tables",
+   str_detect(txt_named, "Example summary about Rights are protected and b2") &&
+     "Rights are protected" %in% data_named$loadings$item && !"b3" %in% data_named$loadings$item &&
+     "Trust in parties" %in% data_named$items$item && "b4" %in% data_named$loadings$item)
+ok("the table of questions pairs each new name with its code",
+   str_detect(battery, "Name in this report") && str_detect(battery, "<td[^>]*> *b3 *</td>") &&
+     identical(data_named$questions$Code, d$questions$Code) && "Trust in parties" %in% data_named$questions$`Name in this report`)
+ok("nothing but the names changed: the figures and the script are whole",
+   str_count(html_named, "src=\"data:image/png;base64,") == 4L && str_detect(html_named, fixed("document.querySelectorAll('[data-dl]')")))
+now(state$item_names <- NULL)
+
 section("Start over keeps the report")
 now({ fields_restart(state, APP_FIELDS); meas_restarted(state) })
 kept <- now(state$before_restart$report)

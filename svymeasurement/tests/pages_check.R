@@ -74,7 +74,7 @@ read_plot <- function(output, id) {
                error = function(e) stop(id, ": ", conditionMessage(e), call. = FALSE))
   !is.null(p$src)
 }
-WS_OUT <- c("gate", "strip", "download", "download_before", paste0("card_ui_c", 1:4), paste0("note_c", 1:4), paste0("before_c", 1:4),
+WS_OUT <- c("gate", "strip", "download", "download_before", "item_names_ui", paste0("card_ui_c", 1:4), paste0("note_c", 1:4), paste0("before_c", 1:4),
             "search_ui", "solutions_ui", "search_ev", "structure_ui", "ed_failed", "model_top", "fit_ui", "model_sections", "items_ui",
             "loadings_box", "diagram_box", "names_plot_box", "names_draft_ui", "names_ui", "names_ev", "add_ui", "recode_ui", "dom_list",
             "reading_draft_ui", "dom_ev")
@@ -209,6 +209,19 @@ fit(state, correlated)
 got <- draw(state, "correlated_model", function(input, output, session) {
   session$setInputs(keep = 1)
   stopifnot("keeping every item is proposed" = length(field_slot(state, "keep_items")$value) == 6)
+  # The box of names for the report: a name is taken, two the same are not.
+  its = state$cfg$items
+  stopifnot("each item has a box for its name in the report" = str_detect(read_out(output, "item_names_ui"), "item_name_6"))
+  do.call(session$setInputs, set_names(as.list(c("Renamed", its[-1])), paste0("item_name_", seq_along(its))))
+  session$setInputs(use_item_names = 1)
+  stopifnot("a new name is taken" = identical(report_names(state), set_names("Renamed", its[1])),
+            "and the page says so" = str_detect(read_out(output, "item_names_note"), "1 variable is renamed"))
+  do.call(session$setInputs, set_names(as.list(c("Same", "same", its[-(1:2)])), paste0("item_name_", seq_along(its))))
+  session$setInputs(use_item_names = 2)
+  stopifnot("two names the same are refused, and the first stays" = identical(report_names(state), set_names("Renamed", its[1])))
+  do.call(session$setInputs, set_names(as.list(its), paste0("item_name_", seq_along(its))))
+  session$setInputs(use_item_names = 3)
+  stopifnot("the file's names can be put back" = !length(report_names(state)))
 })
 stopifnot(got$loadings, str_detect(got$model_sections, "How the factors relate"), str_detect(got$model_sections, "Reliability"),
           str_detect(got$model_sections, "strata and sampling units"), nzchar(got$items_ui), !nzchar(got$names_ui))
