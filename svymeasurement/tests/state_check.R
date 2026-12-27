@@ -171,6 +171,11 @@ t_compare <- took(with_state(function() {
   apply_fields(state)
   vals = filter(state$domain_draft$values, !nonresponse)
   print(as.data.frame(state$domain_draft$values))
+  # The chat reads the values whatever card was clicked last, or it cannot set the recode.
+  stopifnot("the values being recoded reach the chat from any card" = all(map_lgl(c("names", "model", "groups"), function(card) {
+    state$open_card <- card
+    str_detect(tool_facts(state), fixed("ITS VALUES (interviews in the file)"))
+  })))
   map_to = set_names(as.list(vals$value), vals$value)
   map_to[vals$n < RECODE_MIN_N] = MEAS_EXCLUDED
   stopifnot("one group is no comparison" = nzchar(refusal(state, "recode",
@@ -193,6 +198,11 @@ with_state(function() {
   state$open_card <- "groups"; state$open_domain <- "q1tc_r"
   facts = tool_facts(state)
   cat(sub("\nVARIABLES GROUPS CAN.*", "", facts), "\n\n")
+  # Asked from another card, with no comparison open, the chat still reads the last one's figures.
+  state$open_card <- "model"; state$open_domain <- character(0)
+  stopifnot("a comparison's figures reach the chat from any card" =
+              str_detect(tool_facts(state), fixed("those of the one added last")) && str_detect(tool_facts(state), fixed("Women trust less.")))
+  state$open_card <- "groups"; state$open_domain <- "q1tc_r"
   ev = model_evidence(state)
   cat(ev, "\n")
   stopifnot("three estimators for each factor and group" = nrow(d$dom) == 3 * 2 * 2,

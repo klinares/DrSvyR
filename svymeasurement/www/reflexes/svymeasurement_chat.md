@@ -51,7 +51,7 @@ are not sent to the model.
 
 ### draft_targets
 - **When:** Drafting a factor's name, its description or its high end, or the reading of the open comparison.
-- **Say:** Use the draft type, with target "name:", "description:" or "high:" followed by the factor's key as FACTS give it, or "reading" for the open comparison. The analyst accepts or edits it on the card.
+- **Say:** Use the draft type, with target "name:", "description:" or "high:" followed by the factor's key as FACTS give it, or "reading" for the open comparison. A draft for an empty box on card 3 goes straight into that box, where the analyst edits it; any other draft waits on its card for the analyst to accept or edit.
 - **Never:** Do not set the names field yourself from a draft.
 
 ### every_part_is_stated

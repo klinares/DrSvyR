@@ -107,8 +107,9 @@ shiny::testServer(mod_chat_server, args = list(state = state, fields = APP_FIELD
   approve("groups")
   record("scored: ", !is.null(state$scored))
 
-  # A comparison: the variable, then the hypothesis in the analyst's own words.
-  state$open_card <- "groups"
+  # A comparison: the variable, then the hypothesis in the analyst's own words. The card
+  #   clicked last is still Names, as it is on the page after Accept the names.
+  state$open_card <- "names"
   send("I want to compare the factors by gender, the variable q1tc_r.")
   show("domain")
   by_hand(domain = "q1tc_r")
@@ -125,6 +126,18 @@ shiny::testServer(mod_chat_server, args = list(state = state, fields = APP_FIELD
   if (calls < MAX_CALLS - 1L) {
     state$open_card <- "model"
     send("What does the reliability on this card tell me, and is this model a good one?")
+  }
+
+  # The comparison itself, by hand, leaving out what is too small; then what it found, asked
+  #   with another card clicked last and no comparison open, as on the page.
+  vals = filter(state$domain_draft$values, !nonresponse)
+  map_to = set_names(as.list(vals$value), vals$value)
+  map_to[vals$n < RECODE_MIN_N] = MEAS_EXCLUDED
+  by_hand(recode = map_to, replace = TRUE)
+  approve("groups")
+  if (calls < MAX_CALLS) {
+    state$open_card <- "model"; state$open_domain <- character(0)
+    send("What did the comparison by gender find, and does it support my hypothesis?")
   }
 })
 record("\nTOTAL CALLS: ", calls)

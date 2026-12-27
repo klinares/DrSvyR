@@ -620,6 +620,10 @@ tool_facts <- function(state) {
   if (isTRUE(match(nx$card %||% "", names(WS_CARD_OF)) < match(card, names(WS_CARD_OF)))) card = nx$card
   paste(c(paste0("OPEN CARD: ", card, " (", MEAS_CARDS[[card]], ")"),
           meas_card_facts(state, card, state$open_domain), compare_by_facts(state),
+          # A comparison is asked about whatever card was clicked last: the values of one
+          #   being set up go with every request, or the chat cannot set the recode, and so
+          #   do the figures of the one open or added last, or it cannot say what was found.
+          if (card != "groups" && (!is.null(state$domain_draft) || length(state$domains))) groups_facts(state, state$open_domain),
           "DECISIONS SO FAR", meas_decisions(state), MEAS_INTERVIEW_PLAN), collapse = "\n")
 }
 
@@ -717,7 +721,11 @@ groups_facts <- function(state, domain = NULL) {
            if_else(d$values$nonresponse, " [nonresponse: becomes Not stated]", ""))))
   domain = intersect(domain, names(state$domains))
   if (length(domain)) return(sub("\nTASK\n.*$", "", domain_prompt(state, domain[1])))
-  if (length(state$domains)) paste("No comparison is open. Compared so far:", paste(names(state$domains), collapse = ", "))
+  # None is open on the card: the one added last is what the analyst is most likely asking about.
+  if (length(state$domains)) c(
+    paste0("No comparison is open on the card. Compared so far: ", paste(names(state$domains), collapse = ", "),
+           ". The figures below are those of the one added last."),
+    sub("\nTASK\n.*$", "", domain_prompt(state, utils::tail(names(state$domains), 1L))))
 }
 
 # The choices made so far, one line each. The survey context and research
@@ -777,6 +785,8 @@ setup_facts <- function(state) {
     "  A battery map is {\"items\": [...], \"na_codes\": [...], \"scale\": \"ordinal\" or \"continuous\", \"complete\": \"yes\" or \"no\"}.",
     paste0("  scale: ordinal, answers as ordered categories, is recommended when no item has more than ", MEAS_ORDINAL_MAX,
            " answers besides nonresponse; continuous otherwise. Left out, the tool uses its recommendation. ordinal always uses respondents who answered every item."),
+    paste0("  A factor counts map (the field k_range) is {\"from\": \"<lowest count>\", \"to\": \"<highest count>\"}, two whole numbers from one up to ",
+           MEAS_MAX_K, ", never a list or a sentence. It is not gated: set it with also when the analyst gives the range with the battery."),
     MEAS_INTERVIEW_PLAN)
 }
 
@@ -807,7 +817,7 @@ MEAS_INTERVIEW_PLAN <- paste(sep = "\n",
   "  Structure: from what the questions ask first and the search second, propose which items measure which factor and whether the factors are one, correlated, second_order or bifactor. Give each factor a key that says what it is. Name the one alternative worth considering and why. Prefer the simplest structure that fits the meaning; do not propose a bifactor or second_order one only because it fits better. Ask whether to use it. If the analyst says yes, set the model map.",
   "  Items: if the model cannot be accepted, say why in plain words and propose another structure. Otherwise say which item the factors explain least, and propose keeping every item unless one clearly does not belong; ask whether to keep them all. If yes, set the items to the full list.",
   "  Never give a value for anything marked not determined: say the data do not determine it.",
-  "  Names: without being asked, draft a name for the first factor from the items that load on it; after each accepted draft, draft the next, and say what a high position on it means, from the answer wording. Tell the analyst the drafts go into the boxes on card 3, Names, where they edit them and press Accept the names.",
+  "  Names: without being asked, draft a name for the first factor from the items that load on it; after each accepted draft, draft the next, and say what a high position on it means, from the answer wording. Write every name in the language the analyst writes to you in, whatever language the questions are in. Tell the analyst the drafts go into the boxes on card 3, Names, where they edit them and press Accept the names.",
   "  Classification: before the report, the tool asks whether the report keeps this office's marking. A yes sets that marking; another marking is set as the analyst gives it.",
   "  Comparison: offer one variable to compare groups by that fits the research question or the topic, found by its label in the list of variables groups can be compared by, and ask whether to use it. When the analyst names a concept (age, region), match it to a variable by its label and offer that one. One variable at a time; offer the others after.",
   "  Hypothesis: ask, before any result, which groups the analyst expects to be higher, and on which factor. If the answer does not say which groups or which factor, probe once, neutrally. Then record their words.",

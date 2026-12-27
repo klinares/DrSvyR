@@ -315,11 +315,19 @@ local({
 
 section("Drafts from the chat")
 draw(state, "chat_drafts", function(input, output, session) {
+  # The analyst empties the two boxes for what a high position means; the chat drafts one.
+  session$setInputs(high_1 = "", high_2 = "")
   state$chat_last <- list(type = "draft", target = "high:TRUST", value = "More trust")
   session$flushReact()
-  stopifnot("a draft waits on card 3" = str_detect(read_out(output, "names_draft_ui"), "More trust"))
+  stopifnot("a draft for an empty box goes straight into it" = str_detect(read_out(output, "names_ui"), 'value="More trust"'),
+            "and does not wait above the boxes" = !nzchar(read_out(output, "names_draft_ui")))
+  session$setInputs(high_1 = NULL, high_2 = NULL)
+  state$chat_last <- list(type = "draft", target = "high:TRUST", value = "Much more trust")
+  session$flushReact()
+  stopifnot("a draft for a filled box waits on card 3" = str_detect(read_out(output, "names_draft_ui"), "Much more trust"),
+            "and the box keeps its words" = str_detect(read_out(output, "names_ui"), 'value="More trust"'))
   session$setInputs(draft_accept = 1)
-  stopifnot("accepting puts it in the box" = str_detect(read_out(output, "names_ui"), 'value="More trust"'),
+  stopifnot("accepting puts it in the box" = str_detect(read_out(output, "names_ui"), 'value="Much more trust"'),
             "and takes it off the card" = !nzchar(read_out(output, "names_draft_ui")))
 }) |> invisible()
 

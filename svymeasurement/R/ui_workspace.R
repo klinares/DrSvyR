@@ -663,17 +663,35 @@ mod_workspace_server <- function(id, state) {
                                   key = reading_key(state, dr$domain))
         state$domain_reads <- reads
         state$prose_reviewed <- list_modify(state$prose_reviewed %||% list(), !!paste0(dr$domain, "|finding") := FALSE)
-      } else {
-        # The boxes get what the analyst accepted; the draft on record keeps the chat's own
-        #   words, so an edit counts as one when the names are settled.
-        put = function(tab, x) { tab[[DRAFT_COLUMNS[[dr$t$what]]]][match(dr$t$factor, tab$factor)] = x; tab }
-        boxes(put(names_boxes(), val))
-        state$names_draft <- list(labels = put(state$names_draft$labels %||% names_blank(), trimws(dr$value)),
-                                  source = state$names_draft$source %||% "drafted")
-      }
+      } else place_name_draft(dr, val)
       log_decision(if (dr$t$what == "reading") "recodes" else "labels",
                    paste0("Chat draft accepted (", dr$target, ")"),
                    decision = paste0(if (editing()) "Edited by the analyst: " else "Unchanged: ", val))
+      handled(state$chat_last); editing(FALSE)
+    })
+
+    # The boxes get val; the draft on record keeps the chat's own words, so an edit counts
+    #   as one when the names are settled.
+    place_name_draft <- function(dr, val) {
+      put = function(tab, x) { tab[[DRAFT_COLUMNS[[dr$t$what]]]][match(dr$t$factor, tab$factor)] = x; tab }
+      boxes(put(names_boxes(), val))
+      state$names_draft <- list(labels = put(state$names_draft$labels %||% names_blank(), trimws(dr$value)),
+                                source = state$names_draft$source %||% "drafted")
+    }
+
+    # A name, a description or a high end drafted for an empty box goes straight into it,
+    #   so a second draft never replaces a first one still waiting: the boxes are drafts
+    #   until Accept the names. A box that already holds words is not overwritten; that
+    #   draft waits above the boxes for Accept, Edit or Dismiss.
+    observeEvent(draft_now(), {
+      dr = draft_now()
+      if (dr$t$what == "reading") return()
+      b = names_boxes()
+      held = b[[DRAFT_COLUMNS[[dr$t$what]]]][match(dr$t$factor, b$factor)]
+      if (nzchar(trimws(held %||% ""))) return()
+      place_name_draft(dr, trimws(dr$value))
+      log_decision("labels", paste0("Chat draft placed in its empty box (", dr$target, ")"),
+                   decision = paste0("Unchanged: ", trimws(dr$value)))
       handled(state$chat_last); editing(FALSE)
     })
 
