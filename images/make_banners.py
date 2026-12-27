@@ -96,3 +96,27 @@ art = f"""<div style='{d};left:20px;top:40px;width:480px;height:46px'></div>
 page('template', '#34d399', 'rgba(52,211,153,.13)', 'The starting point for a new tool', "The <b>template</b>",
      "A small working tool and the shared pieces every DrSvyR tool is built from: shell, chat, fields, report.",
      "Copy it. Rename it. Do not touch the shared files. We will know.", art)
+
+# 8 svymeasurement
+F = "font-family='Cascadia Code,Consolas,monospace'"
+items = [(40, 'q1', '.82', True), (150, 'q2', '.77', True), (260, 'q3', '.71', True), (370, 'q4', '.12', False)]
+svg = "<svg viewBox='0 0 520 500' width='520' height='500'><defs>" \
+ "<marker id='ah' markerWidth='10' markerHeight='10' refX='8' refY='5' orient='auto'><path d='M0 0 L10 5 L0 10 z' fill='#fb923c'/></marker>" \
+ "<marker id='ag' markerWidth='10' markerHeight='10' refX='8' refY='5' orient='auto'><path d='M0 0 L10 5 L0 10 z' fill='#94a3b8'/></marker></defs>" \
+ "<ellipse cx='115' cy='240' rx='100' ry='62' fill='rgba(251,146,60,.14)' stroke='#fb923c' stroke-width='2.5'/>" \
+ "<text x='115' y='236' text-anchor='middle' fill='#fff' font-size='27' font-weight='700' font-family='Segoe UI'>Trust</text>" \
+ f"<text x='115' y='262' text-anchor='middle' fill='#fdba74' font-size='14' {F}>what you meant</text>"
+for y, lab, load, good in items:
+    col = '#fb923c' if good else '#94a3b8'
+    dash = '' if good else " stroke-dasharray='6 7'"
+    mark = 'ah' if good else 'ag'
+    x0 = 205 if y in (150, 260) else 185
+    y0 = 240 + (y + 35 - 240) * .32
+    svg += f"<path d='M{x0} {y0:.0f} L372 {y+35}' stroke='{col}' stroke-width='2.2' fill='none'{dash} marker-end='url(#{mark})'/>" \
+     f"<rect x='380' y='{y}' width='120' height='70' rx='12' fill='rgba(20,30,48,.92)' stroke='{col}' stroke-width='2'{dash}/>" \
+     f"<text x='440' y='{y+43}' text-anchor='middle' fill='#e8eef6' font-size='22' font-weight='600' {F}>{lab}</text>" \
+     f"<text x='{(x0+372)/2:.0f}' y='{(y0+y+35)/2-16:.0f}' text-anchor='middle' fill='{col}' font-size='17' font-weight='600' {F}>{load}</text>"
+svg += f"<text x='440' y='466' text-anchor='middle' fill='#cbd5e1' font-size='16' {F}>just visiting</text></svg>"
+page('svymeasurement', '#fb923c', 'rgba(251,146,60,.15)', 'Scales · weighted confirmatory factor analysis', "<span style='font-size:64px'>svy<b>measurement</b></span>",
+     "Checks what a battery of survey questions measures, how well, and how groups compare on it.",
+     "Four questions say they measure trust. One of them is only here for the snacks.", svg)

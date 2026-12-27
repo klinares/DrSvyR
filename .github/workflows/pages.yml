@@ -37,7 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for t in SurvAI svysegment QuestionR; do
+          for t in SurvAI svysegment svymeasurement QuestionR; do
             mkdir -p "_site/$t"
             cp "images/$t.png" "_site/images/$t.png"
             {
