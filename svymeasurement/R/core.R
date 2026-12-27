@@ -1,0 +1,644 @@
+# core.R for DrSvyR
+# Paths, the repository guard, caching, the decision log, and every line of help text the analyst reads.
+
+# Merged from: 
+#   project.R
+#   00_project.R
+#   logging.R
+#   help_text.R
+
+# ---- project -----------------------------------------------------------
+
+# Where the workflow is allowed to read and write, and what gets cached.
+
+#   1. The repository boundary
+#   2. The work folder
+#   3. Remembering the work folder between sessions
+#   4. Stage caching
+
+# The repository holds code, templates and the material the language model
+#   reads. Everything belonging to a dataset -- the file itself, the technical
+#   report, the decision log, the cached fits and every output
+#   -- lives in a folder the analyst owns, outside the repository. Nothing in
+#   the workflow writes to the repository at run time.
+
+# Requires: fs, digest, purrr, tibble
+
+
+# Section 1 keeps outputs off the repository. .gitignore prevents committing,
+#   which is not the same thing: a file written into the repo is still on disk,
+#   still in the working tree, and still one `git add -f` from being published.
+#   The guard is what actually prevents it.
+#______________________________________________________________________________
+
+# Stamped on every report so an analyst can say which version produced their
+#   numbers, and so a reader can ask for that version rather than whatever is
+#   current. Bump it when anything that changes a result changes.
+WISE_VERSION <- "1.0"
+
+# Where this code is living, which is what the write guard below is protecting.
+
+# Shiny sets the working directory to the app directory before app.R runs --
+#   under runApp(), RStudio's Run App button and Posit Connect alike -- so the
+#   app folder is getwd(). here::here() is not used: it finds the user's
+#   project root, which need not be this folder.
+repo_root <- function() fs::path_real(getwd())
+
+# Lexical normalisation rather than resolution, because the target usually does
+#   not exist yet -- it is about to be written. A symlink or a Windows junction
+#   pointing from outside the repo into it would defeat this; on a single
+#   analyst machine that is a theoretical risk rather than a live one, and
+#   resolving it would mean walking to the nearest existing ancestor on every
+#   write.
+# Outputs never land inside the clone. The work folder holds the decision log,
+#   the cached fits, the configuration, the names and the report, and a git
+#   status that lists anything derived from respondent data is one `git add .` away from a disclosure
+#   no .gitignore is asked about. The refusal is here rather than only in the
+#   screen that picks the folder, because wise_path() is the single place every
+#   write is built.
+assert_outside_repo <- function(path) {
+  p = fs::path_abs(path)
+  if (fs::path_has_parent(p, repo_root()))
+    stop("That path is inside the app's own folder: ", p, "\n",
+         "Outputs, the decision log and cached fits belong in the ",
+         "session's own folder, never beside the code. This is a bug rather ",
+         "than something to configure -- work folders are created under ",
+         "tempdir() and cannot normally land here.", call. = FALSE)
+  invisible(path)
+}
+
+
+# Section 2 is the work folder. The analyst creates one folder and drops the
+#   data file and the technical report into it; everything below is scaffolded
+#   rather than required, because a half-built folder tree is a whole category
+#   of failure that looks like a bug in the workflow.
+#______________________________________________________________________________
+
+WISE_SUBDIRS <- c("data", "docs", "decisions", "cache", "output")
+
+.wise <- new.env(parent = emptyenv())
+.wise$work_dir <- NULL      # the no-Shiny case: a script, a test, one user
+.wise$sessions <- list()    # browser token -> folder, for a shared server
+
+
+
+# The work folder has to be per analyst, not per process. On a laptop those
+#   are the same thing. On Posit Connect one R process serves several people
+#   at once, and a single folder held in this environment means the second
+#   analyst to choose one silently redirects the first analyst's writes into
+#   it -- scored respondent-level files included. That is a disclosure, not a
+#   bug, so the folder is keyed on the Shiny session.
+
+# Shiny hands the current session to anything called inside a reactive and
+#   NULL to anything called outside one. The NULL case is a test script, which
+#   gets the single .wise$work_dir slot instead.
+.wise_session <- function() shiny::getDefaultReactiveDomain()
+
+work_dir <- function() {
+  s = .wise_session()
+  p = if (is.null(s)) .wise$work_dir else .wise$sessions[[s$token]]
+  if (is.null(p))
+    stop("No work folder for this session. Choose the survey file first.",
+         call. = FALSE)
+  p
+}
+
+# Every path the workflow writes to is built here, so the guard is applied once
+#   rather than remembered at each call site.
+wise_path <- function(...) {
+  assert_outside_repo(fs::path(work_dir(), ...))
+}
+
+# The work folder, made rather than chosen.
+
+# A temporary folder per session, made rather than chosen: on a shared server
+#   the analyst has no filesystem to point at, and the server's belongs to
+#   every session at once. The analyst downloads the report from the
+#   Workspace's status strip. Everything writes through
+#   wise_path(), so nothing else needs to know where the folder is.
+open_session_folder <- function() {
+  path = fs::path(tempfile("svymeasurement_"))
+  fs::dir_create(fs::path(path, WISE_SUBDIRS))
+  s = .wise_session()
+  if (is.null(s)) {
+    .wise$work_dir <- path
+  } else {
+    tok = s$token
+    .wise$sessions[[tok]] <- path
+    # Deleted when the session ends, not merely forgotten. A forgotten folder
+    #   is respondent data left on a shared server with nobody's name on it.
+    s$onSessionEnded(function() {
+      .wise$sessions[[tok]] <- NULL
+      try(fs::dir_delete(path), silent = TRUE)
+    })
+  }
+  invisible(path)
+}
+
+# The demonstration survey. One place to look: data/ beside app.R. It ships
+#   with the app, so a deployment that lost it is a deployment that was
+#   bundled wrong -- returning NULL makes the Project screen say so rather
+#   than fail.
+demo_survey_path <- function() {
+  d = fs::path(getwd(), "data")
+  cand = if (fs::dir_exists(d))
+    fs::dir_ls(d, regexp = "[.](sav|zsav|dta)$", fail = FALSE) else character(0)
+  if (length(cand)) as.character(cand[[1]]) else NULL
+}
+
+
+# Returns NULL rather than erroring when there is nothing remembered or the
+#   folder has since moved, so the app can offer it as a default and fall back
+#   to asking.
+
+
+
+# What a domain variable is called on the page
+#______________________________________________________________________________
+
+# The variable name is the key and stays the key: names(state$domains), the
+#   scored frame, svyby's by-formula and the indicator matrices are all built
+#   from it, and a population share computed against a display name would be
+#   computed against nothing. So the label is resolved at the moment of
+#   rendering and never substituted into the data. Defaults to the variable
+#   name.
+aux_label <- function(state, v) {
+  lab = state$domains[[v]]$label %||% NA_character_
+  if (is.na(lab) || !nzchar(lab)) v else lab
+}
+
+# Headings carry both, because a reader needs the words and a methodologist
+#   re-running this needs the column. Prose carries the label alone.
+aux_heading <- function(state, v) {
+  lab = aux_label(state, v)
+  if (identical(lab, v)) v else paste0(lab, " (", v, ")")
+}
+
+# The order the analyst declared, or NULL where there is nothing to declare it
+#   from. Every table and figure of a domain reads it from here, so they cannot
+#   disagree about the order of the same categories.
+aux_levels <- function(state, v) state$domains[[v]]$levels
+
+# The survey details the analyst records on Items, in the order the prompts
+#   show them. The research question is kept apart, in state$question.
+SURVEY_FIELDS <- c(survey = "Survey", population = "Population",
+                   topic = "What the battery asks about", notes = "Other context")
+
+# The survey as the prompts read it: one labelled line per field filled in,
+#   and "" when none is.
+survey_context_text <- function(info) {
+  vals = purrr::map_chr(names(SURVEY_FIELDS), function(f) trimws(info[[f]] %||% ""))
+  filled = nzchar(vals)
+  # paste0() keeps the ": " when no field is filled, so none filled is said
+  #   outright.
+  if (!any(filled)) return("")
+  paste0(SURVEY_FIELDS[filled], ": ", vals[filled], collapse = "\n")
+}
+
+
+# Errors that say where they came from
+#______________________________________________________________________________
+
+# try(expr, silent = TRUE) keeps the message and throws the call stack away.
+#   That is why a failure in a results panel could report "non-conformable
+#   arguments" and nothing else -- true, unhelpful, and impossible to place
+#   without rerunning the whole session under a debugger.
+
+# A calling handler runs at the moment the error is signalled, while the stack
+#   is still standing, so the stack is captured there and the condition is let
+#   through to tryCatch to unwind as usual. The app's own functions are the
+#   ones in the global environment after R/ is sourced, so the deepest frame
+#   that is one of ours is the place worth naming; everything below it is
+#   dplyr or survey internals that mean nothing to an analyst.
+
+# purrr and rlang wrap an error raised inside map() in one that names the
+#   index, and keep the original as $parent. The innermost error is the cause:
+#   root_cause(), in the shared R/llm.R.
+# The returned object is shaped exactly like try()'s, so every existing call
+#   site keeps working and simply gets a better message.
+wise_try <- function(expr, what = "This step") {
+  trace = NULL
+
+  res = tryCatch(
+    withCallingHandlers(
+      expr,
+      error = function(e) {
+        trace <<- vapply(sys.calls(), function(cl)
+          tryCatch(deparse(cl[[1]])[1], error = function(...) NA_character_),
+          character(1))
+      }),
+    error = function(e) e)
+
+  if (!inherits(res, "condition")) return(res)
+
+  ours = if (is.null(trace)) character(0)
+         else trace[!is.na(trace) & trace %in% ls(globalenv())]
+  where = if (length(ours)) ours[length(ours)] else NA_character_
+
+  # A fresh condition rather than an edited one: an rlang error prints the
+  #   whole chain it wraps, so editing its message would still show purrr's
+  #   "In index: 1. Caused by error:" ahead of the cause.
+  res = simpleError(paste0(
+    what, " failed",
+    if (!is.na(where)) paste0(" in ", where, "()") else "",
+    ": ", conditionMessage(root_cause(res))))
+
+  # The full stack goes to the work folder rather than into a notification an
+  #   analyst cannot copy out of. Wrapped because a failure before the folder
+  #   is chosen must not turn into a second failure about logging the first.
+  try({
+    p = fs::path(work_dir(), "errors.log")
+    cat(format(Sys.time(), "%Y-%m-%d %H:%M:%S"), " | ", res$message, "\n",
+        if (length(trace)) paste0("  ", rev(trace), collapse = "\n") else "",
+        "\n\n", sep = "", file = p, append = TRUE)
+  }, silent = TRUE)
+
+  invisible(structure(paste0("Error: ", res$message, "\n"),
+                      class = "try-error", condition = res))
+}
+
+# The other half of wise_try() at every call site: TRUE, after telling the
+#   analyst why, when res failed. So a handler reads
+#   if (wise_failed(res)) return()
+#   and the notification is worded and timed the same everywhere. It stays up
+#   until dismissed, because the analyst needs to read which step failed.
+wise_failed <- function(res, prefix = NULL) {
+  if (!inherits(res, "try-error")) return(FALSE)
+  tell_page(paste0(prefix, conditionMessage(attr(res, "condition"))))
+  TRUE
+}
+
+# A message on the page that stays until dismissed; on the console when there
+#   is no page (a script, a test).
+tell_page <- function(text, type = "error") {
+  if (is.null(shiny::getDefaultReactiveDomain())) message(text)
+  else shiny::showNotification(text, type = type, duration = NULL)
+  invisible(NULL)
+}
+
+# f(tick) under a progress bar; tick(done, total, detail) moves it. With no
+#   page there is no bar and f gets a tick that does nothing.
+with_bar <- function(what, f) {
+  if (is.null(shiny::getDefaultReactiveDomain())) return(f(function(...) invisible(NULL)))
+  shiny::withProgress(message = what, value = 0, f(function(done, total, detail = NULL)
+    shiny::setProgress(value = done / total, detail = detail)))
+}
+
+# Section 4 caches the expensive stages. The analyst's loop is drop an item,
+#   refit, look, repeat: without caching, every pass re-runs the replicate
+#   design and the whole structure search, neither of which changed.
+#______________________________________________________________________________
+
+cache_file <- function(stage, key) {
+  wise_path("cache", paste0(stage, "_", substr(key, 1, 12), ".rds"))
+}
+
+cache_read <- function(stage, key) {
+  f = cache_file(stage, key)
+  if (fs::file_exists(f)) readRDS(f) else NULL
+}
+
+cache_write <- function(stage, key, value) {
+  saveRDS(value, cache_file(stage, key))
+  invisible(value)
+}
+
+# The pattern every stage uses. Cached results are returned silently; a miss
+#   says so, because a stage the analyst expected to be instant and was not is
+#   usually a sign that something upstream changed when they did not mean it to.
+cached <- function(stage, key, compute) {
+  hit = cache_read(stage, key)
+  if (!is.null(hit)) return(hit)
+  message("Running ", stage, " (no cached result for this specification).")
+  cache_write(stage, key, compute())
+}
+
+# ---- logging -----------------------------------------------------------
+
+# The decision log.
+
+# Every choice the analyst makes is written to the work folder as it is made,
+#   with the evidence that was in front of them at the time. Two reasons. The
+#   analyst is not a modeller, so "the analyst decided" is only a real defence
+#   if the basis for the decision travels with it. And a specification arrived
+#   at through several rounds is defensible when the rounds are disclosed and
+#   not otherwise.
+
+# Append-only markdown rather than a structured format: it is read by people,
+#   it diffs, and a corrupted line costs one entry rather than the file.
+
+# Requires: fs, glue
+
+WISE_LOGS <- c(
+  scope      = "00_scope.md",
+  design     = "01_design.md",
+  recodes    = "02_recodes.md",
+  iterations = "03_iterations.md",
+  structure  = "04_structure.md",
+  labels     = "05_labels.md")
+
+log_path <- function(which) {
+  wise_path("decisions", WISE_LOGS[[which]])
+}
+
+# stamp is passed in rather than taken from the clock, so a caller that needs
+#   several entries to share a time can do that, and so this is testable.
+log_decision <- function(which, heading, decision, evidence = NULL,
+                         stamp = format(Sys.time(), "%Y-%m-%d %H:%M")) {
+  f = log_path(which)
+  if (!fs::file_exists(f)) {
+    cat("# ", tools::toTitleCase(gsub("_", " ", which)), "\n\n",
+        "Written by svymeasurement as decisions are made. Do not edit; it is the ",
+        "record of what was chosen and why.\n", sep = "", file = f)
+  }
+
+  cat("\n## ", heading, "\n",
+      "_", stamp, "_\n\n",
+      decision, "\n",
+      if (!is.null(evidence)) paste0("\n**Evidence at the time**\n\n", evidence, "\n")
+        else "",
+      sep = "", file = f, append = TRUE)
+
+  invisible(f)
+}
+
+# A table rendered as markdown, for the evidence block. Kept here rather than
+#   pulling in a formatting package for one job.
+md_table <- function(df) {
+  hdr = paste0("| ", paste(names(df), collapse = " | "), " |")
+  sep = paste0("| ", paste(rep("---", ncol(df)), collapse = " | "), " |")
+  rows = purrr::map_chr(seq_len(nrow(df)), function(i)
+    paste0("| ", paste(as.character(unlist(df[i, ])), collapse = " | "), " |"))
+  paste(c(hdr, sep, rows), collapse = "\n")
+}
+
+read_decisions <- function(which) {
+  f = log_path(which)
+  if (fs::file_exists(f)) paste(readLines(f, warn = FALSE), collapse = "\n") else ""
+}
+
+# How many times the analyst went back and refitted on this file. Printed in the
+#   report, because fit statistics reported after a search are optimistic and a
+#   reader cannot discount what they are not told. Counted on item_drops, which
+#   starts again with a new file; the log keeps the rounds of every file.
+iteration_count <- function(state) NROW(state$item_drops)
+
+# ---- help_text ---------------------------------------------------------
+
+# Every instruction the analyst reads, in one place.
+
+# Kept together rather than scattered through the modules so the wording can be
+#   revised without touching any logic, and so it is obvious at a glance what
+#   the app claims to explain. Written for an analyst who designed the
+#   questionnaire and does not fit latent variable models: say what the number
+#   means for the decision in front of them, not what the statistic is.
+
+WISE_HELP <- list(
+
+  project = paste(
+    "Upload the survey file (SPSS or Stata), or use the demonstration survey.",
+    "Your file is only read; the tool works in a temporary folder of its own",
+    "that is deleted when you close the tab."),
+
+  context = paste(
+    "These details go into the request that drafts each factor's name, and",
+    "into every written reading of the results, so the wording fits your",
+    "survey and what you want to know. They never change a number. The",
+    "research question also sets what the report leads with."),
+
+  design = paste(
+    "Complex surveys are not simple random samples: people are selected in",
+    "groups, and some count for more than others. Tell the app which columns",
+    "record that, and it will check whether the specification holds together.",
+    "The variable named 'strata' is not always the stratum -- read the labels.",
+    "If the file has no strata or sampling units, say so: the interviewer, or",
+    "random groups of respondents, then stand in for them, and the report says",
+    "what the intervals do and do not reflect. Tick the quota box if",
+    "respondents were not selected at random."),
+
+  na_codes = paste(
+    "Answers like 'don't know' and 'refused' are stored as numbers. These were",
+    "read from the file itself. Leave them checked to treat them as missing.",
+    "Uncheck one only if you want it kept as a real answer category."),
+
+  items = paste(
+    "Choose the questions that belong to one battery: items you would expect",
+    "to hang together because they ask about the same underlying thing, or a",
+    "few related things. Three at minimum, and at least two for every factor",
+    "you expect."),
+
+  variation = paste(
+    "The chart and table show how people actually answered. Look for an item",
+    "where nearly everyone gave the same response: it can hardly go together",
+    "with anything, however sensible the question. The Modal % column is that",
+    "number. Anything above 85% is worth a second look.",
+    "\n\nShared with fewest is how many respondents answered this item and the",
+    "item it overlaps least with. A zero means the two were asked of",
+    "different people, a split ballot, and no model can relate them."),
+
+  recode = paste(
+    "Each value of the variable needs a group. Typing the same name against",
+    "two values merges them. Don't know, refused and no answer become 'Not",
+    "stated' on their own. Press Check and propose this recode. When the",
+    "checks pass, Approve appears in the chat; when they do not, the reason is",
+    "shown here and what you typed stays. Every value needs one group or is",
+    "excluded, only neighbours may merge when the values are in order, group",
+    "names must differ, and every group needs at least 30 interviews and",
+    "somebody in every replicate of the sample. Whether two values belong",
+    "together is yours to judge."),
+  recode_cut = paste(
+    "This variable has many values, so it is cut into bands. Give the cut",
+    "points from lowest to highest, starting with -Inf and ending with Inf,",
+    "then one name for each band: one fewer than the cut points. A value equal",
+    "to a cut point falls in the band below it."),
+
+  config = paste(
+    "Everything you have decided, in the order you decided it. Read it as a",
+    "whole rather than field by field: this is the analysis that is about to",
+    "run, and it is the last point at which changing your mind is cheap."),
+
+  config_commit = paste(
+    "Approving records the configuration and starts",
+    "the decision log. You can still go back afterwards,",
+    "but going back means going back through the model search."),
+
+  search = paste(
+    "This looks at how the answers hang together before you say how they",
+    "should. An eigenvalue is how much of the answers' variation one more",
+    "factor would account for, in items' worth. The line shows what random",
+    "answers of the same amount of information would give: a factor below it",
+    "is no better than chance.",
+    "\n\nThe exploratory solutions let every item load on every factor. They",
+    "suggest a structure; they do not decide it. None of the numbers here is",
+    "a verdict."),
+
+  structure_choice = paste(
+    "Say which items measure which factor, and how the factors relate. One",
+    "factor: every item measures the same thing. Correlated factors: several",
+    "things that go together. Second-order: several things that are all parts",
+    "of one broader thing. Bifactor: one thing every item measures, plus",
+    "narrower things some items share.",
+    "\n\nWhat the questions were written to measure is a better guide than the",
+    "search. Press Approve in the chat to fit the structure and refit it on",
+    "every replicate of the sample."),
+
+  siblings = paste(
+    "The same assignment of items to factors, fitted as each of the other",
+    "structures. A bifactor model nearly always fits best here, because it",
+    "has the most to adjust, so a better fit alone is not a reason to prefer",
+    "it. Choose the one whose meaning you can defend."),
+
+  diagnostics = paste(
+    "These say how well the model accounts for the answers people gave. A",
+    "loading is how closely an item follows its factor: 1 is exactly, 0 is not at all. What is",
+    "explained is the share of an item's variation its factors account for. A",
+    "leftover correlation means two items are more alike, or less, than their",
+    "factors say.",
+    "\n\nThe items are ranked, and something has to be last: an item at the",
+    "bottom is not thereby a bad item. Whether it belongs is a question about",
+    "the question, which is yours and not the model's. The list of what could",
+    "be freed is a ranking too, with no cut-off, and it is not tested with the",
+    "survey's design."),
+
+  measurement_variance = paste(
+    "Every number above is an estimate from a sample, so every one has a",
+    "margin. An honest margin under a complex design means refitting the",
+    "whole model many times over, once for each replicate of the sample, and",
+    "seeing how far the answer moves.",
+    "\n\nWhere the table says not determined, the refits moved so far that the",
+    "data do not settle the value at all. That happens most with a bifactor",
+    "model whose narrower factors have little support. Do not read a number",
+    "into it.",
+    "\n\nThe refits start from the main solution, so they cannot show that a",
+    "quite different one would fit as well. That is checked before them, and a",
+    "model with more than one answer gets no intervals and cannot be accepted."),
+
+  refit = paste(
+    "You may go back once to remove items. A model's diagnostics will always",
+    "offer a plausible reason to drop something, and an unbounded loop ends",
+    "with a battery selected to fit rather than one that measures. Removing",
+    "an item clears the search and everything after it, and the reason you",
+    "give is logged.",
+    "\n\nA model with an impossible solution, such as a loading above one, or one",
+    "that more than one set of loadings fits equally well, cannot be accepted. Choose another structure on card 1, or remove an item.",
+    "Changing the structure is not limited, but the report says how many were",
+    "fitted."),
+
+  labels = paste(
+    "Names are drafted one factor at a time from the loadings and the",
+    "question wording. The AI assistant sees no respondent records and no",
+    "margins of error, only the pattern it is naming.",
+    "\n\nNothing computed depends on these. A wrong name is a presentation error,",
+    "and every table stays checkable against the numbers above it."),
+
+  labels_check = paste(
+    "The loadings sit beside each name because that is the check: does the",
+    "name describe the questions that load most? The high end says what a",
+    "high position means. Read it against the answer wording, because a",
+    "questionnaire often codes agreement or trust in either direction.",
+    "\n\nWhether you edited the names is recorded, and the report says so."),
+
+  coverage = paste(
+    "Who the results rest on. When answers are treated as ordered categories,",
+    "only respondents who answered every item are in the analysis and are",
+    "scored."),
+
+  scores = paste(
+    "Each respondent's position is estimated from all their answers and",
+    "pulled toward the average, more so when the battery is less reliable.",
+    "Differences between groups in these scores are therefore understated,",
+    "which is why the group means are also estimated inside the model."),
+
+  domains = paste(
+    "Each group's average position on each factor, three ways. Zero is the",
+    "population average, and one is one standard deviation in the population;",
+    "where some people are left out of a comparison, both are those of the",
+    "people compared, and the comparison says so.",
+    "Unweighted ignores the survey design. Design-based accounts for it.",
+    "Latent is estimated inside the model, without scoring anyone first, so",
+    "it is not pulled toward the average, and its margin includes the",
+    "uncertainty of the model itself.",
+    "\n\nRead the latent column. The other two show what the design and the",
+    "scoring do to it."),
+
+  invariance = paste(
+    "One assumption worth knowing before you quote any of this. Comparing",
+    "groups takes for granted that each question works the same way in all of",
+    "them -- that 'trust the courts' means the same thing to a 25-year-old and",
+    "a 65-year-old, and is answered on the same footing.",
+    "\n\nThat has not been tested here, and testing it is a separate piece of",
+    "work. If an item is understood differently by one group, the difference",
+    "you see may be about the question rather than about what it measures. The",
+    "two look identical in this table. Where you have reason to suspect it, ask",
+    "a methodologist trained in psychometrics."),
+
+  estimator_gap = paste(
+    "Read every shift against the size of the margin. A shift well inside it",
+    "is not moving anything the data can resolve, whatever it looks like in",
+    "the table."),
+
+  resolved = paste(
+    "Which pairs of groups actually differ, worked out here rather than by",
+    "eye. Each pair is a test of the difference between the latent means,",
+    "using the replicates of the survey's design and adjusted for the number",
+    "of pairs.",
+    "\n\nA pair not listed is one the data do not separate, which is not the same",
+    "as saying the groups are alike."),
+
+  scale = paste(
+    "Ordered categories suits answers such as agree to disagree or a scale",
+    "of one to seven: the steps are in order, but need not be the same size.",
+    "Continuous suits longer scales, where the numbers can be taken at face",
+    "value. Ordered categories needs an answer to every item; continuous can",
+    "use people who skipped some."),
+
+  hypothesis = paste(
+    "One line, written before you see the comparison: what you expect to find",
+    "and why. It is logged now, so the record shows what you expected before",
+    "the result could shape it.")
+)
+
+# One consistent block. Muted rather than styled as an alert, because most of
+#   this is orientation and an app that shouts at every step stops being read.
+
+# Colours come from Bootstrap variables rather than fixed hex, so the same
+#   markup reads correctly in light and dark without the module knowing which
+#   is in use.
+help_box <- function(key, w = NULL) {   # w: design_words(), for a quota
+  txt <- WISE_HELP[[key]]
+  if (!is.null(w) && !is.null(txt)) txt <- estimator_words(txt, w)
+  if (is.null(txt)) return(NULL)
+  shiny::tags$div(class = "help-box",   # the report leaves these out (report_open())
+    style = paste("background: var(--bs-secondary-bg);",
+                  "border-left: 3px solid var(--bs-border-color);",
+                  "color: var(--bs-body-color);",
+                  "padding: 8px 12px; margin: 6px 0 12px 0;",
+                  "font-size: 90%; white-space: pre-line;"),
+    txt)
+}
+
+# The model's own voice, distinguished from the app's. Same variables so it
+#   follows the theme.
+advice_box <- function(...) {
+  shiny::tags$div(
+    style = paste("background: var(--bs-tertiary-bg);",
+                  "border-left: 3px solid var(--bs-primary);",
+                  "color: var(--bs-body-color);",
+                  "padding: 8px 12px; margin: 12px 0;"),
+    ...)
+}
+
+# A consequence the analyst should see before they cause it. The fallbacks
+#   matter: a fixed background with an inherited foreground is how a panel ends
+#   up pale text on a pale block the moment the theme changes underneath it.
+warn_box <- function(...) {
+  shiny::tags$div(
+    style = paste(
+      "background: var(--bs-warning-bg-subtle, #fdf6ec);",
+      "border-left: 3px solid var(--bs-warning, #d9a441);",
+      "color: var(--bs-warning-text-emphasis, var(--bs-body-color));",
+      "padding: 8px 12px; margin: 12px 0; font-size: 90%;"),
+    ...)
+}
+
+
