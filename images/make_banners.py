@@ -60,20 +60,6 @@ page('SurvAI', '#7dd3fc', 'rgba(56,189,248,.15)', 'One chat · questions and est
      "A survey methodology assistant: ask it a question, or hand it a file and get estimates you can defend.",
      "It has read the technical report. Yes, all of it. Even the appendix.", art)
 
-# 5 SurvAI_Expert
-spines = [('#7c3aed', 58, 300, 'Sampling'), ('#2563eb', 50, 340, 'Weighting'), ('#0d9488', 64, 280, 'Variance'), ('#d97706', 46, 320, 'Nonresponse'), ('#db2777', 56, 250, 'Questionnaires')]
-x = 20; svg = "<svg viewBox='0 0 520 500' width='520' height='500'>"
-for col, w, h, lab in spines:
-    y = 430 - h
-    svg += f"<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='6' fill='{col}'/><rect x='{x}' y='{y+18}' width='{w}' height='4' fill='rgba(255,255,255,.35)'/><text transform='translate({x+w/2+6},{y+h-22}) rotate(-90)' fill='#fff' font-size='19' font-weight='600' font-family='Segoe UI'>{lab}</text>"
-    x += w + 8
-svg += "<rect x='10' y='430' width='330' height='8' rx='4' fill='rgba(255,255,255,.25)'/></svg>"
-art = svg + """<div class='card' style='right:0;top:0px;width:230px;padding:16px 20px;font-size:21px;border-bottom-left-radius:4px'>Says who?</div>
-<div class='card' style='right:0;top:84px;width:230px;padding:16px 20px;font-size:21px;background:#5b21b6;border-color:#8b5cf6;border-bottom-right-radius:4px'>Says <span class='mono' style='font-size:17px'>[S1]</span>, page 214.</div>"""
-page('SurvAI_Expert', '#a78bfa', 'rgba(167,139,250,.15)', 'Answers from a library, with sources', "SurvAI <b>Expert</b>",
-     "Answers survey methodology questions from a library of thousands of passages, formulas and code examples.",
-     "Citations, not vibes.", art)
-
 # 6 store
 svg = "<svg viewBox='0 0 520 500' width='520' height='500'>"
 for i, col in enumerate(['#0ea5e9', '#0284c7', '#0369a1']):
