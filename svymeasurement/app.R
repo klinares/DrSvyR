@@ -141,7 +141,7 @@ new_state <- function() {
     domains_examined = 0L,
     # The report's drafted prose: the summary, the figures it was drafted
     #   from, a hash of the request, and what the analyst reviewed.
-    report_summary = NULL, report_not_answered = NULL, report_evidence = NULL,
+    report_summary = NULL, report_not_answered = NULL, report_briefs = NULL, report_evidence = NULL,
     report_summary_for = NULL, prose_reviewed = NULL,
     ws_cleared = NULL, before_restart = NULL, meas_report_ok = NULL,
     # The names in card 3's boxes before they are applied (drafted, saved or

@@ -409,9 +409,9 @@ put_domains <- function(state, doms) {
 # The report's drafted summary, with its evidence and its reviewed marks. The page writes
 #   them (R/ui_workspace.R); this only empties them, when what they describe has changed.
 clear_summary <- function(state) {
-  null_slots(state, c("report_summary", "report_not_answered", "report_evidence", "report_summary_for"))
+  null_slots(state, c("report_summary", "report_not_answered", "report_briefs", "report_evidence", "report_summary_for"))
   rev = isolate(state$prose_reviewed)
-  own = c("summary", "not_answered")
+  own = SUMMARY_FIELDS
   if (any(own %in% names(rev))) state$prose_reviewed <- rev[setdiff(names(rev), own)]
 }
 

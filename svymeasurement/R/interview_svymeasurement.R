@@ -265,7 +265,7 @@ meas_restarted <- function(state) isolate({
   cl = state$ws_cleared %||% list()
   cl[names(decided)[decided]] = "you started over"
   state$ws_cleared <- if (length(cl)) cl
-  null_slots(state, c("domain_reads", "report_summary", "report_not_answered", "report_evidence",
+  null_slots(state, c("domain_reads", "report_summary", "report_not_answered", "report_briefs", "report_evidence",
                       "report_summary_for", "prose_reviewed", "names_draft", "open_domain", "open_card"))
 })
 

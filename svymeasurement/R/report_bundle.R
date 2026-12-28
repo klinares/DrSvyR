@@ -138,7 +138,130 @@ table.table td{text-align:left !important;border-bottom:1px solid var(--rule);pa
     background:#fff;color:var(--ink);cursor:pointer;}
 .dl:hover{border-color:var(--ink);}
 pre{background:var(--wash);border:1px solid var(--rule);border-radius:4px;padding:12px;overflow:auto;font-size:12px;line-height:1.45;}
-@media print{.dl{display:none;} img,tr{break-inside:avoid;} pre{white-space:pre-wrap;}}
+main{max-width:1000px !important;}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:1.1em 0;}
+.tile{border:1px solid var(--rule);border-radius:6px;padding:10px 12px;background:#fff;}
+.tile .k{font-size:12.5px;color:var(--mute);}
+.tile .v{font-size:21px;font-weight:600;line-height:1.25;margin:3px 0;}
+.tile .n{font-size:12.5px;color:var(--mute);}
+.found{border-left:3px solid var(--bs-primary);background:var(--wash);padding:10px 14px;margin:1.1em 0;}
+.found h3{margin-top:0;}
+.briefs{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px;margin:1.1em 0;}
+.brief{border:1px solid var(--rule);border-radius:6px;padding:10px 14px;}
+.brief h4{margin:0 0 .3em;}
+.brief p{font-size:13.5px;}
+a.go{font-size:13px;color:var(--bs-primary);}
+nav.tabs{position:sticky;top:0;z-index:5;background:#fff;border-bottom:2px solid var(--ink);padding-top:8px;margin-top:12px;
+         display:flex;flex-wrap:wrap;gap:3px;}
+nav.tabs button{font:inherit;font-size:13.5px;padding:6px 11px;border:1px solid var(--rule);border-bottom:0;
+                border-radius:5px 5px 0 0;background:var(--wash);color:var(--ink);cursor:pointer;}
+nav.tabs button.on{background:var(--ink);border-color:var(--ink);color:#fff;}
+.tabbed .panel{display:none;}
+.tabbed .panel.on{display:block;}
+.tabbed .panel > section:first-child > h2{margin-top:1.1em;}
+details.sub{border-bottom:1px solid var(--rule);}
+details.sub > summary{font-size:16px;font-weight:600;padding:9px 0;cursor:pointer;}
+details.sub[open] > summary{margin-bottom:.2em;}
+.fold{text-align:right;margin:.4em 0 0;}
+@media print{.dl,nav.tabs,.fold,a.go{display:none;} .tabbed .panel{display:block;} img,tr{break-inside:avoid;} pre{white-space:pre-wrap;}}
+"
+
+# The report as a dashboard: a tab for each part, the first being the summary. Each tab
+#   holds the sections named, in the order the document has them; a section named nowhere
+#   joins the last tab but one. The file is the whole document underneath: with no script,
+#   and in print, every section is shown in order.
+REPORT_TABS <- list(
+  Summary = "Summary",
+  `Survey and questions` = c("The survey and its design", "The questions analysed"),
+  `How many factors` = "How many factors",
+  Model = c("The factors", "The model"),
+  Groups = "How groups compare",
+  Limits = c("What not to overclaim", "Limits"),
+  `Method and decisions` = c("How the numbers were made", "Decisions, with the evidence on screen", "Decision log"),
+  Tables = "Tables to download")
+
+# Nothing here computes. It moves each section under its tab, folds the sub-sections of
+#   every tab but the summary, and opens everything again for print.
+REPORT_NAV_JS <- "
+document.addEventListener('DOMContentLoaded', function(){
+  const main = document.querySelector('main');
+  if(!main) return;
+  const secs = {};
+  Array.from(main.querySelectorAll(':scope > h2')).forEach(function(h){
+    const s = document.createElement('section');
+    main.insertBefore(s, h);
+    let n = h;
+    while(n && (n === h || !(n.nodeType === 1 && n.tagName === 'H2'))){ const nx = n.nextSibling; s.appendChild(n); n = nx; }
+    secs[h.textContent.trim()] = s;
+  });
+  const nav = document.createElement('nav');
+  nav.className = 'tabs';
+  const first = main.querySelector(':scope > section');
+  if(!first) return;
+  main.insertBefore(nav, first);
+  const names = Object.keys(TABS), panels = {}, placed = {};
+  names.forEach(function(name){
+    const got = [].concat(TABS[name]).filter(function(k){ return secs[k]; });
+    if(!got.length) return;
+    const p = document.createElement('div');
+    p.className = 'panel';
+    got.forEach(function(k){ p.appendChild(secs[k]); placed[k] = true; });
+    main.appendChild(p);
+    panels[name] = p;
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = name; b.dataset.tab = name;
+    b.onclick = function(){ show(name, true); };
+    nav.appendChild(b);
+  });
+  const shown = Object.keys(panels);
+  const rest = shown[Math.max(0, shown.length - 2)];
+  Object.keys(secs).forEach(function(k){ if(!placed[k]) panels[rest].appendChild(secs[k]); });
+  function show(name, move){
+    if(!panels[name]) return;
+    shown.forEach(function(k){ panels[k].classList.toggle('on', k === name); });
+    Array.from(nav.children).forEach(function(b){ b.classList.toggle('on', b.dataset.tab === name); });
+    if(move) window.scrollTo(0, Math.max(0, nav.offsetTop - 4));
+  }
+  shown.slice(1).forEach(function(name){
+    const p = panels[name], made = [];
+    Array.from(p.querySelectorAll(':scope > section > h3')).forEach(function(h){
+      const d = document.createElement('details');
+      d.className = 'sub';
+      const s = document.createElement('summary');
+      s.textContent = h.textContent;
+      h.parentNode.insertBefore(d, h);
+      let n = h.nextSibling;
+      d.appendChild(s);
+      while(n && !(n.nodeType === 1 && (n.tagName === 'H3' || n.tagName === 'H2'))){ const nx = n.nextSibling; d.appendChild(n); n = nx; }
+      h.remove();
+      made.push(d);
+    });
+    if(made.length > 1){
+      const f = document.createElement('p');
+      f.className = 'fold';
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'dl'; b.textContent = 'Open every part';
+      b.onclick = function(){
+        const open = b.textContent === 'Open every part';
+        made.forEach(function(d){ d.open = open; });
+        b.textContent = open ? 'Close every part' : 'Open every part';
+      };
+      f.appendChild(b);
+      p.insertBefore(f, p.firstChild);
+    }
+  });
+  document.querySelectorAll('a[data-go]').forEach(function(a){
+    a.onclick = function(e){ e.preventDefault(); show(a.dataset.go, true); };
+  });
+  let closed = [];
+  window.addEventListener('beforeprint', function(){
+    closed = Array.from(document.querySelectorAll('details:not([open])'));
+    closed.forEach(function(d){ d.open = true; });
+  });
+  window.addEventListener('afterprint', function(){ closed.forEach(function(d){ d.open = false; }); });
+  main.classList.add('tabbed');
+  show(shown[0], false);
+});
 "
 
 
@@ -206,26 +329,95 @@ status_table <- function(state) {
 
 # ---- 3. the sections -----------------------------------------------------------------
 
-report_summary <- function(state, summary_text = NULL, not_answered = NULL) {
+# The numbers a reader looks for first, each as the tool prints it elsewhere in the report.
+#   No tile says good or poor: the fit indices have no line that holds for every design.
+report_tiles <- function(state) {
+  cov = state$coverage
+  f = state$model_check$fit
   labs = factor_labels(state)
-  pairs = function(e) sum(pair_rows(e, labs)$Resolved)
+  num = function(x) if (is.finite(x %||% NA_real_)) sprintf("%.3f", x) else "not available"
+  om = filter(reliability_rows(state$measure), measure == "omega", score == "total")
+  tested = keep(state$domains %||% list(), function(e) isTRUE(e$latent$admissible))
+  told = sum(map_int(tested, function(e) sum(pair_rows(e, labs)$Resolved)))
+  pairs = sum(map_int(tested, function(e) NROW(e$pairs)))
+  n_dom = length(state$domains)
+  tile = function(k, v, n) tags$div(class = "tile", tags$div(class = "k", k), tags$div(class = "v", v), tags$div(class = "n", n))
+  tags$div(class = "tiles",
+    tile("Respondents in the analysis", meas_n(cov$n[2]),
+         paste0("of ", meas_n(cov$n[1]), " in the file; ", cov$weighted_percent[2], "% of the population by weight")),
+    tile("Structure", CFA_TYPES[[state$spec$type]],
+         paste0(n_verb(length(labs), "factor", "factors"), ", ", n_verb(length(state$cfg$items), "question", "questions"))),
+    if (isTRUE(f$df == 0)) tile("Fit", "No indices", "The model has as many unknowns as there are correlations.")
+    else tile("Fit", paste("CFI", num(f$cfi)), paste0("RMSEA ", num(f$rmsea), "; SRMR ", num(f$srmr))),
+    if (NROW(om)) tile("Reliability", om$shown[1], "Of a score summed over all the items, from 0 to 1."),
+    tile("Groups", if (n_dom) n_verb(n_dom, "comparison", "comparisons") else "None compared",
+         if (!n_dom) "A variable to compare by can still be added."
+         else if (!pairs) "No pair of groups could be tested."
+         else paste0("The data tell groups apart in ", told, " of ", n_verb(pairs, "pair", "pairs"), " tested.")),
+    tile("Limits", length(report_caveats(state)), "Points to read before the results are used."))
+}
+
+# One line on each comparison: what the data settle.
+group_lines <- function(state) {
+  labs = factor_labels(state)
+  unname(imap_chr(state$domains %||% list(), function(e, v) {
+    n = sum(pair_rows(e, labs)$Resolved)
+    paste0("By ", aux_label(state, v), ": ",
+      if (!isTRUE(e$latent$admissible)) paste0("not tested, because ", groups_model_words(e), ".")
+      else if (n == 0) "no two groups can be told apart."
+      else paste0("the data tell groups apart in ", n, " of ", n_verb(nrow(e$pairs), "pair", "pairs"), " tested."))
+  }))
+}
+
+# The brief on each part when the adviser has written none: the tool's own sentences.
+report_briefs_default <- function(state) {
+  dw = cfg_design_words(state)
+  cov = state$coverage
+  labs = factor_labels(state)
+  warn = sum(state$design_checks$status == "warn", na.rm = TRUE)
+  lim = report_caveats(state)
+  list(
+    design = paste0(dw$drawn, " ", meas_n(cov$n[2]), " of ", meas_n(cov$n[1]), " respondents are in the analysis. ",
+                    if (warn > 0) paste0(n_verb(warn, "check on the design has", "checks on the design have"), " a warning to read.")
+                    else "No check on the design raised a warning."),
+    structure = paste(utils::head(search_sentences(state$search), 2), collapse = " "),
+    model = paste(c(paste0(CFA_TYPES[[state$spec$type]], ": ", paste(labs, collapse = ", "), "."),
+                    utils::head(fit_sentences(state$model, state$measure, state$model_check), 2)), collapse = " "),
+    groups = if (length(state$domains)) paste(group_lines(state), collapse = " ") else "No groups were compared in this analysis.",
+    limits = paste0(n_verb(length(lim), "point", "points"), " to keep in mind. The first: ", lim[1]))
+}
+
+# The first page: the numbers as tiles, what was found, a brief on each part with a way
+#   into its detail, and the model as a diagram. briefs: those the adviser wrote, by part
+#   (REPORT_BRIEFS); a part with none takes the tool's own sentences.
+report_summary <- function(state, summary_text = NULL, not_answered = NULL, briefs = NULL) {
+  own = report_briefs_default(state)
+  brief = function(key, title, tab) {
+    ai = briefs[[key]] %||% ""
+    tags$div(class = "brief", tags$h4(title),
+             tags$p(if (nzchar(ai)) prose(state, paste0("brief_", key), ai) else own[[key]]),
+             tags$a(class = "go", href = "#", `data-go` = tab, paste0("Open: ", tab)))
+  }
   tagList(
     tags$p(class = "meta", paste(fs::path_file(state$data_file), format(Sys.Date(), "%d %B %Y"),
       paste(meas_n(nrow(state$raw)), "respondents"), paste0("svymeasurement v", WISE_VERSION), sep = " \u00b7 ")),
     if (nzchar(state$context %||% "")) tags$p(style = "white-space:pre-line;", state$context),
-    if (nzchar(state$question %||% "")) tagList(tags$h3("The question this was asked to answer"), tags$p(state$question)),
-    if (nzchar(summary_text %||% "")) tagList(tags$h3("What was found"), tags$p(prose(state, "summary", summary_text))),
-    tags$h3("In short"),
-    tags$ul(
-      tags$li(spec_words(state$spec, labs)),
-      map(fit_sentences(state$model, state$measure, state$model_check), tags$li),
-      unname(imap(state$domains %||% list(), function(e, v) {
-        n = pairs(e)
-        tags$li(paste0("By ", aux_label(state, v), ": ",
-          if (!isTRUE(e$latent$admissible)) paste0("not tested, because ", groups_model_words(e), ".")
-          else if (n == 0) "no two groups can be told apart."
-          else paste0("the data tell groups apart in ", n, " of ", n_verb(nrow(e$pairs), "pair", "pairs"), " tested.")))
-      }))),
+    if (nzchar(state$question %||% "")) tags$p(tags$strong("The question this was asked to answer: "), state$question),
+    report_tiles(state),
+    tags$div(class = "found",
+      if (nzchar(summary_text %||% "")) tagList(tags$h3("What was found"), tags$p(prose(state, "summary", summary_text)))
+      else tagList(tags$h3("In short"), tags$ul(
+        tags$li(spec_words(state$spec, factor_labels(state))),
+        map(fit_sentences(state$model, state$measure, state$model_check), tags$li),
+        map(group_lines(state), tags$li)))),
+    tags$div(class = "briefs",
+      brief("design", "The survey and its design", "Survey and questions"),
+      brief("structure", "How many factors", "How many factors"),
+      brief("model", "The model", "Model"),
+      brief("groups", "How groups compare", "Groups"),
+      brief("limits", "Limits", "Limits")),
+    tags$h3("The model at a glance"),
+    model_diagram(state, on_screen = FALSE, names = report_names(state)),
     if (nzchar(not_answered %||% "")) tagList(tags$h3("What this does not answer"),
                                               tags$p(prose(state, "not_answered", not_answered))))
 }
@@ -293,7 +485,6 @@ report_model <- function(state) {
     ws_list(fit_sentences(state$model, state$measure, state$model_check)),
     if (length(cau)) warn_box(tags$strong("Read with care"), tags$ul(map(cau, tags$li))),
     report_figure(plot_loadings(rename_rows(L, report_names(state)), labs), plot_loadings_height(L), "Loadings with their intervals"),
-    model_diagram(state, on_screen = FALSE, names = report_names(state)),
     report_open(model_sections(state)))
 }
 
@@ -385,7 +576,8 @@ report_downloads <- function(state) {
     tags$p("Each button saves one table as a file a spreadsheet can open. A blank number is one the data do not determine."),
     tags$p(map(names(tables), function(k) button(k, REPORT_TABLES[[k]])), button("all_tables", "Every table in one file")),
     tags$script(type = "application/json", id = "svymeasurement-data", HTML(report_payload(tables))),
-    tags$script(HTML(REPORT_JS)))
+    tags$script(HTML(REPORT_JS)),
+    tags$script(HTML(paste0("const TABS = ", jsonlite::toJSON(REPORT_TABS), ";", REPORT_NAV_JS))))
 }
 
 
@@ -394,14 +586,16 @@ report_downloads <- function(state) {
 REPORT_TITLE <- "What the battery measures, and how groups compare"
 
 # Writes the report and returns its path. The shared report_html() adds the log of every
-#   value set and Methodology's limits. classification is not printed as a banner; the
+#   value set and Methodology's limits. It opens as a dashboard: the summary first, and a
+#   tab for each part (REPORT_TABS). classification is not printed as a banner; the
 #   marking the analyst gave is in the log.
 build_report_html <- function(state, summary_text = NULL, not_answered = NULL, classification = meas_classification(state)) {
   nm = report_names(state)
   sect = function(title, ...) list(title = title, body = rename_html(tagList(...), nm))
   as_is = function(title, ...) list(title = title, body = tagList(...))
   sections = list(
-    sect("Summary", tags$style(HTML(REPORT_CSS)), report_summary(state, summary_text, not_answered)),
+    sect("Summary", tags$style(HTML(REPORT_CSS)),
+         report_summary(state, summary_text, not_answered, if (nzchar(summary_text %||% "")) current_prose(state, "report_briefs"))),
     sect("The survey and its design", report_design(state)),
     as_is("The questions analysed", report_battery(state)),
     sect("How many factors", report_structure(state)),

@@ -18,7 +18,7 @@ MEAS_FIXED$n_pa <- 20L
 asked <- character(0)
 llm_api_key <- function() "not a key"
 llm_complete <- function(...) stop("A live call was attempted.")
-meas_llm_complete <- function(model, system_prompt, user) {
+meas_llm_complete <- function(model, system_prompt, user, ...) {
   asked <<- c(asked, user)
   factor = str_match(user, "\nFACTOR ([A-Za-z0-9_]+), items")[, 2]
   reply = if (str_detect(user, "DRAFT LABELS FOR THE FACTORS"))
@@ -219,13 +219,18 @@ with_state(function() {
   write_summary = function() {
     state$domain_reads <- list(q1tc_r = read_domain(state, "q1tc_r"))
     state$report_summary <- "A summary."; state$report_not_answered <- "A limit."; state$report_evidence <- "Figures."
+    state$report_briefs <- list(model = "A brief.")
     state$report_summary_for <- summary_key(state)
-    state$prose_reviewed <- list(summary = TRUE, not_answered = TRUE, `q1tc_r|finding` = TRUE)
+    state$prose_reviewed <- list(summary = TRUE, not_answered = TRUE, brief_model = TRUE, `q1tc_r|finding` = TRUE)
   }
   gone = function() is.null(state$report_summary) && is.null(state$report_not_answered) && is.null(state$report_evidence) &&
-    is.null(state$prose_reviewed$summary) && is.null(state$prose_reviewed$not_answered)
+    is.null(state$prose_reviewed$summary) && is.null(state$prose_reviewed$not_answered) &&
+    is.null(state$report_briefs) && is.null(state$prose_reviewed$brief_model)
   write_summary()
-  stopifnot("a summary of these results is current" = !summary_outdated(state) && current_prose(state, "report_summary") == "A summary.")
+  stopifnot("a summary of these results is current" = !summary_outdated(state) && current_prose(state, "report_summary") == "A summary.",
+            "its briefs are current with it, and are in the review" = identical(current_prose(state, "report_briefs"), list(model = "A brief.")) &&
+              "brief_model" %in% map_chr(prose_items(state), "key"),
+            "the request asks for a brief on each part" = all(str_detect(prompt_report_summary(state), paste0("brief_", names(REPORT_BRIEFS)))))
   reads = state$domain_reads
   reads$q1tc_r$finding = "The groups are close, in other words."
   state$domain_reads <- reads

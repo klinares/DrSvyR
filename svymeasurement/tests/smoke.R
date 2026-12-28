@@ -179,6 +179,20 @@ ok("the hypothesis, the drafted summary and its mark are there",
 ok("the latent mean comes before the other two",
    str_detect(txt, "Factor Group Interviews Latent Design-based Unweighted"))
 ok("the figures are in the file, the diagram among them", str_count(html, "src=\"data:image/png;base64,") == 4L && str_detect(html, "The model as a diagram"))
+h2 <- str_squish(str_remove_all(str_match_all(html, "(?s)<h2[^>]*>(.*?)</h2>")[[1]][, 2], "<[^>]*>"))
+ok("it opens as a dashboard: tiles, a brief on each part, and a tab that takes every section",
+   str_count(html, 'class="tile"') == 6L && str_count(html, 'class="brief"') == 5L && str_detect(html, fixed("const TABS = ")) &&
+     all(h2 %in% unlist(REPORT_TABS)) && all(unlist(REPORT_TABS) %in% h2) &&
+     all(str_match_all(html, 'data-go="([^"]+)"')[[1]][, 2] %in% names(REPORT_TABS)))
+ok("with no brief from the adviser, each part has the tool's own sentences",
+   all(str_detect(txt, fixed(str_squish(unlist(now(report_briefs_default(state))))))))
+now(state$report_briefs <- list(model = "The adviser's brief on the model.", design = ""))
+html_brief <- visible(read_report(now(build_report_html(state, "Example summary."))))
+ok("a brief the adviser wrote takes its place, marked until reviewed, and an empty one does not",
+   str_detect(html_brief, fixed("The adviser's brief on the model. [Drafted by AI, not reviewed.]")) &&
+     str_detect(html_brief, fixed(str_squish(now(report_briefs_default(state))$design))) &&
+     !str_detect(visible(read_report(now(build_report_html(state)))), fixed("The adviser's brief")))
+now(state$report_briefs <- NULL)
 ok("a script tag in the analyst's words is only words", str_detect(html, fixed("Who trusts &lt;/script&gt; institutions?")))
 
 ok("the sibling no data can settle is shown as such, without a fit",

@@ -441,6 +441,8 @@ prose_items <- function(state) {
     item(paste0(v, "|caution"), paste0(aux_heading(state, v), ": what the design changed"), r$caution, r$evidence)))
   c(item("summary", "Summary", state$report_summary, state$report_evidence),
     item("not_answered", "What this does not answer", state$report_not_answered, state$report_evidence),
+    unlist(unname(imap(REPORT_BRIEFS, function(title, k)
+      item(paste0("brief_", k), paste0("Brief on the first page: ", title), state$report_briefs[[k]], state$report_evidence))), recursive = FALSE),
     unlist(unname(doms), recursive = FALSE))
 }
 
@@ -799,19 +801,23 @@ mod_workspace_server <- function(id, state) {
       old = keep(names(state$domain_reads), function(v) reading_outdated(state, v))
       if (length(old)) state$prose_reviewed <- list_assign(state$prose_reviewed %||% list(),
         !!!set_names(rep(list(FALSE), 2 * length(old)), c(paste0(old, "|finding"), paste0(old, "|caution"))))
-      if (!keyed() || !length(state$domains)) return()
-      withProgress(message = "Reading the comparisons", value = 0.2,
-                   walk(setdiff(names(state$domains), names(state$domain_reads)), read_one))
+      if (!keyed()) return()
+      unread = setdiff(names(state$domains), names(state$domain_reads))
+      if (length(unread)) withProgress(message = "Reading the comparisons", value = 0.2, walk(unread, read_one))
+      # Comparisons made and none read: the readings failed, and a summary would have nothing of them.
+      if (length(state$domains) && !length(state$domain_reads)) return()
       if (!is.null(state$report_summary) && !summary_outdated(state)) return()
       prompt = prompt_report_summary(state)
       s = try(withProgress(message = "Writing the summary", value = 0.6,
-                           llm_write(prompt, c("summary", "not_answered"))), silent = TRUE)
+                           llm_write(prompt, SUMMARY_FIELDS, max_tokens = SUMMARY_MAX_TOKENS)), silent = TRUE)
       if (wise_failed(s, "Summary skipped: ")) return()
       state$report_summary <- s$summary
       state$report_not_answered <- s$not_answered
+      state$report_briefs <- set_names(map(names(REPORT_BRIEFS), function(k) s[[paste0("brief_", k)]] %||% ""), names(REPORT_BRIEFS))
       state$report_evidence <- paste(ai_reflexes_prompt(), prompt)
       state$report_summary_for <- summary_key(state)
-      state$prose_reviewed <- list_modify(state$prose_reviewed %||% list(), summary = FALSE, not_answered = FALSE)
+      state$prose_reviewed <- list_modify(state$prose_reviewed %||% list(), summary = FALSE, not_answered = FALSE,
+                                          !!!set_names(rep(list(FALSE), length(REPORT_BRIEFS)), paste0("brief_", names(REPORT_BRIEFS))))
     }
 
     prose_checks <- reactiveVal(NULL)
@@ -868,6 +874,11 @@ mod_workspace_server <- function(id, state) {
     set_prose <- function(key, txt) {
       if (key == "summary") return(state$report_summary <- txt)
       if (key == "not_answered") return(state$report_not_answered <- txt)
+      if (startsWith(key, "brief_")) {
+        briefs = state$report_briefs %||% list()
+        briefs[[sub("^brief_", "", key)]] = txt
+        return(state$report_briefs <- briefs)
+      }
       v = sub("[|].*$", "", key)
       reads = state$domain_reads
       reads[[v]][[sub("^.*[|]", "", key)]] = txt

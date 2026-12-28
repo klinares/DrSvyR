@@ -432,3 +432,28 @@ words (never inside a tag, figure, script or style), `rename_tables()` on the ta
 `rename_rows()` on the rows the two model figures are drawn from. The table of questions keeps
 each code beside its new name, and the decision log keeps the codes. A code is replaced only
 where it stands as a word of its own. The chat does not set these names.
+
+## The report as a dashboard (27 December 2026)
+
+Kevin: "I need a better organization of the report, right now it is very long. Perhaps some
+type of dashboard with summaries would work for the user. The AI adviser would build this for
+the user." The file is still one self-contained HTML document with every section in order, and
+the shared `report_html()` still writes it. What changed is how it opens:
+
+- The first page (`report_summary()`): the numbers a reader looks for as tiles
+  (`report_tiles()`), what was found, a brief on each part with a link into its detail, and the
+  model as a diagram. No tile says good or poor.
+- A tab for each part (`REPORT_TABS`, `REPORT_NAV_JS`). The script only moves each section under
+  its tab and folds the sub-sections of every tab but the first. With no script, and in print,
+  the document is whole and in order. `tests/smoke.R` fails if a section has no tab.
+- The adviser writes the first page's words: the summary, what it does not answer, and a brief
+  on the design, the number of factors, the model and the groups (`REPORT_BRIEFS`,
+  `prompt_report_summary()`), in one request with a higher length ceiling
+  (`SUMMARY_MAX_TOKENS`). They are checked number by number, reviewed in the same step as the
+  summary, marked until reviewed, and emptied with it (`clear_summary()`). With a key, the
+  summary is now written when no groups were compared too. With no key, or for a part the
+  adviser left empty, the tool's own sentences stand (`report_briefs_default()`).
+- Counts in the evidence carry their comma (`model_evidence()`): the number check reads 1,604
+  as 1 and 604, and refused a draft that wrote it so.
+
+Not done: the adviser does not choose which tiles or tabs there are; those are fixed.

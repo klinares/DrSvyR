@@ -19,7 +19,7 @@ out_dir <- Sys.getenv("PAGES_CHECK_OUT")
 
 llm_api_key <- function() "not a key"
 llm_complete <- function(...) stop("A live call was attempted.")
-meas_llm_complete <- function(model, system_prompt, user) {
+meas_llm_complete <- function(model, system_prompt, user, ...) {
   factor = str_match(user, "\nFACTOR ([A-Za-z0-9_]+), items")[, 2]
   reply = if (str_detect(user, "DIFFERENCES THE ANALYSIS RESOLVED"))
     '{"finding": "The groups are close.", "caution": "The design changed little."}'

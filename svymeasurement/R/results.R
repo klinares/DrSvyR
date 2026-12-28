@@ -286,29 +286,43 @@ model_evidence <- function(state) {
       paste0("  ", factor_label(cr$a, labs), " with ", factor_label(cr$b, labs), ": ", cr$shown)),
     block("RELIABILITY", local({ r = reliability_rows(state$measure)
       paste0("  ", r$what, ", ", if_else(r$score == "total", "all items", factor_label(r$score, labs)), ": ", r$shown) })),
-    block("WHO IS IN THE ANALYSIS", paste0("  ", state$coverage$group, ": ", state$coverage$n, " (", state$coverage$percent, "%)")),
+    # Counts as a writer writes them, with the comma: the number check reads 1,604 as 1 and 604.
+    block("WHO IS IN THE ANALYSIS", paste0("  ", state$coverage$group, ": ", meas_n(state$coverage$n), " (", state$coverage$percent, "%)")),
     block("LIMITS THE REPORT ALREADY STATES", paste0("  - ", report_caveats(state)))),
     collapse = "\n")
 }
 
+# The parts of the report the adviser writes a brief on, for its first page.
+REPORT_BRIEFS <- c(design = "The survey and its design", structure = "How many factors",
+                   model = "The model", groups = "How groups compare")
+# What the adviser's reply must carry: the summary, what it does not answer, and the briefs.
+SUMMARY_FIELDS <- c("summary", "not_answered", paste0("brief_", names(REPORT_BRIEFS)))
+# Six passages in one reply, and the model's thinking counts against the same ceiling: the
+#   usual one cut two replies in three short.
+SUMMARY_MAX_TOKENS <- 8000L
+
 # as_drafted: with each reading as the model wrote it, before any edit (summary_key()).
+#   With no comparison made, the summary is of the measurement alone. With comparisons made
+#   and none read, there is nothing to draw on for them, and the page does not ask.
 prompt_report_summary <- function(state, as_drafted = FALSE) {
   reads = imap_chr(state$domain_reads %||% list(), function(r, v)
     paste0(aux_label(state, v), ": ", (if (as_drafted) r$drafted) %||% r$finding))
   q = state$question %||% ""
   # With nothing to summarise, a model summarises whatever else it was handed.
-  if (!length(reads))
+  if (!length(reads) && length(state$domains))
     return(str_glue(
       "No comparison has been read yet, so there are no findings to summarise.\n\n",
       "Return only this JSON, no prose and no markdown fences:\n",
       '{{"summary": "No comparison has been written up yet, so there is ',
-      'nothing to summarise. Read the comparisons, then rebuild the report.", "not_answered": ""}}'))
+      'nothing to summarise. Read the comparisons, then rebuild the report.", "not_answered": "", ',
+      '"brief_design": "", "brief_structure": "", "brief_model": "", "brief_groups": ""}}'))
+  found = if (length(reads)) paste(reads, collapse = "\n") else "No groups were compared in this analysis."
   str_glue(
     "ANALYST CONTEXT\n{state$context %||% ''}\n\n",
     "{if (nzchar(q)) paste0('RESEARCH QUESTION\\n  ', q, '\\n\\n') else ''}",
     "{model_evidence(state)}\n\n",
-    "FINDINGS ALREADY WRITTEN FOR EACH COMPARISON\n{paste(reads, collapse = '\n')}\n\n",
-    "TASK\nWrite two things for an analyst who will use this to write for policymakers.\n\n",
+    "FINDINGS ALREADY WRITTEN FOR EACH COMPARISON\n{found}\n\n",
+    "TASK\nWrite three things for an analyst who will use this to write for policymakers.\n\n",
     "First, a summary of at most 150 words: what was measured, how well the questions measure it,",
     " and which findings are worth their attention. ",
     "{if (nzchar(q)) 'Lead with whatever bears on the research question. ' else ''}",
@@ -317,11 +331,19 @@ prompt_report_summary <- function(state, as_drafted = FALSE) {
     ". Name a comparison across time or place the data do not contain, a causal claim, or a quantity",
     " no model here estimates. Do not name anything that could be computed from the figures above, and",
     " do not give a general caution.\n\n",
+    "Third, four briefs for the first page of the report, each one or two plain sentences of at most 40 words,",
+    " saying what a reader most needs from that part: brief_design on the survey, its design and who is in the",
+    " analysis; brief_structure on how many factors the answers suggest; brief_model on the structure chosen,",
+    " its fit and its reliability; brief_groups on how the groups compare",
+    "{if (length(reads)) '' else ', which here says only that no groups were compared'}",
+    ". A brief does not repeat the summary word for word.\n\n",
     "Draw only on what is above. Do not add a finding that is not in the list, do not use causal",
     " language, do not give a value for anything marked not determined, and do not describe anything",
-    " as significant.\n\n",
+    " as significant. Do not give a reason for a choice the analyst made, and do not say what the survey",
+    " file does or does not hold beyond the questions listed above.\n\n",
     "Return only valid JSON, no prose and no markdown fences:\n",
-    '{{"summary": "...", "not_answered": "..."}}')
+    '{{"summary": "...", "not_answered": "...", "brief_design": "...", "brief_structure": "...", ',
+    '"brief_model": "...", "brief_groups": "..."}}')
 }
 
 # How much the design changed the width of an interval, measured on this run.

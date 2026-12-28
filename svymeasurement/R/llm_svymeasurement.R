@@ -85,17 +85,18 @@ llm_model <- function(role) {
 #   to the next, so each factor is named without seeing the others. ellmer
 #   speaks Anthropic's Messages API, so the request and reply shapes are
 #   Anthropic's whether the endpoint is Anthropic's or a work server's.
-# The token ceiling comes from APP_LLM. A draft is kept in the names
+# The token ceiling comes from APP_LLM, unless the request is one that needs more room
+#   (the report's summary with its briefs, SUMMARY_MAX_TOKENS). A draft is kept in the names
 #   file, so it is not asked for twice.
 # The reply is plain text; meas_llm_json() finds and repairs the JSON in it, so a
 #   model that wraps JSON in a code fence or a sentence is still read.
-meas_llm_complete <- function(model, system_prompt, user) {
+meas_llm_complete <- function(model, system_prompt, user, max_tokens = NULL) {
   key = llm_api_key()
   old = options(ellmer_timeout_s = APP_LLM$timeout %||% 120)
   on.exit(options(old), add = TRUE)
 
   # No temperature: recent Claude models refuse the setting.
-  params = ellmer::params(max_tokens = APP_LLM$max_tokens %||% 1500L)
+  params = ellmer::params(max_tokens = max_tokens %||% APP_LLM$max_tokens %||% 1500L)
   # credentials is a function, so the key travels in this closure and never
   #   through the environment, where every session in the process could read it.
   chat = if (identical(APP_LLM$format, "openai"))
@@ -139,7 +140,7 @@ meas_llm_complete <- function(model, system_prompt, user) {
 
 meas_llm_json <- function(prompt, role = "worker", system_prompt = NULL,
                      validate = NULL, pattern = "(?s)\\{.*\\}",
-                     max_times = 3L, session_cap = 10L) {
+                     max_times = 3L, session_cap = 10L, max_tokens = NULL) {
 
   # A missing key is not a transient failure. Checked once, here, so it is
   #   reported at once instead of after three retries and a fallback model.
@@ -153,7 +154,7 @@ meas_llm_json <- function(prompt, role = "worker", system_prompt = NULL,
            "endpoint needs attention; further attempts would spend quota ",
            "without diagnosing it.", call. = FALSE)
     .llm_state$calls <- .llm_state$calls + 1L
-    raw = meas_llm_complete(model, system_prompt, ask)
+    raw = meas_llm_complete(model, system_prompt, ask, max_tokens)
     # Which model and endpoint, and why the reply stopped, on every failure.
     # Put first, not last: R cuts long error messages short, and a
     #   degenerate reply is long, so a name at the end was lost.
@@ -215,9 +216,9 @@ meas_llm_json <- function(prompt, role = "worker", system_prompt = NULL,
 #   as the system prompt (ai_reflexes_prompt(), ai_reflexes.R), the fields the
 #   reply must carry, and its numbers checked against the request. Factor
 #   names use role "worker"; everything else the default.
-llm_write <- function(prompt, fields, role = "pm") {
+llm_write <- function(prompt, fields, role = "pm", max_tokens = NULL) {
   system = ai_reflexes_prompt()
-  meas_llm_json(prompt, role = role, system_prompt = system,
+  meas_llm_json(prompt, role = role, system_prompt = system, max_tokens = max_tokens,
            validate = validate_all(validate_fields(fields),
                                    validate_numbers(paste(system, prompt))))
 }
