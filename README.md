@@ -2,6 +2,8 @@
 
 <img src="images/drsvyr.jpeg" alt="DrSvyR" width="300">
 
+**Website: [klinares.github.io/DrSvyR](https://klinares.github.io/DrSvyR/)**
+
 Shiny apps for analysing complex survey data. Each app is a self-contained
 folder that runs on its own and publishes to Posit Connect on its own.
 
@@ -51,7 +53,6 @@ DrSvyR/
   QuestionR/       one app: app.R, R/, www/ (reflexes/, logo/), tests/ (home only), README.md
   SurvAI/          one app, Surv_ExpeRt: app.R, R/, www/ (roles/, skills/, pipeline/), build/, tests/, README.md
   store/           not an app: the survey methodology library the tools read, and how it is rebuilt
-  SurvAI_Expert/   the earlier question-answering app; kept because the store is still rebuilt from its documents
   template/        not an app to publish: the starting point for a new one, and the files every tool shares
   home/            the landing page that leads to the tools
   planning/        notes and briefs
