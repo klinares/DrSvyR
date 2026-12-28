@@ -21,6 +21,9 @@ app computes is presented as a decision the analyst did not make.
 | [`QuestionR`](QuestionR/) | Helps a public opinion analyst draft survey items and review a questionnaire. A team of two AI roles does the work: a postdoc reviews or drafts, and a faculty reviewer checks that work and can send it back once. Each role loads skills written from survey methodology, the tool checks every reply, and every output is labelled a first draft or an expert-review appraisal, not a pretest. |
 | [`Surv_ExpeRt`](SurvAI/) | One chat for survey work. It answers survey methodology questions from a library, with formulas and R code, and it returns means and proportions from a survey file with a margin of error that respects the sample design. A team of AI roles proposes the design, a reviewer checks it, and nothing that can change a result is used until the analyst approves it. The folder is `SurvAI/`. |
 
+A related tool lives in a repository of its own: [`chaRt`](https://github.com/klinares/chaRt) turns one data file into publishable charts and a dashboard page. Its data are general, not survey microdata.
+
+
 ## Running an app
 
 From the repository root:
