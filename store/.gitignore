@@ -3,7 +3,3 @@ export/
 *.duckdb
 *.duckdb.wal
 logs/
-# markdown/ and catalog/ hold the migrated sources. They wait for Kevin's decision on
-# committing the sources; until then they are not committed.
-markdown/
-catalog/
