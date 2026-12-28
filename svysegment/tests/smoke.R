@@ -365,6 +365,31 @@ stopifnot(length(prose_items(s9)) == 4,
           grepl("60 and over. [Drafted by AI, not reviewed.]", html10, fixed = TRUE))
 cat("2b-4. drafted prose: edits number-checked; unreviewed paragraphs marked in the report\n")
 
+# 2b-5. The report is a dashboard: tiles and briefs on the first page, every section under
+#   a tab, the adviser's briefs marked until reviewed and used only beside its summary.
+count10 = function(what, html = html10) lengths(regmatches(html, gregexpr(what, html, fixed = TRUE)))
+h2s = gsub("</?h2>", "", regmatches(html10, gregexpr("<h2>[^<]*</h2>", html10))[[1]])
+go10 = gsub("data-go=\"|\"", "", regmatches(html10, gregexpr("data-go=\"[^\"]*\"", html10))[[1]])
+s9$report_briefs = list(segments = "Three segments were found.", trust = "")
+html11 = paste(readLines(build_report_html(s9, s9$report_summary, s9$report_not_answered), warn = FALSE), collapse = "\n")
+html12 = paste(readLines(build_report_html(s9), warn = FALSE), collapse = "\n")
+stopifnot(count10("class=\"tile\"") == 6, count10("class=\"brief\"") == 5,
+          grepl("const TABS = ", html10, fixed = TRUE), h2s[1] == "Summary",
+          all(h2s %in% unlist(REPORT_TABS)),
+          all(setdiff(unlist(REPORT_TABS), "Changes to the battery") %in% h2s),
+          length(go10) == 5, all(go10 %in% names(REPORT_TABS)),
+          count10("<h2>Summary</h2>") == 1, count10("What this does not answer") == 1,
+          grepl("Ranked by how far", html10),
+          grepl("Three segments were found. [Drafted by AI, not reviewed.]", html11, fixed = TRUE),
+          length(prose_items(s9)) == 5,
+          !grepl("Three segments were found", html12), grepl("In short", html12),
+          all(names(REPORT_BRIEFS) %in% names(report_briefs_default(s9))),
+          all(SUMMARY_FIELDS %in% c("summary", "not_answered", paste0("brief_", names(REPORT_BRIEFS)))),
+          grepl("brief_groups", paste(deparse(body(prompt_report_summary)), collapse = " "), fixed = TRUE))
+s9$report_briefs = NULL
+cat("2b-5. the report is a dashboard: 6 tiles, 5 briefs, every section under a tab;",
+    "the adviser's briefs are marked until reviewed and used only beside its summary\n")
+
 # ---- Phase 3: the chat (no model calls) -------------------------------------
 
 # P3-2. card_facts() for each card and the recode step: no standard error, and
@@ -466,15 +491,17 @@ p4 = c(
   exclusion = grepl(paste0("(", ex_row$n, " interviews)"), html12, fixed = TRUE),
   model = grepl("proposed by the model and approved by the analyst", html12, fixed = TRUE) &&
           grepl("written by the analyst", html12, fixed = TRUE),
-  battery = grepl("Changes to the battery", html12, fixed = TRUE) &&
+  battery = grepl("<h2>Changes to the battery</h2>", html12, fixed = TRUE) &&
             grepl("It repeats sd2new2.", html12, fixed = TRUE) && grepl("> sd5new2 </td>", html12, fixed = TRUE),
-  no_battery = !any(grepl("Changes to the battery", html6, fixed = TRUE)),
+  no_battery = !any(grepl("<h2>Changes to the battery</h2>", html6, fixed = TRUE)),
   cut_range = grepl(paste0("> ", paste(range(as.numeric(names(maps$q2)[maps$q2 == "16-29"])),
                                        collapse = " to "), " </td>"), html12, fixed = TRUE) &&
               !grepl("17; 18", html12, fixed = TRUE),
   unreviewed = lengths(regmatches(html13, gregexpr("[Drafted by AI, not reviewed.]", html13,
                                                    fixed = TRUE))) == 6)
 print(p4)
+# SMOKE_OUT names a folder: the report with two comparisons and drafted prose is left there to look at.
+if (nzchar(Sys.getenv("SMOKE_OUT"))) writeLines(html13, file.path(Sys.getenv("SMOKE_OUT"), "svysegment_report.html"), useBytes = TRUE)
 stopifnot(all(p4))
 cat("P4-2. report: both hypotheses, variables examined, the exclusion with its count, who",
     "wrote each map, the dropped item and its reason; every unreviewed paragraph marked\n")

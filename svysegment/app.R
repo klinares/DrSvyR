@@ -140,7 +140,7 @@ new_state <- function() {
     # The report's drafted prose: the summary, the figures it was drafted
     #   from, which domain readings it saw, and what the analyst reviewed.
     report_summary = NULL, report_not_answered = NULL, report_evidence = NULL,
-    report_summary_for = NULL, prose_reviewed = NULL,
+    report_summary_for = NULL, report_briefs = NULL, prose_reviewed = NULL,
     ws_cleared = NULL,
     # The names in card 3's boxes before they are applied (drafted, saved or
     #   a chat draft accepted); the card and domain the chat is told about;

@@ -138,6 +138,9 @@ select,.dl{font:inherit;font-size:13px;padding:5px 10px;border-radius:4px;
 .note{font-size:12.5px;color:var(--mute);margin:.3em 0 1.2em;}
 pre{background:var(--wash);border:1px solid var(--rule);border-radius:4px;
     padding:12px;overflow:auto;font-size:12.5px;line-height:1.45;}
+body{max-width:none;padding:0;}
+:root{--dash-accent:#21918C;}
+.brief p,.found p{white-space:normal;}
 "
 
 # Table rendering from the payload, the estimator toggle and
@@ -225,12 +228,13 @@ Object.keys(DATA).forEach(k => {
 
 # ---- 3. the document --------------------------------------------------------
 
-# One section per artefact, titled as the tabs' headings were. The order is
-#   the order an analyst reads in: what was found, then what it rests on, then
-#   who decided what. report_html() adds the decision log and the limits.
+# One section per artefact. The order is the order an analyst reads in: what was
+#   found, then what it rests on, then who decided what. The narrative's own
+#   sections (report_blocks()) sit between the summary and these, under the titles
+#   it gives them; report_html() adds the decision log and the limits.
 REPORT_SECTIONS <- c(
   summary      = "Summary",
-  segments     = "Segments",
+  segments     = "Segment sizes and positions",
   responses    = "Response probabilities",
   domains      = "Domain estimates",
   shares       = "Population shares",
@@ -238,6 +242,116 @@ REPORT_SECTIONS <- c(
   decisions    = "Decisions, with the evidence on screen",
   spec         = "Specification",
   tested       = "What was tested")
+
+# The report as a dashboard (the shared report_html()): a tab for each part, the first
+#   being the summary. Each tab holds the sections named, in the order the document has
+#   them; a section named nowhere joins the last tab but one.
+REPORT_TABS <- list(
+  Summary = "Summary",
+  `Survey and questions` = c("What was done", "The questions analysed", "Changes to the battery"),
+  Segments = c("The segments", "Segment sizes and positions", "Response probabilities"),
+  Groups = c("How they differ across groups", "How the groups were compared", "Domain estimates", "Population shares"),
+  Limits = c("How far to trust this", "What not to overclaim", "Limits"),
+  `Method and decisions` = c("Diagnostics", "Decisions, with the evidence on screen", "Specification",
+                             "What was tested", "Decision log"))
+
+# The narrative's sections that the first page already carries.
+REPORT_ON_FIRST_PAGE <- c("The question this was asked to answer", "Summary", "What this does not answer")
+
+# How many pairs of levels a comparison tells apart, from the list the report prints.
+separated_pairs <- function(state, v)
+  sum(grepl(" differs from ", strsplit(resolved_pairs(state$domains[[v]], v, state$labels$Label), "\n")[[1]], fixed = TRUE))
+
+# One line on each comparison: what the data settle.
+group_lines <- function(state)
+  purrr::map_chr(names(state$domains %||% list()), function(v) {
+    n = separated_pairs(state, v)
+    paste0("By ", aux_label(state, v), ": ",
+           if (n == 0) "no two levels can be told apart."
+           else paste0(n_verb(n, "difference between levels is", "differences between levels are"), " resolved."))
+  })
+
+# Each segment with the share of the population in it, as the report prints it.
+segment_lines <- function(state) {
+  m = state$measure$shares
+  purrr::map_chr(seq_along(state$labels$Label), function(k) paste0(
+    state$labels$Label[k], ": ",
+    if (!is.null(m)) sprintf("%.1f%% [%.1f%% to %.1f%%]", 100 * m$share[k], 100 * m$lo[k], 100 * m$hi[k])
+    else sprintf("%.0f%% of respondents", 100 * state$model$fit$pi[k])))
+}
+
+# The numbers a reader looks for first, each as the tool prints it elsewhere in the report.
+#   No tile says good or poor: none of these has a line at which it becomes a result.
+report_tiles <- function(state) {
+  cov = state$coverage
+  n_of = function(g) cov$n[cov$group == g][1]
+  m = state$measure$shares
+  big = if (!is.null(m)) which.max(m$share) else which.max(state$model$fit$pi)
+  n_dom = length(state$domains)
+  told = sum(purrr::map_int(names(state$domains %||% list()), function(v) separated_pairs(state, v)))
+  dash_tiles(list(
+    dash_tile("Respondents placed in a segment", format(n_of("Scored"), big.mark = ","),
+              paste0("of ", format(n_of("In the file"), big.mark = ","), " in the file")),
+    dash_tile("Segments", state$dimension, paste0("from ", n_verb(length(state$cfg$items), "question", "questions"))),
+    dash_tile("Largest segment",
+              if (!is.null(m)) sprintf("%.1f%%", 100 * m$share[big]) else sprintf("%.0f%%", 100 * state$model$fit$pi[big]),
+              paste0(state$labels$Label[big], if (!is.null(m)) sprintf(" [%.1f%% to %.1f%%]", 100 * m$lo[big], 100 * m$hi[big]))),
+    dash_tile("How clearly people are placed", sprintf("%.2f", state$model$diag$entropy),
+              "Relative entropy: 1 would put every respondent clearly in one segment."),
+    dash_tile("Groups", if (n_dom) n_verb(n_dom, "comparison", "comparisons") else "None compared",
+              if (!n_dom) "A variable to compare by can still be added."
+              else paste0(n_verb(told, "difference between levels", "differences between levels"), " resolved.")),
+    dash_tile("Limits", length(report_caveats(state)), "Points to read before the results are used.")))
+}
+
+# The brief on each part when the adviser has written none: the tool's own sentences.
+report_briefs_default <- function(state) {
+  dw = cfg_design_words(state)
+  cov = state$coverage
+  lim = report_caveats(state)
+  list(
+    design = paste0(dw$drawn, " ", format(cov$n[cov$group == "Scored"][1], big.mark = ","), " of ",
+                    format(cov$n[cov$group == "In the file"][1], big.mark = ","), " respondents are placed in a segment."),
+    segments = paste0(paste(segment_lines(state), collapse = "; "), "."),
+    trust = diagnostic_sentences(state),
+    groups = if (length(state$domains)) paste(group_lines(state), collapse = " ") else "No groups were compared in this analysis.",
+    limits = paste0(n_verb(length(lim), "point", "points"), " to keep in mind. The first: ", lim[1]))
+}
+
+# The first page: the numbers as tiles, what was found, a brief on each part with a way
+#   into its detail, and the segments as a figure. briefs: those the adviser wrote, by part
+#   (REPORT_BRIEFS); a part with none takes the tool's own sentences.
+report_first_page <- function(state, summary_text = NULL, not_answered = NULL, briefs = NULL) {
+  own = report_briefs_default(state)
+  brief = function(key, title, tab) {
+    ai = briefs[[key]] %||% ""
+    dash_brief(title, if (nzchar(ai)) prose(state, paste0("brief_", key), ai) else own[[key]], tab)
+  }
+  dw = cfg_design_words(state)
+  labs = state$labels$Label
+  shiny::tagList(
+    shiny::tags$p(class = "meta", paste(fs::path_file(state$data_file), format(Sys.Date(), "%d %B %Y"),
+      paste(format(nrow(state$raw), big.mark = ","), "respondents"), paste0("svysegment v", WISE_VERSION), sep = " \u00b7 ")),
+    if (nzchar(state$context %||% "")) shiny::tags$p(state$context),
+    if (nzchar(state$question %||% "")) shiny::tags$p(shiny::tags$strong("The question this was asked to answer: "), state$question),
+    report_tiles(state),
+    if (nzchar(summary_text %||% "")) dash_found("What was found", shiny::tags$p(prose(state, "summary", summary_text)))
+    else dash_found("In short", shiny::tags$ul(purrr::map(c(segment_lines(state), group_lines(state)), shiny::tags$li))),
+    dash_briefs(list(
+      brief("design", REPORT_BRIEFS[["design"]], "Survey and questions"),
+      brief("segments", REPORT_BRIEFS[["segments"]], "Segments"),
+      brief("trust", REPORT_BRIEFS[["trust"]], "Limits"),
+      brief("groups", REPORT_BRIEFS[["groups"]], "Groups"),
+      brief("limits", "Limits", "Limits"))),
+    if (!is.null(state$measure)) shiny::tagList(
+      shiny::tags$h3("The segments at a glance"),
+      shiny::tags$img(src = plot_data_uri(plot_profiles_ci(state$measure$profile, labs), 6.4, plot_profiles_height(labs)),
+                      alt = "Each segment's position on every question"),
+      shiny::tags$p(class = "note", paste("Each segment's position on every question. Bands are 95 per cent", dw$estimator,
+                                         "intervals; where two bands overlap, the data do not separate those segments on that item."))),
+    if (nzchar(not_answered %||% "")) shiny::tagList(shiny::tags$h3("What this does not answer"),
+                                                     shiny::tags$p(prose(state, "not_answered", not_answered))))
+}
 
 dl_button <- function(key, label = "Download CSV")
   paste0("<button class=dl data-dl=\"", key, "\">", label, "</button>")
@@ -272,19 +386,13 @@ build_report_html <- function(state, summary_text = NULL,
     dataframe = "rows", na = "null", auto_unbox = TRUE, digits = 8),
     fixed = TRUE)
 
-  # seg_report_html() already returns the narrative as tags; converted one at a
-  #   time so this file takes no shiny dependency of its own.
-  # seg_report_html() renders one tag per block, so the first two are the h1 and
-  #   the metadata line that report_blocks() always opens with. report_html()
-  #   prints the title and the Summary section the metadata line, so the
-  #   report would show both twice.
-  #   Dropped by position rather than by rebuilding the block list, because
-  #   report_blocks() draws the figures and running it twice would draw them
-  #   twice. report_blocks() itself is untouched: the on-screen review has no
-  #   header of its own and still needs them.
-  tags = seg_report_html(state, summary_text, not_answered)
-  if (length(tags) >= 2) tags = tags[-(1:2)]
-  narrative = paste0(purrr::map_chr(tags, as.character), collapse = "")
+  # The narrative, one section for each of its headings. The question, the summary and
+#   what the analysis does not answer are on the first page, so they are not repeated;
+#   nor are the title and the metadata line, which come before the first heading.
+  narrative = seg_report_sections(report_blocks(state, summary_text, not_answered))
+  narrative = narrative[setdiff(names(narrative), REPORT_ON_FIRST_PAGE)]
+  first_page = as.character(report_first_page(
+    state, summary_text, not_answered, if (nzchar(summary_text %||% "")) state$report_briefs))
 
   has = function(k) !is.null(tabs[[k]])
 
@@ -294,11 +402,10 @@ build_report_html <- function(state, summary_text = NULL,
   #   filled in the browser from the payload, so the payload and REPORT_JS go
   #   at the end of the last section, after every table they fill.
   sect = function(id, ...) list(title = REPORT_SECTIONS[[id]], body = htmltools::HTML(paste0(..., collapse = "")))
-  sections = list(
-    sect("summary", "<style>", REPORT_CSS, REPORT_TAB_CSS, "</style>",
-         "<p class=meta>", html_escape(fs::path_file(state$data_file)), " &middot; ", format(Sys.Date(), "%d %B %Y"),
-         " &middot; ", format(nrow(state$raw), big.mark = ","), " respondents &middot; svysegment v", WISE_VERSION, "</p>",
-         narrative),
+  told = function(title) list(title = title, body = shiny::tagList(narrative[[title]]))
+  sections = c(list(
+    sect("summary", "<style>", REPORT_CSS, REPORT_TAB_CSS, "</style>", first_page)),
+    purrr::map(names(narrative), told), list(
 
     sect("segments",
       "<p class=note>Segment prevalence is the estimated share of the ",
@@ -420,13 +527,13 @@ build_report_html <- function(state, summary_text = NULL,
       dl_button("all_estimates", "Download every table as one CSV"), "</div>",
       "<div id=\"tbl-what_was_tested\"></div>",
       "<script type=\"application/json\" id=\"svysegment-data\">", json, "</script>",
-      "<script>", REPORT_JS, "</script>"))
+      "<script>", REPORT_JS, "</script>")))
 
   path = wise_path("output", "report.html")
   # The limits are Methodology's paragraphs, whose source line breaks the
   #   report's p{white-space:pre-line} would show; .limits reflows them.
   report_html(path, "Segments in the population, and how they differ", sections,
-              state$log, htmltools::tags$div(class = "limits", METHOD_LIMITS))
+              state$log, htmltools::tags$div(class = "limits", METHOD_LIMITS), tabs = REPORT_TABS)
   path
 }
 

@@ -450,6 +450,17 @@ isolate({
   ok("the report carries no classification band, and has the result, the decision log and the limits",
      !grepl("UNCLASSIFIED", h) && !grepl("#b40404", h, fixed = TRUE) &&
        grepl("Decision log", h) && grepl("confirmed", h) && grepl("Limits", h) && grepl("sum to", h))
+  ok("without tabs the report is the one long page: no dashboard styles or script",
+     !grepl("const TABS", h, fixed = TRUE) && !grepl("nav.tabs", h, fixed = TRUE))
+  template_report(f, s)
+  h = paste(readLines(f, warn = FALSE), collapse = "\n")
+  h2 = gsub("</?h2>", "", regmatches(h, gregexpr("<h2>[^<]*</h2>", h))[[1]])
+  go = gsub("data-go=\"|\"", "", regmatches(h, gregexpr("data-go=\"[^\"]*\"", h))[[1]])
+  ok("the template's own report is a dashboard: tiles, briefs, every section under a tab, every link to a tab",
+     lengths(regmatches(h, gregexpr("class=\"tile\"", h, fixed = TRUE))) == 3 &&
+       lengths(regmatches(h, gregexpr("class=\"brief\"", h, fixed = TRUE))) == 3 &&
+       grepl("const TABS = {\"Summary\":[\"Summary\"]", h, fixed = TRUE) &&
+       setequal(h2, unlist(TEMPLATE_TABS)) && length(go) == 3 && all(go %in% names(TEMPLATE_TABS)) && grepl("sum to", h))
 })
 
 # The key box, the JSON reading, one call with a stubbed endpoint.

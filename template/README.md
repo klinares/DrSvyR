@@ -51,7 +51,7 @@ app folder, so each tool holds its own copy.
 | `R/fields.R` | yes | Field declarations, `field_set()`, `field_confirm()`, `field_value()`, stale values, the decision log, `field_ui()` (proposes only), `hand_route()`, the stages and the approval (`approval_holds()`, `field_approve()`), `fields_restart()` |
 | `R/chat.R` | yes | The interviewer: reflexes, the prompt, the reply types (ask, set, explain, point, draft, cannot), R's check of each reply, one send-back; R's summary, the only Approve, Change something and Start over buttons; drawn by shinychat, every message escaped by `md_text()` |
 | `R/llm.R` | yes | `APP_LLM`, the key box, `check_connection()`, `llm_complete()`, `llm_json()`, JSON repair, the number check |
-| `R/report.R` | yes | `report_html()`: sections, decision log, limits |
+| `R/report.R` | yes | `report_html()`: sections, decision log, limits; the dashboard (`tabs`, `dash_tiles()`, `dash_found()`, `dash_briefs()`) |
 | `www/drsvyr.css` | yes | The styling on top of the bslib theme |
 | `www/reflexes/interviewer.md` | yes | How the chat behaves. A draft for review |
 | `tests/contract.R` | yes | The contract test |

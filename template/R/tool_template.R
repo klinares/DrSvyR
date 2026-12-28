@@ -83,14 +83,35 @@ mod_tool_server <- function(id, state) {
     })
     output$report <- downloadHandler(
       filename = function() "report.html",
-      content = function(file) {
-        r = weighted_count(state)
-        report_html(file, paste(APP_TAB, "report"),
-                    list(list(title = APP_CARDS[["result"]],
-                              body = if (is.null(r)) tags$p("Not computed: the values were not approved.") else result_body(r))),
-                    state$log, METHOD_LIMITS)
-      })
+      content = function(file) template_report(file, state))
   })
+}
+
+# The report, as a dashboard (the shared report_html() with tabs): a summary page of tiles,
+#   what was found and a brief on each part, then a tab for the result, the decisions and
+#   the limits. A new tool writes its own tiles and briefs from what it computed; a tile
+#   reports a number as the tool prints it elsewhere and never says good or poor.
+TEMPLATE_TABS <- list(Summary = "Summary", Result = "The result", `Method and decisions` = "Decision log", Limits = "Limits")
+
+template_report <- function(file, state) {
+  r = weighted_count(state)
+  n_log = nrow(log_table(state$log))
+  total = if (!is.null(r)) format(round(r$total, 1), nsmall = 1)
+  summary = tagList(
+    dash_tiles(list(
+      dash_tile("Rows in the file", if (is.null(r)) "Not computed" else format(r$rows, big.mark = ","), r$file),
+      dash_tile("Weighted count", total %||% "Not computed", if (!is.null(r)) paste("The sum of", r$weight)),
+      dash_tile("Values set", n_log, "Each is in the decision log."))),
+    dash_found("What was found", if (is.null(r)) tags$p("Not computed: the values were not approved.") else result_body(r)),
+    dash_briefs(list(
+      dash_brief("The result", if (is.null(r)) "Nothing was computed." else paste0("The weighted count is ", total, "."), "Result"),
+      dash_brief("Decisions", paste0("Values set: ", n_log, ". Who proposed each, and whether the analyst confirmed it."), "Method and decisions"),
+      dash_brief("Limits", "What this result does not show.", "Limits"))))
+  report_html(file, paste(APP_TAB, "report"),
+              list(list(title = "Summary", body = summary),
+                   list(title = "The result",
+                        body = if (is.null(r)) tags$p("Not computed: the values were not approved.") else result_body(r))),
+              state$log, METHOD_LIMITS, tabs = TEMPLATE_TABS)
 }
 
 result_body <- function(r)

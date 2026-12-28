@@ -227,7 +227,7 @@ seg_restarted <- function(state) isolate({
   cl[names(decided)[decided]] = "you started over"
   state$ws_cleared <- if (length(cl)) cl
   null_slots(state, c("domain_reads", "report_summary", "report_not_answered", "report_evidence",
-                      "report_summary_for", "prose_reviewed", "names_draft", "open_domain", "open_card"))
+                      "report_summary_for", "report_briefs", "prose_reviewed", "names_draft", "open_domain", "open_card"))
 })
 
 SEG_BEFORE_LINE <- "From before you started over, and no longer current. A new result on this card replaces it."

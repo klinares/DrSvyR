@@ -807,10 +807,18 @@ model_evidence <- function(state) {
           "  Level against pattern (whether a single scale would do):",
           md_table(d$ratio)),
     block("THE SEGMENTS (names written or approved by the analyst)", segs),
-    block("WHO COULD BE PLACED", md_table(state$coverage)),
+    block("WHO COULD BE PLACED", md_table(dplyr::mutate(state$coverage, n = format(n, big.mark = ",")))),
     block("LIMITS THE REPORT ALREADY STATES", paste0("  - ", report_caveats(state)))),
     collapse = "\n")
 }
+
+# The parts of the report the adviser writes a brief on, for its first page. The brief on
+#   the limits is the tool's own sentence.
+REPORT_BRIEFS <- c(design = "The survey and its design", segments = "The segments",
+                   trust = "How far to trust this", groups = "How groups compare")
+SUMMARY_FIELDS <- c("summary", "not_answered", paste0("brief_", names(REPORT_BRIEFS)))
+# The summary and the briefs come in one reply, which the usual ceiling cuts short.
+SUMMARY_MAX_TOKENS <- 8000L
 
 prompt_report_summary <- function(state) {
   # Keyed on the variable, headed by the label. Without it the summary names
@@ -826,7 +834,7 @@ prompt_report_summary <- function(state) {
   #   report as "the groups considered" -- not a finding, and not something
   #   anyone can act on. With nothing to summarise, it is asked to say so
   #   rather than to fill the space.
-  if (!length(reads))
+  if (length(state$domains) && !length(reads))
     return(stringr::str_glue(
       "No domain has been read yet, so there are no findings to summarise.\n\n",
       "Return only this JSON, no prose and no markdown fences:\n",
@@ -834,15 +842,17 @@ prompt_report_summary <- function(state) {
       'nothing to summarise. Read the domains, then rebuild the report.", ',
       '"not_answered": ""}}'))
 
+  findings = if (length(reads)) paste0("FINDINGS ALREADY WRITTEN FOR EACH DOMAIN\n", paste(reads, collapse = "\n"))
+             else "NO GROUPS WERE COMPARED IN THIS ANALYSIS"
+
   stringr::str_glue(
     "ANALYST CONTEXT\n{state$context %||% ''}\n\n",
     "{if (nzchar(q)) paste0('RESEARCH QUESTION\\n  ', q, '\\n\\n') else ''}",
     "{model_evidence(state)}\n\n",
-    "FINDINGS ALREADY WRITTEN FOR EACH DOMAIN\n",
-    "{paste(reads, collapse = '\n')}\n\n",
-    "TASK\nWrite two things for an analyst who will use this to write for",
+    "{findings}\n\n",
+    "TASK\nWrite three things for an analyst who will use this to write for",
     " policymakers.\n\n",
-    "First, a summary of at most 150 words: what was measured, what the groups",
+    "First, a summary of at most 150 words: what was measured, what the segments",
     " are, and which findings are worth their attention. ",
     "{if (nzchar(q)) 'Lead with whatever bears on the research question. ' else ''}",
     "\n\nSecond, at most three sentences on what this analysis structurally",
@@ -852,11 +862,25 @@ prompt_report_summary <- function(state) {
     " causal claim, or a quantity no model here estimates. Do not name",
     " anything that could be computed from the tables above, and do not give",
     " a general caution.\n\n",
+    "Third, a brief of at most 40 words on each of four parts of the report,",
+    " for its first page, where each sits beside a link to the detail.",
+    " brief_design: the survey, its design and who could be placed in a segment",
+    " (Scored is the number placed; Fitted the measurement model is the number",
+    " the model was estimated on).",
+    " brief_segments: the segments and the share of the population in each.",
+    " brief_trust: how clearly the segments separate and what the search over",
+    " the number of segments showed.",
+    " brief_groups: how the groups compare",
+    "{if (length(reads)) '' else '; none were compared, so say that in one sentence'}",
+    ".\n\n",
     "Draw only on what is above. Do not add a finding that is not in the list,",
     " do not reorder a finding out of existence, do not use causal language,",
-    " and do not describe anything as significant.\n\n",
+    " and do not describe anything as significant. Do not give a reason for a",
+    " choice the analyst made, and do not say what the survey file does or does",
+    " not hold beyond the questions listed above.\n\n",
     "Return only valid JSON, no prose and no markdown fences:\n",
-    '{{"summary": "...", "not_answered": "..."}}')
+    '{{"summary": "...", "not_answered": "...", "brief_design": "...", ',
+    '"brief_segments": "...", "brief_trust": "...", "brief_groups": "..."}}')
 }
 
 
@@ -1202,13 +1226,14 @@ hr { border: 0; border-top: 1px solid var(--bs-border-color); margin: 2.4rem 0; 
 
 
 
-seg_report_html <- function(state, summary_text = NULL, not_answered = NULL) {
-  purrr::map(report_blocks(state, summary_text, not_answered), function(x) {
+# One block as HTML. A part's heading (h3) is an h3 in the file, so the dashboard can
+#   fold what follows it; the section headings (h2) are written by report_html().
+render_block <- function(x) {
     switch(
       x$type,
       h1     = shiny::tags$h3(x$value),
       h2     = shiny::tags$h4(x$value, style = "margin-top:1.5em;"),
-      h3     = shiny::tags$h5(x$value, style = "margin-top:1.1em;"),
+      h3     = shiny::tags$h3(x$value),
       p      = shiny::tags$p(x$value, style = "white-space:pre-line;"),
       bullet = shiny::tags$p(paste0("\u2022 ", x$value),
                              style = "margin:0.1em 0 0.1em 1em;"),
@@ -1234,7 +1259,15 @@ seg_report_html <- function(state, summary_text = NULL, not_answered = NULL) {
           shiny::tags$p(shiny::tags$em(x$caption),
                         style = "font-size:90%; color:var(--bs-secondary-color);")),
       NULL)
-  })
+}
+
+# The narrative as the report's sections: the blocks under each h2, by its title, in order.
+#   The title line and the metadata line come before the first h2 and belong to no section.
+seg_report_sections <- function(blocks) {
+  part = cumsum(purrr::map_lgl(blocks, function(x) x$type == "h2"))
+  groups = split(blocks[part > 0], part[part > 0])
+  purrr::set_names(purrr::map(groups, function(g) purrr::map(g[-1], render_block)),
+                   purrr::map_chr(groups, function(g) g[[1]]$value))
 }
 
 # ggsave() draws with ragg when it is installed and otherwise with

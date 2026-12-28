@@ -97,8 +97,8 @@ item_ranks <- function(diag, top = 3L) {
 }
 
 # Every paragraph a model drafted for the report, with the evidence it was
-#   drafted from: the summary, what it does not answer, and each domain's
-#   reading.
+#   drafted from: the summary, what it does not answer, the briefs on the first
+#   page, and each domain's reading.
 prose_items <- function(state) {
   item = function(key, heading, text, evidence)
     if (nzchar(text %||% "")) list(list(key = key, heading = heading, text = text,
@@ -107,9 +107,12 @@ prose_items <- function(state) {
     item(paste0(v, "|finding"), aux_heading(state, v), r$finding, r$evidence),
     item(paste0(v, "|caution"), paste0(aux_heading(state, v), ": what the design changed"),
          r$caution, r$evidence)))
+  briefs = purrr::imap(REPORT_BRIEFS, function(title, k)
+    item(paste0("brief_", k), paste("Brief on the first page:", title), state$report_briefs[[k]], state$report_evidence))
   c(item("summary", "Summary", state$report_summary, state$report_evidence),
     item("not_answered", "What this does not answer", state$report_not_answered,
          state$report_evidence),
+    unlist(unname(briefs), recursive = FALSE),
     unlist(unname(doms), recursive = FALSE))
 }
 
@@ -441,21 +444,27 @@ mod_workspace_server <- function(id, state) {
     #   paragraph is shown, editable, and number-checked when saved. What the
     #   analyst has not confirmed is marked in the report.
     draft_prose <- function() {
-      if (!keyed() || !length(state$domains)) return()
-      withProgress(message = "Reading the domains", value = 0.2,
-                   walk(setdiff(names(state$domains), names(state$domain_reads)), read_one))
-      doms = sort(names(state$domain_reads))
-      if (!is.null(state$report_summary) && identical(state$report_summary_for, doms)) return()
+      if (!keyed()) return()
+      if (length(state$domains))
+        withProgress(message = "Reading the domains", value = 0.2,
+                     walk(setdiff(names(state$domains), names(state$domain_reads)), read_one))
+      # With groups compared and none read, there is nothing yet to summarise.
+      if (length(state$domains) && !length(state$domain_reads)) return()
+      # Written again when the readings or the segments' names are no longer the ones it saw.
+      seen = list(sort(names(state$domain_reads)), state$labels$Label, state$labels$Description)
+      if (!is.null(state$report_summary) && identical(state$report_summary_for, seen)) return()
       prompt = prompt_report_summary(state)
       s = try(withProgress(message = "Writing the summary", value = 0.6,
-                           llm_write(prompt, c("summary", "not_answered"))), silent = TRUE)
+                           llm_write(prompt, SUMMARY_FIELDS, max_tokens = SUMMARY_MAX_TOKENS)), silent = TRUE)
       if (wise_failed(s, "Summary skipped: ")) return()
       state$report_summary <- s$summary
       state$report_not_answered <- s$not_answered
+      state$report_briefs <- purrr::set_names(purrr::map(names(REPORT_BRIEFS), function(k) s[[paste0("brief_", k)]]),
+                                              names(REPORT_BRIEFS))
       state$report_evidence <- paste(ai_reflexes_prompt(), prompt)
-      state$report_summary_for <- doms
-      state$prose_reviewed <- purrr::list_modify(state$prose_reviewed %||% list(),
-                                                 summary = FALSE, not_answered = FALSE)
+      state$report_summary_for <- seen
+      state$prose_reviewed <- purrr::list_modify(state$prose_reviewed %||% list(), summary = FALSE, not_answered = FALSE,
+        !!!purrr::set_names(rep(list(FALSE), length(REPORT_BRIEFS)), paste0("brief_", names(REPORT_BRIEFS))))
     }
 
     prose_checks <- reactiveVal(NULL)
@@ -505,6 +514,11 @@ mod_workspace_server <- function(id, state) {
     set_prose <- function(key, txt) {
       if (key == "summary") return(state$report_summary <- txt)
       if (key == "not_answered") return(state$report_not_answered <- txt)
+      if (startsWith(key, "brief_")) {
+        briefs = state$report_briefs %||% list()
+        briefs[[sub("^brief_", "", key)]] = txt
+        return(state$report_briefs <- briefs)
+      }
       v = sub("[|].*$", "", key)
       reads = state$domain_reads
       reads[[v]][[sub("^.*[|]", "", key)]] = txt

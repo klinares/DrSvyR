@@ -181,6 +181,16 @@ Every value set is logged: field, value, who proposed it (chat or analyst), whet
 the analyst confirmed it. The shared `report_html()` writes one HTML file: what the tool computed in the order the tool declares, the decision log, and the limits from the
 Methodology page. The report is the only download.
 
+A tool may have its report open as a dashboard (27 December 2026): it passes `tabs` to
+`report_html()`, a named list giving each tab the titles of the sections it holds, the first
+tab being a summary page. The shared file draws that page's parts, `dash_tiles()` (the numbers
+a reader looks for first), `dash_found()` (what was found) and `dash_briefs()` (a brief on each
+part with a link into its detail), and carries the styles and the script (`DASH_CSS`,
+`DASH_JS`). The script only moves each section under its tab and folds the sub-sections of
+every tab but the first; with no script, and in print, the document is whole and in order. A
+tile reports and never says good or poor. A tool sets its own colour with `--dash-accent`.
+Without `tabs` the report is the one long page it was. svymeasurement and svysegment use it.
+
 ### 4.8 Methodology
 
 Built by `method_ui()`: what the tool is, the sources of error it addresses and does not, how

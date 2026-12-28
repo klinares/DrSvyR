@@ -89,13 +89,13 @@ llm_model <- function(role) {
 #   freeze file, not from temperature.
 # The reply is plain text; seg_llm_json() finds and repairs the JSON in it, so a
 #   model that wraps JSON in a code fence or a sentence is still read.
-seg_llm_complete <- function(model, system_prompt, user) {
+seg_llm_complete <- function(model, system_prompt, user, max_tokens = NULL) {
   key = llm_api_key()
   old = options(ellmer_timeout_s = APP_LLM$timeout %||% 120)
   on.exit(options(old), add = TRUE)
 
   # No temperature: recent Claude models refuse the setting.
-  params = ellmer::params(max_tokens = APP_LLM$max_tokens %||% 1500L)
+  params = ellmer::params(max_tokens = max_tokens %||% APP_LLM$max_tokens %||% 1500L)
   # credentials is a function, so the key travels in this closure and never
   #   through the environment, where every session in the process could read it.
   chat = if (identical(APP_LLM$format, "openai"))
@@ -139,7 +139,7 @@ seg_llm_complete <- function(model, system_prompt, user) {
 
 seg_llm_json <- function(prompt, role = "worker", system_prompt = NULL,
                      validate = NULL, pattern = "(?s)\\{.*\\}",
-                     max_times = 3L, session_cap = 10L) {
+                     max_times = 3L, session_cap = 10L, max_tokens = NULL) {
 
   # A missing key is not a transient failure. Checked once, here, so it is
   #   reported at once instead of after three retries and a fallback model.
@@ -153,7 +153,7 @@ seg_llm_json <- function(prompt, role = "worker", system_prompt = NULL,
            "endpoint needs attention; further attempts would spend quota ",
            "without diagnosing it.", call. = FALSE)
     .llm_state$calls <- .llm_state$calls + 1L
-    raw = seg_llm_complete(model, system_prompt, ask)
+    raw = seg_llm_complete(model, system_prompt, ask, max_tokens)
     # Which model and endpoint, and why the reply stopped, on every failure.
     # Put first, not last: R cuts long error messages short, and a
     #   degenerate reply is long, so a name at the end was lost.
@@ -215,9 +215,9 @@ seg_llm_json <- function(prompt, role = "worker", system_prompt = NULL,
 #   as the system prompt (ai_reflexes_prompt(), ai_reflexes.R), the fields the
 #   reply must carry, and its numbers checked against the request. Segment
 #   names use role "worker"; everything else the default.
-llm_write <- function(prompt, fields, role = "pm") {
+llm_write <- function(prompt, fields, role = "pm", max_tokens = NULL) {
   system = ai_reflexes_prompt()
-  seg_llm_json(prompt, role = role, system_prompt = system,
+  seg_llm_json(prompt, role = role, system_prompt = system, max_tokens = max_tokens,
            validate = validate_all(validate_fields(fields),
                                    validate_numbers(paste(system, prompt))))
 }

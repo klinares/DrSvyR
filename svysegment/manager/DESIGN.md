@@ -196,3 +196,29 @@ Where this section and an earlier one disagree, this section holds.
    inside it.
 7. **The chat column arrives in Phase 3.** Phase 2 builds the page so that a left column can be
    added without moving the cards.
+
+## The report as a dashboard (27 December 2026)
+
+Kevin, on svymeasurement's dashboard report: "let's standardize it and adapt it to svysegment so
+that the output generally follows a similar dashboard feel." The dashboard's parts moved to the
+shared `R/report.R` (template/manager/DESIGN.md, 4.7) and this tool's report uses them. It is
+still one self-contained HTML file with every section in order.
+
+- The first page (`report_first_page()`): six tiles (`report_tiles()`), what was found, a brief
+  on each part with a link into its detail, and the segments' positions as a figure. No tile
+  says good or poor.
+- The narrative, which was one long Summary section, is now a section for each of its headings
+  (`seg_report_sections()`), and each sits under a tab with the tables that belong to it
+  (`REPORT_TABS`). The section of tables called Segments is now Segment sizes and positions, so
+  it is not confused with the narrative's The segments. `tests/smoke.R` fails if a section has
+  no tab.
+- The adviser writes the first page's words: the summary, what it does not answer, and a brief
+  on the design, the segments, how far to trust them and the groups (`REPORT_BRIEFS`,
+  `prompt_report_summary()`), in one request with a higher length ceiling. They are checked
+  number by number, reviewed in the Download step and marked until reviewed. With a key the
+  summary is now written when no groups were compared too, and again when the segments' names
+  change. With no key, or for a part left empty, the tool's own sentences stand
+  (`report_briefs_default()`).
+- No estimate changed: the report only arranges what was already computed.
+
+Not done: the adviser does not choose which tiles or tabs there are; those are fixed.

@@ -443,7 +443,9 @@ the shared `report_html()` still writes it. What changed is how it opens:
 - The first page (`report_summary()`): the numbers a reader looks for as tiles
   (`report_tiles()`), what was found, a brief on each part with a link into its detail, and the
   model as a diagram. No tile says good or poor.
-- A tab for each part (`REPORT_TABS`, `REPORT_NAV_JS`). The script only moves each section under
+- A tab for each part (`REPORT_TABS`; the styles, the script and the tiles and briefs are the
+  shared file's since the same day, `DASH_CSS`, `DASH_JS`, `dash_tiles()`, `dash_briefs()`, so
+  svysegment's report opens the same way). The script only moves each section under
   its tab and folds the sub-sections of every tab but the first. With no script, and in print,
   the document is whole and in order. `tests/smoke.R` fails if a section has no tab.
 - The adviser writes the first page's words: the summary, what it does not answer, and a brief
