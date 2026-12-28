@@ -15,7 +15,6 @@ read <- function(dir, table) readRDS(file.path(dir, paste0(table, ".rds")))
 
 # ---- loading ------------------------------------------------------------------------------------------------
 
-check(identical(md5("R", "memory.R"), md5("../SurvAI_Expert/R", "memory.R")), "R/memory.R is the unchanged copy")
 store <- memory_store(FULL_DIR)
 base <- memory_store(BASE_DIR)
 check(nrow(store$t$passages) == 10214L && !is.null(store$vec),

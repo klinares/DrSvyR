@@ -28,10 +28,6 @@ rsconnect-python/
 
 output/
 cache/
-
-# The earlier question-answering app, replaced by SurvAI/. It stays on this computer only,
-#   because store/build and three of SurvAI's tests still read its documents and vectors.
-/SurvAI_Expert/
 decisions/
 dict/
 

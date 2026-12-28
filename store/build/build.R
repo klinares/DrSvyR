@@ -1,13 +1,12 @@
 # The base store: markdown/ and catalog/ (two flat folders) to export/base/, the export the in-memory
-#   search (R/memory.R) reads. An adapted copy of SurvAI_Expert/build/store.R without the private_ split
-#   and without embedding: no model is called and no key is read. The working DuckDB file is a
+#   search (R/memory.R) reads. Nothing is embedded here: no model is called and no key is read. The working DuckDB file is a
 #   tempfile(), opened through store_connect() only, so no extension is installed or loaded.
 # Run from inside store/:  Rscript --no-init-file build/build.R
 # Writes catalog/receipt.csv (rows and an md5 checksum per source and table) and compares it with the
 #   receipt already there. The export (.rds tables, raw 4-byte float vector files, meta.rds) is written
 #   beside the old one and swapped in whole.
-# Vectors are not made here: they are copied from the old export, and only when every id and every
-#   embedded text of the new export is the same as in the old one (see vector_differences()).
+# Vectors are not made here: they are copied from the last full export (export/full), and only when
+#   every id and every embedded text of the new export is the same as there (see vector_differences()).
 
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb) })
 source("R/retrieve.R")
@@ -15,7 +14,7 @@ source("R/retrieve.R")
 CAT_DIR <- "catalog"
 RECEIPT_CSV <- file.path(CAT_DIR, "receipt.csv")
 EXPORT_DIR <- "export/base"
-OLD_EXPORT <- "../SurvAI_Expert/data/store/mem/full"   # read only: where the vectors come from
+OLD_EXPORT <- "export/full"   # read only: the last full export, where the vectors come from
 MARKER_RX <- "^<!-- page \\d+ -->$"
 FENCE_RX <- "^\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)?`{3,}"
 CODE_WEIGHTS <- c(task = 2, functions = 2, packages = 1, code = 1)
@@ -292,8 +291,8 @@ mem_unlink <- function(path) {
 
 join_text <- function(...) pmap_chr(list(...), function(...) { x = c(...); paste(x[!is.na(x) & nzchar(x)], collapse = "\n") })
 
-# The texts that were embedded, from the tables of an export folder, exactly as SurvAI_Expert/build/store.R
-#   embeds them (its embed_sources()): for each vector table, tibble(id, text) in binary id order.
+# The texts that were embedded, from the tables of an export folder: for each vector table,
+#   tibble(id, text) in binary id order.
 vector_texts <- function(dir) {
   read = function(t) as_tibble(readRDS(file.path(dir, paste0(t, ".rds"))))
   P = read("passages")

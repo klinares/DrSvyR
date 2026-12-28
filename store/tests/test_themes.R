@@ -1,5 +1,5 @@
 # Run from inside store/: Rscript --no-init-file tests/test_themes.R
-# Reads the tags of the current SurvAI_Expert export; writes only to a temporary folder.
+# Reads the tags of export/base; writes only to a temporary folder.
 suppressMessages({
   library(dplyr)
   library(purrr)
@@ -13,7 +13,7 @@ ok <- function(cond, what) {
   cat("ok ", what, "\n")
 }
 
-mem <- "../SurvAI_Expert/data/store/mem/full"
+mem <- "export/base"
 tags_file <- file.path(mem, "passage_tags.rds")
 before <- tools::md5sum(tags_file)
 tags <- readRDS(tags_file)

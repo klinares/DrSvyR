@@ -3,22 +3,20 @@
 <img src="../images/store.png" alt="The knowledge store: passages, formulas and code" width="100%">
 
 The survey methodology library that the DrSvyR tools read: passages from course materials, books and
-added readings, with keyword and vector search, parent sections and a theme tree. It is migrated from
-`SurvAI_Expert` with the same documents, passage ids and search code, and extended. This folder is not
+added readings, with keyword and vector search, parent sections and a theme tree. This folder is not
 an app.
 
 ## Rebuild
 
-From inside `store/`. No model is called and no key is read. `SurvAI_Expert/` is only read.
+From inside `store/`. No model is called and no key is read.
 
 ```
-Rscript --no-init-file build/migrate.R   # sources into markdown/ and catalog/
-Rscript --no-init-file build/build.R     # export/base/, vectors copied from SurvAI_Expert's export
+Rscript --no-init-file build/build.R     # export/base/, vectors copied from export/full
 Rscript --no-init-file build/extend.R    # export/full/: themes, sections, doc_type
 Rscript --no-init-file tests/run_all.R   # every test, then the numbers below
 ```
 
-`build.R` needs `SurvAI_Expert/data/store/mem/full` for the vectors. Without it, or when any id or
+`build.R` needs the last `export/full` for the vectors. Without it, or when any id or
 embedded text differs, the export is made without vectors (keyword search only).
 After a change that should move the numbers, `Rscript --no-init-file tests/eval_sections.R` rewrites
 `tests/eval_sections.csv` and the numbers block below.
@@ -27,9 +25,10 @@ After a change that should move the numbers, `Rscript --no-init-file tests/eval_
 
 | Folder | Holds | In git |
 |---|---|---|
-| `markdown/`, `catalog/` | the sources | no, until Kevin decides |
+| `markdown/`, `catalog/` | the sources | yes |
+| `cache/build/` | the caches of the conversion, labelling and embedding runs that made the sources and vectors | no |
 | `themes/` | theme tree, aliases, the map from design facts to themes and search phrases | yes |
-| `build/` | migrate, build, extend | yes |
+| `build/` | build, extend | yes |
 | `R/` | search, support score, retrieval log (functions only) | yes |
 | `export/base/`, `export/full/` | what `build/` writes; tools read `full` | no |
 | `tests/` | tests, gold questions, evaluation | yes |
@@ -169,6 +168,7 @@ Threshold, chosen on part B 'tune', **provisional**:
 - **Vectors** work only with the embedding model that made them (`model` in `export/full/meta.rds`).
   Vector search and the model that reorders results (rerank) were not run here; a rerank at work is
   untested.
-- **New documents** added to `SurvAI_Expert` do not reach the store by themselves. The rebuild above
-  would copy them, and the tests that expect the present counts would then fail until updated.
+- **New documents** cannot be added from this folder yet. The scripts that convert, label and embed a
+  document were part of the earlier app `SurvAI_Expert/build/`, which left the repository on 27 December
+  2026 (in git history before commit `8e1665d`). Their caches are kept in `cache/build/`.
 - **Work server.** Nothing was tried on Posit Connect.

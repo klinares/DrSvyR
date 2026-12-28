@@ -4,7 +4,7 @@
 source("tests/load.R")
 source("tests/scripted_chat.R")
 
-store <- store_open("../SurvAI_Expert/data/store/mem/full")
+store <- store_open("data/store")
 data(api, package = "survey")
 
 # ---- planted respondent values ------------------------------------------------------------------

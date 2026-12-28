@@ -1,7 +1,8 @@
 *.pdf binary
-# SurvAI_Expert: the store is built from these files and must be identical at work, so they are text with LF endings.
-SurvAI_Expert/data/markdown/** text eol=lf
-SurvAI_Expert/data/catalog/** text eol=lf
+# The store is built from these files and must be identical at work, so they are text with LF endings.
+store/markdown/** text eol=lf
+store/catalog/** text eol=lf
+store/waiting/** text eol=lf
 # Shared files are compared byte for byte by each tool's contract test, so text is LF everywhere.
 *.R    text eol=lf
 *.css  text eol=lf

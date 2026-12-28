@@ -1,5 +1,5 @@
 # Run from inside store/:  Rscript --no-init-file tests/test_sections.R
-# Checks build/sections.R on toy documents and on the passages of ../SurvAI_Expert. Prints counts only.
+# Checks build/sections.R on toy documents and on the passages of export/base. Prints counts only.
 
 suppressPackageStartupMessages({ library(tidyverse) })
 source("build/sections.R")
@@ -53,7 +53,7 @@ check(identical(section_text(p, m, character()), character()) &&
       "section_text: no ids give nothing, an unknown id stops")
 
 # ---- the real passages ---------------------------------------------------------------------------
-P <- readRDS("../SurvAI_Expert/data/store/mem/full/passages.rds")
+P <- readRDS("export/base/passages.rds")
 map <- section_map(P)
 tab <- section_table(P, map)
 

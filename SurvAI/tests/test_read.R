@@ -4,13 +4,6 @@
 
 source("tests/load.R")
 
-original <- "../SurvAI_Expert"
-same_file <- function(a, b) unname(tools::md5sum(a)) == unname(tools::md5sum(b))
-ok("retrieve.R is its original, byte for byte",
-   same_file("R/retrieve.R", file.path(original, "R/retrieve.R")))
-ok("memory.R is its original, byte for byte",
-   same_file("R/memory.R", file.path(original, "R/memory.R")))
-
 defined <- unlist(map(list.files("R", "[.]R$", full.names = TRUE), function(f) {
   map_chr(keep(as.list(parse(f, keep.source = FALSE)), function(e) {
     is.call(e) && deparse(e[[1]])[1] %in% c("<-", "=") && is.symbol(e[[2]])
@@ -20,7 +13,7 @@ ok("no name is defined twice in R/", !anyDuplicated(defined))
 
 # ---- the store ------------------------------------------------------------------------------------
 
-export <- file.path(original, "data/store/mem/full")
+export <- "../store/export/base"   # the base export: the store before themes and sections are added
 Sys.unsetenv("EST_STORE_DIR")
 ok("store_dir() is data/store", store_dir() == "data/store")
 Sys.setenv(EST_STORE_DIR = "somewhere/else")
@@ -86,9 +79,11 @@ passage_runs <- unique(unlist(map(rows$text, runs)))
 ok("the log holds no run of 8 words of passage text",
    length(passage_runs) > 100 && !any(str_detect(log_text, fixed(passage_runs))))
 
-ok("tonight's export has no version: it is named by its export date",
-   is.null(store$meta$version) &&
-     store_version(store) == paste("unversioned export of", format(store$meta$exported, "%Y-%m-%d")))
+ok("the export's version is its own", str_detect(store_version(store), "^[0-9a-f]{32}$"))
+bare <- store
+bare$meta$version <- NULL
+ok("an export with no version is named by its export date",
+   store_version(bare) == paste("unversioned export of", format(bare$meta$exported, "%Y-%m-%d")))
 
 # A later export: a version, one more table, more columns in docs.
 later <- file.path(tempdir(), "est_later_export")
