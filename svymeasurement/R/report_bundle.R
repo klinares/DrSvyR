@@ -139,7 +139,9 @@ table.table td{text-align:left !important;border-bottom:1px solid var(--rule);pa
 .dl:hover{border-color:var(--ink);}
 pre{background:var(--wash);border:1px solid var(--rule);border-radius:4px;padding:12px;overflow:auto;font-size:12px;line-height:1.45;}
 main{max-width:1000px !important;}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:1.1em 0;}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:1.1em 0;}
+@media (min-width:1000px){.tiles{grid-template-columns:repeat(6,1fr);}}
+@media (max-width:520px){.tiles{grid-template-columns:repeat(2,1fr);}}
 .tile{border:1px solid var(--rule);border-radius:6px;padding:10px 12px;background:#fff;}
 .tile .k{font-size:12.5px;color:var(--mute);}
 .tile .v{font-size:21px;font-weight:600;line-height:1.25;margin:3px 0;}

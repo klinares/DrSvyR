@@ -78,7 +78,7 @@ estimate_comparison <- function(m, an, scores, x, v, tick = NULL) {
   out$wald = wald_without(out$wald, NOT_STATED)
   out$dom = mutate(out$dom,
     undetermined = !is.finite(se) | hi - lo >= MEAS_WIDE_GROUP,
-    shown = if_else(undetermined, "not determined", sprintf("%+.2f [%+.2f, %+.2f]", est, lo, hi)))
+    shown = if_else(undetermined, "not determined", paste0(signed2(est), " [", signed2(lo), ", ", signed2(hi), "]")))
   # A difference from a mean the data do not determine is not a finding, whatever its test says.
   open = filter(out$dom, estimator == "Latent", undetermined)
   open = paste(open$factor, open$level)
@@ -142,7 +142,7 @@ pair_table <- function(res, labels) {
   off = res$pairs$undetermined
   p = pair_rows(res, labels)
   mutate(p,
-    Difference = if_else(off | !is.finite(Difference), "not determined", sprintf("%+.2f", Difference)),
+    Difference = if_else(off | !is.finite(Difference), "not determined", signed2(Difference)),
     `p (adjusted)` = if_else(off & !is.na(`p (adjusted)`), "not determined", p_words(`p (adjusted)`)), Resolved = case_when(is.na(res$pairs$p_adj) ~ "not tested", Resolved ~ "yes", TRUE ~ "no"))
 }
 

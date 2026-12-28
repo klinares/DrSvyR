@@ -472,7 +472,7 @@ schmid_leiman_rows <- function(measure, spec) {
 #   ranked on is left out: a number beside it would be read against a cut-off.
 suggestion_rows <- function(check, labels = NULL) check$mi |>
   transmute(Rank = row_number(), `What could be added` = capital_first(free_words(free, labels)),
-            `Expected size` = sprintf("%+.2f", epc_std))
+            `Expected size` = signed2(epc_std))
 
 capital_first <- function(x) paste0(toupper(substr(x, 1, 1)), substring(x, 2))
 

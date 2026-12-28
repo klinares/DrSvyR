@@ -331,7 +331,7 @@ model_leftover <- function(ms, test = "the survey's design") {
   top = slice_head(arrange(r, desc(clear)), n = max(LEFTOVER_SHOWN, sum(r$clear)))
   ws_section("What is left over between items",
     ws_table(transmute(top, Item = item_a, With = item_b,
-      `Left over` = if_else(is.finite(lo) & is.finite(hi), sprintf("%+.2f [%+.2f, %+.2f]", left_over, lo, hi), sprintf("%+.2f", left_over)),
+      `Left over` = if_else(is.finite(lo) & is.finite(hi), paste0(signed2(left_over), " [", signed2(lo), ", ", signed2(hi), "]"), signed2(left_over)),
       `p (adjusted)` = p_words(p_adj), `More or less alike than the model says` = if_else(clear, "yes", ""))),
     if (nrow(top) < nrow(r)) ws_small("The ", nrow(top), " largest of ", nrow(r), " pairs."),
     ws_small("The correlation the model does not account for. Each is tested with ", test, ", and the tests are adjusted ",

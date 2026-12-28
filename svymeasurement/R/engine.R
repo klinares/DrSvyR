@@ -1998,6 +1998,13 @@ POSITION_HEADER_COMPARED <- paste0(
 #   see they exist and still be told to leave them alone. marg has level,
 #   weighted and n_scored: the shares table of domain_estimates(), or a
 #   marginal over the whole design.
+# A signed number to two decimals; one that rounds to zero is written 0.00, since
+#   a sign on zero reads as a direction that is not there.
+signed2 <- function(x) {
+  s = sprintf("%+.2f", x)
+  if_else(s %in% c("+0.00", "-0.00"), "0.00", s)
+}
+
 format_domain_block <- function(dom, marg, variable, labels = NULL, min_n = 30,
                                 values_header = POSITION_HEADER, est = "Latent",
                                 var_label = NULL) {
@@ -2011,7 +2018,7 @@ format_domain_block <- function(dom, marg, variable, labels = NULL, min_n = 30,
     #   not given, so nothing can be written about it.
     known = is.finite(dd$est) & is.finite(dd$lo) & is.finite(dd$hi)
     cells = paste0(dd$level, " ",
-                   if_else(known, sprintf("%+.2f [%+.2f, %+.2f]", dd$est, dd$lo, dd$hi),
+                   if_else(known, paste0(signed2(dd$est), " [", signed2(dd$lo), ", ", signed2(dd$hi), "]"),
                            "not determined"),
                    if_else(!is.na(n_lv) & n_lv < min_n, " [too small]", ""))
     str_glue("  {factor_label(f, labels)}\n      {paste(cells, collapse = ', ')}")

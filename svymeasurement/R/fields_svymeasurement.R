@@ -697,7 +697,7 @@ model_facts <- function(state) {
     "HOW MUCH OF EACH ITEM THE FACTORS EXPLAIN (rank 1 most, the last rank least)",
     paste0("  ", it$item, " ranks ", it$rank, " of ", nrow(it), ": ", it$explained_shown),
     if (!is.null(rr)) c("PAIRS MORE OR LESS ALIKE THAN THE MODEL SAYS (tested with the survey's design)",
-      if (nrow(rr)) paste0("  ", rr$item_a, " and ", rr$item_b, ": ", sprintf("%+.2f", rr$left_over)) else "  None."),
+      if (nrow(rr)) paste0("  ", rr$item_a, " and ", rr$item_b, ": ", signed2(rr$left_over)) else "  None."),
     if (NROW(ck$mi)) c("WHAT COULD BE FREED (a ranking only, with no cut-off)", paste0("  ", design_misses(ck$design_kind)$ranking, "."),
       paste0("  ", utils::head(ck$mi$free, 5L))),
     "THE SAME FACTORS AS OTHER STRUCTURES (a bifactor model nearly always fits best, because it has the most to adjust)",
