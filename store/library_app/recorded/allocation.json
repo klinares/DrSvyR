@@ -1,0 +1,12 @@
+{
+  "note": "Written by hand in the OpenAI-compatible format. Not a model's reply. For the question: How do I allocate a stratified sample?",
+  "replies": [
+    {"text": null, "tool_calls": [
+      {"name": "library_search", "arguments": {"query": "stratified sampling allocation", "k": 3}},
+      {"name": "library_search", "arguments": {"query": "allocation", "kind": "formulas", "k": 2}}]},
+    {"text": null, "tool_calls": [
+      {"name": "library_section", "arguments": {"id": "D321.s0005"}},
+      {"name": "library_formula", "arguments": {"formula": "D441.f369"}}]},
+    {"text": "The library covers allocation of a stratified sample in a worked example [D321.s0005] and gives the related design effect formula [D441.f369]. Proportional allocation gives each stratum the share of the sample that it has of the population.", "tool_calls": []}
+  ]
+}
