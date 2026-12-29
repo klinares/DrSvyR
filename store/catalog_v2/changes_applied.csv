@@ -1,0 +1,265 @@
+doc,key,severity,kind,status,wrong_text,right_text,note
+D161,dbdbee73e471_p0001,minor,word,applied,[[email]](mailto:[email]),[forresac@umd.edu](mailto:forresac@umd.edu),The page prints the linked address forresac@umd.edu where B has a placeholder; wrong_text is exact and unique in B.md.
+D162,e5d01ba6ff55_p0001,substantive,missing_text,applied,Email: [email],Email: bwest@umich.edu,Page and text layer show the address; B has a placeholder.
+D163,56ae4d23dc7c_p0001,substantive,word,applied,Email: [email],Email: bwest@umich.edu,The page and text layer show the address bwest@umich.edu; B.md line 7 has the placeholder instead.
+D164,036ad2bcc2a5_p0001,substantive,word,applied,Email: [[email]](mailto:[email]),Email: bwest@umich.edu,Page image and text layer show the printed address bwest@umich.edu; B.md line 9 has a placeholder instead.
+D166,9b053e393ff5_p0001,substantive,word,applied,Email: [email],Email: bwest@umich.edu,The page prints the full address; B replaced it with a placeholder.
+D167,e2268d94202b_p0001,substantive,word,applied,Email: [email],Email: bwest@umich.edu,Page prints the full address bwest@umich.edu; B line 8 has the placeholder instead.
+D168,0b0358058b00_p0001,substantive,word,applied,Email: [[email]](mailto:[email]),Email: bwest@umich.edu,Page shows an underlined address starting bwest@u and the text layer gives bwest@umich.edu; B has a placeholder instead.
+D169,c9282cd31a71_p0027,minor,symbol_or_formula,applied,\nu_1 + Mean(LV_1) \\,v_1 + Mean(LV_1) \\,"Glyph is italic Latin v; text layer and the slide's own prose (v1, v2, v3) agree."
+D169,c9282cd31a71_p0027,minor,symbol_or_formula,applied,\nu_2 + \lambda_{21}Mean(LV_1),v_2 + \lambda_{21}Mean(LV_1),"Latin v on the page and in the text layer, not nu."
+D169,c9282cd31a71_p0027,minor,symbol_or_formula,applied,\nu_3 + \lambda_{31}Mean(LV_1),v_3 + \lambda_{31}Mean(LV_1),"Latin v on the page and in the text layer, not nu."
+D169,c9282cd31a71_p0001,minor,missing_text,applied,Email: [[email]](mailto:[email]),Email: bwest@umich.edu,Page and text layer show the printed address bwest@umich.edu; B has a placeholder instead.
+D171,2442a4ab0935_p0001,minor,word,applied,Email: [email],Email: bwest@umich.edu,Page prints the full address; A substituted a placeholder.
+D172,f4243e6a0359_p0001,substantive,word,applied,Email: [email],Email: bwest@umich.edu,Page prints the address bwest@umich.edu; A has a placeholder on line 8.
+D173,4e313ad60521_p0001,minor,word,applied,Email: [email],Email: bwest@umich.edu,"Page image and text layer show the printed address, which B replaced with a placeholder."
+D174,d05a8f35883f_p0001,substantive,word,applied,Email: [[email]](mailto:[email]),Email: bwest@umich.edu,Page and text layer show the printed address bwest@umich.edu; A.md line 9 has a placeholder instead.
+D175,c63fc00d570b_p0001,substantive,word,applied,Email: [email],Email: bwest@umich.edu,Page image shows 'Email: bwest@u...' and the text layer gives the full address; A has a placeholder instead.
+D179,68f2eae55e60_p0032,minor,added_text,applied,"correlation, $\rho_{int}$. The inflation","correlation, . The inflation","The page shows only a blank gap after 'correlation,'; B's symbol is not printed."
+D179,68f2eae55e60_p0032,minor,added_text,applied,**interviewer effect ($deff_{int}$)**.,**interviewer effect ( )**.,The parentheses are empty on the page; B supplied a symbol.
+D179,68f2eae55e60_p0032,substantive,added_text,applied,"* $deff_{int} = 1 + (\bar{m} - 1)\rho_{int}$, where $\bar{m}$ is the average interviewer workload.","* , where is the average interviewer workload.","Both formula slots are blank on the page and in the text layer; B's equation is invented, not read."
+D188,686d3d9e7a1c_p0012,minor,table_cell,applied,320 E LIBERTY ST APT H1 BEHIND RUG STORE,320 E LIBERTY ST APT R1 BEHIND RUG STORE,"The page clearly prints APT R1, not H1."
+D188,686d3d9e7a1c_p0012,minor,table_cell,applied,"320 E LIBERTY ST APT H2 ABOVE RUG STORE, SIDE DR","320 E LIBERTY ST APT R2 ABOVE RUG STORE, SIDE DR",The page clearly prints APT R2.
+D188,686d3d9e7a1c_p0012,minor,table_cell,applied,"320 E LIBERTY ST APT H3 ABOVE RUG STORE, 3RD FL","320 E LIBERTY ST APT R3 ABOVE RUG STORE, 3RD FL",The page clearly prints APT R3.
+D188,686d3d9e7a1c_p0012,minor,table_cell,applied,"320 E LIBERTY ST APT H4 ABOVE RUG STORE, 3RD FL","320 E LIBERTY ST APT R4 ABOVE RUG STORE, 3RD FL",The page clearly prints APT R4.
+D188,686d3d9e7a1c_p0012,minor,table_cell,applied,| 005.000 | 005 |,| 005.000 | 003 |,The page prints 003 in the PROJ LINE cell of row 005.000; A mended the printed slip.
+D189,449c0b770b57_p0010,minor,word,applied,to reduce nonresponse bias,to reduce nonreponse bias,Page and text layer print the typo 'nonreponse'; B silently mended it.
+D189,449c0b770b57_p0014,substantive,symbol_or_formula,applied,"\frac{COV_h(\psi, Y)}{\psi_h}","\frac{COV_h(\psi, Y)}{\bar{\psi}_h}",A bar is visible over the denominator psi on the page; A drops it.
+D191,85b07a515d69_p0042,minor,symbol_or_formula,applied,In general deff\$<\$1,In general deff<1,Page shows deff<1; A's escaped dollars would render as literal dollar signs.
+D193,da496ef186c7_p0026,minor,symbol_or_formula,applied,\sum_{i \in \mathcal{S}} (\hat{t}_i - \hat{t}/n)^2,\sum_{i \in S} (\hat{t}_i - \hat{t}/n)^2,"The s_t^2 formula prints a plain italic S, unlike the calligraphic S elsewhere on the page."
+D194,379df5956ea4_p0027,substantive,symbol_or_formula,applied,\frac{1}{\hat{M}^2} (1 - \frac{n}{N}),\frac{1}{\bar{M}^2} (1 - \frac{n}{N}),"Zoomed image shows a flat bar over M, not a hat."
+D194,379df5956ea4_p0027,substantive,symbol_or_formula,applied,\frac{1}{n N \hat{M}^2},\frac{1}{n N \bar{M}^2},Zoomed image shows a flat bar over M in the second denominator too.
+D201,2e24aae2dcb1_p0013,minor,word,applied,"% Rs Straightlining\*, from 0% to 10%","% Rs Straigtlining\*, from 0% to 10%",The rotated y-axis label on the chart reads '% Rs Straigtlining*' with no h after the g; B mends the printed typo.
+D204,0a6942e0ddff_p0030,minor,word,applied,mark set: IntTOResp,mark set: IntToResp,Screenshot shows IntToResp with a lowercase o.
+D204,0a6942e0ddff_p0030,minor,symbol_or_formula,applied,`R-0--E--/2094`,`R-O--E--/2094`,"The character is an unslashed letter O, unlike the slashed zeros of this font."
+D204,0a6942e0ddff_p0030,minor,symbol_or_formula,applied,`R-0--E--/2333`,`R-O--E--/2333`,Unslashed letter O in the code.
+D204,0a6942e0ddff_p0030,minor,symbol_or_formula,applied,`R-0--E--/2339`,`R-O--E--/2339`,Unslashed letter O in the code.
+D204,0a6942e0ddff_p0030,minor,symbol_or_formula,applied,`R-L-1E--/2419`,`R-L-lE--/2419`,"Glyph is a lowercase l, shaped differently from the digit 1 in I-1--E--/2334."
+D204,0a6942e0ddff_p0030,minor,symbol_or_formula,applied,`I-5-1E--/2479`,`I-5-lE--/2479`,"Glyph is a lowercase l, not the digit 1."
+D204,0a6942e0ddff_p0030,minor,symbol_or_formula,applied,`R2As1E--/2504`,`R2AslE--/2504`,"Glyph is a lowercase l, not the digit 1."
+D204,0a6942e0ddff_p0031,minor,word,applied,R Does babysitting for more than one family,R Does babysittering for more than one family,Screenshot clearly prints 'babysittering'; B silently mended it.
+D205,a5c8c306c809_p0020,minor,word,applied,The reminiscence bump,The reminscence bump,"Chart label is printed 'reminscence' (no second i); A corrected the spelling, and the wrong_text is exact and unique on line 21 of A.md."
+D207,6d7c5c8a842a_p0024,minor,symbol_or_formula,applied,84% of responses $\le 3$ based on enumeration,84% of responses $\varsigma$ 3 based on enumeration,"Page prints a sigma-with-tail glyph (final sigma, likely a font-substituted less-or-equal), not the sign B wrote; B silently mended it."
+D224,738cef2d4ab5_p0014,substantive,number,applied,weight_d=weight*(tutor='Y') + .000000000001;,weight_d=weight*(tutor='Y') + .0000000000001;,Image spacing and text layer show twelve zeros before the 1; A has eleven.
+D224,738cef2d4ab5_p0003,substantive,table_cell,applied,| | 9 | | | | | | | | | | |,| | 9 | | | | | | ■ | | ■ | | |,Page shows homerooms 6 and 8 shaded for class 9; A's row is empty.
+D224,738cef2d4ab5_p0003,substantive,table_cell,applied,| | 10 | | | | | | | | | | |,| | 10 | | ■ | | | | | | | ■ | |,Page shows homerooms 2 and 9 shaded for class 10; A's row is empty.
+D224,738cef2d4ab5_p0003,substantive,table_cell,applied,| | 11 | | | | | | | | | | |,| | 11 | ■ | | | ■ | | | | | | |,Page shows homerooms 1 and 4 shaded for class 11; A's row is empty.
+D224,738cef2d4ab5_p0003,substantive,table_cell,applied,| | 12 | | | | | | | | | | |,| | 12 | | | | | ■ | | | | ■ | |,Page shows homerooms 5 and 9 shaded for class 12; A's row is empty.
+D227,efbbdca07fdb_p0001,substantive,word,applied,**e-mail: [email]**,**e-mail: yli6@umd.edu**,Page and text layer show the printed address yli6@umd.edu; B has a placeholder instead.
+D227,efbbdca07fdb_p0008,substantive,number,applied,"Available as of June 20, 2017!","Available as of June 28, 2017!","Page shows June 28, 2017."
+D227,efbbdca07fdb_p0008,minor,word,applied,A Practical Guide Using Statistical Software,A Practical Guide using Statistical Software,Page prints lowercase 'using'.
+D227,efbbdca07fdb_p0009,minor,word,applied,"in their work, the book continues","in their work, this book continues",Page reads 'this book continues'.
+D228,e941faa1d119_p0001,substantive,word,applied,e-mail: [email],e-mail: yli6@umd.edu,Page and text layer show yli6@umd.edu; A.md line 11 has the placeholder exactly once.
+D229,e5d54ab2eed1_p0015,substantive,other,applied,"read.table(file = ""~/Desktop/Course","read.table(file = ""C:/Users/THLewis/Desktop/Course","Image shows the path starting ""C:/User..."" and the text layer gives the full prefix; A replaced it with ~."
+D229,e5d54ab2eed1_p0032,minor,added_text,applied,(within variance + between variance),,Page prints the caption once under the two braces; B has it in the underbrace labels and again as a separate line.
+D230,baaaba43ce49_p0001,minor,word,applied,#### e-mail: [email],#### e-mail: yli6@umd.edu,Page and text layer show the address yli6@umd.edu; A has a placeholder instead.
+D230,baaaba43ce49_p0034,minor,word,applied,NOT EQUIVALENT,NOT EQUIVALEN,"Label is clipped at the slide border after EQUIVALEN with only a sliver of the next letter; B completes the word, and the string is unique in B.md."
+D230,baaaba43ce49_p0038,minor,missing_text,applied,| Sample ID | Nonresponse Adjustment Cell | Post-stratum |,| Description of Sample Case<br>Sample ID | Description of Sample Case<br>Nonresponse Adjustment Cell | Description of Sample Case<br>Post-stratum |,The page prints a spanning header 'Description of Sample Case' over the first three columns and B omits it.
+D231,75eeef4cac3d_p0001,substantive,word,applied,e-mail: [email],e-mail: yli6@umd.edu,Page shows the address yli6@umd.edu; A replaced it with a placeholder.
+D232,03744952dcfb_p0001,substantive,missing_text,applied,e-mail: [email],e-mail: yli6@umd.edu,Page and text layer show the printed address; A.md line 12 has the placeholder instead.
+D233,322ae661eede_p0001,substantive,word,applied,### e-mail: [email],### e-mail: yli6@umd.edu,Page and text layer both show the printed address yli6@umd.edu; A has a placeholder instead.
+D234,8cfc91c28577_p0001,substantive,word,applied,e-mail: [email],e-mail: yli6@umd.edu,Page and text layer show the printed address; A substituted a placeholder.
+D235,aea23ade8ed8_p0001,substantive,word,applied,e-mail: [email],e-mail: yli6@umd.edu,"Page prints the address (image shows yli6@..., text layer gives yli6@umd.edu); B has a placeholder."
+D235,aea23ade8ed8_p0008,minor,word,applied,| Stage 1 Hypertensive | 8.6% |,| Stage1 Hypertensive | 8.6% |,Legend clearly prints 'Stage1' with no space; B inserted one.
+D235,aea23ade8ed8_p0037,minor,symbol_or_formula,applied,"\sim F_{(R-1)(C-1),(R-1)(C-1)S}\ under\ H_0","\sim F_{(R-1)(C-1),(R-1)(C-1)s}\ under\ H_0","At higher zoom the last subscript character is a lowercase italic s, shorter than the capitals beside it and matching the s defined on the next line; A.md line 21 has capital S."
+D236,da2ffffcccb0_p0001,minor,word,applied,e-mail: [email],e-mail: yli6@umd.edu,Page and text layer print the address; B has a placeholder.
+D236,da2ffffcccb0_p0006,minor,symbol_or_formula,applied,$g(E(y))=\log[E(y)/(1-E(y))]$,$g(E(y))=\log[E(y)/(1-E(y)]$,Page prints log[E(y)/(1-E(y)] with the parenthesis unclosed; B mended it.
+D237,4b809efdf2e6_p0001,substantive,word,applied,e-mail: [email],e-mail: yli6@umd.edu,Page start shows 'yli6@um' (cut at the half edge) and layer.txt gives yli6@umd.edu; B has a placeholder.
+D237,4b809efdf2e6_p0014,minor,symbol_or_formula,applied,$$t = \frac{b_j - 0}{se(b_j)}$$,$$t = \frac{b_j \quad 0}{se(b_j)}$$,The zoomed image shows a blank gap and no minus sign between b_j and 0; B supplied one.
+D011,c62705665b15_p0029,minor,word,applied,PHOTO GRAPH: PIER MARCO,PHOTOGRAPH: PIER MARCO,The vertical credit on the page prints PHOTOGRAPH as one word; B.md line 18 splits it.
+D012,a3b4eb91e021_p0016,minor,word,applied,EPP (Christian conservative),EPP (Christian convervative),"The legend at higher zoom prints 'convervative'; B.md line 8 silently mends the printed typo, and the string is unique there."
+D015,5284e912febd_p0033,minor,word,applied,E-mail: [email],E-mail: info@gapminder.org,The zoomed image clearly prints E-mail: info@gapminder.org where A has a placeholder.
+D249,8606536adcf6_p0026,substantive,word,applied,"**Fessenden, Ford** <[email]>","**Fessenden, Ford** <fordfess@nytimes.com>",Page prints the address; A has a placeholder.
+D249,8606536adcf6_p0026,substantive,word,applied,**Michael Traugott** <[email]>,**Michael Traugott** <mtrau@umich.edu>,Page prints the address; A has a placeholder.
+D249,8606536adcf6_p0026,minor,word,applied,their turnout? Is it that simple?,their turnout? is it that simple?,Page has lowercase 'is'.
+D249,8606536adcf6_p0010,substantive,word,applied,or email [email] to set up an appointment,or email deskpeople@umich.edu to set up an appointment,Page prints deskpeople@umich.edu; B has a placeholder.
+D249,8606536adcf6_p0010,substantive,word,applied,Contact us at [email] with administrative questions,Contact us at cscar@umich.edu with administrative questions,Page prints cscar@umich.edu; B has a placeholder.
+D249,8606536adcf6_p0013,substantive,word,applied,"Patrick Brady  
+**Email:** [email]","Patrick Brady  
+**Email:** pgbrady@umich.edu",Page prints pgbrady@umich.edu; B has a placeholder.
+D249,8606536adcf6_p0013,substantive,word,applied,"Pamela Davis-Kean  
+**Email:** [email]","Pamela Davis-Kean  
+**Email:** pdakean@umich.edu",Page prints pdakean@umich.edu; B has a placeholder.
+D249,8606536adcf6_p0037,substantive,table_cell,applied,debate campaign polls cnn ad policies,debate campaign polls vp ad policies,Harris Sep 6-9 row in half2 shows 'vp ad policies'; cnn belongs to the row above.
+D249,8606536adcf6_p0037,minor,table_cell,applied,raise campaign black she,raise campaign black usa,The tiny last word of the Harris Aug 2-5 row reads 'usa' at the higher zoom.
+D245,f74e495ed1c4_p0001,substantive,word,applied,[email] | (010) 031-2010,kevin_linares@deadreckoningsurveys.com | (010) 031-2010,Page prints the full address in the signature line; A has a placeholder on line 27.
+D280,b11468ba6ef8_p0001,substantive,word,applied,[email],kimbrian@umd.edu,Page and text layer show the email address; A has a placeholder instead.
+D281,9219b523c1fe_p0006,substantive,word,applied,user.email [email],user.email your@email.com,Page and text layer show your@email.com; B has a bracketed placeholder instead.
+D282,ad9b30acff70_p0001,minor,word,applied,[email],c.kern@uni-mannheim.de,Page prints the address c.kern@uni-mannheim.de; A has a placeholder instead.
+D286,14a73e865468_p0024,substantive,symbol_or_formula,applied,"gsub("".*?!(.+?)"", ""\\1"", txt)","gsub("".*?!(.*?)"", ""\\1"", txt)",The zoomed image shows (.*?) in the capture group; B.md line 44 has (.+?).
+D286,14a73e865468_p0001,substantive,missing_text,applied,[email],c.kern@uni-mannheim.de,Page and text layer show the printed address; A has a placeholder on line 5.
+D287,1f09e72593ab_p0005,minor,table_cell,applied,| Translation | Automating translation,| Translation<br>Translation | Automating translation,Page image and text layer both print Translation on two successive lines in the Method column; B has it once.
+D289,eae7d0366d08_p0001,minor,word,applied,[email],c.kern@uni-mannheim.de,"Page and text layer show the printed address; A.md line 6 has the placeholder (image shows the tail, layer gives the full string)."
+D301,7d06a93dd248_p0006,minor,word,applied,PreK Kindergarten,PreK kindergarten,"The screenshot's radio label reads lowercase 'kindergarten'; B transcribes the screenshot text verbatim elsewhere, so this is a case slip."
+D043,22b33b326862_p0005,minor,symbol_or_formula,applied,$E\{c/c+d\} \ne C/C+d$,E{c/c+d} /ne C/C+d,"Page prints the literal ""/ne""; B silently mended it to a not-equal sign."
+D044,bf19a688f2cb_p0027,substantive,word,applied,Please email [email] for more information.,Please email ipums@umn.edu for more information.,The screenshot on the page clearly prints ipums@umn.edu where A has a placeholder.
+D044,bf19a688f2cb_p0009,substantive,number,applied,29/8/89 ~~24186~~,27/8/89 ~~24186~~,"Enlarged crop shows the day's second digit as a flat-topped open 7, unlike the looped 9s in 5984 and 89."
+D044,bf19a688f2cb_p0053,substantive,number,applied,"**BRENTIN MOCK** JAN 23, 2018","**BRENTIN MOCK** JAN 25, 2018","The zoomed byline reads JAN 25, 2018; B has 23."
+D044,bf19a688f2cb_p0044,substantive,missing_text,applied,| $\circ$ No (not Spanish/Hispanic)<br>$\circ$,"| $\circ$ No (not Spanish/Hispanic)<br>$\circ$ Yes, Mexican, Mexican-Am., Chicano<br>$\circ$ Yes, Puerto Rican<br>$\circ$ Yes, Cuban<br>$\circ$ Yes, other Spanish/Hispanic (Print one group, for example: Argentinean, Colombian, Dominican, Nicaraguan, Salvadoran, Spaniard, and so on.)","B stops mid-cell in question 7; the remaining options, the other persons' cells, the census-use row and all of page 3 are on the page but absent from B."
+D044,bf19a688f2cb_p0044,substantive,missing_text,applied,| PERSON 5 | PERSON 6 |,| PERSON 5 | PERSON 6 | PERSON 7 |,Page has a PERSON 7 column that B omits entirely; fixing only the header leaves the rows one cell short.
+D044,bf19a688f2cb_p0044,minor,symbol_or_formula,applied,"any adult household member. | If a RELATIVE of Person 1:<br>$\circ$ Husband/wife<br>$\circ$ Natural-born or adopted son/daughter<br>$\circ$ Stepson/stepdaughter<br>$\circ$ Brother/sister<br>$\circ$ Father/mother<br>$\circ$ Grandchild<br>$\circ$ Other relative<br><br>If NOT RELATED to Person 1:<br>$\circ$ Roomer, boarder, or foster child<br>$\circ$ Housemate, roommate<br>$\circ$ Unmarried partner<br>$\bullet$ Other nonrelative","any adult household member. | If a RELATIVE of Person 1:<br>$\circ$ Husband/wife<br>$\circ$ Natural-born or adopted son/daughter<br>$\circ$ Stepson/stepdaughter<br>$\circ$ Brother/sister<br>$\circ$ Father/mother<br>$\circ$ Grandchild<br>$\circ$ Other relative<br><br>If NOT RELATED to Person 1:<br>$\circ$ Roomer, boarder, or foster child<br>$\circ$ Housemate, roommate<br>$\circ$ Unmarried partner<br>$\circ$ Other nonrelative","Circle is open on the page; the claim's wrong_text occurs five times, so this is widened to pin the PERSON 2 cell only, and the same error remains in persons 3-6."
+D044,bf19a688f2cb_p0044,minor,symbol_or_formula,applied,"If **Other race**, print race. | $\circ$ White<br>$\circ$ Black or Negro<br>$\circ$ Indian (Amer.) (Print the name of the enrolled or principal tribe.)<br>$\circ$ Eskimo<br>$\circ$ Aleut<br>**Asian or Pacific Islander (API)**<br>$\circ$ Chinese<br>$\circ$ Filipino<br>$\circ$ Hawaiian<br>$\circ$ Korean<br>$\circ$ Vietnamese<br>$\bullet$ Japanese","If **Other race**, print race. | $\circ$ White<br>$\circ$ Black or Negro<br>$\circ$ Indian (Amer.) (Print the name of the enrolled or principal tribe.)<br>$\circ$ Eskimo<br>$\circ$ Aleut<br>**Asian or Pacific Islander (API)**<br>$\circ$ Chinese<br>$\circ$ Filipino<br>$\circ$ Hawaiian<br>$\circ$ Korean<br>$\circ$ Vietnamese<br>$\circ$ Japanese","Japanese circle is open on the page (black square is a registration mark); the claim's wrong_text occurs six times, so this pins the PERSON 1 cell only and persons 2-6 still carry it."
+D044,bf19a688f2cb_p0044,minor,symbol_or_formula,applied,matching circle below each box. | **a. Age**<br>$0\circ\ 0\circ\ 0\circ$<br>$1\circ\ 1\circ\ 1\circ$<br>$2\circ\ 2\circ$<br>$3\circ\ 3\circ$<br>$4\circ\ 4\circ$<br>$5\circ\ 5\circ$<br>$6\circ\ 6\circ$<br>$7\circ\ 7\circ$<br>$8\circ\ 8\circ$<br>$9\circ\ 9\circ$<br><br>**b. Year of birth**<br>1<br>$1\bullet\ 8\circ\ 0\circ\ 0\circ\ 0\circ$<br>$9\circ\ 1\circ\ 1\circ\ 1\circ$<br>$2\circ\ 2\circ\ 2\circ$<br>$3\circ\ 3\circ\ 3\circ$<br>$4\circ\ 4\circ\ 4\circ$<br>$5\bullet\ 5\circ\ 5\circ$,matching circle below each box. | **a. Age**<br>$0\circ\ 0\circ\ 0\circ$<br>$1\circ\ 1\circ\ 1\circ$<br>$2\circ\ 2\circ$<br>$3\circ\ 3\circ$<br>$4\circ\ 4\circ$<br>$5\circ\ 5\circ$<br>$6\circ\ 6\circ$<br>$7\circ\ 7\circ$<br>$8\circ\ 8\circ$<br>$9\circ\ 9\circ$<br><br>**b. Year of birth**<br>1<br>$1\bullet\ 8\circ\ 0\circ\ 0\circ\ 0\circ$<br>$9\circ\ 1\circ\ 1\circ\ 1\circ$<br>$2\circ\ 2\circ\ 2\circ$<br>$3\circ\ 3\circ\ 3\circ$<br>$4\circ\ 4\circ\ 4\circ$<br>$5\circ\ 5\circ$,"No filled circle in the 5 row and only two digit columns there on the page; the claim's wrong_text occurs six times, so this pins the PERSON 1 cell only, and persons 2-6 plus the other three-column rows 2-9 remain wrong."
+D053,83840b977543_p0009,minor,word,applied,to us would be **much more (gain frame) / much less (loss frame)**,to us whould be **much more (gain frame) / much less (loss frame)**,The zoomed image clearly prints 'whould be'; B silently corrected the typo.
+D053,83840b977543_p0026,minor,symbol_or_formula,applied,"\$39,800 = (98 × \$40,000 + 2 × \$x) / 100",39800 = (98 × \$40000 + 2 × \$x) / 100,Page prints 39800=(98*$40000 + 2*$x)/100 with no dollar sign or comma on 39800 and no comma in $40000; B added them.
+D057,75525a0e2af1_p0009,substantive,symbol_or_formula,applied,as a qualifier to `<h3><a>`,as a qualifier to `<h3 a>`,Page prints <h3 a> in code font; B wrote two separate tags.
+D057,75525a0e2af1_p0009,substantive,symbol_or_formula,applied,the additional `<h3><a>` items,the additional `<h3 a>` items,Page prints <h3 a> here too.
+D057,75525a0e2af1_p0011,minor,word,applied,{ # Loop through each movie block one by one,{ # loop through each movie block one by one,"The italic comment font draws every lowercase l tall (as in 'length', 'column'), and the text layer has lowercase 'loop'."
+D025,d2653c99691c_p0013,minor,symbol_or_formula,applied,"denoted by $I_i = \{1, 0\}$ unit I","denoted by Ii $=\{1, 0\}$ unit I","Page and text layer print plain 'Ii ={1, 0}' with no subscript; A typeset it as a subscripted I_i."
+D025,d2653c99691c_p0004,substantive,symbol_or_formula,applied,"E \left[ E(Y^1 \mid L, A) \right]","E \left[ E(Y^1 \mid L, A = \ldots) \right]","Page shows 'A=' before the video overlay hides the rest, with the closing bracket visible below; A drops the '='."
+D028,91891a5f1004_p0037,substantive,missing_text,applied,$$A \quad Y \longrightarrow L \longrightarrow \boxed{C}$$,$$A \quad Y \longrightarrow L \longrightarrow \boxed{C} \qquad (A \longrightarrow L)$$,"The diagram has a curved arrow from A to L that A's rendering omits, leaving A unconnected."
+D028,91891a5f1004_p0001,substantive,word,applied,[**[email]**](mailto:[email]),[**Yli6@umd.edu**](mailto:Yli6@umd.edu),The page prints Yli6@umd.edu (image and text layer agree); A has a placeholder instead.
+D028,91891a5f1004_p0030,substantive,missing_text,applied,Figure 2: $L \longrightarrow A \longrightarrow Y$,"Figure 2: $L \longrightarrow A \longrightarrow Y$, with a curved arrow $L \longrightarrow Y$","The diagram clearly shows a curved arrow from L direct to Y, the fork the text below discusses, and B omits that edge."
+D029,8b52c121c9e1_p0041,minor,symbol_or_formula,applied,\infty & if\ x_i \neq x_j,\bowtie & if\ x_i \neq x_j,Page clearly prints a bowtie symbol in the second case; A mended it to infinity.
+D029,8b52c121c9e1_p0053,minor,symbol_or_formula,applied,"$\Pr(x|A = 1) = \Pr(x|A = 0, I_C)$","$\Pr(x|A = 1) = \Pr(x|A = 0, I_c)$","At higher zoom the opening statement's subscript is a lowercase c, visibly smaller than the capital C in the last derivation row."
+D031,89a4f7fd44b4_p0020,minor,symbol_or_formula,applied,$\quad \le\$40,$\quad \le 40$,Page shows ≤40 with no dollar sign; A has a stray escaped dollar and unclosed math.
+D031,89a4f7fd44b4_p0020,minor,symbol_or_formula,applied,$\quad\$41–56,$\quad$41–56,Page shows 41–56 with no dollar sign.
+D031,89a4f7fd44b4_p0020,minor,symbol_or_formula,applied,$\quad\$57–69,$\quad$57–69,Page shows 57–69 with no dollar sign.
+D031,89a4f7fd44b4_p0020,minor,symbol_or_formula,applied,$\quad\$3–4,$\quad$3–4,Page shows 3–4 with no dollar sign.
+D031,89a4f7fd44b4_p0020,minor,symbol_or_formula,applied,$\quad\$4–5,$\quad$4–5,Page shows 4–5 with no dollar sign.
+D031,89a4f7fd44b4_p0020,minor,symbol_or_formula,applied,$\quad >\$5,$\quad >5$,Page shows >5 with no dollar sign.
+D032,4593c387034b_p0025,minor,symbol_or_formula,applied,* $\pi_S$: proportion of students,* $\pi_s$: proportion of students,"The page prints a lower-case italic s subscript on pi, while B has upper-case S."
+D026,c0893c50bbcf_p0001,minor,word,applied,Yan Li ([email]),Yan Li (yli6@umd.edu),Page image shows 'Yan Li (yli6@umd.' and the text layer gives the full address; A.md line 3 has the placeholder exactly as claimed.
+D027,0161bfb395d9_p0001,minor,word,applied,Yan Li ([email]),Yan Li (yli6@umd.edu),Page prints the address yli6@umd.edu; A.md line 3 has the placeholder [email] instead.
+D033,fdbf8e4380b9_p0001,minor,word,applied,Yan Li ([email]),Yan Li (yli6@umd.edu),Page and text layer show the address yli6@umd.edu; A.md line 3 has the placeholder [email] instead.
+D034,3b05f98c811b_p0001,substantive,word,applied,Barry Graubard([email]),Barry Graubard(graubarb@exchange.nih.gov),"Page prints the address (start visible in half1, full in text layer); B replaced it with a placeholder."
+D035,6b1189802d27_p0001,minor,word,applied,Barry Graubard([email]),Barry Graubard(graubarb@exchange.nih.gov),"Page prints the address graubarb@exchange.nih.gov; A has the placeholder [email] on line 3, exact and unique."
+D035,6b1189802d27_p0012,minor,symbol_or_formula,applied,\frac{V}{[Q(y)(1 - Q(y))]^2})$$,\frac{V}{[Q(y)(1 - Q(y)]^2})$$,At zoom the denominator prints [Q(y)(1 − Q(y)]² with one closing parenthesis missing; B mended it.
+D036,b589014ae083_p0001,minor,word,applied,Barry Graubard ([email]),Barry Graubard (graubarb@exchange.nih.gov),Page image shows the printed address beginning graubarb@e and the text layer gives it in full; A.md line 3 has the placeholder [email] instead.
+D038,b922358eea1c_p0003,minor,missing_text,applied,* **Matching**,* ① **Matching**,A circled 1 is written before the underlined Matching and A omits it.
+D038,b922358eea1c_p0003,minor,symbol_or_formula,applied,How to adjust for all $\underline{X}$?,How to adjust for all $\underset{\sim}{X}$?,"Zoomed crop shows a tilde beneath the X, not a straight underline."
+D038,b922358eea1c_p0005,minor,symbol_or_formula,applied,w_i &= \frac{1}{P(A_i=0 \mid X_i)} \\,w_i &= \frac{1}{P(A=0 \mid X_i)} \\,The red weight definition writes P(A=0 | X_i) with no subscript on A.
+D038,b922358eea1c_p0005,minor,word,applied,\text{cond. exchangeability.},\text{cond. exchangeabity.},"Handwriting reads 'exchangeabity' (only i, t, y after the b); B has the mended spelling, so wrong_text corrected to B's actual text."
+D318,7be208c72197_p0019,substantive,word,applied,[http://1.usa.gov/1lcQekK],[http://1.usa.gov/1IcQekK],Text layer gives capital I and the glyph on the page is consistent with it; B has lowercase l.
+D318,7be208c72197_p0019,substantive,word,applied,(http://1.usa.gov/1lcQekK),(http://1.usa.gov/1IcQekK),Same URL in the link target; capital I per text layer.
+D318,7be208c72197_p0019,minor,symbol_or_formula,applied,kmeans {stats package};,kmeans {stats package);,Page clearly prints a closing parenthesis after package; B mended the printed typo.
+D318,7be208c72197_p0019,minor,other,applied,Bae Brandtzæg et al. (2011),"Bae Brandtzæg, et al. (2011)",A small comma mark follows the name in the image and the text layer has the comma.
+D318,7be208c72197_p0055,substantive,number,applied,"accessed on March 31, 2015.","accessed on March 21, 2015.","Image and text layer both show March 21, 2015."
+D318,7be208c72197_p0055,minor,word,applied,"West, B. T. and Burks, A.T (2013)","West, B. T. and Burks, A-T (2013)",Page and text layer print the initials as A-T with a hyphen.
+D318,7be208c72197_p0055,minor,other,applied,"Earp, M., Mitchell, M.,","Earp, M, Mitchell, M.,","Page and text layer print 'Earp, M,' with no period; B mended it."
+D318,7be208c72197_p0052,minor,other,applied,et al. (2014): http://bit.ly/1Jd3TXt,et al. (2014); http://bit.ly/1Jd3TXt,Page image and text layer both show a semicolon after (2014); A.md line 21 has a colon.
+D318,7be208c72197_p0053,minor,word,applied,"* R01_hus
+* R01_myrhousebit","* R01_hus
+* R01_myrhouseblt","The plot label reads R01_myrhouseblt (l then t), not bit."
+D318,7be208c72197_p0053,minor,word,applied,"* division
+* R01_myrhousebit","* division
+* R01_myrhouseblt",The Gini list label clearly reads R01_myrhouseblt at higher zoom.
+D091,d67f465519c9_p0005,minor,symbol_or_formula,applied,\lambda \sum_{j=1}^p v_j P_\alpha(\beta_j) = \lambda \sum_{j=1}^p v_j \left[(1 - \alpha) \frac{1}{2} \beta_j^2 + \alpha |\beta_j|\right],\lambda \sum_{j=1}^p \upsilon_j P_\alpha(\beta_j) = \lambda \sum_{j=1}^p \upsilon_j \left[(1 - \alpha) \frac{1}{2} \beta_j^2 + \alpha |\beta_j|\right],Glyph has the rounded upsilon shape and the text layer gives U+03C5; B has Latin v.
+D091,d67f465519c9_p0005,minor,symbol_or_formula,applied,Set $v_j$ equal to zero,Set $\upsilon_j$ equal to zero,"Same upsilon glyph in the bullet, confirmed by the text layer; B has Latin v."
+D100,3a4da5f27d33_p0002,minor,symbol_or_formula,applied,Compute $\mathcal{A}_S$,Compute $\mathcal{A}_s$,Page shows a lowercase italic s subscript.
+D100,3a4da5f27d33_p0002,minor,symbol_or_formula,applied,of $\mathcal{A}_S$ and,of $\mathcal{A}_s$ and,Page shows a lowercase italic s subscript.
+D100,3a4da5f27d33_p0002,minor,symbol_or_formula,applied,\setminus \mathcal{A}_S$,\setminus \mathcal{A}_s$,Page shows a lowercase italic s subscript.
+D146,36b3ba4f5e4c_p0006,minor,symbol_or_formula,applied,$\delta / \sqrt{V(\hat{\theta})}$ is set equal,$\delta / \sqrt{V(\hat{\bar{y}})}$ is set equal,"The cropped caption shows an open y-like letter with bar and hat inside V( ), not a closed theta; wrong_text is exact and unique in A.md."
+D146,36b3ba4f5e4c_p0001,minor,symbol_or_formula,applied,Population mean $\bar{y}_U$,Population mean \bar_{y_U},Page and text layer print the literal malformed \bar_{y_U}; B.md line 25 mends it to $\bar{y}_U$.
+D146,36b3ba4f5e4c_p0004,substantive,symbol_or_formula,applied,The variance of $\hat{y}_{pwr}$ in *ppswr*,The variance of $\hat{\bar{y}}_{pwr}$ in *ppswr*,Slide prints y with a bar under the hat (estimated mean); A drops the bar.
+D146,36b3ba4f5e4c_p0004,substantive,symbol_or_formula,applied,$$V(\hat{y}_{pwr}) = \frac{1}{N^2 n},$$V(\hat{\bar{y}}_{pwr}) = \frac{1}{N^2 n},Equation (3.32) left side shows hat over bar on y; A drops the bar.
+D146,36b3ba4f5e4c_p0004,substantive,symbol_or_formula,applied,unlike in $V(\hat{y}_\pi)$,unlike in $V(\hat{\bar{y}}_\pi)$,Slide shows hat over bar on y with subscript pi; A drops the bar.
+D146,36b3ba4f5e4c_p0004,minor,symbol_or_formula,applied,$$CV^2 = \frac{V(\hat{y}_{pwr})},$$CV^2 = \frac{V(\hat{\bar{y}}_{pwr})},Struck-out formula's numerator shows hat over bar on y; A drops the bar.
+D152,0d273a760c82_p0009,minor,symbol_or_formula,applied,$\delta \Big/ \sqrt{V(\hat{y})}$,$\delta \Big/ \sqrt{V(\hat{\bar{y}})}$,"The zoomed caption shows y with a bar under the hat; A has only the hat, and wrong_text is exact and unique in A.md."
+D155,d1a968c2dba5_p0039,substantive,symbol_or_formula,applied,S_2^2 / \bar{M},S_2^2 / M,The line over M is the square-root vinculum spanning the whole radicand; M carries no bar of its own.
+D320,bc5d7f757fba_p0002,minor,symbol_or_formula,applied,y_\alpha^2 - \frac{y^2}{a},y_a^2 - \frac{y^2}{a},"Image and text layer both show a Latin a subscript on y, while the summation index is alpha."
+D320,bc5d7f757fba_p0002,minor,symbol_or_formula,applied,\bar{y}_\alpha^2 - a\bar{y}^2,\bar{y}_a^2 - a\bar{y}^2,Image and text layer show a Latin a subscript on y-bar.
+D320,bc5d7f757fba_p0002,minor,symbol_or_formula,applied,p_\alpha^2 - ap^2,p_a^2 - ap^2,Image and text layer show a Latin a subscript on p.
+D320,bc5d7f757fba_p0004,minor,symbol_or_formula,applied,\sum_{\alpha=1}^{a} y_{h\alpha}^2,\sum_{\alpha=1}^{a} y_{ha}^2,Image and text layer show Latin a in the subscript (y_ha squared); B mended the printed typo.
+D320,bc5d7f757fba_p0004,minor,symbol_or_formula,applied,\sum_{\alpha=1}^{a} x_{h\alpha}^2,\sum_{\alpha=1}^{a} x_{ha}^2,Image and text layer show Latin a in the subscript (x_ha squared).
+D320,bc5d7f757fba_p0004,minor,symbol_or_formula,applied,y_{h\alpha} x_{h\alpha},y_{ha} x_{h\alpha},Page prints y with Latin a and x with alpha; text layer agrees (yha xhα).
+D334,6e5d6ae04aaa_p0053,substantive,symbol_or_formula,applied,\$3 \times \$12.50 = \$37.50\$ required,$3 \times \$12.50 = \$37.50$ required,Page shows 3 x $12.50 = $37.50; A's escaped delimiters give a literal $3 and a trailing $.
+D334,6e5d6ae04aaa_p0053,minor,symbol_or_formula,applied,At \$\$0.31\$ per mile,At \$0.31 per mile,Page shows $0.31; A has a doubled and a trailing dollar sign.
+D334,6e5d6ae04aaa_p0053,minor,symbol_or_formula,applied,\$(6 \times 15)(0.31) = \$27.90\$,$(6 \times 15)(0.31) = \$27.90$,Page shows (6 x 15)(0.31) = $27.90; A adds a stray dollar sign before the bracket and after 27.90.
+D334,6e5d6ae04aaa_p0053,minor,symbol_or_formula,applied,\$c_a = 37.50 + 27.90 = \$65.40\$,$c_a = 37.50 + 27.90 = \$65.40$,Page shows c with subscript a = 37.50 + 27.90 = $65.40; A adds a stray dollar sign before c_a and after 65.40.
+D335,bb7f1faad0bc_p0032,minor,symbol_or_formula,applied,expressed in terms of $z_{h\alpha}$,expressed in terms of $z_{ha}$,"First bullet prints the subscript as plain italic ha (text layer also says zha), while the formula bullet uses alpha."
+D347,332ecfc0c662_p0001,minor,missing_text,applied,Correspondence to: Prof Altman [email],Correspondence to: Prof Altman doug.altman@cancer.org.uk,The page margin prints doug.altman@ cancer.org.uk; B has the placeholder [email] instead.
+D348,ca31ce00eb3b_p0001,minor,word,applied,"Läärä E, Day NE","Laara E, Day NE",The page prints 'Laara' without diacritics.
+D348,ca31ce00eb3b_p0001,minor,word,applied,"Aurup P, Balslev S","Aurup P, Balsløv S",The page prints 'Balsløv S' in reference 3.
+D364,410287f35b68_p0075,minor,word,applied,`pneumo` *Pneumoconiosis in coal miners*,`pneumo` *Pneumonoconiosis in coal miners*,Page title prints Pneumonoconiosis; B mended the spelling.
+D364,410287f35b68_p0075,minor,word,applied,(known as pneumoconiosis for short),(known as pneumonoconiosis for short),Page prints pneu-monoconiosis across the line break; B dropped the 'no'.
+D364,410287f35b68_p0001,substantive,missing_text,applied,**Author** Julian Faraway \<[email]\>,**Author** Julian Faraway \<jjf23@bath.ac.uk\>,Page prints the address jjf23@bath.ac.uk; A has a placeholder instead.
+D364,410287f35b68_p0001,substantive,missing_text,applied,**Maintainer** Julian Faraway \<[email]\>,**Maintainer** Julian Faraway \<jjf23@bath.ac.uk\>,Page prints the address jjf23@bath.ac.uk; A has a placeholder instead.
+D363,e86f412f20b6_p0001,substantive,word,applied,**Maintainer** Trevor Hastie `<[email]>`,**Maintainer** Trevor Hastie `<hastie@stanford.edu>`,Page prints the maintainer address in full; A has a placeholder instead.
+D371,d2c2f2b880d5_p0007,minor,word,applied,**1.6 The overall F statistic,**1.6 The overal F statistic,Page image and text layer both print 'overal'; A.md line 29 has 'overall'.
+D375,c3ee81078672_p0003,substantive,number,applied,"<dbl> 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0~","<dbl> 1, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0~","Page and text layer show 19 values in the MALE row; B has only 17, dropping two 1s."
+D376,917e67884bef_p0011,minor,symbol_or_formula,applied,\text{At least one of the } \alpha \text{ is different},\text{At least one of the } a \text{ is different},"The slide prints a Latin a there, clearly unlike the alphas earlier in the same line."
+D376,917e67884bef_p0011,minor,symbol_or_formula,applied,"$i = 1, \dots, a$ treatment levels","$i = 1, \dots, \alpha$ treatment levels",The slide prints alpha as the upper limit of i.
+D376,917e67884bef_p0005,minor,added_text,applied,Variance Inflation Factor: $VIF_j = \frac{1}{1 - R_j^2}$,Variance Inflation Factor: $VIF_j = \frac{1}{\ }$,"The white text box covers the denominator on the page; only the numerator 1 and fraction bar are visible, so B's denominator is inferred."
+D382,34fcc3c20574_p0016,minor,word,applied,Shopping News Web,Shopping News We,"The tab label is clipped at the screenshot edge and shows only ""We""; A added the b."
+D382,34fcc3c20574_p0069,substantive,word,applied,“~/Desktop/example_data.csv”,“C:/Users/jkubale/Desktop/example_data.csv”,The slide and text layer show the full C:/Users/jkubale/Desktop path as the absolute path example.
+D382,34fcc3c20574_p0069,substantive,word,applied,If working directory is “~/Desktop” then,If working directory is “C:/Users/jkubale/Desktop” then,"The slide and text layer show C:/Users/jkubale/Desktop, not ~/Desktop."
+D380,bfcf33803a2c_p0047,minor,symbol_or_formula,applied,$a$ fixed treatments,$\alpha$ fixed treatments,Zoomed image and text layer show Greek alpha; A.md line 4 has $a$.
+D380,bfcf33803a2c_p0047,minor,symbol_or_formula,applied,$a$ treatments randomly,$\alpha$ treatments randomly,Zoomed image and text layer show Greek alpha; A.md line 7 has $a$.
+D383,9ff0fec273e4_p0022,minor,symbol_or_formula,applied,\bar{y} - z_{\frac{\alpha}{2}},\bar{y} - z_{\frac{a}{2}},Image shows italic Latin a in the subscript (unlike the alpha in the bullet above) and the text layer also gives a.
+D383,9ff0fec273e4_p0022,minor,symbol_or_formula,applied,\bar{y} + z_{\frac{\alpha}{2}},\bar{y} + z_{\frac{a}{2}},"Second term also prints Latin a, confirmed by image and text layer."
+D383,9ff0fec273e4_p0009,minor,symbol_or_formula,applied,# Sampling Distribution: Probability Distribution of $\bar{y}_s$,# Sampling Distribution: Probability Distribution of $\bar{y}_S$,Title subscript is a capital S in the image and in the text layer.
+D384,86df8a8c1993_p0014,minor,symbol_or_formula,applied,Income = f(Educ) + \epsilon,Income = f(Educ) + \in,"Image and text layer both show the element-of sign, not an epsilon."
+D384,86df8a8c1993_p0029,substantive,added_text,applied,12.069 \\ \vdots \\ 19.373 \end{pmatrix},12.069 \end{pmatrix},The white overlay box hides everything below 12.069 in this vector; 19.373 and the dots are not visible on the page.
+D384,86df8a8c1993_p0029,substantive,added_text,applied,100.690 \\ \vdots \\ 126.742 \end{pmatrix},100.690 \end{pmatrix},The overlay box hides everything below 100.690 in this vector; 126.742 and the dots are not visible on the page.
+D385,a2e425171609_p0019,minor,symbol_or_formula,applied,$$= \epsilon^T \epsilon = (Y - X\beta)^T (Y - X\beta)$$,$$= \epsilon^T \epsilon = (\boldsymbol{Y} - \boldsymbol{X}\beta)^T (\boldsymbol{Y} - \boldsymbol{X}\beta)$$,"Page prints Y and X in bold (matrix notation) and B drops it; beta is not bold on the page, so right_text is corrected to leave beta plain."
+D385,a2e425171609_p0031,minor,added_text,applied,\*Sum of squared differences between each $x_i$ and the mean of $x$\*,\*Sum of squared ...een each ...of x\*,"Only ""*Sum of squared"", ""een each"" and ""of x*"" are visible; A's middle words are guessed from behind the overlapping text box."
+D388,1a929b414711_p0021,substantive,added_text,applied,155              1     0    1,155,The overlaid text box hides every value in the 155 row; B's 1 0 1 is a guess not shown on the page.
+D390,661e0ee98370_p0055,minor,symbol_or_formula,applied,$h_i$: the $i^{th}$ diagonal element,$h_:$ the $i^{th}$ diagonal element,"The page prints h with a low, subscript-set colon and no i (the text layer also has only h and a colon), so A silently added the subscript i."
+D391,a773c4167a1f_p0015,minor,symbol_or_formula,applied,\overline{X} \xrightarrow{p} \mu,\overline{X} \xrightarrow{P} \mu,The letter over the arrow in (3.4) shows as a capital italic P with no descender at the higher zoom.
+D398,2c7c844433fc_p0001,minor,symbol_or_formula,applied,$\text{Pois}(\hat{\lambda})$,Pois(ƛ),"At zoom the glyph is a lambda with a stroke through its stem (ƛ), matching the text layer, not a hatted lambda."
+D402,a9182efe2e47_p0005,minor,symbol_or_formula,applied,Let's look at a $2 \times 2$ example:,Let's look at a $2x2$ example:,"The page prints an italic letter x between the 2s, not a multiplication sign."
+D402,a9182efe2e47_p0005,minor,symbol_or_formula,applied,The $2 \times 2$ case is simpler:,The $2x2$ case is simpler:,"The page prints an italic letter x between the 2s, not a multiplication sign."
+D408,6747b9a5443f_p0002,minor,word,applied,Willian Hopkins,William Hopkins,"The zoomed image shows William Hopkins; B.md has Willian once, on line 10."
+D410,e5ab2f7f6a4a_p0023,minor,symbol_or_formula,applied,$$Pr(Y_i = 1) = \frac{1}{1 + e^{-\left( B_0 + B_1 x_{i1} + \dots + B_q x_{iq} \right)}} = \frac{e^{\left( B_0 + B_1 x_{i1} + \dots + B_q x_{iq} \right)}}{1 + e^{\left( B_0 + B_1 x_{i1} + \dots + B_q x_{iq} \right)}}$$,$$Pr(Y_i = 1) = \frac{1}{1 + e^{-\left( \beta_0 + \beta_1 x_{i1} + \dots + \beta_q x_{iq} \right)}} = \frac{e^{\left( \beta_0 + \beta_1 x_{i1} + \dots + \beta_q x_{iq} \right)}}{1 + e^{\left( \beta_0 + \beta_1 x_{i1} + \dots + \beta_q x_{iq} \right)}}$$,"Exponent glyphs are a sans-serif Greek beta (text layer gives β throughout), not Latin B; wrong_text matches line 16 of A.md exactly."
+D411,0b72d8733538_p0025,substantive,table_cell,applied,| 14:Beck's 15:Kirin | 5.68,| 14:Beck's | 5.68,Page prints 20 labels in order for 20 data rows (14 and 15 share a print line); the row with its zero in column 14 is Beck's alone.
+D411,0b72d8733538_p0025,substantive,table_cell,applied,| 16:Pabst Extra Light | 8.32,| 15:Kirin | 8.32,"This row has its zero in column 15, so it is the fifteenth case, Kirin."
+D411,0b72d8733538_p0025,substantive,table_cell,applied,| 17:Hamm's | 16.41,| 16:Pabst Extra Light | 16.41,Row with zero in column 16 is the sixteenth case.
+D411,0b72d8733538_p0025,substantive,table_cell,applied,| 18:Heileman's Old | 0.60,| 17:Hamm's | 0.60,Row with zero in column 17 is the seventeenth case.
+D411,0b72d8733538_p0025,substantive,table_cell,applied,| 19:Olympia Gold | 1.94,| 18:Heileman's Old | 1.94,Row with zero in column 18 is the eighteenth case.
+D411,0b72d8733538_p0025,substantive,table_cell,applied,| 20:Schlitz Light | 13.19,| 19:Olympia Gold | 13.19,Row with zero in column 19 is the nineteenth case.
+D411,0b72d8733538_p0025,substantive,table_cell,applied,| | 4.40 | 7.44,| 20:Schlitz Light | 4.40 | 7.44,Last data row (zero in column 20) was left unlabelled though the page prints a twentieth label.
+D412,455fd8f48e1c_p0020,minor,symbol_or_formula,applied,Sensitivity$\Rightarrow,Sensitivity$\Rrightarrow,"Zoomed crop shows a three-bar arrow, not a double arrow."
+D412,455fd8f48e1c_p0020,minor,symbol_or_formula,applied,Specificity$\Rightarrow,Specificity$\Rrightarrow,Same three-bar arrow glyph as on the Sensitivity line.
+D426,fe1755170f9a_p0016,minor,symbol_or_formula,applied,$1/(1-p)$? This is correct.,1/1-p? This is correct.,Page and text layer print 1/1-p with no parentheses; B added them.
+D426,fe1755170f9a_p0023,minor,symbol_or_formula,applied,$Y_{ijt} = X_{ijt} + M_j$,$Y_{ijt} = X_{iit} + M_j$,Page and text layer print X_iit; A silently mended the printed slip to X_ijt.
+D435,0f4122a6711c_p0058,minor,word,applied,SUKH RAM पत्नी/पति के रूप में,SUKH RAM पत्नी/पति के रुप में,"Enlarged crop shows short-u रुप on option 2, unlike the long-u रूप on option 1."
+D435,0f4122a6711c_p0058,minor,word,applied,5 वर्ष की उम्र और ALISOR भतीजा-भतीजी के रूप में,5 वर्ष की उम्र और ALISOR भतीजा-भतीजी के रुप में,Page prints short-u रुप on option 17.
+D435,0f4122a6711c_p0058,minor,word,applied,3 वर्ष की उम्र और ALISOR भतीजा-भतीजी के रूप में,3 वर्ष की उम्र और ALISOR भतीजा-भतीजी के रुप में,Page prints short-u रुप on option 18.
+D435,0f4122a6711c_p0058,minor,word,applied,ALISOR भाई/बहन के रूप में,ALISOR भाई/बहन के रुप में,Line 19 is cut off at the bottom but the short-u रुप is still legible.
+D438,424bcf1c93e2_p0007,substantive,table_cell,applied,| 45-64 | 2 | 3 |,| 45-64 | 3 | 2 |,Chart shows orange (Opt-in) 2 and blue (American Trends Panel) 3 for 45-64; A swapped the columns.
+D438,424bcf1c93e2_p0007,substantive,table_cell,applied,| 65+ | 0 | 3 |,| 65+ | 3 | 0 |,Chart shows orange (Opt-in) 0 and blue (American Trends Panel) 3 for 65+; A swapped the columns.
+D438,424bcf1c93e2_p0034,substantive,word,applied,`[email]`,`dani@uniovi.es`,Page prints dani@uniovi.es under the author name; B replaced it with a placeholder.
+D441,7c1c4f77162a_p0143,minor,word,applied,who will vote for the incumbent at baseline and follow-up,who will vote for the incumbent incumbent at baseline and follow-up,The page prints 'incumbent' at the end of one line and again at the start of the next; B has it once.
+D441,7c1c4f77162a_p0183,minor,added_text,applied,# constraints,constraints,The page shows the wrapped line 'constraints' with no # before it.
+D441,7c1c4f77162a_p0183,minor,added_text,applied,# inequality constraints,inequality constraints,The page shows the wrapped line 'inequality constraints' with no # before it.
+D441,7c1c4f77162a_p0305,minor,symbol_or_formula,applied,m \frac{S_i}{S} \bar{n} \frac{S_{ij}}{S_i} = m \bar{n} \frac{S_{ij}}{S}$ where,m \frac{S_i}{S} n \frac{S_{ij}}{S_i} = m n \frac{S_{ij}}{S}$ where,The page prints plain n without a bar in both places of the inline formula; B added bars.
+D441,7c1c4f77162a_p0311,substantive,symbol_or_formula,applied,$\bar{\bar{n}} = 65/2 = 32.5$,$\bar{n} = 65/2 = 32.5$,The page and text layer show a single bar over n; B has a double bar.
+D441,7c1c4f77162a_p0506,minor,symbol_or_formula,applied,| (2) Activated $> 30$ days |,| (2) Activated 30 days |,"Page prints a blank gap between 'Activated' and '30 days' with no '>' symbol; B supplied it, silently mending the printed omission."
+D441,7c1c4f77162a_p0519,substantive,word,applied,"""xreth4r"", ""xsexr"", ""xcpaylr"",","""xreth4r"", ""xsexr"", ""xcpay1r"",","The glyph matches the digit 1 used in ""ra115"" and ""d1"" on the page, and the text layer also gives xcpay1r; B.md line 27 has the letter l."
+D441,7c1c4f77162a_p0576,minor,symbol_or_formula,applied,of the variance of $\hat{\bar{t}}_{(2)y}$.,of the variance of $\hat{t}_{(2)y}$.,"Page and text layer show t with a hat only, no bar; wrong_text is exact and unique in B.md line 46."
+D441,7c1c4f77162a_p0698,minor,symbol_or_formula,applied,must be same length as `x`,must be same length as `X`,Page image and text layer both show capital X in the w argument line; B lowercased it.
+D441,7c1c4f77162a_p0741,substantive,word,applied,"samclus <- rename(samclus, c(Prob = ""pli""))","samclus <- rename(samclus, c(Prob = ""p1i""))",Image and text layer both show p1i with digit one; B has letter l.
+D441,7c1c4f77162a_p0748,minor,word,applied,Weights adjusted for unknown eligibility,Weights adjusted for unknown eligibilty,The rotated table header prints the misspelling 'eligibilty' (also in text layer); B mended it.
+D441,7c1c4f77162a_p0237,minor,symbol_or_formula,applied,"is much larger than $S_U^2 / \bar{y}_U^2$, implying","is much larger than $S_U^2 / y_U^2$, implying",The page prints y_U without a bar in this second occurrence; A added the bar.
+D441,7c1c4f77162a_p0239,minor,symbol_or_formula,applied,W^2 = \frac{M}{\bar{\theta}^2} \sum_{i \in U},W^2 = \frac{M}{\theta^2} \sum_{i \in U},The page prints M over theta squared with no bar on theta.
+D441,7c1c4f77162a_p0267,minor,symbol_or_formula,applied,f_{2i} \hat{S}_{2bi}^2 \right],f_{2i} S_{2bi}^2 \right],The page prints S_{2bi}^2 with no hat in the S_{1b} formula; A.md line 21 adds a hat.
+D441,7c1c4f77162a_p0330,minor,added_text,applied,| | | \multicolumn{6}{c}{Workloads} |,| | | Workloads | | | | | |,"A.md line 7 carries a raw LaTeX \multicolumn command inside a markdown table; the page prints only the spanning header Workloads, so the whole row is corrected to keep eight cells."
+D471,6d078ded9dbc_p0065,substantive,missing_text,applied,[email],Yan-ting@norc.org,Page and text layer show Yan-ting@norc.org; B.md line 5 has the placeholder [email].
+D472,6c4952e5a4d2_p0050,substantive,missing_text,applied,[email],Yan-ting@norc.org,Page and text layer show Yan-ting@norc.org; A.md line 5 has the placeholder [email].
+D001,e009fe3ba2d8_p0001,substantive,word,applied,"P.O. Box 115706, Gainesville, FL 32611. `[email]`","P.O. Box 115706, Gainesville, FL 32611. `yanw@ufl.edu`",Page prints yanw@ufl.edu; B has a placeholder.
+D001,e009fe3ba2d8_p0001,substantive,word,applied,"1480 Inner Rd., Gainesville, FL 32611. `[email]`","1480 Inner Rd., Gainesville, FL 32611. `ziyiguo@ufl.edu`",Page prints ziyiguo@ufl.edu; B has a placeholder.
+D001,e009fe3ba2d8_p0001,substantive,word,applied,"720 SW 2nd Ave., Gainesville, FL 32611. `[email]`","720 SW 2nd Ave., Gainesville, FL 32611. `ufchris@ufl.edu`",Page prints ufchris@ufl.edu; B has a placeholder.
+D002,6399bb2f3cac_p0044,substantive,word,applied,"persons (ministries, members of parliament","persons (ministers, members of parliament","Page prints 'prominent persons (ministers, members of parliament, etc.)'; A wrote ministries."
+D003,36f30878c295_p0041,minor,word,applied,**Correspondence:** [email],**Correspondence:** a.wuttke@lmu.de,The page prints the address a.wuttke@lmu.de after Correspondence; B has a placeholder instead.
+D003,36f30878c295_p0025,minor,word,applied,"alohakim}@skku.edu, [email]`","alohakim}@skku.edu, jjansen@acm.org`",The paper screenshot prints jjansen@acm.org where B has a placeholder.
+D003,36f30878c295_p0039,minor,missing_text,applied,"**Hye Sun Yun**
+[email]","**Hye Sun Yun**
+yun.hy@northeastern.edu",Page image shows the address clearly; B has a placeholder.
+D003,36f30878c295_p0039,minor,missing_text,applied,"**Mehdi Arjmand**
+[email]","**Mehdi Arjmand**
+arjmand.me@northeastern.edu",Page image shows the address clearly; B has a placeholder.
+D003,36f30878c295_p0039,minor,missing_text,applied,"**Phillip Sherlock**
+[email]","**Phillip Sherlock**
+phillip.sherlock@ufl.edu",Page image shows the address clearly; B has a placeholder.
+D003,36f30878c295_p0039,minor,missing_text,applied,"**Michael K. Paasche-Orlow**
+[email]","**Michael K. Paasche-Orlow**
+mpo@tufts.edu",Page image shows the address clearly; B has a placeholder.
+D003,36f30878c295_p0039,minor,missing_text,applied,"**James W. Griffith**
+[email]","**James W. Griffith**
+jamesgriffith@uchicago.edu",Page image shows the address clearly; B has a placeholder.
+D003,36f30878c295_p0039,minor,missing_text,applied,"**Timothy Bickmore**
+[email]","**Timothy Bickmore**
+t.bickmore@northeastern.edu",Page image shows the address clearly; B has a placeholder.
+D003,36f30878c295_p0046,substantive,missing_text,applied,- [[email]](mailto:[email]),- [tbuskirk@odu.edu](mailto:tbuskirk@odu.edu),"Slide prints tbuskirk@odu.edu as a link; A has a placeholder, losing the contact address."
+D473,812f5b4dcffd_p0030,substantive,missing_text,applied,LMU Munich $\cdot$ [email],LMU Munich $\cdot$ C.Haensch@lmu.de,Page and text layer show the address C.Haensch@lmu.de where A has the placeholder [email].
