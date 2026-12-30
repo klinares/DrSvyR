@@ -26,7 +26,7 @@ SLICE_N <- 20L
 TOPIC_TIMES <- 1L          # how often topics are written into a chunk's context (the trial also tries more)
 PIECE_CHARS <- 1600L
 BOOK_TYPES <- c("book", "textbook")
-SCHOOL_RX <- regex("\\b(SURV(METH)?[ _-]?\\d{3}[A-Z]?|JPSM|IPSDS|UMD|University of (Maryland|Michigan))\\b[\\s:,–—-]*", ignore_case = TRUE)
+SCHOOL_RX <- regex("(?<![A-Za-z0-9])(SURV(METH)?[ _-]?\\d{3}[A-Z]?|JPSM|IPSDS|UMD|University of (Maryland|Michigan))(?![A-Za-z0-9])[\\s:,–—-]*", ignore_case = TRUE)
 
 # ---- ids ---------------------------------------------------------------------------------------------------
 
@@ -42,7 +42,7 @@ short_ids <- function(legacy, path) {
 part_id <- function(doc, legacy_id, letter, width) sprintf(paste0("%s.%s%0", width, "d"), doc, letter, as.integer(str_extract(legacy_id, "\\d+$")))
 
 neutral_title <- function(title, doc_type, doc) {
-  t = str_squish(str_remove_all(coalesce(title, ""), SCHOOL_RX)) |> str_remove("^[\\s:,–—-]+")
+  t = str_squish(str_remove_all(coalesce(title, ""), SCHOOL_RX)) |> str_remove("^[\\s_:,–—-]+") |> str_remove("[\\s_:,–—-]+$")
   if_else(nzchar(t), t, paste(str_to_title(doc_type), doc))
 }
 

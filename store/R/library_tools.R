@@ -25,7 +25,7 @@ LIB_KINDS <- c("passages", "formulas", "code")
 LIB_BEGIN <- "=== BEGIN LIBRARY RESULTS %s ==="
 LIB_END <- "=== END LIBRARY RESULTS %s ==="
 LIB_MARKER_RX <- "^\\s*[=<>]{3,}|^\\s*[=#<>*~_]{3,}\\s*$"   # a line that looks like a marker, or is only a rule
-LIB_SCHOOL_RX <- regex("\\b(SURV(METH)?[ _-]?\\d{3}[A-Z]?|JPSM|IPSDS|UMD|University of (Maryland|Michigan))\\b", ignore_case = TRUE)
+LIB_SCHOOL_RX <- regex("(?<![A-Za-z0-9])(SURV(METH)?[ _-]?\\d{3}[A-Z]?|JPSM|IPSDS|UMD|University of (Maryland|Michigan))(?![A-Za-z0-9])", ignore_case = TRUE)
 LIB_TOOLS <- c("search", "read", "around", "section", "topics", "formula", "examples")
 
 # ---- the handle --------------------------------------------------------------------------------------------
