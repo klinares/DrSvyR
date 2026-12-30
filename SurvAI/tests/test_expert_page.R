@@ -155,10 +155,10 @@ with_stub("showNotification", function(ui, ...) said$x <- c(said$x, paste(as.cha
     session$setInputs(upload_data = up(year_file, "schools_2023.sav"))
     session$flushReact()
     ok("5. a file uploaded beside a report that raises nothing says nothing of it", doubts() == 0L)
-    session$setInputs(upload_report = up(word_file(c("The 2023 round", "In 2023, 183 schools answered. Fieldwork ran in 2023.")), "right.docx"))
+    session$setInputs(upload_report = up(word_file(c("The 2023 round", "In 2023, 183 schools answered. Fieldwork ran in 2023.", "The stratified sample of clusters carries weights.")), "right.docx"))
     session$flushReact()
     before <- doubts()
-    session$setInputs(upload_report = up(word_file(c("The 2026 round", "In 2026 the survey was run again. The 2026 sample had 201 schools in 2026.")), "other.docx"))
+    session$setInputs(upload_report = up(word_file(c("The 2026 round", "In 2026 the survey was run again. The 2026 sample had 201 schools in 2026.", "The stratified sample of clusters carries weights.")), "other.docx"))
     session$flushReact()
     told <- purrr::map_chr(state$chat_tells, "text")
     ok("5. a report of another year is said in the chat at once, a paragraph for each point, and a fitting one is not",

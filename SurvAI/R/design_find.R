@@ -4,9 +4,14 @@
 # `card` text, which can name a stratum code. Nothing here computes a standard error.
 # Function definitions and constants only.
 
+# A column of countries is a stratum candidate: in a file that pools countries each is a sample of its
+# own. A sampling point is a cluster candidate by its label.
+FIND_COUNTRY <- "^pa[i\u00ed]s$|^country$|^idenpa$|^cntry$"
 FIND_PATTERNS <- c(weight = "wt|weight|peso|ponder|factor de exp|^pw$",
-                   strata = "strat|estrat",
-                   cluster = "psu|upm|cluster|conglom|primary sampling")
+                   strata = paste0("strat|estrat|", FIND_COUNTRY),
+                   cluster = paste0("psu|upm|cluster|conglom|primary sampling|sampling point|punto muestral|",
+                                    "denominaci[o\u00f3]n muestral|(unidad|lugar|punto) de muestreo"))
+FIND_SAME_MEAN <- 0.02   # weights that average the same in each country, to this share of the mean
 FIND_ROLE_WORDS <- c(weight = "Weight", strata = "Stratum", cluster = "Cluster")
 FIND_MAX <- 3L        # candidates kept for each role
 
@@ -78,6 +83,23 @@ find_same_groups <- function(data, a, b) {
   !anyDuplicated(pairs$a) && !anyDuplicated(pairs$b)
 }
 
+# The column of countries, when the file holds more than one: by its name or its label.
+find_pooled <- function(data, strata) {
+  says <- function(name) grepl(FIND_COUNTRY, tolower(c(name, find_label(data[[name]]))), perl = TRUE)
+  purrr::detect(strata, function(name) any(says(name)))
+}
+
+# The weight averages the same in every country: it balances the cases inside each one and does not
+# scale the countries to their populations.
+find_balanced <- function(data, weight, pooled) {
+  if (is.null(pooled) || !length(weight)) return(character())
+  as.character(purrr::keep(weight, function(name) {
+    w <- as.numeric(unclass(data[[name]]))
+    means <- tapply(w, dchk_code(data[[pooled]]), mean)
+    all(abs(means - mean(w)) <= FIND_SAME_MEAN * mean(w)) && length(unique(w)) > 1L
+  }))
+}
+
 # The candidates, and their combinations: one with a cluster before none (a cluster column is not
 # dropped to be rid of a finding: that would understate the margin of error), then by the number of
 # STOP findings, then a stratum before none (without it, codes that start again in each stratum
@@ -122,7 +144,9 @@ design_find <- function(data) {
   })
   same <- data.frame(column = strata[kind != strata], as = kind[kind != strata])
   distinct <- unique(kind[strata %in% passing])
+  pooled <- find_pooled(data, strata)
   list(weight = weight, strata = strata, cluster = cluster, tried = tried, inside = inside, same = same,
+       pooled = pooled, balanced = find_balanced(data, weight, pooled),
        conflict = if (length(distinct) > 1L) distinct else character(),
        constant = as.character(purrr::keep(weight, function(name) length(unique(data[[name]])) == 1L)))
 }
@@ -160,6 +184,13 @@ design_find_text <- function(data, found = design_find(data)) {
   c(purrr::map_chr(names(FIND_ROLE_WORDS), function(role) find_candidate_line(data, found, role)),
     paste0("Every ", found$inside$fine, " unit lies inside one ", found$inside$coarse, " unit, so ",
            found$inside$coarse, " is the earlier stage.", recycle0 = TRUE),
+    if (!is.null(found$pooled)) {
+      paste0("The file pools ", length(unique(dchk_code(data[[found$pooled]]))), " countries (", found$pooled,
+             "): each is a sample of its own, so ", found$pooled, " is a stratum at least.")
+    },
+    paste0(found$balanced, " averages the same in every country: it balances the cases inside each one and does not ",
+           "scale the countries to their populations. An estimate for all of them together counts each by its ",
+           "number of cases; an estimate for one country, or by ", found$pooled, ", is not affected.", recycle0 = TRUE),
     paste0(found$same$column, " and ", found$same$as, " divide the cases the same way: either gives the same strata.", recycle0 = TRUE),
     if (length(found$conflict)) {
       paste0("Conflict: more than one stratum candidate passes the checks (",

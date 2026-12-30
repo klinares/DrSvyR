@@ -10,6 +10,7 @@ REPMATCH_MIN <- 3L          # and at least this many times
 REPMATCH_LABEL_CHARS <- 4L  # a shorter answer label (No, Yes, 1) is found in any text
 REPMATCH_MAX_LABELS <- 400L
 REPMATCH_MAX_LINES <- 3L    # columns named, at most
+REPMATCH_DESIGN <- "weight|ponder|sampl|muestr|strat|cluster|conglom|margin of error|margen de error"
 REPMATCH_NONPROB <- "non[- ]?probab|opt[- ]in panel|quota sampl"
 
 # How often the text uses a word or phrase, as a whole word.
@@ -78,6 +79,11 @@ repmatch_nonprob <- function(data, chunks, text) {
 report_against_file <- function(data, chunks, name = "") {
   if (is.null(chunks) || !NROW(chunks) || is.null(data)) return(character())
   text <- tolower(as.character(chunks$text))
+  # A questionnaire or a codebook uploaded as the report: no word of how the sample was drawn.
+  if (sum(stringr::str_count(text, REPMATCH_DESIGN)) < REPMATCH_MIN) {
+    return(paste("This document says almost nothing of the sample: no word of weights, strata, clusters or sampling.",
+                 "It may be a questionnaire or a codebook and not the technical report; the design cannot be checked against it."))
+  }
   # A report of the right survey may still not give the file's number of cases (a file of one group,
   # a later release): that alone is said plainly, and not as a doubt about the survey.
   other <- c(repmatch_year(text, as.character(name %||% "")), repmatch_constant(data, text), repmatch_nonprob(data, chunks, text))

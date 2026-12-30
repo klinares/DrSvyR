@@ -12,7 +12,9 @@ file <- data.frame(
 file$pais <- haven::labelled(rep(9, n), labels = c(Zqxland = 9, Qzxistan = 14, Other = 77), label = "Country")
 name <- "ZQX_2023_Barometer_v1.0.sav"
 
-report <- function(...) tibble::tibble(chunk_id = sprintf("c%d", seq_along(c(...))), heading = "", page = seq_along(c(...)), text = c(...))
+# Every made-up report ends with a page that speaks of the sample, as a technical report does.
+pages <- function(text) tibble::tibble(chunk_id = sprintf("c%d", seq_along(text)), heading = "", page = seq_along(text), text = text)
+report <- function(...) pages(c(..., "The stratified sample of clusters carries weights for each stratum."))
 right <- report("This report describes the 2023 round in Zqxland. Fieldwork in Zqxland ran in 2023.",
                 "A stratified sample of clusters gave 1,600 interviews in Zqxland in 2023.")
 other <- report("This report describes the 2026 round in Qzxistan. In 2026, Qzxistan was surveyed for the first time.",
@@ -51,6 +53,13 @@ ok("a mention or two of another year or place is not a flag", !length(report_aga
 ok("a file name with no year, and a column with short labels, raise nothing of their own",
    !length(report_against_file(transform(file, pais = NULL, yn = haven::labelled(rep(1, n), labels = c(Yes = 1, No = 2))),
                                report("No no no no no no. 1,600 cases."), "survey.sav")))
+
+# A questionnaire uploaded as the report.
+asked <- pages(c("Q1. In 2023, how satisfied are you with your life? Very, fairly, not very, not at all.",
+                 "Q2. How old are you? Q3. Zqxland 2023: what is your main occupation?"))
+got <- report_against_file(file, asked, name)
+ok("a document with no word of the sample is said to be no technical report, and nothing else is compared",
+   length(got) == 1L && grepl("says almost nothing of the sample", got, fixed = TRUE) && grepl("questionnaire or a codebook", got, fixed = TRUE))
 
 # Where it is shown: the roles' context for a model.
 ctx <- new.env()

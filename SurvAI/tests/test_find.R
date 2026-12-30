@@ -109,6 +109,33 @@ if (!is.null(path)) {
        first$nest && first$stops == 0)
 }
 
+# A file that pools countries, as a regional barometer does: a country column, a weight that averages
+# one inside each country, and sampling points whose codes start again in each country.
+pooled <- data.frame(
+  IDENPA = haven::labelled(rep(c(32, 68, 76), each = 400), labels = c(ZQXA = 32, ZQXB = 68, ZQXC = 76), label = "Pa\u00eds"),
+  COMDIST = rep(rep(1:40, each = 10), 3),
+  WT = rep(c(0.8, 1.2), 600),
+  answer = rep(c("Yes", "No"), 600))
+attr(pooled$COMDIST, "label") <- "Denominaci\u00f3n muestral: Sector/Municipio"
+got <- design_find(pooled)
+text <- design_find_text(pooled, got)
+first <- got$tried[[1]]
+ok("a column of countries is a stratum candidate and a sampling point is a cluster candidate by its label",
+   identical(got$strata, "IDENPA") && identical(got$cluster, "COMDIST") && identical(got$pooled, "IDENPA") &&
+     identical(first$strata, "IDENPA") && identical(first$cluster, "COMDIST") && first$nest && first$stops == 0)
+ok("the file is said to pool countries, and a weight that averages the same in each is said not to scale them",
+   any(grepl("The file pools 3 countries (IDENPA): each is a sample of its own", text, fixed = TRUE)) &&
+     any(grepl("WT averages the same in every country", text, fixed = TRUE)) &&
+     any(grepl("counts each by its number of cases", text, fixed = TRUE)) && clean(text))
+scaled <- transform(pooled, WT = WT * rep(c(1, 5, 20), each = 400))
+ok("a weight that differs between countries is not said to", !length(design_find(scaled)$balanced) &&
+     !any(grepl("averages the same", design_find_text(scaled), fixed = TRUE)))
+ok("a file of one country is not said to pool any", is.null(design_find(lapop)$pooled) &&
+     !any(grepl("pools", design_find_text(lapop), fixed = TRUE)))
+one <- lapop
+one$pais <- haven::labelled(rep(9, n), labels = c(ZQXA = 9, ZQXB = 10), label = "Pa\u00eds")
+ok("a country column with one country is no stratum candidate", !"pais" %in% design_find(one)$strata)
+
 # How a column is listed in a box on the page: its name and its own label, never a value.
 listed <- data.frame(q2 = 1:3, ur = 1:3, plain = 1:3, long = 1:3, same = c("ZQXA", "ZQXB", "ZQXC"))
 attr(listed$q2, "label") <- "Edad"
