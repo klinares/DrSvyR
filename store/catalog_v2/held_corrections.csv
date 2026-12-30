@@ -1,0 +1,714 @@
+n,doc,page,key,decision,reason,figure_text,mode,severity,kind,wrong_text,right_text,note
+1,D208,33,0bd0bfb591bd_p0033,no,the existing text hides a printed e-mail address on purpose,,replace,substantive,word,Email us at [email],Email us at life@msiresearch.com,Page shows the address life@msiresearch.com; B has a placeholder instead.
+2,D187,12,440a10f346aa_p0012,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,word,# Vocabulary,# Vacabulary,"Slide title is printed ""Vacabulary"" (image and text layer); A.md line 3 has the corrected spelling."
+3,D187,13,440a10f346aa_p0013,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,word,# Vocabulary,# Vacabulary,"Slide title is printed ""Vacabulary"" (image and text layer); B.md line 3 has the corrected spelling."
+4,D386,20,5617c23be16b_p0020,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,added_text,"5327
+
+Coefficients:
+","5327
+
+","The second output's 'Coefficients:' label is hidden under the white overlay box on the page, so A supplied text that is not visible; wrong_text shortened to avoid depending on leading spaces."
+5,D002,5,6399bb2f3cac_p0005,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,added_text,Rytting et al. 2023,Rytting al. 2023,The figure box prints 'Rytting al. 2023;' without 'et'; B mended it.
+6,D472,32,6c4952e5a4d2_p0032,yes,text printed inside a figure,yes,replace,substantive,other,> Mapping the abstract concept to a numeric scale 0-100 may be difficult without more guidance/labels,"#### [Person icon]
+> Mapping the abstract concept to a numeric scale 0-100 may be difficult without more guidance/labels","The green bubble points to the human figure, not Claude; the first judge's right_text left it under the Claude heading, so I added an icon heading (the label is not printed text)."
+7,D334,46,6e5d6ae04aaa_p0046,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,symbol_or_formula,\sum_{\alpha=1}^a y_\alpha^2 -,\sum_{\alpha=1}^a y_a^2 -,"The squared y term's subscript is printed as a Latin a, matching s_a and unlike the alpha in the second sum."
+8,D249,12,8606536adcf6_p0012,no,the existing text hides a printed e-mail address on purpose,,replace,substantive,word,**Email:** [email],**Email:** dinov@umich.edu,Page prints dinov@umich.edu; B has a placeholder.
+9,D384,16,86df8a8c1993_p0016,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,symbol_or_formula,"f(Educ, Seniority) + \epsilon","f(Educ, Seniority) + \in","Image and text layer both show the element-of sign, not an epsilon."
+10,D384,24,86df8a8c1993_p0024,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,symbol_or_formula,\bar{Y} + \epsilon_i,\bar{Y} + \in_i,"The no-predictor line prints an element-of sign, visibly different from the epsilon on the lines below."
+11,D384,25,86df8a8c1993_p0025,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,symbol_or_formula,\bar{Y} + \epsilon_i,\bar{Y} + \in_i,"The greyed no-predictor line prints an element-of sign, unlike the epsilon on the next line."
+12,D384,26,86df8a8c1993_p0026,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,symbol_or_formula,\bar{Y} + \epsilon_i,\bar{Y} + \in_i,The no-predictor line prints an element-of sign; text layer agrees.
+13,D281,1,9219b523c1fe_p0001,no,the existing text hides a printed e-mail address on purpose,,replace,substantive,word,[email],kimbrian@umd.edu,The page and text layer show the address kimbrian@umd.edu; B has a placeholder instead.
+14,D284,17,9bb046b530bb_p0017,yes,text printed inside a figure,yes,replace,minor,missing_text,(in the specified columns),"(in the specified columns)
+
+x","A small grey label x sits above the left table in the figure and B omits it; lowercase matches the code drop_na(x, x2)."
+15,D385,53,a2e425171609_p0053,yes,text the first reading left out or misread,,replace,minor,word,reps <- 1000 # Set number of repetitions,reps <- 1000 # set number of repetitions,"The page shows a lowercase 's' in this comment, visibly shorter than the capital S in the 'Set true value' comments below."
+16,D385,54,a2e425171609_p0054,yes,text the first reading left out or misread,,replace,minor,word,reps <- 1000 # Set number of repetitions,reps <- 1000 # set number of repetitions,"The page shows a lowercase 's' in this comment, visibly shorter than the capital S in the 'Set true value' comments below."
+17,D044,56,bf19a688f2cb_p0056,no,the existing text hides a printed e-mail address on purpose,,replace,substantive,word,[email],jtalex@umich.edu,The slide and the text layer both show jtalex@umich.edu where A has a placeholder.
+18,D208,32,0bd0bfb591bd_p0032,no,the existing text hides a printed e-mail address on purpose,,replace,substantive,word,Email us at [email],Email us at life@msiresearch.com,The screenshot on the page shows the address life@msiresearch.com; B replaced it with a placeholder.
+19,D211,18,503e5ee4ec40_p0018,yes,text printed inside a figure,yes,replace,minor,missing_text,"low, some asymmetry remains","low, some asymmetry remains
+
+Mean log (partners past year)",The page prints the axis title 'Mean log (partners past year)' as live text (also in the text layer) and A omits it; the other chart tick and series labels are figure content and are left out of the fix.
+20,D441,366,7c1c4f77162a_p0366,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,symbol_or_formula,Pr(>|t|),Pr(>t),"The page's code output header prints Pr(>t) without bars (text layer agrees); B.md line 25 has Pr(>|t|), once only."
+21,D384,15,86df8a8c1993_p0015,no,the page itself has the slip or hides the text; the existing reading is the better text,,replace,minor,symbol_or_formula,"Income = f(Educ, Seniority) + \epsilon","Income = f(Educ, Seniority) + \in","The slide and its text layer show the element-of sign, which A rendered as epsilon."
+22,D376,3,917e67884bef_p0003,yes,text printed inside a figure,yes,replace,minor,missing_text,"Looking at larger values, and can use half normal plot.","Looking at larger values, and can use half normal plot.
+
+Outliers
+
+Influential and outliers
+
+Influential
+
+Outleirs",The four labels are real text-layer text boxes over the scatterplot panels (last printed 'Outleirs') and A omits them entirely.
+23,D028,7,91891a5f1004_p0007,yes,text printed inside a figure,yes,replace,minor,missing_text,Upload this image to imgur,"Correlation: 99%  Sources: US Census & USDA  tylervigen.com
+
+Upload this image to imgur",The chart footer line is legibly printed just above the imgur line and A omits it while keeping the imgur line.
+24,D383,30,9ff0fec273e4_p0030,yes,text printed inside a figure,yes,replace,minor,missing_text,"\frac{(n - 1)s^2}{\chi^2_{(n-1), 1 - \frac{\alpha}{2}}} \right]
+$$","\frac{(n - 1)s^2}{\chi^2_{(n-1), 1 - \frac{\alpha}{2}}} \right]
+$$
+
+Chi square densities with df = 2, 5, 10, and 30",Printed chart title is absent from B; wrong_text extended to include the closing $$ so the insert lands after the display block.
+25,D383,35,9ff0fec273e4_p0035,yes,text printed inside a figure,yes,replace,minor,missing_text,$$F = \frac{s_x^2}{s_y^2} \sim F_{n_y - 1}^{n_x - 1}(\alpha/2)$$,"$$F = \frac{s_x^2}{s_y^2} \sim F_{n_y - 1}^{n_x - 1}(\alpha/2)$$
+
+F densities with df = (2,2), (5,5), (10,10), and (30,30)",Printed chart title is on the page and absent from B.
+26,D383,36,9ff0fec273e4_p0036,yes,text printed inside a figure,yes,replace,minor,missing_text,If we fail to reject null hypothesis can use pooled variance.,"If we fail to reject null hypothesis can use pooled variance.
+
+F densities with df = (2,2), (5,5), (10,10), and (30,30)",Printed chart title is on the page and absent from A.
+27,D302,123,c282c0eca3f8_p0123,yes,text the first reading left out or misread,,replace,substantive,missing_text,and include differences in,"and include differences in average mode specific bias.
+* As a result of the mixture distribution properties, mathematically all the parameters required to define selection and mode effects can be derived.",A.md stops mid-sentence; the page shows the end of bullet two and a full third bullet.
+28,D228,12,e941faa1d119_p0012,yes,text printed inside a figure,yes,replace,substantive,missing_text,"# Link Functions, $g(Z)$, for Binary Data","# Link Functions, $g(Z)$, for Binary Data
+
+CDF
+
+Z
+
+- Probit
+- Logit
+- Complementary LogLog","B omits all printed figure text, including the legend naming the three link functions; axis tick numbers left out of the correction as figure furniture."
+29,D365,4,fd2d9e71c363_p0004,yes,text printed inside a figure,yes,replace,minor,missing_text,we would reject the null hypothesis.,"we would reject the null hypothesis.
+
+a = 0.10
+
+a = 0.05",The page prints plot titles a = 0.10 and a = 0.05 above the two figures and A omits them along with the figure.
+30,D365,5,fd2d9e71c363_p0005,no,the figure's description on this page already gives these titles,,replace,minor,missing_text,5,"a = 0.01
+
+a = 0.05
+
+5",The page prints plot titles a = 0.01 and a = 0.05 above the two plots and B's file holds only the page number.
+31,D213,43,01dd4d9ff6fc_p0043,yes,text printed inside a figure,yes,replace,minor,missing_text,response categories of self-rated health,"response categories of self-rated health
+
+Worse Health
+
+Better Health","The slide's own text labels Worse Health and Better Health (in the text layer, beside the chart) are absent from B; wrong_text is exact and unique in B.md."
+32,D399,41,295122bdd6a7_p0041,yes,text printed inside a figure,yes,replace,substantive,missing_text,# Graph Neural Network,"# Graph Neural Network
+
+battery_power
+clock_speed
+fc
+int_memory
+m_dep
+mobile_wt
+n_cores
+pc
+px_height
+px_width
+ram
+sc_h
+sc_w
+talk_time
+blue1
+blue2
+dual_sim1
+dual_sim2
+four_g1
+four_g2
+three_g1
+three_g2
+touch_screen1
+touch_screen2
+wifi1
+wifi2
+
+price_range1
+price_range2
+price_range3
+price_range4",The 26 input and 4 output node labels are legibly printed in the diagram and B has none of them.
+33,D399,43,295122bdd6a7_p0043,yes,text printed inside a figure,yes,replace,minor,missing_text,# Cross-Validation,"# Cross-Validation
+
+Accuracy (Repeated Train/Test Splits)
+
+0.975
+0.950
+0.925
+0.900
+0.875
+0.850
+
+0.00 0.25 0.50 0.75 1.00
+
+Weight Decay
+
+#Hidden Units
+
+- 1
+- 5
+- 9
+- 13
+- 17","The chart's printed axis titles, tick values and legend are on the page and A has only the title."
+34,D136,6,2b87d61c3cdb_p0006,yes,text printed inside a figure,yes,replace,substantive,missing_text,### Tree for NR adjustment classes in NHIS,"### Tree for NR adjustment classes in NHIS
+
+1
+
+yes **is educ_r < 2?** no
+
+2
+
+**is age >= 56?**
+
+5
+
+**is parents_ < 2?**
+
+10
+
+**is age >= 33?**
+
+4
+
+1
+0.59
+15%
+
+20
+
+0
+0.46
+2%
+
+21
+
+1
+0.64
+5%
+
+11
+
+1
+0.69
+28%
+
+3
+
+1
+0.73
+50%","B keeps only the tree's title and drops the printed split rules, node numbers and leaf values, which carry the result; values checked against the page."
+35,D006,6,3dc098fcf5a0_p0006,yes,text printed inside a figure,yes,replace,substantive,missing_text,Figure 1: Simulated cognitive testing pipeline.,"Random sample drawn and backstories generated from 2018 European Social Survey microdata
+
+Stage 1: Response generation
+
+LLM call: prompt + question + response scale
+
+Stage 2: Code responses to problem frame
+
+Stage 3: Code consolidation & de-duplication
+
+Figure 1: Simulated cognitive testing pipeline.",The page prints five labelled flow-diagram boxes above the caption and A.md starts at the caption with none of that text; wrong_text is exact and unique in A.md.
+36,D412,7,455fd8f48e1c_p0007,yes,text printed inside a figure,yes,replace,substantive,missing_text,# Logistic Regression,"# Logistic Regression
+
+Log Odds
+
+-1.0
+-1.5
+-2.0
+-2.5
+-3.0
+-3.5
+-4.0
+
+55 60 65 70 75 80
+
+Temperature","B omits the plot's printed axis titles and tick labels, the slide's only content; values match the page."
+37,D412,30,455fd8f48e1c_p0030,yes,text printed inside a figure,yes,replace,minor,missing_text,0.00 0.25 0.50 0.75 1.00,"0.00 0.25 0.50 0.75 1.00
+
+0.09, 0.09, 0.15, 0.19, 0.21, 0.24, 0.24, 0.25, 0.26, 0.29, 0.29, 0.3, 0.31, 0.31, 0.34, 0.35, 0.38, 0.4, 0.42, 0.43, 0.47, 0.48, 0.5, 0.5, 0.52, 0.54, 0.57, 0.59, 0.6, 0.66, 0.7, 0.78",B omits the 32 printed point labels on the ROC curve; the listed values match the page at high zoom.
+38,D412,35,455fd8f48e1c_p0035,yes,text printed inside a figure,yes,replace,minor,missing_text,low birth weight:,"low birth weight:
+
+Low Bwt 1=Yes
+
+0.0 0.2 0.4 0.6 0.8 1.0
+
+15 20 25 30 35 40 45
+
+Age",A omits the plot's printed axis titles and tick labels; the values given match the page.
+39,D015,19,5284e912febd_p0019,yes,text printed inside a figure,yes,replace,substantive,missing_text,# Parametric Fitting,"# Parametric Fitting
+
+Vote Share CDU/CSU %
+
+20 40 60 80
+
+Share of Catholics %
+
+y=.26+.19*x
+
+R2=.38
+
+Vote Share CDU/CSU %
+
+Other State  Bavaria
+
+y=.31+.09*x
+
+R2=.38","A omits the printed plot annotations, including the second fitted line y=.31+.09*x, R2=.38 and the Other State / Bavaria labels, which appear nowhere else on the page."
+40,D318,21,7be208c72197_p0021,yes,text the first reading left out or misread,,replace,substantive,missing_text,0100000101000001010100000100111101010010 SV,"# Data and a 2-Cluster Solution
+
+**Number of Cases in each Cluster**
+
+| | | |
+|---|---|---|
+| Cluster | 1 | 9.000 |
+| | 2 | 58.000 |
+| Valid | | 67.000 |
+
+**Final Cluster Centers**
+
+| | Cluster 1 | Cluster 2 |
+|---|---|---|
+| PCT_AllOther | 43.69% | 76.26% |
+| PCT_Hispanic | 37.11% | 10.11% |
+| PCT_Black | 19.20% | 13.63% |","A.md ends mid-banner at 'SV' and omits the second slide's title and both tables, whose values match the page as given."
+41,D441,286,7c1c4f77162a_p0286,yes,text printed inside a figure,yes,replace,substantive,missing_text,10.1 Census Geographic Units 267,"10.1 Census Geographic Units 267
+
+Nation
+
+ZIP Codes
+
+Regions
+
+Metropolitan Areas (MAs)
+*See Inset A*
+
+Urban Areas
+
+Divisions
+
+Inside UAs
+
+Outside UAs
+
+States
+
+American Indian and
+Alaska Native Areas
+
+Urban
+fringe
+
+Central place(s)
+
+Places
+
+Counties
+
+Voting Districts
+
+County
+Subdivisions
+
+Census Tracts/Block
+Numbering Areas
+
+Block
+Groups
+
+Blocks
+
+*Inset A: MA Components*
+
+*In 44 States, DC, and Puerto Rico*
+
+MAs
+
+Counties
+
+Census Tracts/BNAs
+
+Block Groups
+
+Blocks
+
+*In the Six New England States*
+
+MAs
+
+Cities
+
+Minor Civil Divisions
+(Towns)
+
+Census Tracts/BNAs
+
+Block Groups
+
+Blocks","A has only the caption of Fig. 10.1; every printed label in the hierarchy diagram and Inset A is absent, and the proposed labels all match the page."
+42,D441,342,7c1c4f77162a_p0342,yes,text printed inside a figure,yes,replace,substantive,missing_text,one thinks of a conceptual experiment,"one thinks of a conceptual experiment
+
+START
+
+1. Compute base weights for all sample units
+
+Units with unknown eligibility (UNK)
+
+Y
+
+N
+
+2a. Store file of UNKs
+
+2b. Store file of INs
+
+2. Adjust weights of KNs
+
+2c. Store file of eligibles (ER+ENR)
+
+Nonresponding units (ENR)
+
+Y
+
+N
+
+3a. Store file of ENRs
+
+3. Adjust weights of ERs
+
+3b. Store file of ERs
+
+Aux. data to adj. for coverage errors or reduce variances
+
+Y
+
+N
+
+External control totals
+
+4. Calibration estimation
+
+5. Store analysis file of ERs","A has only the caption of Fig. 13.1; all the flowchart box text printed on the page is absent, and the proposed text matches the page."
+43,D285,6,8c4d562ef355_p0006,yes,text printed inside a figure,yes,replace,substantive,missing_text,# Twitter for research,"# Twitter for research
+
+610
+COMMUNICATION
+
+295
+COMPUTER SCIENCE INFORMATION SYSTEMS
+
+260
+INFORMATION SCIENCE LIBRARY SCIENCE
+
+131
+COMPUTER SCIENCE ARTIFICIAL INTELLIGENCE
+
+123
+EDUCATION EDUCATIONAL RESEARCH
+
+122
+MULTIDISCIPLINARY SCIENCES
+
+114
+BUSINESS
+
+103
+SOCIOLOGY
+
+92
+COMPUTER SCIENCE INTERDISCIPLINARY APPLICATIONS
+
+90
+POLITICAL SCIENCE",A.md holds only the title and caption; the ten counts and category labels printed in the treemap are absent and the proposed text matches the page.
+44,D385,66,a2e425171609_p0066,yes,text printed inside a figure,yes,replace,minor,missing_text,# Bias-variance trade-off-2,"# Bias-variance trade-off-2
+
+Test
+
+Training","Test and Training are slide text boxes (in the text layer, slide font) over the right chart and A, which is only the title line, omits them."
+45,D012,23,a3b4eb91e021_p0023,yes,text printed inside a figure,yes,replace,minor,missing_text,# Finding patterns,"# Finding patterns
+
+Germany Overall, Germany QoD, Germany QoG, Germany QoL
+
+Egypt Overall, Egypt QoD, Egypt QoG, Egypt QoL
+
+Russian Federation Overall, Russian Federation QoD, Russian Federation QoG, Russian Federation QoL
+
+India Overall, India QoD, India QoG, India QoL
+
+Japan Overall, Japan QoD, Japan QoG, Japan QoL","B omits the 20 printed panel titles (5 countries x Overall/QoD/QoG/QoL), which are legible on the page; wrong_text is exact and unique in B.md."
+46,D205,30,a5c8c306c809_p0030,yes,text printed inside a figure,yes,replace,substantive,missing_text,"Source: Tourangeau, Rips & Rasinski (2000)","Percent Correct Recall
+
+100
+90
+80
+70
+60
+50
+40
+30
+20
+10
+0
+
+0 100 200 300 400 500 600
+
+Months
+
+Classmate names
+
+Teacher names
+
+Street names
+
+Grades
+
+Source: Tourangeau, Rips & Rasinski (2000)","A holds only the source line; the printed axis titles, tick values and four curve labels are on the page as claimed and wrong_text is exact and unique in A.md."
+47,D205,37,a5c8c306c809_p0037,yes,text printed inside a figure,yes,replace,minor,missing_text,"connect contemporaneous events from different life domains, e.g., employment and relationships","connect contemporaneous events from different life domains, e.g., employment and relationships
+
+Tobacco Life Events Calendar
+
+| | Month | NOV2003 | | | DEC2003 | | | JAN2004 | | | FEB2004 | | | MAR2004 | | | APR2004 | | | Month |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| | Third of Month | 1 | 2 | 3 | 1 | 2 | 3 | 1 | 2 | 3 | 1 | 2 | 3 | 1 | 2 | 3 | 1 | 2 | 3 | Third of Month |
+| A | Landmarks | █ | █ | █ | █ | | | | | | | | | | | | | | | Landmarks |
+| B | Residence | | | | | | | | | | | | | | | | | | | Residence |
+| | | | | | | | █ | █ | █ | █ | █ | █ | | | | | | | | |
+| C | Living With | | | | | | | | | | | | | | | | | | | |
+| | Spouse | | | | | | | | | | | | | | | | | | | Spouse |
+| | Partner | | | | | | | | | | | | | | | | | | | Partner |
+| | Parents | | | | | | | | | | | | | | | | | | | Parents |
+| | Housemates | | | | | | | █ | █ | █ | █ | █ | █ | █ | | | | | | Housemates |
+| | Children | | | | | | | | | | | | | | | | | | | Children |
+| D | Life Event | | | | | | | | | | | | | | | | | | | |
+| | Marital Status | | | | | | | M | M | M | M | M | M | M | M | | | | | Marital Status |
+| | Pregnancies | | | | | | | | | | | | | | | | | | | Pregnancies |
+| | Children Born | | | | | | | | | | | | | | | | | | | Children Born |","B omits the embedded Tobacco Life Events Calendar; the claimed labels and filled-cell spans (4 red, 6 yellow, 7 green, 8 M) match the zoomed image and wrong_text is exact and unique in B.md."
+48,D235,20,aea23ade8ed8_p0020,yes,text the first reading left out or misread,,replace,substantive,missing_text,# Estimated distribution: Hypertension Status by Gender. Source: NHANES,"# Estimated distribution: Hypertension Status by Gender. Source: NHANES
+
+| Percentage | Male | Female |
+|---|---|---|
+| Normal | 40.0% | 53.7% |
+| Pre-Hypertensive | 49.9% | 34.4% |
+| Stage1 Hypertensive | 8.4% | 8.9% |
+| Stage 2 Hypertensive | 1.7% | 3.0% |",A drops all eight printed percentages and the legend categories; the values and their bar-to-legend mapping match the page.
+49,D302,126,c282c0eca3f8_p0126,yes,text the first reading left out or misread,,replace,substantive,missing_text,presents itself as a problem as in the other,"presents itself as a problem as in the other propensity score matching method applications.
+* Unbalanced data occurs when there are no matched cases given a for a given set of covariates. When there is a different coverage by frame, this is inherited in survey data (Lugtig et al. 2011).",A.md ends mid-sentence in bullet 2 and omits bullet 3; image and text layer show the remaining text as given.
+50,D227,8,efbbdca07fdb_p0008,yes,text the first reading left out or misread,,replace,substantive,number,He has over 35 years of statistical sampling,He has over 25 years of statistical sampling,Page shows 'has over 25 years'.
+51,D227,8,efbbdca07fdb_p0008,yes,text the first reading left out or misread,,replace,minor,word,Outstanding First-Year Applied Masters,Outstanding First-year Applied Masters,Page prints lowercase 'First-year'.
+52,D227,9,efbbdca07fdb_p0009,yes,text the first reading left out or misread,,replace,substantive,number,He has over 35 years of statistical sampling,He has over 25 years of statistical sampling,Page shows 'has over 25 years'.
+53,D227,9,efbbdca07fdb_p0009,yes,text the first reading left out or misread,,replace,minor,word,Outstanding First-Year Applied Masters,Outstanding First-year Applied Masters,Page prints lowercase 'First-year'.
+54,D151,48,f32c59f1bf7c_p0048,yes,text the first reading left out or misread,,replace,substantive,missing_text,we get a kind of relvariance.,"we get a kind of relvariance.
+
+Setting the resulting relvariance above equal to $CV_0^2$ of $_{r}andsolvingfor\mathrm{n}leadsto$
+
+$$n = \frac{\left[ \bar{v}_U^{(1/2)} \right]^2}{CV_0^2 \frac{[E_M(\bar{y}_U)]^2}{\sigma^2} + \frac{\bar{v}_U}{N}} \qquad (3.37)$$
+
+**See VDK Example 3.14 in Class2Lab.pdf**","B ends at the relvariance sentence; the page continues with the Setting sentence (run-together words printed as such), equation (3.37) and the bold VDK line."
+55,D331,4,411909230e40_p0004,yes,text the first reading left out or misread,,replace,substantive,missing_text,| 13459 | 59514 | 79507 | 38,"| 13459 | 59514 | 79507 | 38474 |
+| 29 | 99441 | 02441 | 66284 | 05523 | 19477 | 51695 | 58978 | 92845 | 69511 | 81076 |
+| 30 | 79407 | 56191 | 54855 | 83823 | 33322 | 96478 | 39901 | 82641 | 38556 | 56564 |
+| 31 | 34643 | 05408 | 67404 | 45254 | 37951 | 12189 | 76651 | 51762 | 59986 | 83559 |
+| 32 | 79071 | 00901 | 91791 | 64053 | 47239 | 64456 | 10573 | 91720 | 32152 | 70961 |
+| 33 | 39776 | 75808 | 19351 | 39680 | 75676 | 29758 | 11181 | 48497 | 06845 | 08877 |
+| 34 | 39404 | 45516 | 97619 | 49788 | 96815 | 22561 | 01201 | 50766 | 19787 | 53701 |
+| 35 | 48094 | 09146 | 14671 | 56419 | 47127 | 53938 | 80707 | 35195 | 31953 | 27177 |
+| 36 | 18410 | 40494 | 13931 | 61713 | 27618 | 34620 | 72264 | 38473 | 21435 | 08084 |
+| 37 | 67160 | 05126 | 99743 | 18590 | 94419 | 32835 | 22290 | 76000 | 81239 | 43728 |
+| 38 | 08555 | 37978 | 24194 | 23612 | 83749 | 24952 | 05356 | 66661 | 57819 | 99209 |
+| 39 | 68035 | 97917 | 09711 | 82240 | 05453 | 43354 | 44223 | 19470 | 20455 | 93951 |
+| 40 | 12989 | 19518 | 39150 | 20121 | 60930 | 48430 | 29572 | 66745 | 10380 | 89898 |
+| 41 | 54634 | 90880 | 59787 | 00767 | 25687 | 88036 | 32752 | 27228 | 52429 | 14533 |
+| 42 | 22603 | 31768 | 32309 | 68558 | 90881 | 87299 | 30044 | 06782 | 43324 | 65189 |
+| 43 | 59743 | 43696 | 26720 | 27716 | 39721 | 74953 | 90138 | 90812 | 86546 | 07429 |
+| 44 | 97687 | 86485 | 58473 | 00533 | 12837 | 74736 | 31091 | 42786 | 44844 | 10143 |
+| 45 | 45106 | 28013 | 06476 | 46786 | 61360 | 15114 | 00315 | 45583 | 85248 | 59929 |
+| 46 | 05655 | 11433 | 54983 | 86786 | 26287 | 75827 | 57443 | 70597 | 38351 | 91876 |
+| 47 | 51610 | 48745 | 02202 | 10037 | 94816 | 87585 | 15188 | 64636 | 70648 | 50783 |
+| 48 | 86277 | 69022 | 37506 | 91519 | 22285 | 04022 | 49127 | 77337 | 93702 | 80773 |
+| 49 | 51243 | 81450 | 22865 | 61165 | 40356 | 58407 | 82449 | 40460 | 28950 | 00041 |
+| 50 | 72699 | 19280 | 12900 | 57824 | 58612 | 00859 | 35035 | 82783 | 15422 | 45453 |","A.md ends mid-row 28 at '38'; the page shows 38474 and rows 29-50, all of which match the claimed right_text digit for digit."
+56,D318,13,7be208c72197_p0013,yes,text the first reading left out or misread,,replace,substantive,missing_text,0100000101000001010100000100111101010010SVY 751 Notes Big,"# Some Cautions!
+
+- Correlation can be Spurious and it is not Causation!
+  - Per capita consumption of Mozzarella Cheese (US) correlates positively with the Number of Civil Engineering Doctorates Awarded (US) (r=0.96)
+
+http://www.tylervigen.com/","B ends at 'Notes Big' and omits the whole second slide (Some Cautions!, the mozzarella/doctorates statement and the tylervigen link), which the image and text layer both show."
+57,D318,16,7be208c72197_p0016,yes,text the first reading left out or misread,,replace,substantive,missing_text,social networking mobile sites and (b) apps.,"social networking mobile sites and (b) apps.
+
+# A Basic Example Applying Machine Learning to Sample Designs, Cont.
+
+* One possible solution:
+  * Rather than take a simple random sample of X% of the records, it could be more efficient to first stratify the total VIP Customer frame.
+  * But the auxiliary variables that are likely related to the key outcome of interest (time on social media mobile sources) are continuous.
+  * We could create categorical versions of each of the three key predictors then cross them to form exhaustive strata
+  * A possibly more efficient way could be to cluster the VIP customers using the three variables: total bill, total data consumed and mobile internet activity.
+  * The resulting “clusters” become the strata for sampling.",A.md stops after the first slide; the page's second slide (One possible solution) is entirely missing from A.
+58,D318,34,7be208c72197_p0034,yes,text the first reading left out or misread,,append,substantive,missing_text,,"# Run the KNN Classifier in R: Determine optimal number of Neighbors using 5-fold CV
+
+```r
+# Run the k-nearest neighbor algorithm on iris data - 5-fold cross validation to #
+estimate optimal k
+set.seed(6152015)
+irisctrl<-trainControl(method=""cv"", number=5, returnResamp=""all"")
+irisknn<-train(iris[,c(1:4)],y=iris$Species2, method=""knn"",
+tuneGrid=data.frame(.k=c(2*(0:15)+1)),trControl=irisctrl)
+# Plot the resulting values of accuracy versus k - cross validated averages
+# Plot not shown, but matches the mean values on plot on next slide
+plot(irisknn, lwd=3, col=2)
+# Means plots representing 5-fold averages/standard deviations for accuracy
+iriscvresults<-irisknn$resample
+iriscvresults<-iriscvresults[order(iriscvresults[,3], iriscvresults[,4]),]
+# FIGURE ON NEXT SLIDE
+iriscvresults <- within(iriscvresults, {kfact <- as.factor(k)})
+with(iriscvresults, plotMeans(Accuracy, kfact, error.bars=""se"", col=2, lwd=3))
+# Determine the CV-Optimal Neighborhood size:
+irisknn$bestTune # 11 - optimal # of neighbors for classification based on 5-fold CV
+```",A.md ends after the first slide; the second slide's title and R code are on the page and match the text layer.
+59,D318,35,7be208c72197_p0035,yes,text the first reading left out or misread,,append,substantive,missing_text,,"# Overall Results of the KNN Model for Iris Data
+
+| ACTUAL \ PREDICTED | Other | Virginica |
+|---|---|---|
+| Virginica | 1 | 49 |
+| Other | 99 | 1 |
+
+\# Accuracy : 0.9867
+\# 95% CI : (0.9527, 0.9984)
+\# No Information Rate : 0.6667
+\# P-Value [Acc > NIR] : <2e-16
+
+\# Sensitivity : 0.9800
+\# Specificity : 0.9900
+\# Pos Pred Value : 0.9800
+\# Neg Pred Value : 0.9900
+\# Prevalence : 0.3333
+\# Balanced Accuracy : 0.9850
+
+\# 'Positive' Class : Virginica","B.md ends at the first slide's banner; the second slide's title, confusion matrix (1/49, 99/1) and all statistics are on the page and absent from B."
+60,D318,40,7be208c72197_p0040,yes,text the first reading left out or misread,,replace,substantive,missing_text,0100000101000001010100000100111101010010 SVY,"# Happy Spring! The Tree Has Grown!
+
+Region 1: PDIA <=40% and YAFB<=2
+
+Region 2: PDIA<=40% and YAFB >2
+
+Region 3: PDIA >40% & <=60% and YAFB >6
+
+Region 4: PDIA>40% & <=60% and YAFB <=6
+
+Region 5: PDIA>60% and YAFB <8
+
+Region 6: PDIA > 60% and YAFB >=8
+
+If X1 (PDIA) <=.6
+
+If X1 (PDIA) >.6
+
+- Node 1: x1, p < 0.001
+  - ≤ 0.6: Node 2: x1, p < 0.001
+    - ≤ 0.4: Node 3: x2, p < 0.001
+      - ≤ 2: Node 4 (n = 5011), R1
+      - > 2: Node 5 (n = 15190), R2
+    - > 0.4: Node 6: x2, p < 0.001
+      - ≤ 6: Node 7 (n = 6545), R4
+      - > 6: Node 8 (n = 3447), R3
+  - > 0.6: Node 9: x2, p < 0.001
+    - ≤ 7: Node 10 (n = 14822), R5
+    - > 7: Node 11 (n = 4985), R6
+
+Buskirk and Kreuter, SYV 751","B.md ends at the first slide's banner; the whole second slide (title, six region definitions, split labels, tree) and the footer are absent, and the text matches the page and text layer."
+61,D318,46,7be208c72197_p0046,yes,text the first reading left out or misread,,replace,substantive,missing_text,# Machine Learning in R via Rattle!,"# Machine Learning in R via Rattle!
+
+R Data Miner - [Rattle (iristreedat)]
+
+Project Tools Settings Help  Rattle Version 3.4.1 togaware.com
+
+Execute New Open Save Report Export Stop Quit
+
+Data | Explore | Test | Transform | Cluster | Associate | Model | Evaluate | Log
+
+Type: Tree (selected), Forest, Boost, SVM, Linear, Neural Net, Survival, All
+
+Target: Species2 Algorithm: Traditional (selected), Conditional  Model Builder: rpart
+
+Min Split: 20  Max Depth: 10  Priors:  Include Missing (unchecked)
+
+Min Bucket: 7  Complexity: 0.0100  Loss Matrix:
+
+```
+Decision Tree Model
+
+A decision tree model is one of the most common data mining models. It
+is popular because the resulting model is easy to understand. The
+algorithms use a recursive partitioning approach.
+
+The traditional algorithm is implemented in the rpart package. It is
+comparable to CART and ID3/C4.
+
+The conditional tree algorithm is implemented in the party package. It
+builds trees in a conditional inference framework.
+
+Note that the ensemble approaches (boosting and random forests) tend
+to produce models that exhibit less bias and variance than a single
+decision tree.
+```","A omits the Rattle screenshot entirely, including its legible settings and the Decision Tree Model prose; the proposed text matches the page."
+62,D318,53,7be208c72197_p0053,yes,text the first reading left out or misread,,append,substantive,missing_text,,"# R-code for Random Forest Example
+
+```r
+require(randomForest, quietly=TRUE)
+# Build the Random Forest model: There are 56 predictors, so mtry defaults to floor(sqrt(56))=7.
+set.seed(42)
+rfexample<- randomForest(cpohigh~., data=cpo2013[,c(2:58)], ntree=1500, mtry=7,
+     importance=TRUE, na.action=na.omit, replace=FALSE)
+
+#Plot the Out-of-Bag Error rate as a function of the number of trees in the forest
+plot(x=c(1:1500),y=rfexample$err.rate[,1], xlab=""Number of Trees"", ylab=""Error"", type=""n"")
+lines(x=c(1:1500),y=rfexample$err.rate[,1], xlab=""Number of Trees"", ylab=""Error"", col=2, lty=1, lwd=2)
+# Determine the variable importance measures: these were stored in rfexample with importance=TRUE.
+rfimport<-round(importance(rfexample), 2)
+
+#Plot the variable importance measures - top 30 variables
+# First Plot is mean decrease in accuracy (based on OOB Permutations)
+varImpPlot(rfexample, type=1, col=4, sort=TRUE, n.var=20, cex=1.5, pch=16)
+# Second plot is based on avg. decrease in the Gini Index
+varImpPlot(rfexample, type=2, col=""darkred"", sort=TRUE, n.var=20, cex=1.5, pch=16)
+title(main=""Variable Importance Random Forest cpo2013"", cex=2)
+
+# Plot the ROC curve corresponding to the Random Forest
+require(pROC, quietly=TRUE)
+aucc<-roc(as.numeric(rfexample$y)-1, rfexample$votes[,2], thresholds=seq(from=0, to=1, by=.1))
+roc.plot(x=as.numeric(rfexample$y)-1, pred=rfexample$votes[,2], thresholds=seq(from=0, to=1, by=.1),
+ylab=""Sensitivity"", xlab=""1-Specificity"")
+legend(""bottomright"", bty=""n"",sprintf(""Area Under the Curve (AUC) = %1.3f"", aucc$auc))
+```","A omits the whole second slide (title and R code); the binary banner is overprinted and unreadable in full, so A's string is kept unchanged and the slide appended."
+63,D441,98,7c1c4f77162a_p0098,yes,text the first reading left out or misread,,replace,substantive,missing_text,"For example, SUDAAN (RTI International 2012) provides","For example, SUDAAN (RTI International 2012) provides four different design effects that account for some or all of the effects of stratification, clustering, unequal weighting, and oversampling of subgroups. These may be informative after a sample has been selected to gauge the contribution to variance of the different factors. One of the most basic things to understand is whether the $\textit{srs}$ variance in the denominator of the $\textit{deff}$ is computed using a with-replacement or without-replacement formula. When the sampling fraction is large, these can be quite different. Often the sample that can be afforded is a small part of the population, so that $\textit{srswr}$ is the appropriate choice for the denominator.
+
+However, $\textit{deff}$'s from a previous survey may not be that useful when planning a new survey. You may not be repeating the same type of design for which the software computed $\textit{deff}$'s. The strata and cluster definitions may be different. The desired sample sizes for subgroups may be different. The method of weighting (e.g., nonresponse adjustments and use of auxiliary data) that you will use may be different. If a new design will depart substantially from an old, the sample size methods in the following chapters that explicitly consider the effects of strata, precision goals for subgroups, variance components for multistage designs, and other design features should give more useful answers than simple $\textit{deff}$ adjustments.
+
+## 3.7 Software for Sample Selection
+
+In the past, a survey organization had to rely on computer programs developed by its own staff to draw the random samples. Thankfully, software is now available for this purpose, thus allowing statisticians more time for the design phase of the study. We review several functions for two of the software packages in the subsequent sections—R, SAS, and Stata.","A.md ends at 'provides'; the page continues with two more paragraphs and section 3.7, all matching the text layer."
+64,D441,302,7c1c4f77162a_p0302,yes,text the first reading left out or misread,,replace,substantive,missing_text,(see Chap. 19 for more details on quality checks,"(see Chap. 19 for more details on quality checks).
+
+Next, we can check the workload. Summing Eq. (10.2) across the domains and using the fact that $S_i = \sum_d f_d N_i (d)$, the expected total number of sample units in PSU $i$ is
+
+$$
+\begin{aligned}
+\sum_d n_i^* (d) &= \frac{\bar{n}}{S_i} \sum_d f_d N_i (d) \\
+&= \bar{n}
+\end{aligned}
+$$
+
+That is, the within-PSU, domain sample sizes sum to the desired workload in each PSU. The sample for a domain is also self-weighting in each domain. Assuming that PSUs are picked $pp(S_i)$, the overall selection probability for a unit $k$ in domain $d$ is
+
+$$
+\pi_i \pi_{k|i} (d) = m \frac{S_i}{S} \frac{n_i^* (d)}{N_i (d)} = m \frac{S_i}{S} \frac{\bar{n}}{S_i} f_d = f_d,
+$$
+
+where we use the fact that $m\bar{n} = n = S$.
+
+*Example 10.1 (Composite measures of size).* Suppose the sampling frame has 10 PSUs and that there are two domains. Table 10.1 lists the population counts of units by PSU and domain. We want to sample four PSUs and 45 units per sample PSU. The desired domain sampling rates and sample sizes are given in Table 10.2.
+
+In a small example like this, a spreadsheet is convenient for doing the calculations. For example, the expected total sample size in domain 1 is 0.25\*520 = 130. From (10.1), the composite MOS for PSU 1 is 50\*0.25 + 50\*0.10 = 17.5; for PSU 6 it is 70\*0.25 + 40\*0.10 = 21.5. The selection probability for PSU 1 is 4\*17.5/180 = 0.389. The within-PSU sampling rate for units in PSU 1 and domain 1 is 45\*0.25/17.5 = 0.643 using $\pi_{k|i} (d) = \bar{n} f_d / S_i$. The expected sample size in PSU 1 is 50\*0.643 + 50\*0.257 = 32.1 + 12.9 = 45, which is the desired workload. Although the PSU-level workload is an integer, notice that the expected sample sizes in each domain are not.",A.md ends mid-sentence at 'quality checks' and omits the rest of the page; the supplied right_text matches the page image.
+65,D441,354,7c1c4f77162a_p0354,yes,text the first reading left out or misread,,replace,substantive,missing_text,"Kott (2012) who maintains that, when the","Kott (2012) who maintains that, when the survey variable is a function of class $c$ and the probability of response depends on the selection probability of a unit, then using the $d_{1i}$ weights can give an estimator with a smaller mean square error.
+
+The nonresponse adjustment classes may be formed by simply tabulating response rates among the known eligibles in different ways and trying to create classes with different rates. More formal and effective ways of creating classes are to use propensity models or classification algorithms, as described in the next two sections.
+
+### 13.5.2 Propensity Score Adjustments
+
+As noted earlier, an estimator of a total that is unbiased over the combined sampling/response process will result if the weight is $d_{2i} = 1/\pi_i \phi_i$. If $\phi_i = \phi\,(\mathbf{x}_i)$, we can try to model the response probabilities as long as we measure the covariates on all initial sample cases. However, there are problems when units are not MAR or MCAR. For example, if $\phi_i = \phi\,(y_i)$, we do not have $y$'s for the nonrespondents ($R = 0$). If the nonrespondents follow a different model from the respondents, we will not know it.
+
+Another problem case would be $\phi_i = \phi\,(\mathbf{U}_i)$ where $\mathbf{U}_i$ contains the unmeasured covariates or measured covariates incorrectly omitted from the model. For example, it might be the case that response depends on age, race/ethnicity, and sex, but we omit race/ethnicity. A common situation would be that response depends on a covariate that is not measured on either the respondents or the nonrespondents.
+
+We may fear that we are operating with inadequate information, but, in practice, model parameters must be estimated based on what is known for both respondents and nonrespondents. One approach is to fit a binary regression model for the response indicators $R_i$. The expected value of the indicator is
+
+$$E_R\left(\,R_i|\,I_i = 1\right) = \Pr\left(\,R_i = 1|\,I_i = 1\right) = \phi\,(x_i)\,.$$
+
+This is the conditional probability of response given that a unit is selected for the sample. This also has a bearing on whether to use base weights or not in fitting the model, as discussed later in this chapter.","A.md ends mid-sentence at 'when the'; the rest of the page, as shown in the image and text layer, is missing."
+66,D012,8,a3b4eb91e021_p0008,yes,text printed inside a figure,yes,replace,substantive,missing_text,**Figure 9:** Breakdown of granular,"Generate Or Retrieve Other Media 1.1%; Create An Image 4.2%; Analyze An Image 0.6%; Other / Unknown 4.1%; Asking About The Model 0.4%; Tutoring Or Teaching 10.2%; How To Advice 8.5%; Health, Fitness, Beauty Or Self Care 5.7%; Creative Ideation 3.9%; Specific Info 18.3%; Purchasable Products 2.1%; Cooking And Recipes 0.9%; Relationships And Personal Reflection 1.9%; Greetings And Chitchat 2.0%; Games And Role Play 0.4%; Mathematical Calculation 3.0%; Data Analysis 0.4%; Computer Programming 4.2%; Write Fiction 1.4%; Translation 4.5%; Personal Writing Or Communication 8.0%; Edit Or Critique Provided Text 10.6%; Argument Or Summary Generation 3.6%; Multimedia 6.0%; Other / Unknown 4.6%; Practical Guidance 28.3%; Seeking Information 21.3%; Self-Expression 4.3%; Technical Help 7.5%; Writing 28.1%
+
+**Figure 9:** Breakdown of granular","A omits all printed chart labels and percentages, which are the page's data; every value in right_text matches the image."
+67,D011,18,c62705665b15_p0018,yes,text the first reading left out or misread,,replace,substantive,missing_text,years of experience and logging more hours.,"years of experience and logging more hours.
+
+Weekly earnings are for full-time workers, ages 16 and older. Data comes from the Current Population Survey for 2007 and includes occupations that had at least 50,000 respondents for each sex.","The printed data-source note at lower right of the chart is legible prose on the page and is absent from B, which did transcribe the chart's other prose paragraph."

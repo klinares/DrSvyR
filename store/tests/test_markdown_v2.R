@@ -33,17 +33,34 @@ check(identical(unname(text_hash(back$text[match(pc$pid, back$pid)])), pc$hash),
 
 # the documents are the old ones, apart from header, markers, furniture and the corrections
 old <- map(set_names(man$markdown, pv$doc[match(man$id, pv$legacy_id)]), plain)
-body_new <- map(new, function(l) { b = l[-seq_len(which(l == "---")[2])]; b[!str_detect(b, P_MARK_RX)] })
+# The corrections of the second stage (build/apply_held.R) may add lines. Each is taken out again here,
+#   so that what is left can be compared line for line with the old document.
+if (!"held" %in% names(chg)) chg$held <- ""
+late <- chg |> filter(held == "yes", status == "applied", str_count(wrong_text, "\n") != str_count(right_text, "\n") | !nzchar(wrong_text))   # those that change the number of lines
+undo <- function(l, d) {
+  x = late[late$doc == d, ]
+  if (!nrow(x)) return(l)
+  text = reduce(rev(seq_len(nrow(x))), function(t, i) {
+    old = if (nzchar(x$wrong_text[i])) x$wrong_text[i] else ""
+    now = if (nzchar(x$wrong_text[i])) x$right_text[i] else paste0("\n\n", x$right_text[i])   # appended after a blank line
+    if (stringi::stri_count_fixed(t, now) != 1L) stop("FAILED: a second-stage correction is not in ", d, " exactly once", call. = FALSE)
+    stringi::stri_replace_first_fixed(t, now, old)
+  }, .init = paste(l, collapse = "\n"))
+  str_split_1(text, "\n")
+}
+ok(nrow(late), " second-stage corrections that add or remove lines are each in their document exactly once (", sum(chg$held == "yes" & chg$status != "applied"), " more were decided against, each with a reason)")
+body_new <- imap(new, function(l, d) { b = undo(l, d); b = b[-seq_len(which(b == "---")[2])]; b[!str_detect(b, P_MARK_RX)] })
 body_old <- imap(old, function(l, d) { rm = as.integer(furr$old_line[furr$doc == d]); l[setdiff(seq_along(l)[-seq_len(which(l == "---")[2])], rm)] })
 same_len <- map2_lgl(body_new[names(body_old)], body_old, function(a, b) length(a) == length(b))
 check(all(same_len), "without header, markers and the furniture on record, every document has as many lines as before")
 ndiff <- map2_int(body_new[names(body_old)], body_old, function(a, b) sum(a != b))
-touched <- chg |> filter(status == "applied") |> mutate(n = str_count(wrong_text, "\n") + 1L) |> summarise(n = sum(n), .by = doc)
+touched <- chg |> filter(status == "applied") |> anti_join(late, by = c("doc", "key", "wrong_text")) |> mutate(n = str_count(wrong_text, "\n") + 1L) |> summarise(n = sum(n), .by = doc)
 check(all(ndiff[!names(ndiff) %in% touched$doc] == 0L), sum(!names(ndiff) %in% touched$doc), " documents with no correction are line for line what they were")
 check(all(ndiff[touched$doc] <= touched$n) && all(ndiff[touched$doc] >= 1L), nrow(touched), " corrected documents differ in ", sum(ndiff), " lines, never more than their corrections cover")
 txt <- map_chr(new, paste, collapse = "\n")
 there <- map2_lgl(chg$doc, chg$right_text, function(d, r) !nzchar(r) || str_detect(txt[[d]], fixed(r)))
-check(all(there) && all(chg$status == "applied"), "each of the ", nrow(chg), " corrections is in its document (", sum(!nzchar(chg$right_text)), " only take text out)")
+there <- there | chg$status != "applied"
+check(all(there) && all(chg$status == "applied" | (chg$held == "yes" & str_detect(chg$status, "^not applied: .{10,}"))), "each of the ", sum(chg$status == "applied"), " corrections made is in its document")
 check(identical(furr$text, map2_chr(furr$doc, as.integer(furr$old_line), function(d, n) old[[d]][n])), nrow(furr), " furniture lines left out are on record with their text")
 
 # formulas and code where the catalog says, with their hashes, and the same lines as before
@@ -59,7 +76,7 @@ legacy <- set_names(pv$legacy_id, pv$doc)
 old_of <- function(X, id, letter, w) { key = part_id(pv$doc[match(X$doc_id, pv$legacy_id)], X[[id]], letter, w); set_names(pmap_chr(list(X$doc_id, X$line_from, X$line_to), function(d, a, b) { dd = pv$doc[match(d, pv$legacy_id)]; rm = as.integer(furr$old_line[furr$doc == dd]); paste(old[[dd]][setdiff(a:b, rm)], collapse = "\n") }), key) }
 ko <- old_of(K, "code_id", "c", 3L); fo <- old_of(Fm, "formula_id", "f", 3L)
 kd <- sum(kt != ko[kc$cid]); fd <- sum(ft != fo[fc$fid])
-check(kd + fd <= sum(touched$n), "formulas and code blocks hold the lines they held, but for ", fd, " formulas and ", kd, " code blocks that a correction touched")
+check(kd + fd <= sum(touched$n) + nrow(late), "formulas and code blocks hold the lines they held, but for ", fd, " formulas and ", kd, " code blocks that a correction touched")
 nf <- sum(str_detect(str_extract(kt, "^[^\n]*"), FENCE_RX))
 check(nf >= 0.95 * nrow(kc), nf, " of ", nrow(kc), " code blocks start at their fence, as in the catalog")
 

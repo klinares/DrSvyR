@@ -935,7 +935,7 @@ D015.c005,D015,D015.p0004,53,5,4e984df5cd0d8f31,r,8,FALSE,TRUE,,points;jitter;rg
 D015.c006,D015,D015.p0006,15,12,c661ba8146901f14,r,11,FALSE,TRUE,,sample;length;round;plot;axis;box,Creates a scatter plot of a random 20% sample of model fit versus coefficient estimates.
 D015.c007,D015,D015.p0007,3,4,2c4636b2e2a84cbf,r,12,FALSE,TRUE,,rug,Adds marginal rug plots to visualize the distribution of survey variables.
 D015.c008,D015,D015.p0008,7,13,542474ff65cb73fe,r,14,FALSE,TRUE,,plot;c;axis;seq;boxplot,Creates a scatter plot of religious affiliation versus party share with integrated marginal boxplots.
-D015.c009,D015,D015.p0011,3,5,34b7acb85eb0d92c,r,19,FALSE,TRUE,,abline;lm;rgb;text,Adds a linear regression line and the corresponding model equation and R-squared value to a plot.
+D015.c009,D015,D015.p0011,21,5,34b7acb85eb0d92c,r,19,FALSE,TRUE,,abline;lm;rgb;text,Adds a linear regression line and the corresponding model equation and R-squared value to a plot.
 D015.c010,D015,D015.p0012,5,4,0b25156b75fd08ea,r,23,FALSE,TRUE,,lines;loess.smooth;rgb,Adds a locally estimated scatterplot smoothing (LOESS) line to a plot to visualize the relationship between two survey variables.
 D015.c011,D015,D015.p0012,14,3,a00aaedb117041f9,r,24,FALSE,TRUE,,,Sets the smoothing parameter span to 0.8 for a LOESS model.
 D015.c012,D015,D015.p0012,18,3,5bcd64ec3eccd887,r,24,FALSE,TRUE,,,Sets the smoothing parameter span to 0.5 for a LOESS model.
@@ -1592,7 +1592,7 @@ D284.c001,D284,D284.p0003,9,6,7d4bfd8054fc0be7,r,3,FALSE,FALSE,,aggregate;list,A
 D284.c002,D284,D284.p0008,25,4,e9a1c3e93c985d15,r,10,FALSE,FALSE,,gather,Reshapes data from wide to long format using the gather function.
 D284.c003,D284,D284.p0011,24,4,e43d235e64392ec9,r,13,FALSE,FALSE,,spread,Reshapes data from long to wide format using the spread function.
 D284.c004,D284,D284.p0013,20,5,d287d54393935541,r,16,FALSE,FALSE,,separate;c,Splits a single character column into multiple columns based on a delimiter.
-D284.c005,D284,D284.p0014,20,5,60545ba54038adab,r,17,FALSE,FALSE,,drop_na,Performs listwise deletion of observations containing missing values.
+D284.c005,D284,D284.p0014,22,5,60545ba54038adab,r,17,FALSE,FALSE,,drop_na,Performs listwise deletion of observations containing missing values.
 D284.c006,D284,D284.p0017,41,8,69c90eef50d901f5,r,21,FALSE,FALSE,,lapply,Replaces specific numeric placeholders for missing data with NA values across a dataframe.
 D284.c007,D284,D284.p0020,35,5,4db8b9fbd8b3ddf2,r,25,FALSE,FALSE,,gather;separate;c,Pipes data through a process of reshaping from wide to long and then splitting a column.
 D284.c008,D284,D284.p0020,62,5,4db8b9fbd8b3ddf2,r,26,FALSE,FALSE,,gather;separate;c,Pipes data through a process of reshaping from wide to long and then splitting a column.
@@ -2556,10 +2556,10 @@ D136.c019,D136,D136.p0004,45,4,135449470543c0d4,r,5,FALSE,TRUE,,ifelse,Assigns c
 D136.c020,D136,D136.p0004,50,4,bf5bed68aebbbf16,none,5,TRUE,,,,
 D136.c021,D136,D136.p0005,1,20,1cef0d02503901ed,r,6,FALSE,TRUE,,prp,Visualizes a decision tree used for non-response adjustment classes in the NHIS dataset.
 D136.c022,D136,D136.p0005,22,3,8be198ec1c4bdf2a,none,6,TRUE,,,,
-D136.c023,D136,D136.p0006,14,3,6cd9d77c617999f1,r,7,FALSE,TRUE,,by;as.numeric,Calculates the unweighted response rate for each non-response adjustment class.
-D136.c024,D136,D136.p0006,22,6,ad4d29024b09116b,r,7,FALSE,TRUE,,by;data.frame;as.numeric;weighted.mean,Calculates the weighted response rate for each non-response adjustment class using survey weights.
-D136.c025,D136,D136.p0006,29,10,1e69c0ab6520c813,r,7,FALSE,TRUE,,cbind;as.numeric;names;merge;data.frame;order;group_by;summarise;mean,Merges response rate calculations back into the main dataset and summarizes rates by class.
-D136.c026,D136,D136.p0006,40,10,b1dc936d1014a8f0,none,7,TRUE,,,,
+D136.c023,D136,D136.p0006,60,3,6cd9d77c617999f1,r,7,FALSE,TRUE,,by;as.numeric,Calculates the unweighted response rate for each non-response adjustment class.
+D136.c024,D136,D136.p0006,68,6,ad4d29024b09116b,r,7,FALSE,TRUE,,by;data.frame;as.numeric;weighted.mean,Calculates the weighted response rate for each non-response adjustment class using survey weights.
+D136.c025,D136,D136.p0006,75,10,1e69c0ab6520c813,r,7,FALSE,TRUE,,cbind;as.numeric;names;merge;data.frame;order;group_by;summarise;mean,Merges response rate calculations back into the main dataset and summarizes rates by class.
+D136.c026,D136,D136.p0006,86,10,b1dc936d1014a8f0,none,7,TRUE,,,,
 D136.c027,D136,D136.p0007,7,6,83aa2a4958b71487,r,8,FALSE,TRUE,,cforest;list;cforest_unbiased;proximity,Defines the general syntax for conditional random forests and proximity measures.
 D136.c028,D136,D136.p0008,1,8,d9569c43cadb5545,r,8,FALSE,TRUE,,cforest;as.factor;cforest_control;qnorm,Trains a conditional random forest model to predict response status based on demographic variables.
 D136.c029,D136,D136.p0008,13,4,e2d198e55a191ff5,r,9,TRUE,,,,
@@ -3795,8 +3795,8 @@ D365.c011,D365,D365.p0004,1,14,8b8aa37e5c2e43f4,r,3,FALSE,TRUE,,length;qt,Calcul
 D365.c012,D365,D365.p0004,16,3,a41b9e1c9b50f266,none,3,TRUE,,,,
 D365.c013,D365,D365.p0004,26,3,d6938d73996c112f,r,4,FALSE,TRUE,,qt,Calculates the critical value for a two-sided t-test using an alpha level of 0.10.
 D365.c014,D365,D365.p0004,30,3,f1afe79151c75fc2,none,4,TRUE,,,,
-D365.c015,D365,D365.p0004,38,3,4dea249a0ee099c5,r,4,FALSE,TRUE,,qt,Calculates the critical value for a two-sided t-test using an alpha level of 0.01.
-D365.c016,D365,D365.p0004,42,3,27d2ab872643fa93,none,4,TRUE,,,,
+D365.c015,D365,D365.p0004,42,3,4dea249a0ee099c5,r,4,FALSE,TRUE,,qt,Calculates the critical value for a two-sided t-test using an alpha level of 0.01.
+D365.c016,D365,D365.p0004,46,3,27d2ab872643fa93,none,4,TRUE,,,,
 D371.c001,D371,D371.p0002,11,8,127eeac262439976,r,2,FALSE,TRUE,pacman;knitr;broom;scatterplot3d;ggthemes;tidyverse,p_load;options;theme_set;theme_hc,Loads necessary libraries and sets a global graphic theme for data visualization.
 D371.c002,D371,D371.p0003,12,22,faccff3a7fa9fb92,r,3,TRUE,,,,
 D371.c003,D371,D371.p0004,7,13,1c8870e517535f5e,r,4,FALSE,TRUE,,qt;tibble;c;mutate;mutate_at;kable,Calculates confidence intervals for model predictors using t-scores and standard errors.
@@ -4098,10 +4098,10 @@ D381.c032,D381,D381.p0023,56,9,af5bee4f35da82ed,r,51,FALSE,FALSE,,add_three,Defi
 D381.c033,D381,D381.p0023,78,9,27882d49e2ef7cd7,r,52,FALSE,FALSE,,add_three,Defines a custom function to add three to a numeric input.
 D383.c001,D383,D383.p0021,6,4,e684d77f3dec0500,r,31,FALSE,TRUE,,rnorm;t.test,Performs a one-sample t-test to compare a sample mean against a specified value.
 D383.c002,D383,D383.p0021,11,12,44eadf86a09a57ce,one,31,FALSE,,,,
-D383.c003,D383,D383.p0025,32,7,b0f060b82d2aac7a,r,37,FALSE,TRUE,,rnorm;var.test,Conducts an F-test to determine if the variances of two independent groups are equal.
-D383.c004,D383,D383.p0025,40,13,6a596b1cbf31337b,f,37,FALSE,,,,
-D383.c005,D383,D383.p0025,61,4,eacdf8fef6542164,r,38,FALSE,TRUE,,t.test,Performs a pooled two-sample t-test assuming equal variances between two groups.
-D383.c006,D383,D383.p0025,66,12,274f7b3709175a74,two,38,FALSE,,,,
+D383.c003,D383,D383.p0025,36,7,b0f060b82d2aac7a,r,37,FALSE,TRUE,,rnorm;var.test,Conducts an F-test to determine if the variances of two independent groups are equal.
+D383.c004,D383,D383.p0025,44,13,6a596b1cbf31337b,f,37,FALSE,,,,
+D383.c005,D383,D383.p0025,65,4,eacdf8fef6542164,r,38,FALSE,TRUE,,t.test,Performs a pooled two-sample t-test assuming equal variances between two groups.
+D383.c006,D383,D383.p0025,70,12,274f7b3709175a74,two,38,FALSE,,,,
 D383.c007,D383,D383.p0027,11,7,8dbaa0ce957a203c,r,41,FALSE,TRUE,,rnorm;var.test,Conducts an F-test to determine if the variances of two independent groups are equal.
 D383.c008,D383,D383.p0027,19,12,5b6cf1aebc4a0542,f,41,FALSE,,,,
 D383.c009,D383,D383.p0027,39,4,38cb879bb172e5cd,r,42,FALSE,TRUE,,t.test,Performs a Welch two-sample t-test that does not assume equal variances between two groups.
@@ -4158,8 +4158,8 @@ D384.c043,D384,D384.p0045,16,7,2202c4a29ac3545c,r,73,FALSE,FALSE,,,Executes a Wi
 D384.c044,D384,D384.p0045,24,14,be70c6a8b37ec0c2,r,73,FALSE,FALSE,,lm;signed_rank;Pr,Performs a linear regression on signed-rank transformed data to test for a non-zero median.
 D384.c045,D384,D384.p0045,39,12,e810c2a8615f9a12,r,73,FALSE,FALSE,,signed_rank,Conducts a one-sample t-test on signed-rank transformed data.
 D385.c001,D385,D385.p0028,7,5,3dabeec69649e31a,r,52,FALSE,TRUE,,do_something,Iterates through a list of items to perform a specific operation on each.
-D385.c002,D385,D385.p0029,3,42,d431e8898807ed46,r,53,FALSE,TRUE,,mean;set.seed;matrix;runif;rnorm;exp;lm;vcov;sqrt;diag;as.data.frame;names;c,Simulates and compares OLS regression estimates and standard errors under homoskedastic and heteroskedastic conditions.
-D385.c003,D385,D385.p0030,8,40,601d191fd4becc87,r,54,FALSE,TRUE,,mean;set.seed;matrix;runif;rnorm;exp;lm;vcov;sqrt;diag;as.data.frame;names;c,Simulates and compares OLS regression estimates and standard errors under homoskedastic and heteroskedastic conditions.
+D385.c002,D385,D385.p0029,3,42,d246023d769e5ee2,r,53,FALSE,TRUE,,mean;set.seed;matrix;runif;rnorm;exp;lm;vcov;sqrt;diag;as.data.frame;names;c,Simulates and compares OLS regression estimates and standard errors under homoskedastic and heteroskedastic conditions.
+D385.c003,D385,D385.p0030,8,40,146116370f60b9df,r,54,FALSE,TRUE,,mean;set.seed;matrix;runif;rnorm;exp;lm;vcov;sqrt;diag;as.data.frame;names;c,Simulates and compares OLS regression estimates and standard errors under homoskedastic and heteroskedastic conditions.
 D386.c001,D386,D386.p0004,14,3,c59f31612ab29b87,r,5,FALSE,TRUE,,lm,Fits a simple linear regression model predicting crime rates based on median home values.
 D386.c002,D386,D386.p0008,3,20,43e11cdb1c2c52c3,r,11,FALSE,FALSE,,lm;log;Pr;freedom,Displays the summary output of a linear regression model analyzing the relationship between happiness and the log of metal bands per million.
 D386.c003,D386,D386.p0008,32,20,43e11cdb1c2c52c3,r,12,FALSE,FALSE,,lm;log;Pr;freedom,Displays the summary output of a linear regression model analyzing the relationship between happiness and the log of metal bands per million.
@@ -4473,8 +4473,8 @@ D412.c006,D412,D412.p0011,44,11,e977364e4f46c9d1,sas,29,FALSE,,,,
 D412.c007,D412,D412.p0012,5,9,fbded784dd230eac,r,32,FALSE,TRUE,ROCR;AUC,library;predict;prediction;auc;roc,Calculates the Area Under the Curve (AUC) to quantify the overall discriminative ability of a binary classifier.
 D412.c008,D412,D412.p0012,17,4,13bf721f9c6ddc51,r,32,FALSE,FALSE,,auc;roc,Displays the numerical value of the Area Under the Curve (AUC) for a model.
 D412.c009,D412,D412.p0012,32,8,a106ce12e5a2e97e,association,33,FALSE,,,,
-D412.c010,D412,D412.p0014,17,3,1ff531c2c9794d96,r,36,FALSE,TRUE,,plot;jitter,Creates a scatter plot with jittering to visualize the relationship between a continuous variable and a binary outcome.
-D412.c011,D412,D412.p0014,23,6,1adedf85ce8d4d47,sas,36,FALSE,,,,
+D412.c010,D412,D412.p0014,25,3,1ff531c2c9794d96,r,36,FALSE,TRUE,,plot;jitter,Creates a scatter plot with jittering to visualize the relationship between a continuous variable and a binary outcome.
+D412.c011,D412,D412.p0014,31,6,1adedf85ce8d4d47,sas,36,FALSE,,,,
 D412.c012,D412,D412.p0015,77,8,b61cfe81999a5668,r,43,FALSE,TRUE,,lm;factor;vif,Calculates Variance Inflation Factors (VIF) to detect multicollinearity among independent variables in a regression model.
 D412.c013,D412,D412.p0017,34,11,247a5e22e40f65a0,r,47,FALSE,FALSE,,Pr;as.factor,Displays the results of an analysis of deviance to assess the significance of individual predictors in a model.
 D412.c014,D412,D412.p0018,3,29,148ca52d2f530d52,r,48,FALSE,FALSE,,value;as.factor;Pr,"Displays the coefficients, standard errors, z-values, and p-values for a logistic regression model."
