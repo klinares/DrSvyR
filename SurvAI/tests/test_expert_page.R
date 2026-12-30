@@ -149,6 +149,20 @@ with_stub("showNotification", function(ui, ...) said$x <- c(said$x, paste(as.cha
     session$flushReact()
     ok("5. it takes Word and PDF reports, in chunks", all(c("design.docx", "design.pdf") %in% names(state$reports)) &&
          any(grepl("15 districts", state$reports$design.docx$text, fixed = TRUE)) && grepl("design.docx#c001", state$reports$design.docx$chunk_id[1], fixed = TRUE))
+    # R's comparison of the report with the file (R/report_match.R) is said in the chat at the upload.
+    doubts <- function() sum(grepl("may describe another survey", purrr::map_chr(state$chat_tells, "text"), fixed = TRUE))
+    year_file <- tempfile(fileext = ".sav"); invisible(file.copy(sav, year_file))
+    session$setInputs(upload_data = up(year_file, "schools_2023.sav"))
+    session$flushReact()
+    ok("5. a file uploaded beside a report that raises nothing says nothing of it", doubts() == 0L)
+    session$setInputs(upload_report = up(word_file(c("The 2023 round", "In 2023, 183 schools answered. Fieldwork ran in 2023.")), "right.docx"))
+    session$flushReact()
+    before <- doubts()
+    session$setInputs(upload_report = up(word_file(c("The 2026 round", "In 2026 the survey was run again. The 2026 sample had 201 schools in 2026.")), "other.docx"))
+    session$flushReact()
+    told <- purrr::map_chr(state$chat_tells, "text")
+    ok("5. a report of another year is said in the chat at once, a paragraph for each point, and a fitting one is not",
+       before == 0L && doubts() == 1L && any(grepl("it speaks of 2026 4 times.\n\nThe report nowhere gives 183", told, fixed = TRUE)))
   })
 })
 broken <- file_of("docx", "not a zip")

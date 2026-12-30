@@ -279,9 +279,20 @@ mod_tool_server <- function(id, state, live_chat = function() NULL, con = store_
       tl_propose(state, field, name)
       invisible(name)
     }
+    # R's own comparison of a report with the file (R/report_match.R), said in the chat as soon as
+    # both are there, whichever came first: no model call, and no answer held by the file.
+    tell_mismatch <- function(data_name, report_name) {
+      if (is.null(data_name) || is.null(report_name)) return(invisible())
+      lines <- gate_try(report_against_file(state$files[[data_name]], state$reports[[report_name]], data_name),
+                        "compare the report with the file")
+      if (!inherits(lines, "est_refusal") && length(lines)) {
+        chat_tell(state, paste(sub("^- ", "", lines), collapse = "\n\n"))   # the chat sets a paragraph for each
+      }
+    }
     observeEvent(input$upload_data, {
-      take(input$upload_data, TL_DATA_TYPES, TL_WRONG_DATA, survey_read, "files", "data",
-           "That file could not be read as a survey file.")
+      kept <- take(input$upload_data, TL_DATA_TYPES, TL_WRONG_DATA, survey_read, "files", "data",
+                   "That file could not be read as a survey file.")
+      tell_mismatch(kept, field_value(state, "report"))
     })
     observeEvent(input$upload_report, {
       name <- input$upload_report$name
@@ -294,6 +305,7 @@ mod_tool_server <- function(id, state, live_chat = function() NULL, con = store_
       if (!inherits(pages, "est_refusal")) state$report_pages[[kept]] <- pages
       chat_tell(state, paste0("I have the report ", kept, ". Ask about it, or ask for its summary."),
                 suggestions = REPORT_ASK)
+      tell_mismatch(field_value(state, "data"), kept)
     })
 
     observeEvent(input$set_domain, {
