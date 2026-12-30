@@ -51,8 +51,11 @@ short <- function(legacy) sprintf("%s.p%s", pv$doc[match(str_remove(legacy, "#[^
 check(setequal(short(cur$t$passages$passage_id), new$t$passages$passage_id) && nrow(new$t$passage_aliases) == nrow(cur$t$passage_aliases),
       "the same passages are kept and the same are set aside as duplicates (", nrow(new$t$passages), " and ", nrow(new$t$passage_aliases), ")")
 j <- match(short(cur$t$passages$passage_id), new$t$passages$passage_id)
-differ <- sum(cur$t$passages$text != new$t$passages$text[j])
-check(differ <= 300L, differ, " passages have another text than in the current export (corrections, and setup chunks no longer dropped as furniture)")
+FIG_LABEL <- "*[Figure description, written by a model, not text from the page: "
+labelled <- sum(str_detect(new$t$passages$text, fixed(FIG_LABEL)))
+differ <- sum(cur$t$passages$text != str_replace_all(new$t$passages$text[j], fixed(FIG_LABEL), "*[Figure: "))
+check(differ <= 300L && labelled > 300L, labelled, " passages hold a labelled figure description; apart from that label, ", differ,
+      " passages have another text than in the current export (corrections, and setup chunks no longer dropped as furniture)")
 check(nrow(new$t$formulas) == nrow(cur$t$formulas) && nrow(new$t$code) == nrow(cur$t$code) && sum(new$t$code$usable) >= sum(cur$t$code$usable) - 5L,
       "formulas ", nrow(new$t$formulas), ", code blocks ", nrow(new$t$code), " (usable ", sum(new$t$code$usable), " against ", sum(cur$t$code$usable), ")")
 check(all(new$t$docs$source == "library") && all(new$t$docs$course == "") && !any(str_detect(c(new$t$docs$title, new$t$docs$id, new$t$passages$passage_id), SCHOOL_RX)),

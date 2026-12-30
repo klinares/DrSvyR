@@ -37,7 +37,10 @@ old <- map(set_names(man$markdown, pv$doc[match(man$id, pv$legacy_id)]), plain)
 #   so that what is left can be compared line for line with the old document.
 if (!"held" %in% names(chg)) chg$held <- ""
 late <- chg |> filter(held == "yes", status == "applied", str_count(wrong_text, "\n") != str_count(right_text, "\n") | !nzchar(wrong_text))   # those that change the number of lines
+FIG_LABEL <- "*[Figure description, written by a model, not text from the page: "
+unlabel <- function(l) { i = str_detect(l, "^\\s*(>\\s*)?\\*\\[Figure") & str_detect(l, fixed(FIG_LABEL)); l[i] = str_replace(l[i], fixed(FIG_LABEL), "*[Figure: "); l }
 undo <- function(l, d) {
+  l = unlabel(l)   # the third stage (build/fence_figures.R) labels figure descriptions; the old text has "*[Figure: "
   x = late[late$doc == d, ]
   if (!nrow(x)) return(l)
   text = reduce(rev(seq_len(nrow(x))), function(t, i) {
@@ -57,7 +60,7 @@ ndiff <- map2_int(body_new[names(body_old)], body_old, function(a, b) sum(a != b
 touched <- chg |> filter(status == "applied") |> anti_join(late, by = c("doc", "key", "wrong_text")) |> mutate(n = str_count(wrong_text, "\n") + 1L) |> summarise(n = sum(n), .by = doc)
 check(all(ndiff[!names(ndiff) %in% touched$doc] == 0L), sum(!names(ndiff) %in% touched$doc), " documents with no correction are line for line what they were")
 check(all(ndiff[touched$doc] <= touched$n) && all(ndiff[touched$doc] >= 1L), nrow(touched), " corrected documents differ in ", sum(ndiff), " lines, never more than their corrections cover")
-txt <- map_chr(new, paste, collapse = "\n")
+txt <- map_chr(new, function(l) paste(unlabel(l), collapse = "\n"))
 there <- map2_lgl(chg$doc, chg$right_text, function(d, r) !nzchar(r) || str_detect(txt[[d]], fixed(r)))
 there <- there | chg$status != "applied"
 check(all(there) && all(chg$status == "applied" | (chg$held == "yes" & str_detect(chg$status, "^not applied: .{10,}"))), "each of the ", sum(chg$status == "applied"), " corrections made is in its document")
@@ -75,10 +78,14 @@ check(identical(unname(text_hash(kt)), kc$hash) && identical(unname(text_hash(ft
 legacy <- set_names(pv$legacy_id, pv$doc)
 old_of <- function(X, id, letter, w) { key = part_id(pv$doc[match(X$doc_id, pv$legacy_id)], X[[id]], letter, w); set_names(pmap_chr(list(X$doc_id, X$line_from, X$line_to), function(d, a, b) { dd = pv$doc[match(d, pv$legacy_id)]; rm = as.integer(furr$old_line[furr$doc == dd]); paste(old[[dd]][setdiff(a:b, rm)], collapse = "\n") }), key) }
 ko <- old_of(K, "code_id", "c", 3L); fo <- old_of(Fm, "formula_id", "f", 3L)
-kd <- sum(kt != ko[kc$cid]); fd <- sum(ft != fo[fc$fid])
+kd <- sum(kt != ko[kc$cid]); fd <- sum(ft != fo[fc$fid])   # no figure description lies inside a formula or code block
 check(kd + fd <= sum(touched$n) + nrow(late), "formulas and code blocks hold the lines they held, but for ", fd, " formulas and ", kd, " code blocks that a correction touched")
 nf <- sum(str_detect(str_extract(kt, "^[^\n]*"), FENCE_RX))
 check(nf >= 0.95 * nrow(kc), nf, " of ", nrow(kc), " code blocks start at their fence, as in the catalog")
 
 check(setequal(pv$doc, docs$doc) && !any(c("course", "original", "legacy_id") %in% c(names(pc), names(fc), names(kc))), "where a document came from is in provenance.csv only")
+fig <- csv("catalog_v2", "figure_descriptions.csv")
+n_fig <- sum(map_int(new, function(l) sum(str_detect(l, fixed(FIG_LABEL)))))
+check(n_fig == sum(as.integer(fig$descriptions)) && n_fig > 300L && !any(map_lgl(new, function(l) any(str_detect(l, fixed("[Figure:"))))) && all(fig$pid %in% pc$pid),
+      n_fig, " figure descriptions are labelled as written by a model, none is left unlabelled, and each is on record with its passage")
 message("All checks passed.")
