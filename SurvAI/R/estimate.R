@@ -157,9 +157,19 @@ est_event <- function(data, request) {
   list(op = "==", value = if (is.logical(est_column(data, request$variable))) "TRUE" else 1)
 }
 
-est_share_label <- function(variable, event) {
-  paste("Share with", variable, EST_OP_WORDS[[as.character(unlist(event$op))]],
-        paste(as.character(unlist(event$value)), collapse = ", "))
+# A code of a labelled column is written by its label, when one label names it and no other code.
+est_share_label <- function(variable, event, x = NULL) {
+  value <- unlist(event$value)
+  labels <- attr(x, "labels", exact = TRUE)
+  words <- if (is.numeric(value) && is.numeric(labels) && length(names(labels))) {
+    purrr::map_chr(value, function(code) {
+      label <- names(labels)[labels == code]
+      if (length(label) == 1L && nzchar(label) && sum(names(labels) == label) == 1L) label else as.character(code)
+    })
+  } else {
+    as.character(value)
+  }
+  paste("Share with", variable, EST_OP_WORDS[[as.character(unlist(event$op))]], paste(words, collapse = ", "))
 }
 
 # TRUE for a row in the domain. A row with no answer to a domain question is not.
@@ -323,7 +333,8 @@ estimate_request <- function(data, decl, request) {
   label <- as.character(unlist(request$label))
   if (!length(label)) {
     label <- if (asked$stat == "proportion") {
-      est_share_label(as.character(unlist(request$variable)), est_event(data, request))
+      est_share_label(as.character(unlist(request$variable)), est_event(data, request),
+                      est_column(data, request$variable))
     } else {
       as.character(unlist(request$variable))
     }

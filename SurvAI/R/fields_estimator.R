@@ -900,6 +900,18 @@ fld_prepare_count_reason <- function(state) fld_confirmed("counts", state, list(
 # --- the fields ----------------------------------------------------------------
 
 fld_column_choices <- function(state) fld_names(state)
+
+# How a column is listed in a box on the page: its name, then the file's own label for it (often the
+# question asked), so that a column named q2 can be found by what it holds. Never a value.
+FLD_WORDS_CHARS <- 70L
+fld_column_words <- function(data) {
+  if (is.null(data)) return(NULL)
+  columns <- gate_columns(data)
+  label <- trimws(gsub("[[:space:]]+", " ", columns$label))
+  cut <- ifelse(nchar(label) > FLD_WORDS_CHARS, paste0(substr(label, 1L, FLD_WORDS_CHARS), "..."), label)
+  stats::setNames(ifelse(nzchar(label) & tolower(label) != tolower(columns$name), paste0(columns$name, ": ", cut), columns$name),
+                  columns$name)
+}
 fld_column_or_none <- function(state) c(fld_names(state), FLD_NONE)
 
 # A gated field that needs the data file, the usual kind here.

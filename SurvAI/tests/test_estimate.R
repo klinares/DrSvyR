@@ -424,4 +424,14 @@ if (!is.null(nhanes_file)) {
        prints(as.numeric(survey::SE(wrong)), "1.69", 100))
 }
 
+# A proportion asked by a code of a labelled column is named by the code's label.
+coded <- apistrat
+coded$aw <- haven::labelled(as.integer(apistrat$awards == "Yes"), labels = c(Without = 0, With = 1, Twin = 7, Twin = 8))
+ok("a code of a labelled column is written by its label; a bare number and a label two codes share stay as they are",
+   identical(estimate_request(coded, strat, yes("aw", 1))$label[1], "Share with aw equal to With") &&
+     identical(estimate_request(coded, strat, yes("aw", "With"))$label[1], "Share with aw equal to With") &&
+     identical(est_share_label("aw", list(op = "in", value = c(0, 7)), coded$aw), "Share with aw one of Without, 7") &&
+     identical(est_share_label("x", list(op = "==", value = 1), c(0, 1)), "Share with x equal to 1") &&
+     isTRUE(all.equal(estimate_request(coded, strat, yes("aw", 1))$estimate, estimate_request(apistrat, strat, yes("awards", "Yes"))$estimate)))
+
 cat("All checks passed.\n")

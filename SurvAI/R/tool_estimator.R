@@ -205,10 +205,36 @@ tl_watch <- function(state, seen) {
 
 # --- the server ----------------------------------------------------------------
 
+# A field's card with each column listed by its name and label (fld_column_words()). The shared card
+# (R/fields.R) lists a choice by its value alone, so the text of each option is rewritten here; the
+# option's value, which is what the field takes, is left as it is.
+tl_show_words <- function(card, shown) {
+  if (!length(shown)) return(card)
+  by_value <- stats::setNames(htmltools::htmlEscape(unname(shown)), htmltools::htmlEscape(names(shown), attribute = TRUE))
+  option <- "<option value=\"([^\"]*)\"([^>]*)>[^<]*</option>"
+  rewrite <- function(html) {
+    found <- gregexpr(option, html, perl = TRUE)
+    regmatches(html, found) <- purrr::map(regmatches(html, found), function(options) {
+      value <- sub(option, "\\1", options, perl = TRUE)
+      ifelse(value %in% names(by_value),
+             paste0(sub(">[^<]*</option>$", ">", options, perl = TRUE), by_value[value], "</option>"), options)
+    })
+    html
+  }
+  walk <- function(x) {
+    if (inherits(x, "html")) return(htmltools::HTML(rewrite(as.character(x))))
+    if (inherits(x, "shiny.tag")) x$children <- lapply(x$children, walk)
+    else if (is.list(x)) x[] <- lapply(x, walk)
+    x
+  }
+  walk(card)
+}
+
 tl_cards <- function(state, ns, fns) {
   one <- function(id, control = NULL) {
     f <- fld_field(id)
-    field_ui(fns, f, state, control = control)
+    card <- field_ui(fns, f, state, control = control)
+    if (f$type %in% c("column", "columns")) tl_show_words(card, fld_column_words(fld_data(state))) else card
   }
   card <- function(name, summary, ..., ids) {
     app_card(APP_CARDS[[name]], summary, tagList(...), card_state(name, APP_FIELDS, state))

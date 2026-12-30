@@ -79,7 +79,7 @@ calc_description <- function(state, stat) {
     if (!length(label)) {
       event <- est_event(state$data, r)
       label <- as.character(unlist(r$variable))
-      if (!is.null(event)) label <- est_share_label(label, event)
+      if (!is.null(event)) label <- est_share_label(label, event, est_column(state$data, r$variable))
     }
     paste0(id, ": ", calc_label(label[1], state$data, state$decl, r))
   })

@@ -109,4 +109,26 @@ if (!is.null(path)) {
        first$nest && first$stops == 0)
 }
 
+# How a column is listed in a box on the page: its name and its own label, never a value.
+listed <- data.frame(q2 = 1:3, ur = 1:3, plain = 1:3, long = 1:3, same = c("ZQXA", "ZQXB", "ZQXC"))
+attr(listed$q2, "label") <- "Edad"
+attr(listed$ur, "label") <- "  Urbanización\n del lugar "
+attr(listed$long, "label") <- strrep("palabra ", 30)
+attr(listed$same, "label") <- "SAME"
+words <- fld_column_words(listed)
+ok("a column is listed by its name and its label, the value stays the name",
+   identical(names(words), names(listed)) && identical(words[["q2"]], "q2: Edad") &&
+     identical(words[["ur"]], "ur: Urbanización del lugar") && identical(words[["plain"]], "plain") &&
+     identical(words[["same"]], "same") && nchar(words[["long"]]) <= nchar("long: ") + FLD_WORDS_CHARS + 3L &&
+     !any(grepl("ZQX", words)) && is.null(fld_column_words(NULL)))
+
+card <- shiny::div(shiny::selectInput("x", "Columns", choices = c("", names(listed), "(none)"), selected = "ur"))
+html <- as.character(tl_show_words(card, words))
+ok("the page lists a column by its words and keeps its name as the value, the choice and the other options as they were",
+   grepl('<option value="q2">q2: Edad</option>', html, fixed = TRUE) &&
+     grepl('<option value="ur" selected>ur: Urbanización del lugar</option>', html, fixed = TRUE) &&
+     grepl('<option value="(none)">(none)</option>', html, fixed = TRUE) &&
+     grepl('<option value="plain">plain</option>', html, fixed = TRUE) &&
+     identical(as.character(tl_show_words(card, NULL)), as.character(card)))
+
 cat("All checks passed.\n")
