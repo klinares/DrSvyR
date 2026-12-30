@@ -1,23 +1,25 @@
-# library_store.R: the library as ragnar stores, from markdown/, catalog/ and export/full. A trial of the
-#   plan in planning/checks_2026-12-29/markers_plan.md on a set of documents: nothing in markdown/,
-#   catalog/ or export/ is changed. No model, no key, no embedding (embed = NULL: keyword search).
-# Run from inside store/:  Rscript --no-init-file build/library_store.R [slice|all]
+# library_store.R: the library as ragnar stores, from export_v2/full, which build/build_v2.R makes from
+#   markdown_v2/ and catalog_v2/. Ids are the short ids of those folders; nothing is renamed or marked here.
+#   No model, no key, no embedding (embed = NULL: keyword search).
+# Run from inside store/, after build/build_v2.R:  Rscript --no-init-file build/library_store.R [slice|all]
 # Writes library/<set>/:
-#   markdown/<doc>.md     each document with a short header and a marker line before every passage
-#   ids.csv               legacy id -> short id, for documents (the registry: a number is never reused)
-#   provenance.csv        where each document came from; only the Methodology tab reads it
-#   passages.csv          short passage id, document, hash of its text
-#   marker_check.csv      per document: passages, and how many read back by marker equal the text cut by line number
+#   provenance.csv        the set's rows of catalog_v2/provenance.csv; only the Methodology tab reads it
+#   passages.csv          the set's rows of catalog_v2/passages.csv: passage id, document, section, hash
+#   marker_check.csv      per document: passages in the store, found under their marker in markdown_v2/,
+#                         and how many of those have exactly the store's text
 #   passages.duckdb       ragnar store, version 2: one clean document each, one chunk per passage; the
 #                         catalog's tables (lib_*) beside it in the same file
 #   pieces.duckdb         ragnar store, version 2: the same documents cut by markdown_chunk() (1,600 characters)
 #   flat.duckdb           ragnar store, version 1: passages, formulas and code as flat rows (column what)
+# The helpers at the top (ids, headers, markers, hashes) are also used by build/markdown_v2.R and build/build_v2.R.
 # ragnar installs and loads DuckDB's fts extension when the index is built and when a store is searched.
 
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb); library(ragnar) })
 source("build/build.R")   # read_cat(), read_md(), slice_text(), header_field(), MARKER_RX; runs nothing when sourced
 
-FULL <- "export/full"
+FULL <- "export_v2/full"
+MD_DIR <- "markdown_v2"
+CAT_V2_DIR <- "catalog_v2"
 P_MARK <- "<!-- p %s -->"
 P_MARK_RX <- "^<!-- p (D\\d{3}\\.p\\d{4}) -->$"
 SLICE_N <- 20L
@@ -46,15 +48,6 @@ neutral_title <- function(title, doc_type, doc) {
 
 # ---- marked documents ----------------------------------------------------------------------------------------
 
-# l: the lines of a document of markdown/. p: its passages (pid, line_from). fur: line numbers of page furniture.
-marked_lines <- function(l, p, fur, header) {
-  h = which(l == "---")[2]
-  tag = rep(NA_character_, length(l))
-  tag[p$line_from] = sprintf(P_MARK, p$pid)
-  body = seq_along(l)[-seq_len(h)]
-  c(header, unlist(map(body, function(i) c(if (!is.na(tag[i])) tag[i], if (!i %in% fur) l[i]))))
-}
-
 doc_header <- function(doc, title, doc_type, checked) c("---", sprintf('id: "%s"', doc), sprintf('title: "%s"', str_replace_all(title, fixed('"'), '\\"')),
                                                          sprintf('doc_type: "%s"', doc_type), sprintf('checked: "%s"', checked), "---")
 
@@ -74,6 +67,7 @@ text_hash <- function(x) map_chr(x, function(t) digest::digest(enc2utf8(t), algo
 # ---- which documents ----------------------------------------------------------------------------------------
 
 # The slice: the documents with the most gold questions, then one more of each type and source not yet in.
+# docs: id (the id the gold questions use), doc_type, source.
 slice_docs <- function(docs, gold_path = "tests/gold.csv", n = SLICE_N) {
   g = read_csv(gold_path, col_types = cols(.default = col_character()), progress = FALSE) |> filter(doc_id %in% docs$id) |> count(doc_id) |>
     arrange(desc(n), doc_id)
@@ -89,9 +83,9 @@ slice_docs <- function(docs, gold_path = "tests/gold.csv", n = SLICE_N) {
 
 read_full <- function(name) as_tibble(readRDS(file.path(FULL, paste0(name, ".rds"))))
 
-# Everything the stores and the tools need, for the documents `pick` (legacy ids), under short ids.
-library_tables <- function(pick, ids) {
-  doc_of = function(legacy) ids$doc[match(legacy, ids$doc_id)]
+# Everything the stores and the tools need, for the documents `pick`. topic_free: pid and topic_free of the catalog.
+library_tables <- function(pick, topic_free) {
+  doc_of = identity
   docs = read_full("docs") |> filter(id %in% pick)
   P = read_full("passages") |> filter(doc_id %in% pick)
   ps = read_full("passage_section")
@@ -102,16 +96,16 @@ library_tables <- function(pick, ids) {
   topic = one("topic"); kind = one("kind"); theme = one("theme")
   theme_label = tags |> filter(facet == "theme") |> mutate(label = themes$label[match(value, themes$theme_id)]) |>
     summarise(v = paste(label, collapse = "; "), .by = passage_id)
-  cat_p = read_cat("passages.csv") |> select(passage_id, topic_free)
+  cat_p = topic_free |> transmute(passage_id = pid, topic_free)
   Fm = read_full("formulas") |> filter(doc_id %in% pick)
   K = read_full("code") |> filter(doc_id %in% pick, usable)
   al = read_full("passage_aliases")
   canon = function(pid) coalesce(al$passage_id[match(pid, al$alias_id)], pid)
-  pid_of = function(legacy) part_id(doc_of(str_remove(legacy, "#[^#]*$")), legacy, "p", 4L)
+  pid_of = identity
 
-  d = docs |> transmute(doc = doc_of(id), title = neutral_title(title, doc_type, doc), doc_type, show_text = !doc_type %in% BOOK_TYPES) |> arrange(doc)
+  d = docs |> transmute(doc = doc_of(id), title, doc_type, show_text = !doc_type %in% BOOK_TYPES) |> arrange(doc)
   p = P |> transmute(pid = pid_of(passage_id), doc = doc_of(doc_id), n = as.integer(str_extract(passage_id, "\\d+$")),
-                     section = { s = ps$section_id[match(passage_id, ps$passage_id)]; part_id(doc, s, "s", 4L) },
+                     section = ps$section_id[match(passage_id, ps$passage_id)],
                      heading = coalesce(heading_path, ""), pages = coalesce(pages, ""), description = coalesce(description, ""),
                      kind = coalesce(kind$v[match(passage_id, kind$passage_id)], ""),
                      topic = coalesce(topic$v[match(passage_id, topic$passage_id)], ""),
@@ -119,13 +113,13 @@ library_tables <- function(pick, ids) {
                      themes = coalesce(theme_label$v[match(passage_id, theme_label$passage_id)], ""),
                      theme_ids = coalesce(theme$v[match(passage_id, theme$passage_id)], ""),
                      text = coalesce(text, ""), hash = text_hash(text)) |> arrange(doc, n)
-  s = S |> transmute(section = part_id(doc_of(doc_id), section_id, "s", 4L), doc = doc_of(doc_id), heading = coalesce(heading, ""), pages = coalesce(pages, ""),
+  s = S |> transmute(section = section_id, doc = doc_of(doc_id), heading = coalesce(heading, ""), pages = coalesce(pages, ""),
                      first = pid_of(first_passage), last = pid_of(last_passage), n_passages, chars) |> arrange(section)
-  f = Fm |> transmute(fid = part_id(doc_of(doc_id), formula_id, "f", 3L), doc = doc_of(doc_id), pid = pid_of(canon(passage_id)), group_id,
+  f = Fm |> transmute(fid = formula_id, doc = doc_of(doc_id), pid = pid_of(canon(passage_id)), group_id,
                       name = coalesce(name, ""), role = coalesce(role, ""), design = coalesce(f_design, ""), general = general %in% TRUE,
                       latex = coalesce(latex, ""), symbols = coalesce(symbols, ""), condition = coalesce(condition, ""), page) |>
     filter(pid %in% p$pid) |> arrange(fid)
-  k = K |> transmute(cid = part_id(doc_of(doc_id), code_id, "c", 3L), doc = doc_of(doc_id), pid = pid_of(canon(passage_id)), task = coalesce(task, ""),
+  k = K |> transmute(cid = code_id, doc = doc_of(doc_id), pid = pid_of(canon(passage_id)), task = coalesce(task, ""),
                      packages = coalesce(packages, ""), functions = coalesce(functions, ""), code) |> arrange(cid)
   al_in = read_full("theme_alias")
   topics = bind_rows(themes |> transmute(theme_id, parent_id = coalesce(parent_id, ""), name = label, is_alias = FALSE, definition = coalesce(definition, "")),
@@ -214,45 +208,31 @@ write_lib <- function(con, t, meta) {
 library_main <- function(set = "slice") {
   t0 = Sys.time()
   out = file.path("library", set)
-  dir.create(file.path(out, "markdown"), recursive = TRUE, showWarnings = FALSE)
-  man = read_cat("manifest.csv")
-  ids = short_ids(man$id, file.path("library", "ids.csv"))
-  write_csv(ids, file.path("library", "ids.csv"), eol = "\n")
+  dir.create(out, recursive = TRUE, showWarnings = FALSE)
+  csv2 = function(f) read_csv(file.path(CAT_V2_DIR, f), col_types = cols(.default = col_character()), na = character(), progress = FALSE)
+  prov = csv2("provenance.csv"); cat_p = csv2("passages.csv")
   full_docs = read_full("docs")
-  pick = if (set == "all") man$id else slice_docs(full_docs)
-  man = man |> filter(id %in% pick)
-  lines = read_docs(man)
-  doc = set_names(ids$doc[match(man$id, ids$doc_id)], man$id)
-  conv = map_chr(lines, header_field, "converted_by")
-  checked = set_names(if_else(str_detect(conv, "no model"), "made from the source text by rule", "read from PDF pages by a model; second reading compared, corrections pending"), doc)
+  pick = if (set == "all") full_docs$id else {
+    legacy = slice_docs(tibble(id = prov$legacy_id, doc_type = full_docs$doc_type[match(prov$doc, full_docs$id)], source = prov$source))
+    prov$doc[match(legacy, prov$legacy_id)]
+  }
+  prov = prov |> filter(doc %in% pick)
+  checked = set_names(prov$checked, prov$doc)
+  t = library_tables(pick, cat_p)
 
-  t = library_tables(pick, ids)
-  cp = read_cat("passages.csv") |> filter(doc_id %in% pick) |> mutate(across(c(line_from, line_to), as.integer), pid = part_id(doc[doc_id], passage_id, "p", 4L))
-  fur = read_cat("furniture.csv") |> filter(doc_id %in% pick) |> transmute(doc_id, n = split_semi(lines)) |> unnest(n) |> mutate(n = as.integer(n))
-  fur = split(fur$n, fur$doc_id)
-
-  # the marked documents, and the proof that reading by marker gives the text that reading by line number gives
-  check = imap(lines, function(l, d) {
-    p = cp[cp$doc_id == d, ]
-    title = t$docs$title[match(doc[[d]], t$docs$doc)]
-    m = marked_lines(l, p, fur[[d]], doc_header(doc[[d]], title, t$docs$doc_type[match(doc[[d]], t$docs$doc)], checked[[doc[[d]]]]))
-    writeLines(enc2utf8(m), file.path(out, "markdown", paste0(doc[[d]], ".md")), useBytes = TRUE)
-    back = marked_passages(read_md(file.path(out, "markdown", paste0(doc[[d]], ".md"))))
-    by_line = map2_chr(p$line_from, p$line_to, function(a, b) slice_text(l, a, b, fur[[d]]))
+  # the store's passages, found again under their markers in markdown_v2/
+  check = map(set_names(sort(pick)), function(d) {
+    back = marked_passages(read_md(file.path(MD_DIR, paste0(d, ".md"))))
+    p = t$passages[t$passages$doc == d, ]
     j = match(p$pid, back$pid)
-    tibble(doc = doc[[d]], passages = nrow(p), found = sum(!is.na(j)), same = sum(back$text[j] == by_line, na.rm = TRUE),
-           lines_before = length(l), lines_after = length(m))
+    tibble(doc = d, passages = nrow(p), found = sum(!is.na(j)), same = sum(back$text[j] == p$text, na.rm = TRUE))
   }) |> list_rbind()
   write_csv(check, file.path(out, "marker_check.csv"), eol = "\n")
-  message(sprintf("Markers: %d documents, %d passages, %d found by marker, %d with the same text as by line number.",
+  message(sprintf("Markers: %d documents, %d passages in the store, %d found by marker, %d with the same text.",
                   nrow(check), sum(check$passages), sum(check$found), sum(check$same)))
-  if (sum(check$same) != sum(check$passages)) warning("Some passages read by marker differ from the text cut by line number: see marker_check.csv.", call. = FALSE)
-
-  write_csv(t$passages |> select(pid, doc, section, hash), file.path(out, "passages.csv"), eol = "\n")
-  hdr = function(f) map_chr(lines, header_field, f)
-  write_csv(tibble(doc = unname(doc), legacy_id = man$id, source = man$source, course = man$course, course_title = hdr("course_title"),
-                   original = man$original, sha256 = man$sha256, converted_by = conv, converted_at = hdr("converted_at"), checked = unname(checked[doc])),
-            file.path(out, "provenance.csv"), eol = "\n")
+  if (sum(check$same) != sum(check$passages)) stop("The store's text is not the text under the markers: run build/build_v2.R. See marker_check.csv.", call. = FALSE)
+  write_csv(cat_p |> filter(doc %in% pick) |> select(pid, doc, hash), file.path(out, "passages.csv"), eol = "\n")
+  write_csv(prov, file.path(out, "provenance.csv"), eol = "\n")
 
   ctx = passage_context(t)
   files = file.path(out, c("passages.duckdb", "pieces.duckdb", "flat.duckdb"))

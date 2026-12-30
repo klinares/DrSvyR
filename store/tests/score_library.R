@@ -46,7 +46,7 @@ open <- function(file) ragnar::ragnar_store_connect(file.path(DIR, file), read_o
 st <- open("passages.duckdb"); pieces <- open("pieces.duckdb"); flat <- open("flat.duckdb")
 
 # The passages store made again with the topics written five times into each chunk's context.
-t <- library_tables(prov$legacy_id, ids)
+t <- library_tables(prov$doc, read_csv("catalog_v2/passages.csv", col_types = cols(.default = col_character()), na = character(), progress = FALSE))
 checked <- set_names(prov$checked, prov$doc)
 tmp <- tempfile(fileext = ".duckdb")
 st5 <- store_passages(tmp, t, passage_context(t, topic_times = 5L), checked)
