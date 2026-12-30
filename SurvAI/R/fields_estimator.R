@@ -1115,6 +1115,7 @@ est_flags <- function(state, data, found, notes) {
   c(if (is.null(fld_chunks(state)) && !is.null(fld_now(state, "weight"))) {
       "No technical report: the design is assumed from the file's columns"
     },
+    report_against_file(data, fld_chunks(state), field_value(state, "data")),
     if ("W6" %in% found$check) "Every case weighs the same: check that this is the final weight",
     if (length(notes$conflict)) {
       paste0("More than one column could hold the strata (", paste(notes$conflict, collapse = ", "), ")")

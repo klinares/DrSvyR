@@ -517,7 +517,9 @@ role_survey <- function(ctx) {
     if (is.null(ctx$chunks) || !nrow(ctx$chunks)) {
       "There is no technical report: search the library also for what to do when the design is not documented."
     },
-    "", "CANDIDATE COLUMNS FOUND IN THE FILE", design_find_text(ctx$data))
+    "", "CANDIDATE COLUMNS FOUND IN THE FILE", design_find_text(ctx$data),
+    # R's own comparison of the report with the file: the file's name is in ctx$about, cleaned
+    report_against_file(ctx$data, ctx$chunks, paste(grep("^File:", ctx$about, value = TRUE), collapse = " ")))
 }
 
 # A declaration (decl_new, passed through decl_verify), or an "est_refusal".
