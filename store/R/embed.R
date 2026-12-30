@@ -19,7 +19,9 @@ embed_input <- function(texts, e) {
 embed_batch <- function(texts, e, key, per_minute, tries, timeout) {
   burst = max(1, floor(per_minute / 60))
   body = list(model = e$id, input = as.list(texts))
-  if (!is.na(e$dimensions %||% NA)) body$dimensions = e$dimensions
+  # send_dimensions = FALSE: a model with one fixed length (e5) is not sent a dimensions setting; the
+  #   length of what comes back is still checked against e$dimensions below
+  if (!is.na(e$dimensions %||% NA) && !isFALSE(e$send_dimensions)) body$dimensions = e$dimensions
   req = httr2::request(e$base_url) |>
     httr2::req_url_path_append("embeddings") |>
     httr2::req_auth_bearer_token(key) |>
@@ -65,6 +67,7 @@ query_embedder <- function(profile, key = profile_key(profile)) {
   key = role_key(e, key)   # an embed role on another endpoint has its own key, never the chat's
   if (!nzchar(key)) return(NULL)
   per_minute = EMBED_PER_MINUTE
-  list(model = e$id, dimensions = e$dimensions,
+  # vectors_model: the name the library records for this model, where the endpoint calls it otherwise
+  list(model = e$vectors_model %||% e$id, dimensions = e$dimensions,
        run = function(texts) embed_texts(texts, e, key, per_minute, EMBED_QUERY_TRIES, EMBED_QUERY_TIMEOUT_S))
 }

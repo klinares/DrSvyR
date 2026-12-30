@@ -854,10 +854,15 @@ local({
   other = with_stub("RETRIEVAL_MODE", "hybrid", with_stub("RERANK", FALSE, mocked(suppressMessages(gather(con, plan, "home", chat_key)), embedded)))
   ok("an embedding model that is not the one the library's vectors were made with: the search is by words and no text is sent",
      !identical(profile_model("home", "embed")$id, con$meta$model) && other$retrieval$mode == "keyword" && !length(seen$requests) && nrow(other$sources) >= 10)
-  # a profile whose embedding model is the library's own
+  # a profile whose embedding model is the library's own, set as the work profile sets it: the endpoint's
+  #   own name for the model, the library's name for it, and no dimensions setting sent
+  work = MODEL_PROFILES$work$embed
+  ok("the work profile's embed role is set for the model of the library's vectors, and sends no dimensions setting",
+     identical(work$vectors_model, con$meta$model) && identical(as.integer(work$dimensions), as.integer(con$meta$dimensions)) &&
+       isFALSE(work$send_dimensions) && identical(con$meta$embedding$query_prefix, "query: "))
   matched = MODEL_PROFILES
-  matched$home$embed$id = con$meta$model
-  matched$home$embed$dimensions = as.integer(con$meta$dimensions)
+  matched$home$embed = modifyList(matched$home$embed, work[c("vectors_model", "dimensions", "send_dimensions", "max_chars")])
+  matched$home$embed$id = "the-endpoints-name-for-e5"
   g2 = with_stub("MODEL_PROFILES", matched, with_stub("RETRIEVAL_MODE", "hybrid", with_stub("RERANK", FALSE,
     mocked(suppressMessages(gather(con, plan, "home", chat_key)), embedded))))
   req = seen$requests[[1]]
@@ -865,6 +870,18 @@ local({
   ok("with an embedding key the texts go to the embed address with that key, never the chat key",
      g2$retrieval$mode == "hybrid" && req$url == "https://openrouter.ai/api/v1/embeddings" &&
        identical(header(req, "authorization"), "Bearer embed-key-not-real"))
+  sent = map(seen$requests, function(r) r$body$data)
+  ok("each question is sent as \"query: \" and the question, under the endpoint's name for the model, with no dimensions setting",
+     length(sent) >= 1L && all(map_lgl(sent, function(b) identical(b$model, "the-endpoints-name-for-e5") && is.null(b$dimensions) &&
+       all(startsWith(unlist(b$input), "query: ")))) && any(unlist(map(sent, "input")) %in% paste0("query: ", plan_queries(plan))))
+  plain = con
+  plain$meta$embedding = NULL
+  seen_before = length(seen$requests)
+  g3 = with_stub("MODEL_PROFILES", matched, with_stub("RETRIEVAL_MODE", "hybrid", with_stub("RERANK", FALSE,
+    {Sys.setenv(SURVAI_EMBED_API_KEY = "embed-key-not-real"); mocked(suppressMessages(gather(plain, plan, "home", chat_key)), embedded)})))
+  Sys.unsetenv("SURVAI_EMBED_API_KEY")
+  ok("a library that records no prefix has its questions sent as they are",
+     g3$retrieval$mode == "hybrid" && !any(startsWith(unlist(map(seen$requests, function(r) r$body$data$input)), "query: ")))
 })
 
 # ---- raw HTML in a model's reply ------------------------------------------------------------------------------

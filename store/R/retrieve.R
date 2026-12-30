@@ -242,7 +242,8 @@ search_vectors <- function(con, texts, mode, profile, key) {
   if (is.null(e)) return(keyword("no embedding model or key"))
   if (!identical(meta$model, e$model) || isTRUE(meta$dimensions != e$dimensions))
     return(keyword("the store's vectors were made with another model: run build/store.R"))
-  r = tryCatch(e$run(texts), error = function(err) err)
+  # the store says what goes in front of a question for its model; the vectors stay named by the texts
+  r = tryCatch(e$run(paste0(meta$query_prefix %||% "", texts)), error = function(err) err)
   if (inherits(r, "error")) return(keyword(conditionMessage(r)))
   list(v = set_names(map(seq_along(texts), function(i) r$vectors[i, ]), texts), mode = mode, note = NULL, usd = r$usd)
 }

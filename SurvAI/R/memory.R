@@ -135,7 +135,10 @@ mem_code <- function(con, query, k) {
 
 # ---- vectors ------------------------------------------------------------------------------------------------------
 
-mem_vectors_meta <- function(con) if (is.null(con$meta$dimensions)) NULL else list(model = con$meta$model, dimensions = con$meta$dimensions)
+# What the store records about its vectors. query_prefix: what the model wants in front of a question
+#   ("query: " for e5), "" when the store records none.
+mem_vectors_meta <- function(con) if (is.null(con$meta$dimensions)) NULL else
+  list(model = con$meta$model, dimensions = con$meta$dimensions, query_prefix = con$meta$embedding$query_prefix %||% "")
 
 mem_nearest <- function(con, table, qvec, k, general) {
   v = con$vec[[table]]

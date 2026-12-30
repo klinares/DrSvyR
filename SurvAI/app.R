@@ -43,13 +43,18 @@ options(shiny.maxRequestSize = APP_MAX_UPLOAD_MB * 1024^2, bitmapType = "cairo")
 #   price     USD per million tokens (input, output), for the cost lines; NA when unknown
 # embed: dimensions (of the vectors to ask for; NA takes the model's own), batch (texts per call),
 #   max_chars (longer texts are cut), price (USD per million tokens); it may have its own base_url and
-#   key_env, and without a key_env it takes the pasted key.
+#   key_env, and without a key_env it takes the pasted key. vectors_model is the name the library
+#   records for the model (data/store, meta.rds), where the endpoint calls the same model otherwise;
+#   send_dimensions = FALSE sends no dimensions setting (a model with one fixed length).
+# THE LIBRARY'S VECTORS were made with intfloat/e5-large-v2 (1,024 numbers). A question is searched by
+#   meaning only when the profile's embed role is that model; "query: " is put in front of the question
+#   from what the library records, not from here. With any other model, or no key, the search is by words.
 # home: Claude Haiku 5.5 for every role. home_sonnet: Sonnet 5.6 everywhere, for
-#   when Haiku is not enough. The Claude API has no embedding model: the library's vectors were made
-#   with openai/text-embedding-3-large on OpenRouter, and nothing is sent there unless
-#   SURVAI_EMBED_API_KEY (an OpenRouter key, under a name of its own) is set; without it the library is
-#   searched by words.
-# work: fill in the angle brackets, and put the key in .Renviron as SURVAI_WORK_API_KEY. Its chat models
+#   when Haiku is not enough. The Claude API has no embedding model, and the embed role here names
+#   openai/text-embedding-3-large on OpenRouter, which is not the model of the library's vectors: at
+#   home the library is searched by words, and no text is sent to OpenRouter for a search.
+# work: fill in the angle brackets, and put the key in .Renviron as SURVAI_WORK_API_KEY. Its embed id is
+#   the endpoint's name for e5-large-v2 (512 tokens at most: max_chars cuts a question at 2,000 characters). Its chat models
 #   start with the settings every endpoint accepts (json "prompt", effort NULL). A Claude model is never
 #   called through OpenRouter (R/profiles.R refuses it). Any role may have its own format, base_url or
 #   key_env. A profile may name its own search mode, retrieval, in place of RETRIEVAL_MODE.
@@ -84,7 +89,8 @@ MODEL_PROFILES <- list(
     worker = list(id = "<model id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
     adviser = list(id = "<model id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
     manager = list(id = "<model id>", effort = NULL, json = "prompt", price = c(input = NA, output = NA)),
-    embed = list(id = "<embedding model id>", dimensions = NA_integer_, batch = 64L, max_chars = 24000L, price = NA_real_)))
+    embed = list(id = "<embedding model id>", vectors_model = "intfloat/e5-large-v2", dimensions = 1024L, send_dimensions = FALSE,
+                 batch = 64L, max_chars = 2000L, price = NA_real_)))
 
 MODEL_PROFILE <- local({
   p = tolower(trimws(Sys.getenv("SURVAI_PROFILE")))

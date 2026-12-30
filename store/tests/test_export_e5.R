@@ -27,6 +27,8 @@ check(n[["passage_vec"]] == nrow(s$t$passages) && n[["code_vec"]] == sum(s$t$cod
 check(all(map_lgl(s$vec, function(v) all(dim(v$m) == c(1024L, length(v$ids))) && all(abs(colSums(v$m^2) - 1) < 1e-3) && !is.unsorted(v$ids, strictly = TRUE))),
       "every vector has 1,024 numbers and length 1; ids are in order, none twice")
 check(identical(s$vec$passage_vec$ids, sort(s$t$passages$passage_id, method = "radix")), "the passage vectors are for exactly the passages of the export")
+check(identical(store_vectors(s)[c("model", "query_prefix")], list(model = "intfloat/e5-large-v2", query_prefix = "query: ")),
+      "the search reads the model and the question prefix from the store")
 near <- mem_nearest(s, "passage_vec", s$vec$passage_vec$m[, 1], 3L, FALSE)
 check(near$id[1] == s$vec$passage_vec$ids[1], "a passage's own vector finds that passage first")
 k <- search_library(s, "ratio estimator variance", k = c(passages = 5L, formulas = 2L, code = 2L), mode = "hybrid", rerank = FALSE, key = "", profile = "test")
