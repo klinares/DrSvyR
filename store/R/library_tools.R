@@ -17,6 +17,8 @@
 LIB_K <- 5L                # results per search
 LIB_K_MAX <- 10L
 LIB_POOL <- 4L             # passages searched per section asked for
+LIB_BM25_B <- 0.3          # length normalisation of the keyword search (ragnar's default 0.75 scored lower on the gold questions)
+LIB_RRF_K <- 60            # joining keyword and vector lists: 1 / (LIB_RRF_K + rank)
 LIB_QUERY_CHARS <- 300L
 LIB_ID_RX <- "^D\\d{3}(\\.[psfc]\\d{3,4})?$"
 LIB_KINDS <- c("passages", "formulas", "code")
@@ -35,11 +37,28 @@ lib_open <- function(dir) {
   flat = ragnar::ragnar_store_connect(need[2], read_only = TRUE)
   t = map(set_names(c("docs", "passages", "sections", "formulas", "code", "topics", "meta")),
           function(n) as_tibble(DBI::dbReadTable(st@con, paste0("lib_", n))))
-  structure(list(dir = dir, store = st, flat = flat, t = t, token = paste(sample(c(letters, 0:9), 20L, replace = TRUE), collapse = "")),
+  # the pieces with their vectors, if they were built (build/library_vectors.R); searched only when an embedder is set
+  vec = if (file.exists(file.path(dir, "vectors.duckdb"))) ragnar::ragnar_store_connect(file.path(dir, "vectors.duckdb"), read_only = TRUE)
+  structure(list(dir = dir, store = st, flat = flat, vec = vec, t = t, token = paste(sample(c(letters, 0:9), 20L, replace = TRUE), collapse = "")),
             class = "lib_handle")
 }
 
-lib_close <- function(lib) walk(list(lib$store, lib$flat), function(s) DBI::dbDisconnect(s@con, shutdown = TRUE))
+lib_close <- function(lib) walk(compact(list(lib$store, lib$flat, lib$vec)), function(s) DBI::dbDisconnect(s@con, shutdown = TRUE))
+
+# Vector search is used when the store has vectors and an embedder for questions is set (R/library_embed.R).
+lib_has_vectors <- function(lib) !is.null(lib$vec) && is.function(getOption("survey_library.embed_query"))
+
+# Passage ids for a question, best first. By keyword always; with vectors, the two lists are joined by
+#   reciprocal rank (1 / (60 + rank)). If the embedder fails, the keyword list stands and a warning says so.
+lib_passage_hits <- function(lib, query, n) {
+  kw = unique(ragnar::ragnar_retrieve_bm25(lib$store, query, top_k = n, b = LIB_BM25_B)$pid)
+  if (!lib_has_vectors(lib)) return(kw)
+  vs = tryCatch(unique(ragnar::ragnar_retrieve_vss(lib$vec, query, top_k = n)$pid),
+                error = function(e) { warning("Vector search failed, keyword search used: ", conditionMessage(e), call. = FALSE); NULL })
+  if (is.null(vs)) return(kw)
+  x = bind_rows(tibble(pid = kw, s = 1 / (LIB_RRF_K + seq_along(kw))), tibble(pid = vs, s = 1 / (LIB_RRF_K + seq_along(vs)))) |> summarise(s = sum(s), .by = pid)
+  x$pid[order(-x$s)]
+}
 
 # ---- small helpers -----------------------------------------------------------------------------------------
 
@@ -139,8 +158,8 @@ lib_search <- function(lib, query, kind = "passages", k = LIB_K) {
   k = max(1L, lib_count(k, "k", LIB_K_MAX))
   title = sprintf("Searched %s", kind)
   if (kind == "passages") {
-    hit = ragnar::ragnar_retrieve_bm25(lib$store, query, top_k = k * LIB_POOL)
-    rows = lib_section_rows(lib, head(unique(hit$section), k))
+    hit = lib_passage_hits(lib, query, k * LIB_POOL)
+    rows = lib_section_rows(lib, head(unique(na.omit(lib$t$passages$section[match(hit, lib$t$passages$pid)])), k))
     return(lib_result(lib, "search", title, query, rows, lib_text_value(lib, rows), lib_text_card(rows),
                       paste(nrow(rows), if (nrow(rows) == 1L) "section" else "sections")))
   }
