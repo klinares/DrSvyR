@@ -152,14 +152,35 @@ gate_clean_one <- function(s, values, protected, k) {
          utils::tail(between, 1))
 }
 
-gate_text <- function(x, data = NULL, origin, keep = character(), identifiers = character()) {
+# The values of a file that may not be quoted, and the most words one of them has. Collecting them
+# reads every text and identifier column, and a run cleans many texts against the same file: with a
+# memo (an environment that belongs to one run or one session, never a shared one) they are collected
+# once for a file and a set of identifier columns. The memo is checked against the file itself, so a
+# changed file is never cleaned with the values of another.
+gate_known <- function(data, identifiers, memo = NULL) {
+  collect <- function() {
+    values <- gate_values(data, identifiers)
+    list(values = values, words = gate_word_count(values))
+  }
+  if (!is.environment(memo) || is.null(data)) return(collect())
+  if (!identical(memo$gate_data, data)) {
+    memo$gate_data <- data
+    memo$gate_known <- list()
+  }
+  key <- paste(c("ids", sort(unique(as.character(identifiers)))), collapse = "\r")
+  if (is.null(memo$gate_known[[key]])) memo$gate_known[[key]] <- collect()
+  memo$gate_known[[key]]
+}
+
+gate_text <- function(x, data = NULL, origin, keep = character(), identifiers = character(), memo = NULL) {
   if (missing(origin)) stop("gate_text() needs an origin.", call. = FALSE)
   origin <- match.arg(origin, c(GATE_ORIGINS_CLEANED, GATE_ORIGINS_PASSED))
   if (origin %in% GATE_ORIGINS_PASSED || !length(x)) return(x)
-  values <- gate_values(data, identifiers)
+  known <- gate_known(data, identifiers, memo)
+  values <- known$values
   protected <- gate_norm(c(names(data), as.character(keep)))
   protected <- protected[!is.na(protected) & nzchar(protected)]
-  k <- max(gate_word_count(values), gate_word_count(protected))
+  k <- max(known$words, gate_word_count(protected))
   purrr::map_chr(gate_utf8(x), gate_clean_one, values = values,
                  protected = protected, k = k)
 }

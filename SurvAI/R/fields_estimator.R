@@ -206,13 +206,30 @@ fld_decl <- function(state, get = field_value, change = list(), lenient = FALSE)
     evidence = stats::setNames(rep(list("user"), length(given)), given))
 }
 
-# design_checks() on the latest values; NULL when there is no file.
+# design_checks() on the latest values; NULL when there is no file. One drawing of the page asks for
+# the same checks once for each box, so the answer is kept in the session's memo (state$memo, an
+# environment that ends with the session) while the file and the declared design are the same. It
+# is never kept anywhere a second session could read it.
+FLD_MEMO_MAX <- 40L
 fld_checks <- function(state, change = list()) {
   data <- fld_data(state)
   if (is.null(data)) return(NULL)
-  tryCatch(design_checks(data, fld_decl(state, fld_now, change, lenient = TRUE)),
-           error = function(e) dchk_row("R", "STOP", gate_error(e, "check the design"),
-                                        "the design could not be checked."))
+  decl <- tryCatch(fld_decl(state, fld_now, change, lenient = TRUE), error = function(e) e)
+  run <- function() {
+    tryCatch(if (inherits(decl, "error")) stop(decl) else design_checks(data, decl),
+             error = function(e) dchk_row("R", "STOP", gate_error(e, "check the design"),
+                                          "the design could not be checked."))
+  }
+  memo <- shiny::isolate(state$memo)
+  if (!is.environment(memo) || inherits(decl, "error")) return(run())
+  # identical() on the file itself: the same object is settled at once, another file empties the memo
+  if (!identical(memo$data, data) || length(memo$found) >= FLD_MEMO_MAX) {
+    memo$data <- data
+    memo$found <- list()
+  }
+  key <- digest::digest(decl)
+  if (is.null(memo$found[[key]])) memo$found[[key]] <- run()
+  memo$found[[key]]
 }
 
 # The open problems a design value would cause. The three checks that an answer

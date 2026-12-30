@@ -136,6 +136,7 @@ that refused. A new session starts clean.
 All from inside `SurvAI/`. None calls a model.
 
 ```
+Rscript --no-init-file tests/run_all.R          # every file below, eight at a time; one line each
 Rscript --no-init-file tests/smoke.R            # the contract, the estimates' fields and whole path
 Rscript --no-init-file tests/test_expert_page.R # the page, its one chat, the upload boxes, names
 Rscript --no-init-file tests/test_chat_turn.R   # a message in the chat: question, estimate or value; reports

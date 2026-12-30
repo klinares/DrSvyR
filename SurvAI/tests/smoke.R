@@ -1,6 +1,7 @@
 # The app end to end, with scripted replies only: no model and no network.
 # Run from inside SurvAI/: Rscript --no-init-file tests/smoke.R
-# 1. The contract test (all 17 rules) and tests/test_app_fields.R.
+# 1. The contract test (all 17 rules) and tests/test_app_fields.R. Under tests/run_all.R, which runs
+#    test_app_fields.R itself (and with it the contract), this part is left to that file.
 # 2. The live run, driven with shiny::testServer(): the chat module's Approve, the tool's page
 #    and a scripted postdoc and faculty. The clock is testServer's (session$elapse), so each turn
 #    of the event loop is one call.
@@ -14,16 +15,20 @@ Sys.unsetenv(c("ANTHROPIC_API_KEY", "SURVAI_PROFILE"))
 
 # ---- 1. the contract and the fields ------------------------------------------------------------
 
-fields_status <- system2(file.path(R.home("bin"), "Rscript"),
-                         c("--no-init-file", "tests/test_app_fields.R"))
-if (!identical(fields_status, 0L)) stop("FAILED: tests/test_app_fields.R", call. = FALSE)
-source("tests/contract.R")
-contract <- contract_run(".")
-if (nrow(contract) != 17L || !all(contract$ok)) stop("FAILED: the contract", call. = FALSE)
+if (nzchar(Sys.getenv("SURVAI_RUN_ALL"))) {
+  cat("ok  the contract and test_app_fields.R are run by tests/run_all.R\n")
+} else {
+  fields_status <- system2(file.path(R.home("bin"), "Rscript"),
+                           c("--no-init-file", "tests/test_app_fields.R"))
+  if (!identical(fields_status, 0L)) stop("FAILED: tests/test_app_fields.R", call. = FALSE)
+  source("tests/contract.R")
+  contract <- contract_run(".")
+  if (nrow(contract) != 17L || !all(contract$ok)) stop("FAILED: the contract", call. = FALSE)
+  cat("ok  test_app_fields.R passed and all 17 contract rules pass\n")
+}
 
 source("tests/load.R")
 source("tests/scripted_chat.R")
-cat("ok  test_app_fields.R passed and all 17 contract rules pass\n")
 
 invisible(list2env(list(RETRIEVAL_MODE = "keyword", RERANK = FALSE),
          envir = globalenv()))

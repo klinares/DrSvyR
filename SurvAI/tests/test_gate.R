@@ -279,4 +279,22 @@ ok("the labelled dictionary is clean and loads",
    identical(dictionary_problems(labelled), character()) &&
      !"call_metrics" %in% agent_tools(labelled))
 
+# --- the memo of a file's values ---------------------------------------------
+kept <- data.frame(who = c("ZQXALPHA", "ZQXBETA"), code = c("ZQ-001", "ZQ-002"), y = 1:2)
+other <- data.frame(who = c("ZQXGAMMA", "ZQXDELTA"), code = c("ZQ-003", "ZQ-004"), y = 1:2)
+memo <- new.env(parent = emptyenv())
+said <- "ZQXALPHA and ZQXGAMMA answered; the code column holds ZQ-001."
+ok("with a memo the gate cleans as it does without one",
+   identical(gate_text(said, kept, "user", memo = memo), gate_text(said, kept, "user")) &&
+     identical(gate_text(said, kept, "user", memo = memo), gate_text(said, kept, "user")) &&
+     !grepl("ZQXALPHA|ZQ-001", gate_text(said, kept, "user", memo = memo)))
+ok("another file is never cleaned with the values the memo holds",
+   identical(gate_text(said, other, "user", memo = memo), gate_text(said, other, "user")) &&
+     !grepl("ZQXGAMMA", gate_text(said, other, "user", memo = memo)) &&
+     identical(gate_text(said, kept, "user", memo = memo), gate_text(said, kept, "user")))
+ok("nor with those of another set of identifier columns",
+   identical(gate_text("y is 1 or 2, 2 or 1", kept, "user", identifiers = "y", memo = memo),
+             gate_text("y is 1 or 2, 2 or 1", kept, "user", identifiers = "y")) &&
+     identical(gate_text(said, kept, "user", memo = memo), gate_text(said, kept, "user")))
+
 cat("All checks passed.\n")

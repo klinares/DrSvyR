@@ -106,8 +106,10 @@ role_clean <- function(x, ctx, origin) {
   x <- as.character(unlist(x))
   if (!length(x)) return(character())
   identifiers <- c(ctx$decl$weight, ctx$decl$strata, ctx$decl$cluster)
+  # the run's own memo of the file's values (gate_known()); a context that is not an environment has none
+  if (is.environment(ctx) && is.null(ctx$gate_memo)) ctx$gate_memo <- new.env(parent = emptyenv())
   gate_text(x, ctx$data, origin = origin, keep = role_categories(ctx),
-            identifiers = as.character(identifiers))
+            identifiers = as.character(identifiers), memo = if (is.environment(ctx)) ctx$gate_memo)
 }
 
 role_clean_one <- function(x, ctx, origin) paste(role_clean(x, ctx, origin), collapse = " ")
