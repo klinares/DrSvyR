@@ -230,11 +230,21 @@ tl_show_words <- function(card, shown) {
   walk(card)
 }
 
+# What a box filled by hand is for: the question the interview asks for it, above the box. Without it
+# a box such as Event gives no sign of what to write.
+TL_HAND_HINTS <- c(variable = "Choose the columns to estimate. Each is listed with the file's own description of it.")
+tl_hand_hint <- function(f) {
+  if (!isTRUE(f$gated)) return(NULL)
+  hint <- if (f$id %in% names(TL_HAND_HINTS)) TL_HAND_HINTS[[f$id]] else f$ask
+  if (length(hint) == 1L && nzchar(hint)) tags$p(class = "text-muted small mb-1 hand-hint", hint)
+}
+
 tl_cards <- function(state, ns, fns) {
   one <- function(id, control = NULL) {
     f <- fld_field(id)
     card <- field_ui(fns, f, state, control = control)
-    if (f$type %in% c("column", "columns")) tl_show_words(card, fld_column_words(fld_data(state))) else card
+    card <- if (f$type %in% c("column", "columns")) tl_show_words(card, fld_column_words(fld_data(state))) else card
+    tagList(tl_hand_hint(f), card)
   }
   card <- function(name, summary, ..., ids) {
     app_card(APP_CARDS[[name]], summary, tagList(...), card_state(name, APP_FIELDS, state))

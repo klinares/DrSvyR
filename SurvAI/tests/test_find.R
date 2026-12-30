@@ -131,4 +131,9 @@ ok("the page lists a column by its words and keeps its name as the value, the ch
      grepl('<option value="plain">plain</option>', html, fixed = TRUE) &&
      identical(as.character(tl_show_words(card, NULL)), as.character(card)))
 
+ok("a box filled by hand says what it is for, in the interview's own question",
+   grepl("Which answers count as yes?", as.character(tl_hand_hint(fld_field("event"))), fixed = TRUE) &&
+     grepl("Choose the columns to estimate", as.character(tl_hand_hint(fld_field("variable"))), fixed = TRUE) &&
+     is.null(tl_hand_hint(fld_field("data"))))
+
 cat("All checks passed.\n")
