@@ -25,7 +25,7 @@ APP_MAX_UPLOAD_MB <- 200
 
 # The library build/copy_store.R copies into data/store. A rebuilt one has another version and is
 # accepted by changing this line.
-STORE_VERSION <- "fc5eaf6dd2d536649dd22cc59553ea43"
+STORE_VERSION <- "ffe3fc37e79a8ac60014ddfc4f77b920"
 
 options(shiny.maxRequestSize = APP_MAX_UPLOAD_MB * 1024^2, bitmapType = "cairo")
 

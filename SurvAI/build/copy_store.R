@@ -5,13 +5,13 @@
 # It reads ../store and changes nothing there, and it does not edit app.R.
 
 local({
-  from <- "../store/export/full"
-  vocabulary <- "../store/catalog/vocabulary.csv"
+  from <- "../store/export_v2_e5/full"
+  vocabulary <- "../store/catalog_v2/vocabulary.csv"
   if (!file.exists("app.R")) stop("Run this from inside the SurvAI folder.", call. = FALSE)
   if (!file.exists(file.path(from, "meta.rds"))) {
-    stop("There is no export in ../store/export/full: build it in store/ first.", call. = FALSE)
+    stop("There is no export in ../store/export_v2_e5/full: build it in store/ first.", call. = FALSE)
   }
-  if (!file.exists(vocabulary)) stop("There is no ../store/catalog/vocabulary.csv.", call. = FALSE)
+  if (!file.exists(vocabulary)) stop("There is no ../store/catalog_v2/vocabulary.csv.", call. = FALSE)
 
   names_in_app <- new.env()
   sys.source("R/store_read.R", envir = names_in_app)

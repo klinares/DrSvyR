@@ -848,10 +848,18 @@ local({
      g$retrieval$mode == "keyword" && length(urls) == 1L && !any(grepl("openrouter", urls)) && nrow(g$sources) >= 10)
   Sys.setenv(SURVAI_EMBED_API_KEY = "embed-key-not-real")
   v = con$vec$passage$m[, 1]
-  g2 = with_stub("RETRIEVAL_MODE", "hybrid", with_stub("RERANK", FALSE, mocked(suppressMessages(gather(con, plan, "home", chat_key)),
-    function(req) httr2::response_json(body = list(
-      data = map(seq_along(req$body$data$input), function(i) list(index = i - 1L, embedding = as.numeric(v))),
-      usage = list(prompt_tokens = 1, total_tokens = 1))))))
+  embedded = function(req) httr2::response_json(body = list(
+    data = map(seq_along(req$body$data$input), function(i) list(index = i - 1L, embedding = as.numeric(v))),
+    usage = list(prompt_tokens = 1, total_tokens = 1)))
+  other = with_stub("RETRIEVAL_MODE", "hybrid", with_stub("RERANK", FALSE, mocked(suppressMessages(gather(con, plan, "home", chat_key)), embedded)))
+  ok("an embedding model that is not the one the library's vectors were made with: the search is by words and no text is sent",
+     !identical(profile_model("home", "embed")$id, con$meta$model) && other$retrieval$mode == "keyword" && !length(seen$requests) && nrow(other$sources) >= 10)
+  # a profile whose embedding model is the library's own
+  matched = MODEL_PROFILES
+  matched$home$embed$id = con$meta$model
+  matched$home$embed$dimensions = as.integer(con$meta$dimensions)
+  g2 = with_stub("MODEL_PROFILES", matched, with_stub("RETRIEVAL_MODE", "hybrid", with_stub("RERANK", FALSE,
+    mocked(suppressMessages(gather(con, plan, "home", chat_key)), embedded))))
   req = seen$requests[[1]]
   Sys.unsetenv("SURVAI_EMBED_API_KEY")
   ok("with an embedding key the texts go to the embed address with that key, never the chat key",
@@ -1012,9 +1020,16 @@ local({
   ok("a course file is called by the library's neutral words for its kind",
      identical(source_title(course, rep("T", 6)), c("Notes", "Worked example", "Worked example", "Notes", "Reading", LIBRARY_KIND_OTHER)))
   d = con$t$docs
-  shown = source_title(d$markdown, d$title)[!is.na(str_match(basename(d$markdown), STORE_FILE_RX)[, 1])]
-  ok("no course file in the store is shown as lecture notes, exercise, lab exercise or slides",
-     length(shown) > 0L && all(shown %in% c(LIBRARY_KINDS, LIBRARY_KIND_OTHER)))
+  course = !is.na(str_match(basename(d$markdown), STORE_FILE_RX)[, 1]) | d$doc_type %in% COURSE_DOC_TYPES
+  shown = source_title(d$markdown, d$title, d$doc_type)
+  ok("no course document in the store is shown by its title: notes and worked examples are shown by kind",
+     sum(course) > 400L && all(shown[course] %in% c(LIBRARY_KINDS, LIBRARY_KIND_OTHER)))
+  ok("books and papers are shown by title, and no title shown holds a course code",
+     sum(!course) > 0L && identical(shown[!course], d$title[!course]) && !any(str_detect(shown, "(?i)SURV(METH)?[ _-]?[0-9]{3}|JPSM")))
+  g = gather(con, plan, "home", chat_key)
+  told = sources_text(g)
+  ok("what the answering model reads names no course document by its title",
+     all(g$sources$doc_type %in% d$doc_type) && !any(map_lgl(d$title[course & nchar(d$title) > 12L], function(t) grepl(t, told, fixed = TRUE))))
 })
 local({
   own = setdiff(c("app.R", list.files("R", full.names = TRUE)), file.path("R", c("shell.R", "llm.R")))

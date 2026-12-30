@@ -6,7 +6,11 @@
 # LIBRARY_KINDS' words (only the label at the head of a source's line differs), and the four plan requests'
 # system hashes again when the plan's instructions came to call the library "notes, worked examples,
 # readings and textbooks" (only that sentence differs). The short report's request was recorded again when
-# R came to send a PDF's text as markdown (headings marked, blank lines between). No model and no network.
+# R came to send a PDF's text as markdown (headings marked, blank lines between).
+# When the library became the checked one with short ids (store/export_v2_e5), the hashes that hold the
+# library's ids and text were recorded again: the columns of the gathered sources, formulas and code, and
+# the answer and re-rank requests' user text. All 147 other values (every system text, model, kind and
+# count) were the same before and after. No model and no network.
 # Run from inside SurvAI/:  Rscript --no-init-file tests/test_expert_reference.R
 
 Sys.unsetenv(c("SURVAI_PROFILE", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "SURVAI_EMBED_API_KEY", "SURVAI_WORK_API_KEY"))

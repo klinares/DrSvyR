@@ -11,8 +11,13 @@ suppressPackageStartupMessages(library(readr))
 sys.source("../store/tests/score.R", envir = globalenv())
 
 store <- store_open("data/store")
-g <- suppressMessages(gold_questions("tests/gold.csv", store$t$docs$id))
-of <- docs_of(store)
+# gold.csv names a document as it was named before the library's ids became short; the store's own
+# list (../store/catalog_v2/provenance.csv, never copied into the app) says which document that is now.
+named <- read_csv("../store/catalog_v2/provenance.csv", col_types = cols(.default = col_character()), progress = FALSE)
+g <- suppressMessages(gold_questions("tests/gold.csv", named$legacy_id)) |>
+  mutate(doc_id = named$doc[match(doc_id, named$legacy_id)])
+ok("every gold document is in the store", all(g$doc_id %in% store$t$docs$id))
+of <- docs_of(store) |> map(function(d) str_remove(d, "[.][^.]*$"))   # an alias id is <document>.<part>
 ranks <- map2_int(g$question, g$doc_id, function(q, doc) {
   r <- search_library(store, q, k = DEPTH, mode = "keyword", rerank = FALSE, key = "", profile = "home")
   first_rank(r$passages$passage_id, doc, of)

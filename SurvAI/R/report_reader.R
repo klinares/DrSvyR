@@ -52,7 +52,7 @@ report_queries <- function(pages) {
 }
 report_library <- function(rep, con, profile, key) {
   r = search_library(con, report_queries(rep$pages), question = "", k = c(passages = REPORT_PASSAGES, formulas = 0L, code = 0L), profile = profile, key = key, rerank = FALSE)
-  gathered_from(r, list(question = "", mode = "lookup"))
+  gathered_from(r, list(question = "", mode = "lookup"), con = con)
 }
 
 # list(text, calls, usd): one call per part, and one to combine the parts when there are several.

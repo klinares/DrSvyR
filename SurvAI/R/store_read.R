@@ -4,7 +4,7 @@
 # re-ranking, no key, no database, no network. Titles, headings and text leave through
 # neutral_text(); ids are the real ones. Every search can be logged as one JSON line that holds
 # ids and scores and never passage text.
-# TWO FORMATS. The export that store/ builds (export/full: sections, themes, doc_type) is searched by the
+# TWO FORMATS. The export that store/ builds (export_v2_e5/full: sections, themes, doc_type) is searched by the
 # store's own library_search(), copied byte for byte from ../store/R with design_facts.R, support.R and
 # search_log.R, and its map www/design_facts.csv: Connect uploads this folder only, so nothing is
 # sourced from ../store. The old export is searched as before. The app reads the copy in data/store,
@@ -192,13 +192,16 @@ store_fact_phrases <- function(design_facts) {
 }
 
 # TRUE for a passage from a book, or one that stands for a duplicate (alias) inside a book.
+# A library whose documents are named by short ids (D017) says what is a book in doc_type only. Without
+# that column nothing can tell a book, so every passage is treated as one: its text is not shown.
 store_is_book <- function(store, passage_ids) {
   passages <- store$t$passages
   aliases <- store$t$passage_aliases
   docs <- store$t$docs
+  if (!"doc_type" %in% names(docs) && nrow(docs) && all(grepl("^D[0-9]{3}$", docs$id))) return(rep(TRUE, length(passage_ids)))
   purrr::map_lgl(passage_ids, function(id) {
     doc_ids <- c(passages$doc_id[passages$passage_id == id],
-                 sub("#[^#]*$", "", aliases$alias_id[aliases$passage_id == id]))
+                 sub("[#.][^#.]*$", "", aliases$alias_id[aliases$passage_id == id]))
     by_name <- any(purrr::map_lgl(STORE_BOOK_PREFIXES, function(p) any(startsWith(doc_ids, p))))
     by_type <- "doc_type" %in% names(docs) &&
       any(tolower(docs$doc_type[docs$id %in% doc_ids]) %in% BOOK_TYPES)
@@ -210,7 +213,7 @@ store_is_book <- function(store, passage_ids) {
 # has none, by the book test and then the file name.
 store_kind <- function(store, passage_ids) {
   docs <- store$t$docs
-  at <- match(sub("#[^#]*$", "", passage_ids), docs$id)
+  at <- match(sub("[#.][^#.]*$", "", passage_ids), docs$id)
   kind <- if ("doc_type" %in% names(docs)) {
     unname(LIBRARY_KINDS[docs$doc_type[at]])
   } else {

@@ -22,7 +22,7 @@ VOICE_STORE <- paste0(
   "|(?-i:(?<![A-Za-z])(?:ELMS|Canvas(?!\\s+(?:the|each|every|all)\\s+(?:area|block|segment|neighbo|housing|street)))(?![A-Za-z]))",
   "|(?<![a-z])turn in (?:this|your) assignment|final projects?(?![a-z])(?!\\s+(?:data|report|budget))|(?<![a-z])syllab(?:us|i)",
   "|instructors?:[* ]*(?-i:[A-Z])|office: [0-9]+ isr|httpmy_folder|linares|(?<![a-z])kevin(?![a-z])")
-VOICE_OURS <- paste0(VOICE_STORE, "|maryland|michigan|#p[0-9]{4}")
+VOICE_OURS <- paste0(VOICE_STORE, "|maryland|michigan|#p[0-9]{4}|(?<![A-Za-z0-9])D[0-9]{3}[.][pfcs][0-9]{3,4}")
 
 hits <- function(x, pattern) {
   x <- enc2utf8(as.character(x))
@@ -34,7 +34,7 @@ clean <- function(label, x, pattern) {
   ok(label, length(x) > 0 && !length(found))
 }
 
-EXPORTS <- purrr::keep(c("data/store", "../store/export/full"),
+EXPORTS <- purrr::keep(c("data/store", "../store/export_v2_e5/full"),
                        function(d) file.exists(file.path(d, "passages.rds")))
 if (!length(EXPORTS)) {
   if (identical(Sys.getenv("SURVAI_VOICE_SKIP_STORE"), "1")) {
@@ -290,7 +290,7 @@ runs <- purrr::map(purrr::set_names(EXPORTS), function(dir) {
 
   sent <- c(s$text(), f$text())
   clean(paste("5. no request of either role names a source:", dir), sent, VOICE_STORE)
-  clean(paste("5. nor holds a passage id:", dir), sent, "#p[0-9]{4}")
+  clean(paste("5. nor holds a passage id:", dir), sent, "#p[0-9]{4}|(?<![A-Za-z0-9])D[0-9]{3}[.][pfcs][0-9]{3,4}")
 
   raw <- scripted_chat(list(say_tools(search_library = list(query = VOICE_QUERY)), say("Done."),
                             say_reply(proposal(ids[1:2]))))
@@ -318,8 +318,9 @@ clean("2. the page names no source", html, VOICE_OURS)
 if (length(runs)) {
   store <- runs[[1]]$store
   all_ids <- store$t$passages$passage_id
-  course <- all_ids[startsWith(all_ids, "jpsm/")][1]
-  book <- all_ids[startsWith(all_ids, "practools/practical_tools_textbook")][1]
+  kind_of <- store$t$docs$doc_type[match(store$t$passages$doc_id, store$t$docs$id)]
+  course <- all_ids[kind_of == "lecture"][1]
+  book <- all_ids[kind_of == "textbook"][1]
   found <- store$t$passages[match(c(course, book), all_ids), c("passage_id", "pages")]
   found$show_text <- !store_is_book(store, found$passage_id)
   noted <- new_ctx(store)

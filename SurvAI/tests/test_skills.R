@@ -68,7 +68,7 @@ walk(skill_names, function(s) {
   ok(paste(s, "rests only on passages in the store", paste(missing_ids, collapse = " ")), !length(missing_ids))
 })
 every_text <- map_chr(c(skill_files, role_files), read_text)
-ok("no passage id is in any skill or role file", !any(str_detect(every_text, "#p[0-9]{4}")))
+ok("no passage id is in any skill or role file", !any(str_detect(every_text, "#p[0-9]{4}|D[0-9]{3}[.]p[0-9]{4}")))
 
 word_runs <- function(text, n = 8L) {
   words <- str_extract_all(str_to_lower(text), "[a-z0-9]+")[[1]]
@@ -76,7 +76,8 @@ word_runs <- function(text, n = 8L) {
   reduce(seq_len(n - 1L), \(acc, k) paste(acc, words[seq_len(length(words) - n + 1L) + k]),
          .init = words[seq_len(length(words) - n + 1L)])
 }
-is_book <- str_detect(passages$passage_id, "^(practools/practical_tools_textbook|sampling/|tidysurvey/)")
+docs <- readRDS(file.path(store_path, "docs.rds"))
+is_book <- docs$doc_type[match(passages$doc_id, docs$id)] %in% c("book", "textbook")
 ok("book and textbook passages were found to compare against", sum(is_book) > 500)
 book_runs <- unique(unlist(map(passages$text[is_book], word_runs)))
 long_text <- purrr::detect(passages$text[is_book], \(t) length(word_runs(t)) > 20)

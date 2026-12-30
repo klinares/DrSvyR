@@ -271,7 +271,7 @@ agent_gather <- function(con, plan, profile = MODEL_PROFILE, key = profile_key(p
   rr = unique(unlist(map(s$searches, "rerank_note")))
   r = c(x, list(functions = s$searches[[length(s$searches)]]$functions, mode = "agent", note = agent_note(s), reranked = any(map_lgl(s$searches, "reranked")),
                 rerank_note = if (length(rr)) paste(rr, collapse = "; "), calls = s$calls, usd = s$usd))
-  g = gathered_from(r, plan, pin)
+  g = gathered_from(r, plan, pin, con)
   g$retrieval$agent = agent_info(s, s$stop, s$usd, agent_now() - s$t0)
   g
 }

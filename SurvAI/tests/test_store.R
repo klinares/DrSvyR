@@ -81,7 +81,10 @@ if (!file.exists(file.path(export, "meta.rds"))) {
      })))
 
   books <- store_search(store, "tidysurvey srvyr as_survey_design with replicate weights in R")
-  is_book <- function(id) grepl("^(practools/practical_tools_textbook|sampling/|tidysurvey/)", id)
+  is_book <- function(id) {   # by the kind of the passage's document, read from the store's own table
+    docs <- store$t$docs
+    docs$doc_type[match(sub("[#.][^#.]*$", "", id), docs$id)] %in% c("book", "textbook")
+  }
   ok("a book is reached and its text is not for the user",
      any(is_book(books$passage_id)) && !any(books$show_text[is_book(books$passage_id)]))
   words <- function(x) str_extract_all(tolower(paste(x, collapse = " ")), "[[:alnum:]]+")[[1]]

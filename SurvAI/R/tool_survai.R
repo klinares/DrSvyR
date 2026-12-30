@@ -34,10 +34,31 @@ SOURCE_LABELS <- c(jpsm = "Notes, worked examples and readings", practools = "Te
                    tidysurvey = "Open books on survey analysis and sampling", sampling = "Open books on survey analysis and sampling",
                    training = "Training material", added = "Papers and documents added later")
 
-library_table <- function(con) library_counts(con) |>
-  mutate(` ` = coalesce(unname(SOURCE_LABELS[source]), source)) |>
-  group_by(` `) |> summarise(across(c(Documents, Passages, Formulas, `Code examples`), sum)) |>
-  arrange(match(` `, unique(SOURCE_LABELS)))
+# The same words by the kind of document (doc_type), for a library whose documents all have one source.
+KIND_LABELS <- c(lecture = SOURCE_LABELS[["jpsm"]], assignment = SOURCE_LABELS[["jpsm"]], lab = SOURCE_LABELS[["jpsm"]],
+                 textbook = SOURCE_LABELS[["practools"]], book = SOURCE_LABELS[["tidysurvey"]],
+                 slides = SOURCE_LABELS[["training"]], reading = SOURCE_LABELS[["added"]])
+
+# Documents, passages, formulas and code examples per kind of document, counted from the store's tables.
+kind_counts <- function(con) {
+  t = con$t
+  kind = function(doc_id) t$docs$doc_type[match(doc_id, t$docs$id)]
+  count = function(x) as.numeric(tabulate(match(x, names(KIND_LABELS)), length(KIND_LABELS)))
+  tibble(source = names(KIND_LABELS), Documents = count(t$docs$doc_type), Passages = count(kind(t$passages$doc_id)),
+         Formulas = count(kind(t$formulas$doc_id)), `Code examples` = count(kind(t$code$doc_id[t$code$usable]))) |>
+    filter(Documents > 0)
+}
+
+# By source where the library names several; by kind of document where it names one (or none).
+library_table <- function(con) {
+  by_kind = inherits(con, "memory_store") && "doc_type" %in% names(con$t$docs) && n_distinct(con$t$docs$source) <= 1L &&
+    all(con$t$docs$doc_type %in% names(KIND_LABELS))
+  labels = if (by_kind) KIND_LABELS else SOURCE_LABELS
+  (if (by_kind) kind_counts(con) else library_counts(con)) |>
+    mutate(` ` = coalesce(unname(labels[source]), source)) |>
+    group_by(` `) |> summarise(across(c(Documents, Passages, Formulas, `Code examples`), sum)) |>
+    arrange(match(` `, unique(SOURCE_LABELS)))
+}
 
 # A data frame as a markdown table, numbers with thousands separators.
 md_table_of <- function(d) {

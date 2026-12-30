@@ -7,15 +7,15 @@
     "gathered": {
       "sources": {
         "n": 20,
-        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "6b338fa7dc4fbe0d9f1323ed544d3c46", "3db08ac35cb588fbd415ca9a73e5772d", "97df9aa610b6be25b0b54cad2aec2870", "643b1d068e4d76b58a80b4ac2baa90bb", "d18673cf430c2c03e1c3593899d5b6e1", "66adce850cfbbc8e2f3180168d0b3b9d"]
+        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "bad385371a289ccfb7709eef72b0a05f", "6db4e82bf9f1a9892881d48d44646f3b", "97df9aa610b6be25b0b54cad2aec2870", "643b1d068e4d76b58a80b4ac2baa90bb", "d18673cf430c2c03e1c3593899d5b6e1", "8fa27dd2841ecfae8a46250a72bb347d"]
       },
       "formulas": {
         "n": 6,
-        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "f021717c940731d5609247ee9a603dc7", "bc1ae05d33a603567833fb1656121889", "9c56736eb8df2761e704f6b35e1ac51d", "4b9e6f3ec9cd0694ab14133ac450717b"]
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "f021717c940731d5609247ee9a603dc7", "ac53aba9154c7a0effe1791280c85d91", "9c56736eb8df2761e704f6b35e1ac51d", "4b9e6f3ec9cd0694ab14133ac450717b"]
       },
       "code": {
         "n": 4,
-        "columns": ["70cbf658b2cd7b83f757556995b1725d", "eef665cb95015bac6aa17c7ddda3d756", "9f28a0b079fd009f64d65c2a156d2cad", "acb4cf95ea96cc2e21d81f783c100786"]
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "d4df930a2caa1a0bf8bbd3705659f428", "d65f0004539573eaec13b6caf6d6d614", "acb4cf95ea96cc2e21d81f783c100786"]
       },
       "retrieval": {
         "mode": "keyword",
@@ -26,15 +26,15 @@
     "gathered_reranked": {
       "sources": {
         "n": 20,
-        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "88ca969d28a078e1aa1d312e451a1072", "2064cf286ab2ff33faef9fd1ad55e2df", "6caf441f13db94892cce02a7b257bc07", "986cacac86d3a24979e90bf7b62ee01f", "04912fca1dfecb3efd9069b476bfbcee", "ff0543b459ca143e042c91f6d10afd5d"]
+        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "0ca142235f2bfaaf4bf304f2d60985dd", "1e2accbad31b4b96de20adcf28e01fd1", "6caf441f13db94892cce02a7b257bc07", "986cacac86d3a24979e90bf7b62ee01f", "04912fca1dfecb3efd9069b476bfbcee", "556b58fa42400f82b9f9dae395158bb6"]
       },
       "formulas": {
         "n": 6,
-        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "29e62e6a2c62443a23d3202c4ebb323e", "89b7b0e3f402c630518d7b20e3509e73", "fa888371ddf55dcb2ebc9843b46b3cd6", "ca70a62243b619e0fb2e2889a6a7863b"]
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "29e62e6a2c62443a23d3202c4ebb323e", "f5c5c3ef06949bc079cc32a4e0b5134f", "fa888371ddf55dcb2ebc9843b46b3cd6", "ca70a62243b619e0fb2e2889a6a7863b"]
       },
       "code": {
         "n": 4,
-        "columns": ["70cbf658b2cd7b83f757556995b1725d", "eef665cb95015bac6aa17c7ddda3d756", "9f28a0b079fd009f64d65c2a156d2cad", "acb4cf95ea96cc2e21d81f783c100786"]
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "d4df930a2caa1a0bf8bbd3705659f428", "d65f0004539573eaec13b6caf6d6d614", "acb4cf95ea96cc2e21d81f783c100786"]
       },
       "retrieval": {
         "mode": "keyword",
@@ -54,8 +54,8 @@
     "answer": {
       "model": "claude-haiku-5-5",
       "system": "fa416f4f413a1d0d0e4af8e7bdd05d88",
-      "user": "2399a9a4541a23aa9341d0e7fe5e4a30",
-      "user_chars": 19505
+      "user": "acb5d276527ceb1b35f2830871bbd2d7",
+      "user_chars": 19499
     }
   },
   "lookup_followup": {
@@ -66,15 +66,15 @@
     "gathered": {
       "sources": {
         "n": 20,
-        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "6b338fa7dc4fbe0d9f1323ed544d3c46", "3db08ac35cb588fbd415ca9a73e5772d", "97df9aa610b6be25b0b54cad2aec2870", "643b1d068e4d76b58a80b4ac2baa90bb", "d18673cf430c2c03e1c3593899d5b6e1", "66adce850cfbbc8e2f3180168d0b3b9d"]
+        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "bad385371a289ccfb7709eef72b0a05f", "6db4e82bf9f1a9892881d48d44646f3b", "97df9aa610b6be25b0b54cad2aec2870", "643b1d068e4d76b58a80b4ac2baa90bb", "d18673cf430c2c03e1c3593899d5b6e1", "8fa27dd2841ecfae8a46250a72bb347d"]
       },
       "formulas": {
         "n": 6,
-        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "f021717c940731d5609247ee9a603dc7", "bc1ae05d33a603567833fb1656121889", "9c56736eb8df2761e704f6b35e1ac51d", "4b9e6f3ec9cd0694ab14133ac450717b"]
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "f021717c940731d5609247ee9a603dc7", "ac53aba9154c7a0effe1791280c85d91", "9c56736eb8df2761e704f6b35e1ac51d", "4b9e6f3ec9cd0694ab14133ac450717b"]
       },
       "code": {
         "n": 4,
-        "columns": ["70cbf658b2cd7b83f757556995b1725d", "eef665cb95015bac6aa17c7ddda3d756", "9f28a0b079fd009f64d65c2a156d2cad", "acb4cf95ea96cc2e21d81f783c100786"]
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "d4df930a2caa1a0bf8bbd3705659f428", "d65f0004539573eaec13b6caf6d6d614", "acb4cf95ea96cc2e21d81f783c100786"]
       },
       "retrieval": {
         "mode": "keyword",
@@ -85,15 +85,15 @@
     "gathered_reranked": {
       "sources": {
         "n": 20,
-        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "88ca969d28a078e1aa1d312e451a1072", "2064cf286ab2ff33faef9fd1ad55e2df", "6caf441f13db94892cce02a7b257bc07", "986cacac86d3a24979e90bf7b62ee01f", "04912fca1dfecb3efd9069b476bfbcee", "ff0543b459ca143e042c91f6d10afd5d"]
+        "columns": ["bfd39a88d9877c9b10c9143de3cffa53", "43b69ce5fe89d8ef7c8d7f5ea05d589b", "0ca142235f2bfaaf4bf304f2d60985dd", "1e2accbad31b4b96de20adcf28e01fd1", "6caf441f13db94892cce02a7b257bc07", "986cacac86d3a24979e90bf7b62ee01f", "04912fca1dfecb3efd9069b476bfbcee", "556b58fa42400f82b9f9dae395158bb6"]
       },
       "formulas": {
         "n": 6,
-        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "29e62e6a2c62443a23d3202c4ebb323e", "89b7b0e3f402c630518d7b20e3509e73", "fa888371ddf55dcb2ebc9843b46b3cd6", "ca70a62243b619e0fb2e2889a6a7863b"]
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "29e62e6a2c62443a23d3202c4ebb323e", "f5c5c3ef06949bc079cc32a4e0b5134f", "fa888371ddf55dcb2ebc9843b46b3cd6", "ca70a62243b619e0fb2e2889a6a7863b"]
       },
       "code": {
         "n": 4,
-        "columns": ["70cbf658b2cd7b83f757556995b1725d", "eef665cb95015bac6aa17c7ddda3d756", "9f28a0b079fd009f64d65c2a156d2cad", "acb4cf95ea96cc2e21d81f783c100786"]
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "d4df930a2caa1a0bf8bbd3705659f428", "d65f0004539573eaec13b6caf6d6d614", "acb4cf95ea96cc2e21d81f783c100786"]
       },
       "retrieval": {
         "mode": "keyword",
@@ -113,8 +113,8 @@
     "answer": {
       "model": "claude-haiku-5-5",
       "system": "fa416f4f413a1d0d0e4af8e7bdd05d88",
-      "user": "f24c4d9d14eebb26fc5f1566dae0d15f",
-      "user_chars": 19991
+      "user": "ae12cce0023c570672c5967de437a1c1",
+      "user_chars": 19985
     }
   },
   "advice": {
@@ -125,15 +125,15 @@
     "gathered": {
       "sources": {
         "n": 22,
-        "columns": ["b6ab27537c173d129c822e7c6a93ab54", "a9f6f5f877442f39da3068b92ee5d4ef", "d9768366a4016568d3a3ce96da136a93", "fcd8d2b210a0ff4c73f93b7eb93f1668", "3b5331cdcd117d18941bd7d972a0684f", "c411814705d16e22ae3099ed5d7d0cbc", "e700622ab835cdb6298dbc39543e1a83", "ac57626d7fe10dba0377d8ce822d61de"]
+        "columns": ["b6ab27537c173d129c822e7c6a93ab54", "a9f6f5f877442f39da3068b92ee5d4ef", "fb45e28e4755498711939f471fd4d71d", "0231f99ae5fb32c5eabdbafbbd00f341", "3b5331cdcd117d18941bd7d972a0684f", "c411814705d16e22ae3099ed5d7d0cbc", "e700622ab835cdb6298dbc39543e1a83", "ac57626d7fe10dba0377d8ce822d61de"]
       },
       "formulas": {
         "n": 6,
-        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "a750712e25e518b435b17b4705811cbb", "90442a04741e07fcdd062a282d225533", "f04517eb6c36f331f251acca47696e41", "4ed398d0384d7c07ae8adbc640edef24"]
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "a750712e25e518b435b17b4705811cbb", "69d71d088436d12c814fbd8dc09a1ea1", "f04517eb6c36f331f251acca47696e41", "4ed398d0384d7c07ae8adbc640edef24"]
       },
       "code": {
         "n": 4,
-        "columns": ["70cbf658b2cd7b83f757556995b1725d", "93b355be466a137e53a47521668c11ac", "937f4c8cc876d980e920ac2e40efee46", "44b91e5395dbb237bbb66fa97d224db8"]
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "1516df0041b903a058300dc98067ff5c", "b3ce6b193745fe7f3b4ca38e3f6d4354", "44b91e5395dbb237bbb66fa97d224db8"]
       },
       "retrieval": {
         "mode": "keyword",
@@ -144,15 +144,15 @@
     "gathered_reranked": {
       "sources": {
         "n": 22,
-        "columns": ["b6ab27537c173d129c822e7c6a93ab54", "a9f6f5f877442f39da3068b92ee5d4ef", "3ea299a3a3f41645b7b1b13be33e379e", "5e0879d4a30ec254e29e97f850432e71", "621ebd8755f91aea0a85d443fec86591", "96c0b496264452b3cb2a424582232613", "37c29db116abef22200be1210c7b2bc0", "783f55a0f2b5b6c6d81bf0f88c2008a9"]
+        "columns": ["b6ab27537c173d129c822e7c6a93ab54", "a9f6f5f877442f39da3068b92ee5d4ef", "17dbf90e8db1200e8cda8f5433ad5e13", "def7f632b513c1b4956255960635ed13", "621ebd8755f91aea0a85d443fec86591", "96c0b496264452b3cb2a424582232613", "37c29db116abef22200be1210c7b2bc0", "783f55a0f2b5b6c6d81bf0f88c2008a9"]
       },
       "formulas": {
         "n": 6,
-        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "a750712e25e518b435b17b4705811cbb", "90442a04741e07fcdd062a282d225533", "f04517eb6c36f331f251acca47696e41", "4ed398d0384d7c07ae8adbc640edef24"]
+        "columns": ["81db55f6fbe7cafe06aecf5244cd6b1f", "a750712e25e518b435b17b4705811cbb", "69d71d088436d12c814fbd8dc09a1ea1", "f04517eb6c36f331f251acca47696e41", "4ed398d0384d7c07ae8adbc640edef24"]
       },
       "code": {
         "n": 4,
-        "columns": ["70cbf658b2cd7b83f757556995b1725d", "93b355be466a137e53a47521668c11ac", "937f4c8cc876d980e920ac2e40efee46", "44b91e5395dbb237bbb66fa97d224db8"]
+        "columns": ["70cbf658b2cd7b83f757556995b1725d", "1516df0041b903a058300dc98067ff5c", "b3ce6b193745fe7f3b4ca38e3f6d4354", "44b91e5395dbb237bbb66fa97d224db8"]
       },
       "retrieval": {
         "mode": "keyword",
@@ -165,7 +165,7 @@
         "model": "claude-haiku-5-5",
         "kind": "rerank",
         "system": "798ccd95f1bde7130f432cc3253814b5",
-        "user": "eef00bd71e48cae27ba36e400c891e69",
+        "user": "bbc3d61685c1894d64c2d66babb81bd7",
         "user_chars": 29969
       }
     ],

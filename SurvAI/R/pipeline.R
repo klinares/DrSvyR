@@ -260,7 +260,7 @@ gather <- function(con, plan, profile = MODEL_PROFILE, key = profile_key(profile
   r = search_library(con, plan_queries(plan), question = plan$question, profile = profile, key = key,
                      k = c(passages = GATHER_PASSAGES[[if (advice) "advice" else "lookup"]], formulas = GATHER_FORMULAS, code = if (want_c) GATHER_CODE else 0L),
                      tags = plan_tags(plan))
-  gathered_from(r, plan, pin)
+  gathered_from(r, plan, pin, con)
 }
 
 # The tags a search boosts with: the plan's, and for advice the kinds of passage it raises.
@@ -268,7 +268,7 @@ plan_tags <- function(plan) if (identical(plan$mode, "advice")) c(plan$tags, lis
 
 # What gather() returns, from what search_library() returned (or the merge of several searches, R/agent.R):
 #   the sources labelled S1, ... with the pinned formula first among the formulas.
-gathered_from <- function(r, plan, pin = NULL) {
+gathered_from <- function(r, plan, pin = NULL, con = NULL) {
   Fm = bind_rows(pin, r$formulas)
   if (nrow(Fm)) Fm = Fm |> distinct(group_id, .keep_all = TRUE) |> mutate(fid = paste0("F", row_number()))
   Kc = r$code
@@ -277,9 +277,12 @@ gathered_from <- function(r, plan, pin = NULL) {
   src = bind_rows(tibble(kind = "passage", passage_id = r$passages$passage_id, ref = r$passages$passage_id),
                   tibble(kind = "formula", passage_id = col(Fm, "passage_id"), ref = col(Fm, "fid")),
                   tibble(kind = "code", passage_id = col(Kc, "passage_id"), ref = col(Kc, "cid"))) |>
-    mutate(label = paste0("S", row_number()), .before = 1, doc_id = str_remove(passage_id, "#[^#]*$")) |>
+    mutate(label = paste0("S", row_number()), .before = 1, doc_id = str_remove(passage_id, "[#.][^#.]*$")) |>
     left_join(distinct(r$cards, id, .keep_all = TRUE), by = c(passage_id = "id")) |> rename(heading = heading_path) |>
     mutate(across(c(title, markdown, heading, pages, description, text), function(x) coalesce(x, "")))
+  # the kind of each source's document, where the library records one: source_title() needs it
+  docs = if (inherits(con, "memory_store") && "doc_type" %in% names(con$t$docs)) con$t$docs
+  src$doc_type = if (is.null(docs)) NA_character_ else docs$doc_type[match(src$doc_id, docs$id)]
   list(plan = plan, sources = src, formulas = Fm, code = Kc, known_fns = r$functions,
        retrieval = r[c("mode", "note", "reranked", "rerank_note", "calls", "usd")])
 }
@@ -287,7 +290,7 @@ gathered_from <- function(r, plan, pin = NULL) {
 # The sources as the answering model reads them.
 sources_text <- function(g) {
   s = g$sources
-  title = if ("markdown" %in% names(s)) source_title(s$markdown, s$title) else s$title
+  title = if ("markdown" %in% names(s)) source_title(s$markdown, s$title, if ("doc_type" %in% names(s)) s$doc_type else NA_character_) else s$title
   pmap_chr(list(s$label, s$kind, s$ref, title, s$heading, s$pages, s$text), function(l, k, r, ti, h, pg, tx) {
     head_line = paste(discard(c(ti, h, pg), function(x) !nzchar(x)), collapse = " | ")
     switch(k,

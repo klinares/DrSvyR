@@ -73,10 +73,16 @@ library_line <- function(passages) {
           ifelse(passages$show_text %in% FALSE, " (reference only)", ""))
 }
 
+# The kinds of document that come from a course: shown by kind, never by title.
+COURSE_DOC_TYPES <- c("lecture", "assignment", "lab")
+
 # A source's document as the user sees it. A file named for a course (STORE_FILE_RX, R/store_read.R) is
 # shown by its kind only, in the words of LIBRARY_KINDS, never by its title or path, which name the
-# course, the assignment or its author. Display only: ids, citations and the search are untouched.
-source_title <- function(markdown, title) {
+# course, the assignment or its author. A library whose files are named by short ids says the same
+# through doc_type: notes and worked examples are shown by kind, books and papers by title.
+# Display only: ids, citations and the search are untouched.
+source_title <- function(markdown, title, doc_type = NA_character_) {
   kind <- str_match(basename(markdown), STORE_FILE_RX)[, 2]
+  kind <- dplyr::coalesce(kind, dplyr::if_else(doc_type %in% COURSE_DOC_TYPES, as.character(doc_type), NA_character_))
   dplyr::if_else(is.na(kind), title, dplyr::coalesce(unname(LIBRARY_KINDS[kind]), LIBRARY_KIND_OTHER))
 }
