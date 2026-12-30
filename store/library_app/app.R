@@ -14,13 +14,17 @@ STORE <- if (file.exists("R/library_tools.R")) "." else ".."
 walk(file.path(STORE, "R", c("library_tools.R", "library_tools_ellmer.R")), source)
 
 LIB_DIR <- Sys.getenv("LIBRARY_DIR", file.path(STORE, "library", "slice"))
-SKILL <- file.path(STORE, "skills", "survey-library-search", "SKILL.md")
+# The skill is found and loaded through btw (btw_tool_skill), from store/skills and nowhere else.
+SKILL <- "survey-library-search"
+options(btw.skills.paths = normalizePath(file.path(STORE, "skills"), winslash = "/"))
 lib <- lib_open(LIB_DIR)
 onStop(function() lib_close(lib))
 
+# The skill's instructions, as btw's skill tool hands them to a model: loaded once here, so that every
+#   answer starts with them and no turn is spent on asking for them.
 system_prompt <- function() {
-  l = readLines(SKILL, warn = FALSE, encoding = "UTF-8")
-  paste(l[-seq_len(which(l == "---")[2])], collapse = "\n")   # the skill's text, without its header
+  load_skill = btw::btw_tools("skills")[[1]]
+  paste(unlist(load_skill(name = SKILL)@value), collapse = "\n")
 }
 
 library_client <- function() {

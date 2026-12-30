@@ -11,13 +11,18 @@ an app.
 From inside `store/`. No model is called and no key is read.
 
 ```
-Rscript --no-init-file build/build.R     # export/base/, vectors copied from export/full
-Rscript --no-init-file build/extend.R    # export/full/: themes, sections, doc_type
+Rscript --no-init-file build/make.R      # the store the tools read: export_v2/, checked, and whether export_v2_e5/ still matches it
 Rscript --no-init-file tests/run_all.R   # every test, then the numbers below
 ```
 
-`build.R` needs the last `export/full` for the vectors. Without it, or when any id or
-embedded text differs, the export is made without vectors (keyword search only).
+`build/make.R` runs `build/build_v2.R` (which reads `markdown_v2/` by marker and stops when a text no
+longer has the hash that `catalog_v2/` records), then the checks of that build, then says whether
+`export_v2_e5/full` (the same tables with e5-large-v2 vectors) is still current. When it is not, it
+prints the commands that make the vectors again on this machine; it does not run them.
+Surv_AI reads a copy of `export_v2_e5/full`, made by `SurvAI/build/copy_store.R`.
+
+`build/build.R` and `build/extend.R` build the first store, `export/`, from `markdown/` and `catalog/`.
+Some tests and the measured numbers below still read it.
 After a change that should move the numbers, `Rscript --no-init-file tests/eval_sections.R` rewrites
 `tests/eval_sections.csv` and the numbers block below.
 
@@ -25,12 +30,15 @@ After a change that should move the numbers, `Rscript --no-init-file tests/eval_
 
 | Folder | Holds | In git |
 |---|---|---|
-| `markdown/`, `catalog/` | the sources | yes |
+| `markdown_v2/`, `catalog_v2/` | the sources the tools' store is built from: every page checked, short ids, markers and hashes | yes |
+| `markdown/`, `catalog/` | the first sources | yes |
 | `cache/build/` | the caches of the conversion, labelling and embedding runs that made the sources and vectors | no |
 | `themes/` | theme tree, aliases, the map from design facts to themes and search phrases | yes |
-| `build/` | build, extend | yes |
+| `build/` | `make.R` (the one command), the build scripts it runs, and the scripts that checked the pages (`verify_*`, `second_*`) | yes |
 | `R/` | search, support score, retrieval log (functions only) | yes |
-| `export/base/`, `export/full/` | what `build/` writes; tools read `full` | no |
+| `export_v2/`, `export_v2_e5/` | what `build/make.R` writes and the same with vectors; the tools read `export_v2_e5/full` | no |
+| `export/base/`, `export/full/` | the first store | no |
+| `library/`, `library_app/`, `skills/` | the trial of the same library as a ragnar store, its lookup tools, a chat page and the skill it loads through btw | scripts yes, stores no |
 | `tests/` | tests, gold questions, evaluation | yes |
 
 ## How a tool reads it
