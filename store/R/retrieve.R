@@ -286,7 +286,7 @@ search_library <- function(con, queries, k = SEARCH_K, question = queries[1], ta
   P = fuse(function(q) search_passages(con, q, tags), function(v) nearest(con, "passage_vec", "passage_id", v))
   rr = if (isTRUE(rerank) && k$passages > 0 && nrow(P) > 1) rerank_ids(con, question, head(P$id, RERANK_CANDIDATES), profile, key)
   if (length(rr$order)) P = rrf_fuse(list(P$id, rr$order), c(1, RERANK_WEIGHT), RRF_K[[vx$mode]])
-  P = tibble(passage_id = P$id, score = P$score, doc_id = str_remove(P$id, "#[^#]*$")) |>   # file names may hold "#"
+  P = tibble(passage_id = P$id, score = P$score, doc_id = str_remove(P$id, "[#.][^#.]*$")) |>   # file names may hold "#"
     group_by(doc_id) |> filter(row_number() <= PER_DOC) |> ungroup() |> head(k$passages)
   Fs = if (!length(w)) tibble(id = find_formulas(con, "", k$formulas), score = NA_real_) else if (k$formulas > 0)
     fuse(function(q) find_formulas(con, q), function(v) nearest(con, "formula_vec", "group_id", v, general = TRUE))

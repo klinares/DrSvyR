@@ -68,18 +68,11 @@ x <- bind_rows(tibble(passage_id = new$t$passages$passage_id, doc_id = new$t$pas
 of_new <- split(x$doc_id, x$passage_id)
 run <- function(store, of, doc_of, search = search_library) metrics(g |> mutate(rank = map2_int(question, doc_id, function(q, d)
   first_rank(search(store, q, k = DEPTH, mode = "keyword", rerank = FALSE, key = "", profile = "test")$passages$passage_id, doc_of(d), of))))
-# search_library() finds a passage's document by cutting the id at "#". Short ids have none, so its limit of
-#   two passages per document does nothing on them. The same function with the cut made at "#" or ".":
-src <- paste(readLines("R/retrieve.R", warn = FALSE), collapse = "\n")
-old_cut <- 'str_remove(P$id, "#[^#]*$")'
-check(str_count(src, fixed(old_cut)) == 1L, "R/retrieve.R cuts the document out of a passage id in one place")
-env <- new.env(parent = globalenv())
-eval(parse(text = str_replace(src, fixed(old_cut), 'str_remove(P$id, "[#.][^#.]*$")')), envir = env)
+# search_library() allows two passages per document; it finds the document by cutting the id at "#" or "."
 out <- bind_rows(run(cur, of_cur, identity) |> mutate(search = "current export", .before = 1),
-                 run(new, of_new, function(d) pv$doc[match(d, pv$legacy_id)]) |> mutate(search = "export_v2, R/retrieve.R as it is", .before = 1),
-                 run(new, of_new, function(d) pv$doc[match(d, pv$legacy_id)], env$search_library) |> mutate(search = "export_v2, id cut at # or .", .before = 1))
+                 run(new, of_new, function(d) pv$doc[match(d, pv$legacy_id)]) |> mutate(search = "export_v2", .before = 1))
 write_csv(out, "tests/score_build_v2.csv", eol = "\n")
 print(as.data.frame(mutate(out, across(c(hit1, hit5, hit10, mrr), function(v) round(v, 3)))), row.names = FALSE)
-check(all(abs(unlist(out[3, c("hit1", "hit5", "hit10")]) - unlist(out[1, c("hit1", "hit5", "hit10")])) <= 0.03),
-      "with the id cut right, export_v2 scores within 0.03 of the current export on hit@1, hit@5 and hit@10")
+check(all(abs(unlist(out[2, c("hit1", "hit5", "hit10")]) - unlist(out[1, c("hit1", "hit5", "hit10")])) <= 0.03),
+      "export_v2 scores within 0.03 of the current export on hit@1, hit@5 and hit@10")
 message("All checks passed.")
