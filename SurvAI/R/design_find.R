@@ -15,10 +15,18 @@ find_label <- function(x) {
   if (is.character(label) && length(label) == 1L && !is.na(label)) label else ""
 }
 
-# A weight is numeric, complete and not negative; codes are complete, repeat and differ.
+# Every value of the column has a value label: a classification, not a measure. (A weight may carry a
+# label or two, for a missing code; it does not carry one for each value.)
+find_all_labelled <- function(x) {
+  labels <- attr(x, "labels", exact = TRUE)
+  length(labels) > 0L && all(unique(unclass(x)[!is.na(x)]) %in% unname(labels))
+}
+
+# A weight is numeric, complete and not negative, and not a column of labelled codes, whatever its
+# label says; codes are complete, repeat and differ.
 find_fits <- function(x, role) {
   if (role == "weight") {
-    if (!dchk_weight_usable(x)) return(FALSE)
+    if (!dchk_weight_usable(x) || find_all_labelled(x)) return(FALSE)
     w <- as.numeric(unclass(x))
     return(all(is.finite(w)) && all(w >= 0) && any(w > 0))
   }
@@ -26,12 +34,16 @@ find_fits <- function(x, role) {
   !anyNA(code) && length(unique(code)) > 1L && anyDuplicated(code) > 0L
 }
 
-# Column names that say the role first, then those whose label does.
+# Column names that say the role first, then those whose label does. A label does not make a column a
+# candidate for one role when its own name says another (a column named strata whose label speaks of a
+# weight is a stratum candidate): files carry mislaid labels more often than misnamed columns.
 find_candidates <- function(data, role, taken = character()) {
   pattern <- FIND_PATTERNS[[role]]
-  named <- grepl(pattern, tolower(names(data)), perl = TRUE)
+  lower <- tolower(names(data))
+  named <- grepl(pattern, lower, perl = TRUE)
+  other <- purrr::reduce(purrr::map(FIND_PATTERNS[setdiff(names(FIND_PATTERNS), role)], function(p) grepl(p, lower, perl = TRUE)), `|`)
   labelled <- grepl(pattern, tolower(purrr::map_chr(data, find_label)), perl = TRUE)
-  hit <- setdiff(c(names(data)[named], names(data)[!named & labelled]), taken)
+  hit <- setdiff(c(names(data)[named], names(data)[!named & labelled & !other]), taken)
   as.character(utils::head(purrr::keep(hit, function(name) find_fits(data[[name]], role)), FIND_MAX))
 }
 
@@ -58,6 +70,12 @@ find_inside <- function(data, fine, coarse, strata, nest) {
   key <- function(name) paste(stratum, dchk_code(data[[name]]), sep = DCHK_SEP)
   pairs <- unique(data.frame(fine = key(fine), coarse = key(coarse)))
   !anyDuplicated(pairs$fine) && length(unique(pairs$fine)) > length(unique(pairs$coarse))
+}
+
+# Two columns divide the cases the same way: each value of one goes with one value of the other.
+find_same_groups <- function(data, a, b) {
+  pairs <- unique(data.frame(a = dchk_code(data[[a]]), b = dchk_code(data[[b]])))
+  !anyDuplicated(pairs$a) && !anyDuplicated(pairs$b)
 }
 
 # The candidates, and their combinations: one with a cluster before none (a cluster column is not
@@ -97,8 +115,15 @@ design_find <- function(data) {
   passing <- purrr::keep(strata, function(name) {
     any(purrr::map_lgl(tried, function(x) identical(x$strata, name) && x$stops == 0))
   })
-  list(weight = weight, strata = strata, cluster = cluster, tried = tried, inside = inside,
-       conflict = if (length(passing) > 1L) passing else character(),
+  # stratum candidates that divide the cases the same way are one choice, not a conflict: each stands
+  # for the first of its kind
+  kind <- purrr::map_chr(strata, function(name) {
+    purrr::detect(strata, function(before) find_same_groups(data, before, name))
+  })
+  same <- data.frame(column = strata[kind != strata], as = kind[kind != strata])
+  distinct <- unique(kind[strata %in% passing])
+  list(weight = weight, strata = strata, cluster = cluster, tried = tried, inside = inside, same = same,
+       conflict = if (length(distinct) > 1L) distinct else character(),
        constant = as.character(purrr::keep(weight, function(name) length(unique(data[[name]])) == 1L)))
 }
 
@@ -135,6 +160,7 @@ design_find_text <- function(data, found = design_find(data)) {
   c(purrr::map_chr(names(FIND_ROLE_WORDS), function(role) find_candidate_line(data, found, role)),
     paste0("Every ", found$inside$fine, " unit lies inside one ", found$inside$coarse, " unit, so ",
            found$inside$coarse, " is the earlier stage.", recycle0 = TRUE),
+    paste0(found$same$column, " and ", found$same$as, " divide the cases the same way: either gives the same strata.", recycle0 = TRUE),
     if (length(found$conflict)) {
       paste0("Conflict: more than one stratum candidate passes the checks (",
              paste(found$conflict, collapse = ", "), "); the file does not settle which was used.")

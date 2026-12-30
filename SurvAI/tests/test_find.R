@@ -46,6 +46,31 @@ ok("two stratum candidates that both pass are reported as a conflict",
      any(grepl("Conflict: more than one stratum candidate", design_find_text(two, got), fixed = TRUE)) &&
      clean(design_find_text(two, got)))
 
+# A file as one arrives: the column named strata carries a weight's label, holds labelled codes, and
+# divides the cases as estratopri does; estratosec divides them otherwise.
+mislaid <- lapop
+mislaid$strata <- haven::labelled(rep(1:4, each = n / 4), labels = c(ZQXA = 1, ZQXB = 2, ZQXC = 3, ZQXD = 4), label = "Peso estandarizado")
+mislaid$estratopri <- rep(sprintf("ZQXREGION%d", 1:4), each = n / 4)
+got <- design_find(mislaid)
+text <- design_find_text(mislaid, got)
+ok("a column named strata is a stratum candidate and not a weight, whatever its label says",
+   identical(got$weight, "wt") && setequal(got$strata, c("strata", "estratopri")))
+ok("two stratum candidates that divide the cases the same way are one choice, said in words, and no conflict",
+   !length(got$conflict) && nrow(got$same) == 1L &&
+     any(grepl("divide the cases the same way: either gives the same strata", text, fixed = TRUE)) &&
+     !any(grepl("Conflict", text, fixed = TRUE)) && clean(text))
+mislaid$estratosec <- rep(sprintf("ZQXSIZE%d", 1:2), times = n / 2)
+got <- design_find(mislaid)
+ok("a third candidate that divides them otherwise is still a conflict, named once for each way",
+   length(got$conflict) == 2L && "estratosec" %in% got$conflict && nrow(got$same) == 1L)
+coded <- lapop
+coded$grupo <- haven::labelled(rep(1:4, each = n / 4), labels = c(ZQXA = 1, ZQXB = 2, ZQXC = 3, ZQXD = 4), label = "Peso de la muestra")
+ok("a column of labelled codes is not a weight candidate, even when its label speaks of a weight",
+   identical(design_find(coded)$weight, "wt"))
+coded$wt <- haven::labelled(rep(c(0.5, 1.5), n / 2), labels = c(ZQXMISSING = 999), label = "Peso de la muestra")
+ok("a weight that carries a label for one code only is still a weight candidate",
+   identical(design_find(coded)$weight, "wt"))
+
 # A cluster code that starts again in each stratum.
 repeated <- lapop
 repeated$upm <- rep(rep(sprintf("ZQXUPM%d", 1:20), each = n / 80), 4)
