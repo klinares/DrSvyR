@@ -6,12 +6,12 @@
 DEPTH <- 50L                        # passages asked of the search; a lower rank counts as not found
 NOT_QUESTIONS <- c("2637", "8797")  # ids in gold.csv that are not questions
 
-PROVENANCE <- "catalog_v2/provenance.csv"   # the short id of each document, by the id gold.csv names it with
+PROVENANCE <- "catalog/provenance.csv"   # the short id of each document, by the id gold.csv names it with
 SHORT_DOC <- "^D\\d{3}$"
 
 # The gold questions whose document is in the store; docs: the store's document ids. gold.csv names
 #   a document by its first id; when the store's ids are the short ones (D017), the question's document
-#   is looked up in catalog_v2/provenance.csv.
+#   is looked up in catalog/provenance.csv.
 gold_questions <- function(path, docs, provenance = PROVENANCE) {
   g = read_csv(path, col_types = cols(.default = col_character()), progress = FALSE) |>
     filter(!id %in% NOT_QUESTIONS)

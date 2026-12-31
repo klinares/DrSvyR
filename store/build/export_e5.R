@@ -1,22 +1,22 @@
-# Run from inside store/, after build/build_v2.R:
+# Run from inside store/, after build/build_store.R:
 #   Rscript --no-init-file build/export_e5.R texts     writes the texts to embed (cache/build/e5_large_v2/store.csv)
 #   python build/embed_e5_local.py cache/build/e5_large_v2/store.csv cache/build/e5_large_v2/store passage
-#   Rscript --no-init-file build/export_e5.R           writes export_v2_e5/full: export_v2/full with e5 vectors
-# The e5 export: the tables of export_v2/full, unchanged, with one vector for each passage, formula
+#   Rscript --no-init-file build/export_e5.R           writes export_e5/full: export/full with e5 vectors
+# The e5 export: the tables of export/full, unchanged, with one vector for each passage, formula
 #   group and usable code block, in the form the current search reads (R/memory.R). The embedded texts
 #   are the build's own (vector_texts() in build/build.R). No paid call, no key: the vectors are made on
 #   this machine by build/embed_e5_local.py from intfloat/e5-large-v2.
 # What a search needs to use them: a vector for the question from the same model, the text sent as
 #   "query: " + question, mean pooled and of length 1. meta.rds records model, dimensions, both prefixes,
 #   the token limit and how many texts were cut at it; it holds no endpoint and no key.
-# export_v2/ is never changed. Refuses to write over an export_v2_e5/full that is there.
+# export/ is never changed. Refuses to write over an export_e5/full that is there.
 
 suppressPackageStartupMessages(library(tidyverse))
 stopifnot("run from inside store/" = basename(getwd()) == "store")
 source("build/build.R")   # vector_texts(), MEM_VECTORS; functions and constants only when sourced
 
-E5_FROM <- "export_v2/full"
-E5_TO <- "export_v2_e5/full"
+E5_FROM <- "export/full"
+E5_TO <- "export_e5/full"
 E5_STEM <- "cache/build/e5_large_v2/store"
 E5_QUERY_PREFIX <- "query: "
 E5_PASSAGE_PREFIX <- "passage: "

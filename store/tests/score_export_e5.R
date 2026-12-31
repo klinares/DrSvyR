@@ -1,5 +1,5 @@
 # Run from inside store/, after build/export_e5.R:  Rscript --no-init-file tests/score_export_e5.R
-# The e5 export (export_v2_e5/full) under the current search, on the gold questions: by keyword, by the
+# The e5 export (export_e5/full) under the current search, on the gold questions: by keyword, by the
 #   app's own hybrid (keyword runs weigh KEYWORD_WEIGHT against 1 for a vector run), and by vectors alone.
 # The questions' vectors are read from cache/build/e5_large_v2/questions.f32 (made on this machine with
 #   the "query: " prefix): no model is called, no key is read. search_vectors() is replaced here, and
@@ -13,8 +13,8 @@ walk(c("R/retrieve.R", "R/memory.R", "R/embed.R", "tests/score.R"), source)
 MODEL_PROFILE <- "test"; RETRIEVAL_MODE <- "keyword"; RERANK <- FALSE
 STEM <- "cache/build/e5_large_v2/questions"
 
-store <- memory_store("export_v2_e5/full")
-pv <- read_csv("catalog_v2/provenance.csv", show_col_types = FALSE)
+store <- memory_store("export_e5/full")
+pv <- read_csv("catalog/provenance.csv", show_col_types = FALSE)
 g <- gold_questions("tests/gold.csv", pv$legacy_id)
 qs <- read_csv(paste0(STEM, ".csv"), col_types = "ic", progress = FALSE, trim_ws = FALSE, na = character())
 qm <- jsonlite::fromJSON(paste0(STEM, ".json"))

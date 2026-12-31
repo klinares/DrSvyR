@@ -1,25 +1,25 @@
-# library_store.R: the library as ragnar stores, from export_v2/full, which build/build_v2.R makes from
-#   markdown_v2/ and catalog_v2/. Ids are the short ids of those folders; nothing is renamed or marked here.
+# library_store.R: the library as ragnar stores, from export/full, which build/build_store.R makes from
+#   markdown/ and catalog/. Ids are the short ids of those folders; nothing is renamed or marked here.
 #   No model, no key, no embedding (embed = NULL: keyword search).
-# Run from inside store/, after build/build_v2.R:  Rscript --no-init-file build/library_store.R [slice|all]
+# Run from inside store/, after build/build_store.R:  Rscript --no-init-file build/library_store.R [slice|all]
 # Writes library/<set>/:
-#   provenance.csv        the set's rows of catalog_v2/provenance.csv; only the Methodology tab reads it
-#   passages.csv          the set's rows of catalog_v2/passages.csv: passage id, document, section, hash
-#   marker_check.csv      per document: passages in the store, found under their marker in markdown_v2/,
+#   provenance.csv        the set's rows of catalog/provenance.csv; only the Methodology tab reads it
+#   passages.csv          the set's rows of catalog/passages.csv: passage id, document, section, hash
+#   marker_check.csv      per document: passages in the store, found under their marker in markdown/,
 #                         and how many of those have exactly the store's text
 #   passages.duckdb       ragnar store, version 2: one clean document each, one chunk per passage; the
 #                         catalog's tables (lib_*) beside it in the same file
 #   pieces.duckdb         ragnar store, version 2: the same documents cut by markdown_chunk() (1,600 characters)
 #   flat.duckdb           ragnar store, version 1: passages, formulas and code as flat rows (column what)
-# The helpers at the top (ids, headers, markers, hashes) are also used by build/build_v2.R.
+# The helpers at the top (ids, headers, markers, hashes) are also used by build/build_store.R.
 # ragnar installs and loads DuckDB's fts extension when the index is built and when a store is searched.
 
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb); library(ragnar) })
 source("build/build.R")   # read_cat(), read_md(), slice_text(), header_field(), MARKER_RX; runs nothing when sourced
 
-FULL <- "export_v2/full"
-MD_DIR <- "markdown_v2"
-CAT_V2_DIR <- "catalog_v2"
+FULL <- "export/full"
+MD_DIR <- "markdown"
+CAT_SRC_DIR <- "catalog"
 P_MARK <- "<!-- p %s -->"
 P_MARK_RX <- "^<!-- p (D\\d{3}\\.p\\d{4}) -->$"
 SLICE_N <- 20L
@@ -209,7 +209,7 @@ library_main <- function(set = "slice") {
   t0 = Sys.time()
   out = file.path("library", set)
   dir.create(out, recursive = TRUE, showWarnings = FALSE)
-  csv2 = function(f) read_csv(file.path(CAT_V2_DIR, f), col_types = cols(.default = col_character()), na = character(), progress = FALSE)
+  csv2 = function(f) read_csv(file.path(CAT_SRC_DIR, f), col_types = cols(.default = col_character()), na = character(), progress = FALSE)
   prov = csv2("provenance.csv"); cat_p = csv2("passages.csv")
   full_docs = read_full("docs")
   pick = if (set == "all") full_docs$id else {
@@ -220,7 +220,7 @@ library_main <- function(set = "slice") {
   checked = set_names(prov$checked, prov$doc)
   t = library_tables(pick, cat_p)
 
-  # the store's passages, found again under their markers in markdown_v2/
+  # the store's passages, found again under their markers in markdown/
   check = map(set_names(sort(pick)), function(d) {
     back = marked_passages(read_md(file.path(MD_DIR, paste0(d, ".md"))))
     p = t$passages[t$passages$doc == d, ]
@@ -230,7 +230,7 @@ library_main <- function(set = "slice") {
   write_csv(check, file.path(out, "marker_check.csv"), eol = "\n")
   message(sprintf("Markers: %d documents, %d passages in the store, %d found by marker, %d with the same text.",
                   nrow(check), sum(check$passages), sum(check$found), sum(check$same)))
-  if (sum(check$same) != sum(check$passages)) stop("The store's text is not the text under the markers: run build/build_v2.R. See marker_check.csv.", call. = FALSE)
+  if (sum(check$same) != sum(check$passages)) stop("The store's text is not the text under the markers: run build/build_store.R. See marker_check.csv.", call. = FALSE)
   write_csv(cat_p |> filter(doc %in% pick) |> select(pid, doc, hash), file.path(out, "passages.csv"), eol = "\n")
   write_csv(prov, file.path(out, "provenance.csv"), eol = "\n")
 

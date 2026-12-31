@@ -16,7 +16,7 @@ ok("files.csv lists every file of data/store and not itself", setequal(listed$fi
 ok("the md5 of every file equals files.csv",
    identical(unname(tools::md5sum(file.path(copy, listed$file))), listed$md5))
 if (dir.exists("../store")) {
-  originals <- c(list.files("../store/export_v2_e5/full", full.names = TRUE), "../store/catalog_v2/vocabulary.csv")
+  originals <- c(list.files("../store/export_e5/full", full.names = TRUE), "../store/catalog/vocabulary.csv")
   ok("data/store holds the full export and the vocabulary, no more and no less",
      setequal(listed$file, basename(originals)))
   ok("and each file has the md5 of its original",

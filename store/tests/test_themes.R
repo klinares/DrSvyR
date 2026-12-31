@@ -1,5 +1,5 @@
 # Run from inside store/: Rscript --no-init-file tests/test_themes.R
-# Reads the tags of export_v2/base; writes only to a temporary folder.
+# Reads the tags of export/base; writes only to a temporary folder.
 suppressMessages({
   library(dplyr)
   library(purrr)
@@ -13,7 +13,7 @@ ok <- function(cond, what) {
   cat("ok ", what, "\n")
 }
 
-mem <- "export_v2/base"
+mem <- "export/base"
 tags_file <- file.path(mem, "passage_tags.rds")
 before <- tools::md5sum(tags_file)
 tags <- readRDS(tags_file)
@@ -25,7 +25,7 @@ if (length(problems)) print(problems)
 ok(length(problems) == 0, "theme_problems() is empty")
 ok(identical(t$theme$theme_id[is.na(t$theme$parent_id)], "total_survey_error"), "one root, total survey error")
 
-topics <- read_csv("catalog_v2/vocabulary.csv", show_col_types = FALSE) |> filter(facet == "topic") |> pull(value)
+topics <- read_csv("catalog/vocabulary.csv", show_col_types = FALSE) |> filter(facet == "topic") |> pull(value)
 given <- t$member$value[t$member$facet == "topic"]
 ok(length(topics) == 107 && identical(sort(given), sort(topics)), "each of the 107 topic values is assigned exactly once")
 ok(setequal(t$member$value[t$member$facet == "topic" & t$member$theme_id == "no_theme"], c("course administration", "other")),
@@ -71,7 +71,7 @@ planted <- function(file, change, expect, what) {
   file.copy(list.files("themes", full.names = TRUE), dir)
   path <- file.path(dir, file)
   write_csv(change(read_csv(path, col_types = cols(.default = col_character()))), path, na = "")
-  found <- theme_problems(dir, vocabulary = "catalog_v2/vocabulary.csv")
+  found <- theme_problems(dir, vocabulary = "catalog/vocabulary.csv")
   unlink(dir, recursive = TRUE)
   ok(any(startsWith(found, expect)), paste("caught:", what))
 }

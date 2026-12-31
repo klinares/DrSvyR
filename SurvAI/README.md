@@ -38,8 +38,8 @@ folder:
 Rscript --no-init-file build/copy_store.R
 ```
 
-It copies `../store/export_v2_e5/full` (the checked library with short ids, and its vectors) and
-`../store/catalog_v2/vocabulary.csv`, writes `files.csv` (each
+It copies `../store/export_e5/full` (the checked library with short ids, and its vectors) and
+`../store/catalog/vocabulary.csv`, writes `files.csv` (each
 file's size and md5) and checks the copies against the originals. At start the app checks the file
 names, the sizes and the version, and stops with one sentence when one is wrong. The version it
 accepts is `STORE_VERSION` in `app.R`; after a rebuild the copy script prints the line to put

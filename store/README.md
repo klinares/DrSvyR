@@ -11,19 +11,19 @@ an app.
 From inside `store/`. No model is called and no key is read.
 
 ```
-Rscript --no-init-file build/make.R      # the store the tools read: export_v2/, checked, and whether export_v2_e5/ still matches it
+Rscript --no-init-file build/make.R      # the store the tools read: export/, checked, and whether export_e5/ still matches it
 Rscript --no-init-file tests/run_all.R   # every test, then the numbers below
 ```
 
-`build/make.R` runs `build/build_v2.R` (which reads `markdown_v2/` by marker and stops when a text no
-longer has the hash that `catalog_v2/` records), then the checks of that build, then says whether
-`export_v2_e5/full` (the same tables with e5-large-v2 vectors) is still current. When it is not, it
+`build/make.R` runs `build/build_store.R` (which reads `markdown/` by marker and stops when a text no
+longer has the hash that `catalog/` records), then the checks of that build, then says whether
+`export_e5/full` (the same tables with e5-large-v2 vectors) is still current. When it is not, it
 prints the commands that make the vectors again on this machine; it does not run them.
-Surv_AI reads a copy of `export_v2_e5/full`, made by `SurvAI/build/copy_store.R`.
+Surv_AI reads a copy of `export_e5/full`, made by `SurvAI/build/copy_store.R`.
 
 `build/build.R` and `build/extend.R` hold the build's functions and run nothing on their own.
 The first store and its sources were removed on 30 December 2026 (git history holds them).
-`catalog_v2/provenance.csv` says where each document came from, and `tests/baseline_keyword.csv` keeps the
+`catalog/provenance.csv` says where each document came from, and `tests/baseline_keyword_first_store.csv` keeps the
 first store's scores, which the tests hold the present store to (hit@1, hit@5 and hit@10 no lower).
 [`BUILD.md`](BUILD.md) is the same build written as step-by-step instructions for Claude Code on another
 machine.
@@ -34,12 +34,12 @@ After a change that should move the numbers, `Rscript --no-init-file tests/eval_
 
 | Folder | Holds | In git |
 |---|---|---|
-| `markdown_v2/`, `catalog_v2/` | the sources the tools' store is built from: every page checked, short ids, markers and hashes | yes |
+| `markdown/`, `catalog/` | the sources the tools' store is built from: every page checked, short ids, markers and hashes | yes |
 | `cache/build/` | the caches of the conversion, labelling and embedding runs that made the sources and vectors | no |
 | `themes/` | theme tree, aliases, the map from design facts to themes and search phrases | yes |
 | `build/` | `make.R` (the one command) and the build scripts it runs | yes |
 | `R/` | search, support score, retrieval log (functions only) | yes |
-| `export_v2/`, `export_v2_e5/` | what `build/make.R` writes and the same with vectors; the tools read `export_v2_e5/full` | no |
+| `export/`, `export_e5/` | what `build/make.R` writes and the same with vectors; the tools read `export_e5/full` | no |
 | `library/`, `library_app/`, `skills/` | the trial of the same library as a ragnar store, its lookup tools, a chat page and the skill it loads through btw | scripts yes, stores no |
 | `tests/` | tests, gold questions, evaluation | yes |
 
@@ -51,7 +51,7 @@ From inside `store/`:
 library(dplyr); library(purrr); library(stringr); library(tibble)
 walk(file.path("R", c("retrieve.R", "memory.R", "embed.R", "design_facts.R", "support.R",
                       "search_log.R", "library_search.R")), source)
-store <- memory_store("export_v2/full")   # export_v2_e5/full for the same with vectors
+store <- memory_store("export/full")   # export_e5/full for the same with vectors
 found <- library_search(store, "Do I need the finite population correction?",
                         facts = list(fpc = "yes"), k = 6L, log_dir = "logs")
 citation(found[1, ])
@@ -74,7 +74,7 @@ A tool elsewhere passes its own path to `memory_store()` and, when it gives fact
 Keyword search only, scored by R.
 
 - **Baseline.** In the first table, `baseline` is the first store, now retired, as scored when it was
-  there (`tests/baseline_keyword.csv`); `export_v2/full` is the present store, without vectors.
+  there (`tests/baseline_keyword_first_store.csv`); `export/full` is the present store, without vectors.
 - **Variants.** `tags` adds the theme tags of the design facts, `phrases` adds their search phrases,
   `both` adds both. Part A is formula questions, labelled by R; part B is written questions.
 - **Comparison.** Only part B questions with at least one design fact. Better and worse count questions
@@ -102,15 +102,15 @@ Store: 473 documents, 10214 passages, 3988 sections, 41 themes.
 | questions | store | n | hit@1 | hit@5 | hit@10 | MRR |
 |---|---|---|---|---|---|---|
 | all | baseline | 103 | 0.6019 | 0.8155 | 0.932 | 0.7097 |
-| all | export_v2/full | 103 | 0.6019 | 0.8155 | 0.932 | 0.7096 |
+| all | export/full | 103 | 0.6019 | 0.8155 | 0.932 | 0.7096 |
 | code | baseline | 27 | 0.6296 | 0.8519 | 0.9259 | 0.7311 |
-| code | export_v2/full | 27 | 0.6296 | 0.8519 | 0.9259 | 0.7311 |
+| code | export/full | 27 | 0.6296 | 0.8519 | 0.9259 | 0.7311 |
 | concept | baseline | 41 | 0.6341 | 0.8537 | 0.9512 | 0.7513 |
-| concept | export_v2/full | 41 | 0.6341 | 0.8537 | 0.9512 | 0.7513 |
+| concept | export/full | 41 | 0.6341 | 0.8537 | 0.9512 | 0.7513 |
 | equation | baseline | 35 | 0.5429 | 0.7429 | 0.9143 | 0.6444 |
-| equation | export_v2/full | 35 | 0.5429 | 0.7429 | 0.9143 | 0.6442 |
+| equation | export/full | 35 | 0.5429 | 0.7429 | 0.9143 | 0.6442 |
 
-**Right section found** (`tests/gold_sections_v2.csv`; better, worse and p are against the question alone):
+**Right section found** (`tests/gold_sections.csv`; better, worse and p are against the question alone):
 
 | questions | split | variant | n | n with a fact | hit@1 | hit@3 | hit@6 | MRR@6 | better | worse | sign test p |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -169,7 +169,7 @@ Threshold, chosen on part B 'tune', **provisional**:
 
 ## Not known
 
-- **The labels.** Part B of `gold_sections_v2.csv` was drafted by a model and not checked by Kevin. Its
+- **The labels.** Part B of `gold_sections.csv` was drafted by a model and not checked by Kevin. Its
   candidate passages were found mostly with the same keyword search that is scored here, so a right
   section that search misses is more likely to be unlabelled. The figures may flatter it, and may
   understate a variant that finds other sections.
@@ -177,7 +177,7 @@ Threshold, chosen on part B 'tune', **provisional**:
   on half of them.
 - **The theme map** from design facts to tags and phrases is a judgement. The passages' tags it rests on
   were made by a model and not audited.
-- **Vectors** work only with the embedding model that made them (`model` in `export_v2_e5/full/meta.rds`).
+- **Vectors** work only with the embedding model that made them (`model` in `export_e5/full/meta.rds`).
   Vector search and the model that reorders results (rerank) were not run here; a rerank at work is
   untested.
 - **New documents** cannot be added from this folder yet. The scripts that convert, label and embed a

@@ -17,7 +17,7 @@ DIR <- file.path("library", SET)
 prov <- read_csv(file.path(DIR, "provenance.csv"), show_col_types = FALSE)
 
 # The current search over the set's documents only: the passage index cut to them, its statistics made again.
-full <- memory_store("export_v2/full")
+full <- memory_store("export/full")
 subset_store <- function(store, docs) {
   keep = store$t$passages$passage_id[store$t$passages$doc_id %in% docs]
   terms = store$t$terms |> filter(passage_id %in% keep)
@@ -44,17 +44,17 @@ open <- function(file) ragnar::ragnar_store_connect(file.path(DIR, file), read_o
 st <- open("passages.duckdb"); pieces <- open("pieces.duckdb"); flat <- open("flat.duckdb")
 
 # The passages store made again with the topics written five times into each chunk's context.
-t <- library_tables(prov$doc, read_csv("catalog_v2/passages.csv", col_types = cols(.default = col_character()), na = character(), progress = FALSE))
+t <- library_tables(prov$doc, read_csv("catalog/passages.csv", col_types = cols(.default = col_character()), na = character(), progress = FALSE))
 checked <- set_names(prov$checked, prov$doc)
 tmp <- tempfile(fileext = ".duckdb")
 st5 <- store_passages(tmp, t, passage_context(t, topic_times = 5L), checked)
 
 out <- bind_rows(
   score("current keyword search", rank_current),
-  score("ragnar v2, one chunk per passage, b 0.75 (its default)", function(q, d) rank_ragnar(st, q, d, 0.75)),
-  score("ragnar v2, one chunk per passage, b 0.3", function(q, d) rank_ragnar(st, q, d, 0.3)),
-  score("ragnar v2, passages, topics written 5 times, b 0.3", function(q, d) rank_ragnar(st5, q, d, 0.3)),
-  score("ragnar v2, pieces of 1,600 characters, b 0.3", function(q, d) rank_ragnar(pieces, q, d, 0.3)),
+  score("ragnar, one chunk per passage, b 0.75 (its default)", function(q, d) rank_ragnar(st, q, d, 0.75)),
+  score("ragnar, one chunk per passage, b 0.3", function(q, d) rank_ragnar(st, q, d, 0.3)),
+  score("ragnar, passages, topics written 5 times, b 0.3", function(q, d) rank_ragnar(st5, q, d, 0.3)),
+  score("ragnar, pieces of 1,600 characters, b 0.3", function(q, d) rank_ragnar(pieces, q, d, 0.3)),
   score("ragnar v1, flat rows (passages only), b 0.3", function(q, d) rank_ragnar(flat, q, d, 0.3, TRUE))) |>
   mutate(set = SET, documents = nrow(prov), .before = 1)
 walk(list(st, pieces, flat, st5), function(s) dbDisconnect(s@con, shutdown = TRUE))

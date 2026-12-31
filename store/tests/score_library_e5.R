@@ -40,7 +40,7 @@ pieces <- read_csv(file.path(OUT, "pieces.csv"), col_types = "icc", progress = F
 questions <- read_csv(file.path(OUT, "questions.csv"), col_types = "ic", progress = FALSE)
 stopifnot(nrow(pieces) == nrow(pv$v), nrow(questions) == nrow(qv$v), all(abs(rowSums(pv$v^2) - 1) < 1e-3))
 
-full <- memory_store("export_v2/full"); of <- docs_of(full)
+full <- memory_store("export/full"); of <- docs_of(full)
 cap_docs <- function(pids) { d = str_sub(pids, 1L, 4L); pids[ave(seq_along(d), d, FUN = seq_along) <= PER_DOC] }
 st <- ragnar::ragnar_store_connect(file.path(DIR, "passages.duckdb"), read_only = TRUE)
 

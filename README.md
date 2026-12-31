@@ -39,7 +39,7 @@ Each app computes its own numbers in R. No model writes an estimate.
 
 ## The library
 
-`store/` holds 473 documents as checked text (`markdown_v2/`) with their catalog (`catalog_v2/`): about
+`store/` holds 473 documents as checked text (`markdown/`) with their catalog (`catalog/`): about
 10,000 passages, 4,200 formulas and 5,100 code examples. One command builds the searchable store from
 them, with no model and no key:
 

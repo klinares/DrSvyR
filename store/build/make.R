@@ -1,10 +1,10 @@
 # make.R: the one command that builds the store the tools read, from inside store/:
 #   Rscript --no-init-file build/make.R
 # It runs, one process each and in this order, stopping at the first that fails:
-#   1. build/build_v2.R        export_v2/base and export_v2/full from markdown_v2/ and catalog_v2/, by marker;
+#   1. build/build_store.R        export/base and export/full from markdown/ and catalog/, by marker;
 #                              stops when a text no longer has the hash the catalog records
-#   2. tests/test_build_v2.R   the export against the catalog
-#   3. tests/test_export_e5.R  whether export_v2_e5/full (the same tables with e5 vectors, which the app's
+#   2. tests/test_build.R   the export against the catalog
+#   3. tests/test_export_e5.R  whether export_e5/full (the same tables with e5 vectors, which the app's
 #                              copy is made from) still holds the tables just built
 # No model, no key, no embedding. When step 3 says the vectors' export is behind, the texts changed: this
 # file then prints the three commands that make the vectors again on this machine, and does not run them
@@ -15,9 +15,9 @@ suppressPackageStartupMessages(library(purrr))
 stopifnot("run from inside store/" = basename(getwd()) == "store")
 
 RSCRIPT <- file.path(R.home("bin"), "Rscript")
-STEPS <- c("build/build_v2.R", "tests/test_build_v2.R", "tests/test_export_e5.R")
+STEPS <- c("build/build_store.R", "tests/test_build.R", "tests/test_export_e5.R")
 E5_AGAIN <- c("The export with vectors is behind the store just built. To make it again, from inside store/:",
-              "  move export_v2_e5/full aside (it is never written over)",
+              "  move export_e5/full aside (it is never written over)",
               "  Rscript --no-init-file build/export_e5.R texts",
               "  python build/embed_e5_local.py cache/build/e5_large_v2/store.csv cache/build/e5_large_v2/store passage",
               "  Rscript --no-init-file build/export_e5.R",

@@ -18,12 +18,12 @@ t <- lib$t
 # ---- the marked documents and the ids ----------------------------------------------------------------------
 mc <- read_csv(file.path(DIR, "marker_check.csv"), show_col_types = FALSE)
 check(all(mc$found == mc$passages), nrow(mc), " documents: every passage of the catalog has its marker (", sum(mc$passages), ")")
-check(sum(mc$passages) == sum(mc$same), "read by marker from markdown_v2/, all ", sum(mc$same), " passages have exactly the store's text")
+check(sum(mc$passages) == sum(mc$same), "read by marker from markdown/, all ", sum(mc$same), " passages have exactly the store's text")
 check(all(str_detect(t$docs$doc, "^D\\d{3}$")) && all(str_detect(t$passages$pid, "^D\\d{3}\\.p\\d{4}$")) && all(str_detect(t$sections$section, "^D\\d{3}\\.s\\d{4}$")) &&
         all(str_detect(t$formulas$fid, "^D\\d{3}\\.f\\d{3}$")) && all(str_detect(t$code$cid, "^D\\d{3}\\.c\\d{3}$")), "every id is short: no folder, no file name")
 check(!anyDuplicated(t$passages$pid) && !anyDuplicated(t$sections$section) && !anyDuplicated(t$formulas$fid) && !anyDuplicated(t$code$cid), "no id is given twice")
 check(max(nchar(c(t$passages$pid, t$formulas$fid, t$code$cid, t$sections$section))) <= 10L, "the longest id has 10 characters")
-md <- file.path("markdown_v2", paste0(t$docs$doc, ".md"))
+md <- file.path("markdown", paste0(t$docs$doc, ".md"))
 heads <- map(md, function(f) { l = readLines(f, warn = FALSE, encoding = "UTF-8"); l[seq_len(which(l == "---")[2])] })
 check(length(md) == nrow(t$docs) && all(map_lgl(heads, function(h) identical(str_extract(h[-c(1, length(h))], "^[a-z_]+"), c("id", "title", "doc_type", "checked")))),
       "each document's header holds id, title, doc_type and checked, and nothing else")

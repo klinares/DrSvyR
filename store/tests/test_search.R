@@ -1,5 +1,5 @@
 # Run from inside store/, after build/make.R:  Rscript --no-init-file tests/test_search.R
-# library_search() on export_v2/full: design facts, sections, support, book references and the log.
+# library_search() on export/full: design facts, sections, support, book references and the log.
 #   No model, no embedding, no network. Prints counts and scores, never passage text.
 
 stopifnot("run from inside store/" = basename(getwd()) == "store")
@@ -23,11 +23,11 @@ runs8 <- function(x) {
   if (length(w) < 8) character() else map_chr(seq_len(length(w) - 7), function(i) str_c(w[i:(i + 7)], collapse = " "))
 }
 
-store <- memory_store("export_v2/full")
+store <- memory_store("export/full")
 passages <- store$t$passages
-sections <- readRDS("export_v2/full/sections.rds")
-map_full <- readRDS("export_v2/full/passage_section.rds")
-themes <- readRDS("export_v2/full/themes.rds")
+sections <- readRDS("export/full/sections.rds")
+map_full <- readRDS("export/full/passage_section.rds")
+themes <- readRDS("export/full/themes.rds")
 direct <- function(q, k, ...) search_library(store, q, k = k, mode = "keyword", rerank = FALSE, key = "", profile = "test", ...)
 q1 <- "how do I estimate the variance of a mean from a stratified cluster sample"
 gold <- gold_questions("tests/gold.csv", store$t$docs$id)

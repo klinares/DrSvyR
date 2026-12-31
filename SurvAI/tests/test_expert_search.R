@@ -12,8 +12,8 @@ sys.source("../store/tests/score.R", envir = globalenv())
 
 store <- store_open("data/store")
 # gold.csv names a document as it was named before the library's ids became short; the store's own
-# list (../store/catalog_v2/provenance.csv, never copied into the app) says which document that is now.
-named <- read_csv("../store/catalog_v2/provenance.csv", col_types = cols(.default = col_character()), progress = FALSE)
+# list (../store/catalog/provenance.csv, never copied into the app) says which document that is now.
+named <- read_csv("../store/catalog/provenance.csv", col_types = cols(.default = col_character()), progress = FALSE)
 g <- suppressMessages(gold_questions("tests/gold.csv", named$legacy_id)) |>
   mutate(doc_id = named$doc[match(doc_id, named$legacy_id)])
 ok("every gold document is in the store", all(g$doc_id %in% store$t$docs$id))

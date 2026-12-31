@@ -28,7 +28,7 @@ theme_chains <- function(theme) {
 }
 
 # What is wrong with the files in dir, one line each; character(0) when nothing is.
-theme_problems <- function(dir = "themes", vocabulary = file.path(dirname(dir), "catalog_v2", "vocabulary.csv")) {
+theme_problems <- function(dir = "themes", vocabulary = file.path(dirname(dir), "catalog", "vocabulary.csv")) {
   t = read_themes(dir)
   theme = t$theme
   member = t$member

@@ -1,5 +1,5 @@
 # Run from inside store/, after build/export_e5.R:  Rscript --no-init-file tests/test_export_e5.R
-# The e5 export (export_v2_e5/full): the tables of export_v2/full unchanged, one vector for each passage,
+# The e5 export (export_e5/full): the tables of export/full unchanged, one vector for each passage,
 #   formula group and usable code block, the embedding setting on record, no key, and the current search
 #   reading it. No model, no key, no network. Prints counts and ids, never passage text.
 
@@ -9,7 +9,7 @@ walk(c("R/retrieve.R", "R/memory.R", "R/embed.R"), source)
 MODEL_PROFILE <- "test"; RETRIEVAL_MODE <- "keyword"; RERANK <- FALSE
 ok <- function(...) message("ok  ", ...)
 check <- function(cond, ...) if (!isTRUE(cond)) stop("FAILED: ", ..., call. = FALSE) else ok(...)
-FROM <- "export_v2/full"; TO <- "export_v2_e5/full"
+FROM <- "export/full"; TO <- "export_e5/full"
 
 tables <- setdiff(list.files(FROM), "meta.rds")
 check(all(map_lgl(tables, function(f) identical(unname(tools::md5sum(file.path(FROM, f))), unname(tools::md5sum(file.path(TO, f)))))),

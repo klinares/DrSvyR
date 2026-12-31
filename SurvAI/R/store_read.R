@@ -4,7 +4,7 @@
 # re-ranking, no key, no database, no network. Titles, headings and text leave through
 # neutral_text(); ids are the real ones. Every search can be logged as one JSON line that holds
 # ids and scores and never passage text.
-# TWO FORMATS. The export that store/ builds (export_v2_e5/full: sections, themes, doc_type) is searched by the
+# TWO FORMATS. The export that store/ builds (export_e5/full: sections, themes, doc_type) is searched by the
 # store's own library_search(), copied byte for byte from ../store/R with design_facts.R, support.R and
 # search_log.R, and its map www/design_facts.csv: Connect uploads this folder only, so nothing is
 # sourced from ../store. The old export is searched as before. The app reads the copy in data/store,

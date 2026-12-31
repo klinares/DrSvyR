@@ -8,7 +8,7 @@ that fails; do not work around a failed check.
 
 - No model is called and no key is read by any step here. Never open, print or log a key or a
   `.Renviron` file.
-- Never edit a file in `markdown_v2/` or `catalog_v2/`. Each text carries a hash that the catalog
+- Never edit a file in `markdown/` or `catalog/`. Each text carries a hash that the catalog
   records, and the build stops when one no longer matches. If it stops, report which document; do
   not rehash to make it pass.
 - Never write over an export that is there. `build/export_e5.R` refuses to; move the old folder
@@ -23,14 +23,14 @@ that fails; do not work around a failed check.
 |---|---|
 | R (built and tested with 4.6.1), with `tidyverse`, `digest`, `DBI`, `duckdb`, `jsonlite` | the build and its tests |
 | `ragnar`, `ellmer`, `btw`, `mcptools`, `shiny`, `shinychat`, `bslib`, `httr2`, `httpuv`, `callr`, `survey` | the search tools and the trial chat page (`tests/run_all.R` loads them) |
-| `store/markdown_v2/` (473 files) and `store/catalog_v2/` (13 files) | the sources |
+| `store/markdown/` (473 files) and `store/catalog/` (13 files) | the sources |
 | `store/themes/`, `store/build/`, `store/R/`, `store/tests/` | the build, the search and the checks |
-| `store/export_v2_e5/full/` (79 MB, not in git: copy it over) | the vectors; see step 3 |
+| `store/export_e5/full/` (79 MB, not in git: copy it over) | the vectors; see step 3 |
 
 Check the sources arrived whole before building:
 
 ```
-Rscript --no-init-file -e "stopifnot(length(list.files('markdown_v2', pattern = '[.]md$')) == 473L, file.exists('catalog_v2/receipt.csv'))"
+Rscript --no-init-file -e "stopifnot(length(list.files('markdown', pattern = '[.]md$')) == 473L, file.exists('catalog/receipt.csv'))"
 ```
 
 ## Step 1. Build
@@ -41,10 +41,10 @@ Rscript --no-init-file build/make.R
 
 It runs three things, each only if the one before held:
 
-1. `build/build_v2.R` writes `export_v2/base` and `export_v2/full` from `markdown_v2/` and
-   `catalog_v2/`. It reads passages by marker and stops on a hash mismatch.
-2. `tests/test_build_v2.R` checks the export against the catalog.
-3. `tests/test_export_e5.R` checks that `export_v2_e5/full` holds the tables just built.
+1. `build/build_store.R` writes `export/base` and `export/full` from `markdown/` and
+   `catalog/`. It reads passages by marker and stops on a hash mismatch.
+2. `tests/test_build.R` checks the export against the catalog.
+3. `tests/test_export_e5.R` checks that `export_e5/full` holds the tables just built.
 
 Expected: three `DONE` lines and "The store is built and the export with vectors holds the same
 tables." About one minute.
@@ -62,7 +62,7 @@ having passed means the store itself is built and searchable by words.
 Rscript --no-init-file tests/run_all.R
 ```
 
-Expected: "13 of 13 passed", in about five minutes. The last two lines check that the measured
+Expected: "12 of 12 passed", in about five minutes. The last two lines check that the measured
 numbers in `README.md` are those of `tests/eval_sections.csv`.
 
 The search must score no lower than these on `tests/gold.csv` (103 questions, by words alone):
@@ -73,10 +73,10 @@ hit@1 0.602, hit@5 0.816, hit@10 0.932. `tests/test_full.R` enforces it.
 Search by meaning needs one vector per passage, made with `intfloat/e5-large-v2` (1,024 numbers,
 texts prefixed `passage: `, questions prefixed `query: `, mean pooled, length 1).
 
-**The simple way: copy `export_v2_e5/full/` from the machine where it was made.** It is not in git.
+**The simple way: copy `export_e5/full/` from the machine where it was made.** It is not in git.
 Then run `build/make.R` again; its third step confirms the copy matches the store just built.
 
-**Making them again** is needed only when a text in `markdown_v2/` changed. It takes hours on a
+**Making them again** is needed only when a text in `markdown/` changed. It takes hours on a
 processor and needs Python with `torch`, `transformers` and `numpy`, and the model's files already
 in the Hugging Face cache (the script never downloads):
 
@@ -86,7 +86,7 @@ python build/embed_e5_local.py cache/build/e5_large_v2/store.csv cache/build/e5_
 Rscript --no-init-file build/export_e5.R
 ```
 
-Move the old `export_v2_e5/full` aside before the last command. A stopped run of the Python script
+Move the old `export_e5/full` aside before the last command. A stopped run of the Python script
 goes on from where it was when started again with the same arguments.
 
 Not scripted, so ask before attempting: making the passage vectors through an embedding endpoint
@@ -103,7 +103,7 @@ From inside `SurvAI/`:
 Rscript --no-init-file build/copy_store.R
 ```
 
-It copies `../store/export_v2_e5/full` and `../store/catalog_v2/vocabulary.csv` to `SurvAI/data/store`,
+It copies `../store/export_e5/full` and `../store/catalog/vocabulary.csv` to `SurvAI/data/store`,
 checks each copy by md5, and prints the store's version. If it says `app.R` names another version,
 put the line it prints into `SurvAI/app.R`. Then, still inside `SurvAI/`:
 
@@ -126,10 +126,10 @@ printed in step 4, and anything that stopped, quoted as printed. Say plainly wha
 
 | Path | Holds |
 |---|---|
-| `markdown_v2/` | one file per document, `D001.md` to `D473.md`, with passage markers |
-| `catalog_v2/` | passages, formulas, code, vocabulary, and `receipt.csv` with every file's checksum; `provenance.csv` says where each document came from |
+| `markdown/` | one file per document, `D001.md` to `D473.md`, with passage markers |
+| `catalog/` | passages, formulas, code, vocabulary, and `receipt.csv` with every file's checksum; `provenance.csv` says where each document came from |
 | `themes/` | the theme tree and the map from design facts to themes |
 | `build/make.R` | the one build command; `build.R`, `extend.R`, `themes.R`, `sections.R`, `library_store.R` hold its functions |
 | `R/` | the search (`memory.R`, `retrieve.R`, `library_search.R`), support score and search log |
-| `export_v2/`, `export_v2_e5/` | what the build writes; never in git |
+| `export/`, `export_e5/` | what the build writes; never in git |
 | `tests/` | the tests, the gold questions and the measured numbers |

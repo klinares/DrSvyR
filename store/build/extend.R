@@ -1,5 +1,5 @@
 # extend.R: the full export = the base export plus theme tag rows, parent sections, the theme tree and
-#   doc_type. Definitions only: build/build_v2.R calls extend_export() (run build/make.R).
+#   doc_type. Definitions only: build/build_store.R calls extend_export() (run build/make.R).
 # No table that the keyword score reads is changed; only docs (one column) and passage_tags (rows) are
 #   rewritten, every other file is copied. No DuckDB, no model. Prints counts, never passage text.
 
@@ -13,9 +13,9 @@ suppressPackageStartupMessages({
 source("build/themes.R")
 source("build/sections.R")
 
-BASE_DIR <- "export_v2/base"
-FULL_DIR <- "export_v2/full"
-MANIFEST_CSV <- ""   # id and doc_type of each document: build/build_v2.R sets it to a file of the documents it read
+BASE_DIR <- "export/base"
+FULL_DIR <- "export/full"
+MANIFEST_CSV <- ""   # id and doc_type of each document: build/build_store.R sets it to a file of the documents it read
 FULL_FORMAT <- 1L   # MEMORY_FORMAT of R/memory.R: what is added here does not change what it reads
 
 # A plain tibble, without the parse record readr leaves on what it reads.

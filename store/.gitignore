@@ -6,3 +6,7 @@ logs/
 
 # Conversion trust test: outputs of build/verify_*.R.
 verify/
+
+# Built: the export with vectors and the ragnar trial stores.
+export_e5/
+library/
