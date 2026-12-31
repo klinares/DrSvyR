@@ -1,5 +1,5 @@
-# extend.R: export/full = export/base plus theme tag rows, parent sections, the theme tree and doc_type.
-# Run from inside store/, after build/build.R:  Rscript --no-init-file build/extend.R
+# extend.R: the full export = the base export plus theme tag rows, parent sections, the theme tree and
+#   doc_type. Definitions only: build/build_v2.R calls extend_export() (run build/make.R).
 # No table that the keyword score reads is changed; only docs (one column) and passage_tags (rows) are
 #   rewritten, every other file is copied. No DuckDB, no model. Prints counts, never passage text.
 
@@ -13,9 +13,9 @@ suppressPackageStartupMessages({
 source("build/themes.R")
 source("build/sections.R")
 
-BASE_DIR <- "export/base"
-FULL_DIR <- "export/full"
-MANIFEST_CSV <- "catalog/manifest.csv"
+BASE_DIR <- "export_v2/base"
+FULL_DIR <- "export_v2/full"
+MANIFEST_CSV <- "catalog/manifest.csv"   # id and doc_type of each document; build/build_v2.R sets it to the documents it read
 FULL_FORMAT <- 1L   # MEMORY_FORMAT of R/memory.R: what is added here does not change what it reads
 
 # A plain tibble, without the parse record readr leaves on what it reads.
@@ -40,7 +40,7 @@ full_version <- function(base_version, docs, theme_rows, themes, theme_alias, se
 # Writes the full export to `dir`. It is made in dir.tmp and swapped in only when complete, so a failure
 #   leaves the old export as it was.
 extend_export <- function(base = BASE_DIR, dir = FULL_DIR) {
-  if (!file.exists(file.path(base, "meta.rds"))) stop("No export in ", base, ": run build/build.R", call. = FALSE)
+  if (!file.exists(file.path(base, "meta.rds"))) stop("No export in ", base, ": run build/make.R", call. = FALSE)
   if (identical(normalizePath(base, mustWork = FALSE), normalizePath(dir, mustWork = FALSE)))
     stop("The full export cannot be written over the base export.", call. = FALSE)
   read = function(table) readRDS(file.path(base, paste0(table, ".rds")))
@@ -49,7 +49,7 @@ extend_export <- function(base = BASE_DIR, dir = FULL_DIR) {
 
   docs = add_doc_type(read("docs"))
   tags = read("passage_tags")
-  if ("theme" %in% tags$facet) stop("The base export already holds theme tags: run build/build.R", call. = FALSE)
+  if ("theme" %in% tags$facet) stop("The base export already holds theme tags: run build/make.R", call. = FALSE)
   theme_rows = theme_tags(tags, "themes")
   t = read_themes("themes")
   themes = plain(t$theme)
@@ -91,9 +91,4 @@ extend_export <- function(base = BASE_DIR, dir = FULL_DIR) {
                   dir, length(list.files(dir)), nrow(theme_rows), nrow(sections), nrow(passage_section),
                   nrow(themes), nrow(theme_alias)))
   invisible(meta)
-}
-
-if (sys.nframe() == 0L) {
-  stopifnot("run from inside store/" = basename(getwd()) == "store")
-  extend_export()
 }

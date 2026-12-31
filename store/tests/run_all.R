@@ -8,8 +8,8 @@ suppressPackageStartupMessages({ library(purrr) })
 stopifnot("run from inside store/" = basename(getwd()) == "store")
 source("tests/eval_sections.R")   # definitions only here
 
-# Build order: base export, themes, sections, full export, search, gold labels.
-ORDER <- paste0("test_", c("base", "themes", "sections", "full", "search", "gold_sections"), ".R")
+# Build order: the build against its catalog, themes, sections, the full export, search, gold labels.
+ORDER <- paste0("test_", c("build_v2", "themes", "sections", "full", "search", "gold_sections"), ".R")
 RSCRIPT <- file.path(R.home("bin"), "Rscript")
 
 # Runs one script. ok: exit status 0, the line "All checks passed.", and then() true.

@@ -14,12 +14,10 @@ MODEL_PROFILE <- "test"; RETRIEVAL_MODE <- "keyword"; RERANK <- FALSE
 args <- commandArgs(trailingOnly = TRUE)
 SET <- if (length(args)) args[1] else "slice"
 DIR <- file.path("library", SET)
-ids <- read_csv("library/ids.csv", col_types = "cc", progress = FALSE)
 prov <- read_csv(file.path(DIR, "provenance.csv"), show_col_types = FALSE)
-legacy_pid <- function(pid) sprintf("%s#p%s", ids$doc_id[match(str_sub(pid, 1L, 4L), ids$doc)], str_sub(pid, 7L))
 
 # The current search over the set's documents only: the passage index cut to them, its statistics made again.
-full <- memory_store("export/full")
+full <- memory_store("export_v2/full")
 subset_store <- function(store, docs) {
   keep = store$t$passages$passage_id[store$t$passages$doc_id %in% docs]
   terms = store$t$terms |> filter(passage_id %in% keep)
@@ -28,17 +26,17 @@ subset_store <- function(store, docs) {
   store$index$passage = mem_index(terms, stats, len, "passage_id")
   store
 }
-current <- if (SET == "all") full else subset_store(full, prov$legacy_id)
-g <- gold_questions("tests/gold.csv", prov$legacy_id)
+current <- if (SET == "all") full else subset_store(full, prov$doc)
+g <- gold_questions("tests/gold.csv", prov$doc)
 of <- docs_of(full)
 
-cap_docs <- function(pids) { d = str_remove(pids, "#[^#]*$"); pids[ave(seq_along(d), d, FUN = seq_along) <= PER_DOC] }
+cap_docs <- function(pids) { d = str_sub(pids, 1L, 4L); pids[ave(seq_along(d), d, FUN = seq_along) <= PER_DOC] }
 rank_current <- function(q, doc) first_rank(search_library(current, q, k = DEPTH, mode = "keyword", rerank = FALSE, key = "", profile = "test")$passages$passage_id, doc, of)
 rank_ragnar <- function(st, q, doc, b, filter_passages = FALSE) {
   hit = if (filter_passages) ragnar::ragnar_retrieve_bm25(st, q, top_k = DEPTH * 4L, b = b, filter = what == "passage") else
     ragnar::ragnar_retrieve_bm25(st, q, top_k = DEPTH * 4L, b = b)
   pid = if (filter_passages) hit$id else hit$pid
-  first_rank(head(cap_docs(legacy_pid(unique(pid))), DEPTH), doc, of)
+  first_rank(head(cap_docs(unique(pid)), DEPTH), doc, of)
 }
 score <- function(name, f) { message(name); metrics(g |> mutate(rank = map2_int(question, doc_id, f))) |> mutate(search = name, .before = 1) }
 

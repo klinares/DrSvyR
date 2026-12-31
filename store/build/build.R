@@ -1,20 +1,17 @@
-# The base store: markdown/ and catalog/ (two flat folders) to export/base/, the export the in-memory
-#   search (R/memory.R) reads. Nothing is embedded here: no model is called and no key is read. The working DuckDB file is a
+# build.R: the functions that turn documents and their catalog into the export the in-memory search
+#   (R/memory.R) reads: duplicates, code repair, the keyword index, the receipt and the export files.
+#   Nothing is embedded here: no model is called and no key is read. The working DuckDB file is a
 #   tempfile(), opened through store_connect() only, so no extension is installed or loaded.
-# Run from inside store/:  Rscript --no-init-file build/build.R
-# Writes catalog/receipt.csv (rows and an md5 checksum per source and table) and compares it with the
-#   receipt already there. The export (.rds tables, raw 4-byte float vector files, meta.rds) is written
-#   beside the old one and swapped in whole.
-# Vectors are not made here: they are copied from the last full export (export/full), and only when
-#   every id and every embedded text of the new export is the same as there (see vector_differences()).
+# Definitions only. The store is built by build/make.R, which runs build/build_v2.R: that file hands
+#   these functions the documents of markdown_v2/ and the tables of catalog_v2/. The first store
+#   (markdown/ and catalog/ to export/) is retired: its sources stay in git as the record of where
+#   each document came from, and nothing here writes export/ any more.
 
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb) })
 source("R/retrieve.R")
 
 CAT_DIR <- "catalog"
-RECEIPT_CSV <- file.path(CAT_DIR, "receipt.csv")
-EXPORT_DIR <- "export/base"
-OLD_EXPORT <- "export/full"   # read only: the last full export, where the vectors come from
+OLD_EXPORT <- "export_v2/none"   # no export to copy vectors from: vectors are made by build/export_e5.R
 MARKER_RX <- "^<!-- page \\d+ -->$"
 FENCE_RX <- "^\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)?`{3,}"
 CODE_WEIGHTS <- c(task = 2, functions = 2, packages = 1, code = 1)
@@ -243,17 +240,6 @@ receipt <- function(con, tables = SOURCE_OF) imap(tables, function(src, tbl) dbG
   "FROM (SELECT %s AS src, md5(CAST(x AS VARCHAR)) AS h FROM %s x) GROUP BY src"), tbl, src, tbl))) |>
   list_rbind() |> mutate(rows = as.integer(rows)) |> arrange(source, tbl)
 
-compare_receipt <- function(new) {
-  if (!file.exists(RECEIPT_CSV)) return(message("No earlier receipt to compare with."))
-  old = read_csv(RECEIPT_CSV, col_types = "ccic", locale = locale(encoding = "UTF-8"), progress = FALSE) |>
-    mutate(across(where(is.character), function(v) str_remove_all(v, "\r")))
-  d = full_join(old, new, by = c("tbl", "source"), suffix = c("_old", "_new")) |>
-    filter(is.na(checksum_old) | is.na(checksum_new) | checksum_old != checksum_new | rows_old != rows_new)
-  if (!nrow(d)) return(message("Receipt: identical"))
-  message("Receipt: ", nrow(d), " table(s) differ:")
-  walk(seq_len(nrow(d)), function(i) message(sprintf("  %s / %s: rows %s -> %s", d$source[i], d$tbl[i], d$rows_old[i], d$rows_new[i])))
-}
-
 # ---- export: what the in-memory search reads, as .rds and raw float files -----------------------------------
 
 MEM_FORMAT <- 1L
@@ -382,21 +368,3 @@ export_memory <- function(con, dir, r, old_dir = OLD_EXPORT) {
                   as.numeric(difftime(Sys.time(), t0, units = "secs"))))
   invisible(rows)
 }
-
-store_main <- function() {
-  t0 = Sys.time()
-  db = tempfile(fileext = ".duckdb")
-  con = store_connect(db, read_only = FALSE)
-  on.exit({ dbDisconnect(con, shutdown = TRUE); unlink(c(db, paste0(db, ".wal"))) }, add = TRUE)
-  build(con)
-  r = receipt(con)
-  compare_receipt(r)
-  write_csv(r, RECEIPT_CSV, eol = "\n")
-  counts = r |> filter(tbl %in% c("docs", "passages", "passage_aliases", "formulas", "code", "code_aliases", "terms")) |>
-    select(tbl, source, rows) |> pivot_wider(names_from = tbl, values_from = rows, values_fill = 0L)
-  print(as.data.frame(counts))
-  message(sprintf("Built in %.1f s.", as.numeric(difftime(Sys.time(), t0, units = "secs"))))
-  export_memory(con, EXPORT_DIR, r)
-}
-
-if (sys.nframe() == 0L) store_main()

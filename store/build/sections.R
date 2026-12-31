@@ -24,7 +24,7 @@ section_map <- function(passages, cap = 4000L, min = 1500L) {
   passage_order(passages) |>
     mutate(chars = nchar(coalesce(text, "")), top = str_remove(coalesce(heading_path, ""), " > .*$")) |>
     mutate(n = pack_passages(chars, top, cap, min), .by = doc_id) |>
-    transmute(passage_id, section_id = sprintf("%s#s%04d", doc_id, n)) |>
+    transmute(passage_id, section_id = sprintf("%s.s%04d", doc_id, n)) |>
     as_tibble()
 }
 

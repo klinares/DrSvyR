@@ -88,11 +88,6 @@ install_v2 <- function(v) {
   assign("read_docs", function(man) v$lines[man$id], envir = globalenv())
   assign("docs_table", function(man, lines) man |> mutate(course_title = "", across(c(pages, characters, equations, code_blocks, problems), as.integer), usd = as.numeric(usd)),
          envir = globalenv())
-  # sections are named like every other part: D017.s0004
-  assign("section_map", function(passages, cap = 4000L, min = 1500L) passage_order(passages) |>
-           mutate(chars = nchar(coalesce(text, "")), top = str_remove(coalesce(heading_path, ""), " > .*$")) |>
-           mutate(n = pack_passages(chars, top, cap, min), .by = doc_id) |>
-           transmute(passage_id, section_id = sprintf("%s.s%04d", doc_id, n)) |> as_tibble(), envir = globalenv())
 }
 
 rehash_v2 <- function() {

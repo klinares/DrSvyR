@@ -1,5 +1,5 @@
 # Run from inside store/:  Rscript --no-init-file tests/test_sections.R
-# Checks build/sections.R on toy documents and on the passages of export/base. Prints counts only.
+# Checks build/sections.R on toy documents and on the passages of export_v2/base. Prints counts only.
 
 suppressPackageStartupMessages({ library(tidyverse) })
 source("build/sections.R")
@@ -28,11 +28,11 @@ check(identical(sizes(toy(c(100, 100), "A"), cap = 150L), c(1L, 1L)) &&
         identical(sizes(toy(c(100, 100), c("A", "B")), min = 100L), c(1L, 1L)), "cap and min are arguments")
 
 two <- bind_rows(toy(100, doc = "a#1"), toy(c(100, 100), doc = "b"))
-check(identical(section_map(two)$section_id, c("a#1#s0001", "b#s0001", "b#s0001")),
-      "a section never crosses documents; ids are <doc_id>#s0001, also when the doc id holds '#'")
+check(identical(section_map(two)$section_id, c("a#1.s0001", "b.s0001", "b.s0001")),
+      "a section never crosses documents; ids are <doc_id>.s0001, also when the doc id holds '#'")
 shuffled <- toy(c(3000, 3000, 3000), num = c(1, 2, 10))[c(3, 1, 2), ]
 check(identical(section_map(shuffled)$passage_id, c("d#p1", "d#p2", "d#p10")) &&
-        identical(section_map(shuffled)$section_id, sprintf("d#s%04d", 1:3)), "passage-id order is numeric, not row order")
+        identical(section_map(shuffled)$section_id, sprintf("d.s%04d", 1:3)), "passage-id order is numeric, not row order")
 check(nrow(section_map(toy(numeric(), character(), character(), character()))) == 0, "no passages give an empty map")
 
 heading_of <- function(h) { p = toy(rep(10, length(h)), h); section_table(p, section_map(p))$heading }
@@ -45,15 +45,15 @@ check(identical(pages_of(c("p. 7", "p. 7")), "p. 7") && identical(pages_of(c("",
 
 p <- toy(c(3000, 2000, 100)) |> mutate(text = c("one", "two", "three") |> str_pad(c(3000, 2000, 100), "right", "."))
 m <- section_map(p)
-check(identical(section_text(p, m, c("d#s0002", "d#s0001")),
+check(identical(section_text(p, m, c("d.s0002", "d.s0001")),
                 c(paste(p$text[2], p$text[3], sep = "\n\n"), p$text[1])),
       "section_text joins the passages of each id, in the order asked")
 check(identical(section_text(p, m, character()), character()) &&
-        inherits(try(section_text(p, m, "d#s0009"), silent = TRUE), "try-error"),
+        inherits(try(section_text(p, m, "d.s0009"), silent = TRUE), "try-error"),
       "section_text: no ids give nothing, an unknown id stops")
 
 # ---- the real passages ---------------------------------------------------------------------------
-P <- readRDS("export/base/passages.rds")
+P <- readRDS("export_v2/base/passages.rds")
 map <- section_map(P)
 tab <- section_table(P, map)
 
@@ -69,7 +69,7 @@ placed <- P |>
   left_join(map, by = "passage_id")
 per <- placed |>
   summarise(docs = n_distinct(doc_id), gap = any(diff(pos) != 1), n = n(), chars = sum(nchar(text)), .by = section_id)
-check(all(per$docs == 1) && all(str_remove(per$section_id, "#s\\d{4}$") == placed$doc_id[match(per$section_id, placed$section_id)]),
+check(all(per$docs == 1) && all(str_remove(per$section_id, "[.]s\\d{4}$") == placed$doc_id[match(per$section_id, placed$section_id)]),
       "every section lies in one document and is named after it")
 check(!any(per$gap), "the passages of every section are consecutive")
 check(all(per$chars[per$n > 1] <= 4000), "no section of several passages exceeds 4,000 characters")

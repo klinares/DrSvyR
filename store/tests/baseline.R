@@ -1,6 +1,6 @@
 # Run from inside store/: Rscript --no-init-file tests/baseline.R [export folder]
 # The keyword-only baseline of the search code, before any change to retrieval: no model, no
-#   embedding, no DuckDB. Writes tests/baseline_keyword.csv, one row per set of questions.
+#   embedding, no DuckDB. Writes tests/baseline_keyword_v2.csv, one row per set of questions.
 # Limits: the questions were written from the documents, the field weights were tuned on half of them,
 #   and labels are at document level only.
 
@@ -18,7 +18,7 @@ RETRIEVAL_MODE <- "keyword"
 RERANK <- FALSE
 
 args = commandArgs(trailingOnly = TRUE)
-export = if (length(args)) args[1] else "export/base"
+export = if (length(args)) args[1] else "export_v2/base"
 store = memory_store(export)
 g = gold_questions("tests/gold.csv", store$t$docs$id)
 of = docs_of(store)
@@ -32,5 +32,5 @@ out = bind_rows(
   metrics(res) |> mutate(set = "all", .before = 1),
   split(res, res$kind) |> map(metrics) |> list_rbind(names_to = "set")
 )
-write_csv(out, "tests/baseline_keyword.csv")
+write_csv(out, "tests/baseline_keyword_v2.csv")
 print(as.data.frame(mutate(out, across(c(hit1, hit5, hit10, mrr), function(x) round(x, 3)))), row.names = FALSE)

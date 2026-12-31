@@ -9,7 +9,7 @@
 # No model, no key, no embedding. When step 3 says the vectors' export is behind, the texts changed: this
 # file then prints the three commands that make the vectors again on this machine, and does not run them
 # (they take hours on a processor, and build/export_e5.R never writes over an export that is there).
-# build/build.R still builds the first store (export/), which some tests read; it is not part of this.
+# build/build.R and build/extend.R hold the build's functions and run nothing on their own.
 
 suppressPackageStartupMessages(library(purrr))
 stopifnot("run from inside store/" = basename(getwd()) == "store")

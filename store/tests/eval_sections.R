@@ -1,12 +1,12 @@
-# Run from inside store/, after build/extend.R:  Rscript --no-init-file tests/eval_sections.R [out.csv]
+# Run from inside store/, after build/make.R:  Rscript --no-init-file tests/eval_sections.R [out.csv]
 # Retrieval evaluation scored by R: no model, no embedding, no network. Prints counts and scores only.
-#   (a) the document metrics of the gold.csv questions on export/full against baseline_keyword.csv;
-#   (b) section hit@1, hit@3, hit@6 and MRR on the answerable rows of gold_sections.csv, for the question
+#   (a) the document metrics of the gold.csv questions on export_v2/full against baseline_keyword.csv, the figures of the first store;
+#   (b) section hit@1, hit@3, hit@6 and MRR on the answerable rows of gold_sections_v2.csv, for the question
 #       alone and with the theme tags, the search phrases, or both, that its design facts give;
 #   (c) the support score on answerable and unanswerable questions.
 # With no argument it writes tests/eval_sections.csv and renders the block of numbers in README.md; with a
 #   file name it writes that file only (run_all.R uses this to see that the committed CSV is current).
-# Sourced, it only defines. theme_id in gold_sections.csv is a label and is never given to the search.
+# Sourced, it only defines. theme_id in gold_sections_v2.csv is a label and is never given to the search.
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -168,7 +168,7 @@ document_rows_eval <- function(store) {
   now = bind_rows(metrics(res) |> mutate(set = "all", .before = 1),
                   split(res, res$kind) |> map(metrics) |> list_rbind(names_to = "set"))
   base = read_csv("tests/baseline_keyword.csv", col_types = cols(set = col_character(), .default = col_double()), progress = FALSE)
-  bind_rows(mutate(select(base, -any_of("spec")), variant = "baseline"), mutate(now, variant = "export/full")) |>
+  bind_rows(mutate(select(base, -any_of("spec")), variant = "baseline"), mutate(now, variant = "export_v2/full")) |>
     mutate(block = "document", split = "all") |>
     arrange(set != "all", set, variant)
 }
@@ -176,10 +176,10 @@ document_rows_eval <- function(store) {
 # ---- the table ----------------------------------------------------------------------------------------------
 
 evaluate <- function() {
-  store = memory_store("export/full")
-  gold = read_csv("tests/gold_sections.csv", col_types = cols(.default = col_character()), na = character(), progress = FALSE)
-  sections = readRDS("export/full/sections.rds")
-  themes = readRDS("export/full/themes.rds")
+  store = memory_store("export_v2/full")
+  gold = read_csv("tests/gold_sections_v2.csv", col_types = cols(.default = col_character()), na = character(), progress = FALSE)
+  sections = readRDS("export_v2/full/sections.rds")
+  themes = readRDS("export_v2/full/themes.rds")
   size = tibble(block = "store", set = c("documents", "passages", "sections", "themes"),
                 n = c(nrow(store$t$docs), nrow(store$t$passages), nrow(sections), nrow(themes)))
   scored = gold |> mutate(support = map_dbl(question, function(q) support_score(store, q)))
@@ -213,7 +213,7 @@ readme_block <- function(csv = EVAL_CSV) {
     md_table(b("document"), c(questions = "set", store = "variant", n = "n", `hit@1` = "hit1", `hit@5` = "hit5",
                               `hit@10` = "hit10", MRR = "mrr")),
     "",
-    "**Right section found** (`tests/gold_sections.csv`; better, worse and p are against the question alone):",
+    "**Right section found** (`tests/gold_sections_v2.csv`; better, worse and p are against the question alone):",
     "",
     md_table(b("section"), c(questions = "set", split = "split", variant = "variant", n = "n", `n with a fact` = "n_fact",
                              `hit@1` = "hit1", `hit@3` = "hit3", `hit@6` = "hit6", `MRR@6` = "mrr", better = "better",
@@ -278,7 +278,7 @@ eval_main <- function(args = commandArgs(trailingOnly = TRUE)) {
     cat("\n", title, "\n", sep = "")
     print(as.data.frame(d), row.names = FALSE)
   }
-  show("document", "(a) Right document, export/full against the baseline")
+  show("document", "(a) Right document, export_v2/full against the baseline")
   show("section", "(b) Right section. MRR is counted within the sections returned (6 asked). Part A has no design facts.")
   cat("Discordant: better / worse reciprocal rank than the question alone; p: two-sided exact sign test.\n",
       SMALL_SENTENCE, "\n", sep = "")

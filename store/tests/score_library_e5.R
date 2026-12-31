@@ -17,7 +17,7 @@ walk(c("R/memory.R", "R/embed.R", "tests/score.R"), source)
 MODEL_PROFILE <- "test"; RETRIEVAL_MODE <- "keyword"; RERANK <- FALSE
 DIR <- "library/all"; OUT <- "cache/build/e5_large_v2"; DIM <- 1024L; JOIN_K <- 60
 prov <- read_csv(file.path(DIR, "provenance.csv"), show_col_types = FALSE)
-g <- gold_questions("tests/gold.csv", prov$legacy_id)
+g <- gold_questions("tests/gold.csv", prov$doc)
 
 if (identical(commandArgs(trailingOnly = TRUE), "export")) {
   dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
@@ -40,15 +40,13 @@ pieces <- read_csv(file.path(OUT, "pieces.csv"), col_types = "icc", progress = F
 questions <- read_csv(file.path(OUT, "questions.csv"), col_types = "ic", progress = FALSE)
 stopifnot(nrow(pieces) == nrow(pv$v), nrow(questions) == nrow(qv$v), all(abs(rowSums(pv$v^2) - 1) < 1e-3))
 
-ids <- read_csv("library/ids.csv", col_types = "cc", progress = FALSE)
-legacy_pid <- function(pid) sprintf("%s#p%s", ids$doc_id[match(str_sub(pid, 1L, 4L), ids$doc)], str_sub(pid, 7L))
-full <- memory_store("export/full"); of <- docs_of(full)
-cap_docs <- function(pids) { d = str_remove(pids, "#[^#]*$"); pids[ave(seq_along(d), d, FUN = seq_along) <= PER_DOC] }
+full <- memory_store("export_v2/full"); of <- docs_of(full)
+cap_docs <- function(pids) { d = str_sub(pids, 1L, 4L); pids[ave(seq_along(d), d, FUN = seq_along) <= PER_DOC] }
 st <- ragnar::ragnar_store_connect(file.path(DIR, "passages.duckdb"), read_only = TRUE)
 
 DEEP <- DEPTH * 4L
-by_vector <- function(q) { s = as.vector(pv$v %*% qv$v[match(q, questions$text), ]); unique(legacy_pid(pieces$pid[head(order(-s), DEEP)])) }
-by_ragnar <- function(q) unique(legacy_pid(ragnar::ragnar_retrieve_bm25(st, q, top_k = DEEP, b = 0.3)$pid))
+by_vector <- function(q) { s = as.vector(pv$v %*% qv$v[match(q, questions$text), ]); unique(pieces$pid[head(order(-s), DEEP)]) }
+by_ragnar <- function(q) unique(ragnar::ragnar_retrieve_bm25(st, q, top_k = DEEP, b = 0.3)$pid)
 by_current <- function(q) search_library(full, q, k = DEPTH, mode = "keyword", rerank = FALSE, key = "", profile = "test")$passages$passage_id
 joined <- function(...) { l = list(...); x = imap(l, function(p, i) tibble(pid = p, s = 1 / (JOIN_K + seq_along(p)))) |> list_rbind() |> summarise(s = sum(s), .by = pid); x$pid[order(-x$s)] }
 lists <- map(set_names(unique(g$question)), function(q) list(v = by_vector(q), r = by_ragnar(q), c = by_current(q)))

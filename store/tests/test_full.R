@@ -1,11 +1,12 @@
-# Run from inside store/, after build/extend.R:  Rscript --no-init-file tests/test_full.R
-# export/full/ against export/base/: the unchanged memory.R loads it, keyword scores are those of the
-#   baseline, only docs, passage_tags and meta differ, and theme tags reorder but never remove a passage.
+# Run from inside store/, after build/make.R:  Rscript --no-init-file tests/test_full.R
+# export_v2/full against export_v2/base: the unchanged memory.R loads it, the ids are whole, keyword scores
+#   are those of baseline_keyword_v2.csv and no lower than the first store's (baseline_keyword.csv), only
+#   docs, passage_tags and meta differ, and theme tags reorder but never remove a passage.
 #   No model, no embedding. Prints counts and ids, never passage text.
 
 stopifnot("run from inside store/" = basename(getwd()) == "store")
 suppressPackageStartupMessages({ library(tidyverse) })
-source("build/extend.R")   # definitions only here; it sources build/themes.R and build/sections.R
+source("build/build_v2.R")   # definitions only here: read_v2(), and through it build/extend.R, themes.R and sections.R
 walk(c("R/retrieve.R", "R/memory.R", "R/embed.R", "tests/score.R"), source)
 
 ok <- function(...) message("ok  ", ...)
@@ -17,8 +18,11 @@ read <- function(dir, table) readRDS(file.path(dir, paste0(table, ".rds")))
 
 store <- memory_store(FULL_DIR)
 base <- memory_store(BASE_DIR)
-check(nrow(store$t$passages) == 10214L && !is.null(store$vec),
-      "memory_store('export/full') loads with 10,214 passages and vectors")
+check(nrow(store$t$passages) == 10214L && is.null(store$vec) && is.null(base$vec),
+      "memory_store('export_v2/full') loads with 10,214 passages and no vectors (those are in export_v2_e5)")
+ids <- list(passages = "passage_id", passage_aliases = "alias_id", formulas = "formula_id", code = "code_id")
+iwalk(ids, function(col, t) check(!anyNA(store$t[[t]][[col]]) && !anyDuplicated(store$t[[t]][[col]]),
+                                  t, "$", col, ": ", length(store$t[[t]][[col]]), " ids, none missing, none twice"))
 
 # ---- what differs from base ---------------------------------------------------------------------------------
 
@@ -32,14 +36,15 @@ check(identical(md5(FULL_DIR, same_files), md5(BASE_DIR, same_files)),
 tables <- setdiff(MEMORY_TABLES, c("docs", "passage_tags"))
 check(all(map_lgl(tables, function(t) identical(store$t[[t]], base$t[[t]]))),
       "all ", length(tables), " tables other than docs and passage_tags load identical to base")
-vec_files <- c(paste0(MEMORY_VECTORS, ".f32"), paste0(MEMORY_VECTORS, "_ids.rds"))
-check(identical(md5(FULL_DIR, vec_files), md5(BASE_DIR, vec_files)), "the ", length(vec_files), " vector files have the md5 of base")
 
 docs <- read(FULL_DIR, "docs")
 base_docs <- read(BASE_DIR, "docs")
 check(identical(names(docs), c(names(base_docs), "doc_type")) && identical(select(docs, -doc_type), base_docs),
       "docs differs from base only by doc_type")
-man <- read_csv(MANIFEST_CSV, col_types = cols(.default = col_character()), progress = FALSE)
+# The manifest as build/build_v2.R hands it to extend_export(): id and doc_type from the documents' headers.
+man <- read_v2()$manifest |> select(id, doc_type)
+MANIFEST_CSV <- tempfile(fileext = ".csv")
+write_csv(man, MANIFEST_CSV)
 check(!anyNA(docs$doc_type) && all(nzchar(docs$doc_type)) && identical(docs$doc_type, man$doc_type[match(docs$id, man$id)]),
       "every document has the manifest's doc_type: ",
       toString(str_c(names(table(docs$doc_type)), " ", as.integer(table(docs$doc_type)))))
@@ -106,7 +111,11 @@ out <- bind_rows(metrics(res) |> mutate(set = "all", .before = 1),
 tmp <- tempfile(fileext = ".csv")
 write_csv(out, tmp)
 print(as.data.frame(mutate(out, across(c(hit1, hit5, hit10, mrr), function(x) round(x, 3)))), row.names = FALSE)
-check(identical(readLines(tmp), readLines("tests/baseline_keyword.csv")), "metrics with no tags equal baseline_keyword.csv exactly")
+check(identical(readLines(tmp), readLines("tests/baseline_keyword_v2.csv")), "metrics with no tags equal baseline_keyword_v2.csv exactly")
+first <- read_csv("tests/baseline_keyword.csv", col_types = cols(set = col_character(), .default = col_double()), progress = FALSE)
+no_lower <- function(col) all(out[[col]] >= first[[col]][match(out$set, first$set)] - 1e-9)   # the file holds 16 digits
+check(no_lower("hit1") && no_lower("hit5") && no_lower("hit10"),
+      "hit@1, hit@5 and hit@10 are no lower than the first store's, for all questions and for each kind")
 
 # ---- tags boost and never remove ----------------------------------------------------------------------------
 

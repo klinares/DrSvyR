@@ -21,8 +21,10 @@ longer has the hash that `catalog_v2/` records), then the checks of that build, 
 prints the commands that make the vectors again on this machine; it does not run them.
 Surv_AI reads a copy of `export_v2_e5/full`, made by `SurvAI/build/copy_store.R`.
 
-`build/build.R` and `build/extend.R` build the first store, `export/`, from `markdown/` and `catalog/`.
-Some tests and the measured numbers below still read it.
+`build/build.R` and `build/extend.R` hold the build's functions and run nothing on their own.
+The first store (`markdown/` and `catalog/` to `export/`) is retired: nothing builds or reads it. Its
+sources stay as the record of where each document came from, and `tests/baseline_keyword.csv` keeps its
+scores, which the tests hold the present store to (hit@1, hit@5 and hit@10 no lower).
 After a change that should move the numbers, `Rscript --no-init-file tests/eval_sections.R` rewrites
 `tests/eval_sections.csv` and the numbers block below.
 
@@ -31,13 +33,12 @@ After a change that should move the numbers, `Rscript --no-init-file tests/eval_
 | Folder | Holds | In git |
 |---|---|---|
 | `markdown_v2/`, `catalog_v2/` | the sources the tools' store is built from: every page checked, short ids, markers and hashes | yes |
-| `markdown/`, `catalog/` | the first sources | yes |
+| `markdown/`, `catalog/` | the first sources, kept as the record that `markdown_v2/` was made from; nothing is built from them | yes |
 | `cache/build/` | the caches of the conversion, labelling and embedding runs that made the sources and vectors | no |
 | `themes/` | theme tree, aliases, the map from design facts to themes and search phrases | yes |
 | `build/` | `make.R` (the one command), the build scripts it runs, and the scripts that checked the pages (`verify_*`, `second_*`) | yes |
 | `R/` | search, support score, retrieval log (functions only) | yes |
 | `export_v2/`, `export_v2_e5/` | what `build/make.R` writes and the same with vectors; the tools read `export_v2_e5/full` | no |
-| `export/base/`, `export/full/` | the first store | no |
 | `library/`, `library_app/`, `skills/` | the trial of the same library as a ragnar store, its lookup tools, a chat page and the skill it loads through btw | scripts yes, stores no |
 | `tests/` | tests, gold questions, evaluation | yes |
 
@@ -49,7 +50,7 @@ From inside `store/`:
 library(dplyr); library(purrr); library(stringr); library(tibble)
 walk(file.path("R", c("retrieve.R", "memory.R", "embed.R", "design_facts.R", "support.R",
                       "search_log.R", "library_search.R")), source)
-store <- memory_store("export/full")
+store <- memory_store("export_v2/full")   # export_v2_e5/full for the same with vectors
 found <- library_search(store, "Do I need the finite population correction?",
                         facts = list(fpc = "yes"), k = 6L, log_dir = "logs")
 citation(found[1, ])
@@ -71,6 +72,8 @@ A tool elsewhere passes its own path to `memory_store()` and, when it gives fact
 
 Keyword search only, scored by R.
 
+- **Baseline.** In the first table, `baseline` is the first store, now retired, as scored when it was
+  there (`tests/baseline_keyword.csv`); `export_v2/full` is the present store, without vectors.
 - **Variants.** `tags` adds the theme tags of the design facts, `phrases` adds their search phrases,
   `both` adds both. Part A is formula questions, labelled by R; part B is written questions.
 - **Comparison.** Only part B questions with at least one design fact. Better and worse count questions
@@ -91,22 +94,22 @@ an answer on it.
 
 <!-- numbers:start (written by tests/eval_sections.R; do not edit by hand) -->
 
-Store: 473 documents, 10214 passages, 3967 sections, 41 themes.
+Store: 473 documents, 10214 passages, 3988 sections, 41 themes.
 
 **Right document found** (keyword search, `tests/gold.csv`):
 
 | questions | store | n | hit@1 | hit@5 | hit@10 | MRR |
 |---|---|---|---|---|---|---|
 | all | baseline | 103 | 0.6019 | 0.8155 | 0.932 | 0.7097 |
-| all | export/full | 103 | 0.6019 | 0.8155 | 0.932 | 0.7097 |
+| all | export_v2/full | 103 | 0.6019 | 0.8155 | 0.932 | 0.7096 |
 | code | baseline | 27 | 0.6296 | 0.8519 | 0.9259 | 0.7311 |
-| code | export/full | 27 | 0.6296 | 0.8519 | 0.9259 | 0.7311 |
+| code | export_v2/full | 27 | 0.6296 | 0.8519 | 0.9259 | 0.7311 |
 | concept | baseline | 41 | 0.6341 | 0.8537 | 0.9512 | 0.7513 |
-| concept | export/full | 41 | 0.6341 | 0.8537 | 0.9512 | 0.7513 |
+| concept | export_v2/full | 41 | 0.6341 | 0.8537 | 0.9512 | 0.7513 |
 | equation | baseline | 35 | 0.5429 | 0.7429 | 0.9143 | 0.6444 |
-| equation | export/full | 35 | 0.5429 | 0.7429 | 0.9143 | 0.6444 |
+| equation | export_v2/full | 35 | 0.5429 | 0.7429 | 0.9143 | 0.6442 |
 
-**Right section found** (`tests/gold_sections.csv`; better, worse and p are against the question alone):
+**Right section found** (`tests/gold_sections_v2.csv`; better, worse and p are against the question alone):
 
 | questions | split | variant | n | n with a fact | hit@1 | hit@3 | hit@6 | MRR@6 | better | worse | sign test p |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -133,39 +136,39 @@ Store: 473 documents, 10214 passages, 3967 sections, 41 themes.
 
 | part | split | questions | n | min | q1 | median | q3 | max |
 |---|---|---|---|---|---|---|---|---|
-| A | tune | answerable | 15 | 0.5707 | 0.8447 | 0.9164 | 1 | 1 |
+| A | tune | answerable | 15 | 0.5707 | 0.8448 | 0.9163 | 1 | 1 |
 | A | test | answerable | 16 | 0.654 | 0.8188 | 0.8646 | 1 | 1 |
-| A | all | answerable | 31 | 0.5707 | 0.8328 | 0.9089 | 1 | 1 |
-| B | tune | answerable | 18 | 0.3041 | 0.423 | 0.4811 | 0.58 | 1 |
-| B | test | answerable | 18 | 0.2473 | 0.3615 | 0.465 | 0.56 | 0.796 |
-| B | all | answerable | 36 | 0.2473 | 0.4044 | 0.4691 | 0.5738 | 1 |
-| B | tune | unanswerable | 10 | 0.3379 | 0.3691 | 0.4303 | 0.477 | 0.6427 |
-| B | test | unanswerable | 10 | 0.3305 | 0.3843 | 0.425 | 0.5231 | 0.6646 |
-| B | all | unanswerable | 20 | 0.3305 | 0.3693 | 0.425 | 0.4955 | 0.6646 |
+| A | all | answerable | 31 | 0.5707 | 0.8329 | 0.9089 | 1 | 1 |
+| B | tune | answerable | 18 | 0.304 | 0.4231 | 0.4813 | 0.58 | 1 |
+| B | test | answerable | 18 | 0.2469 | 0.3615 | 0.4649 | 0.5599 | 0.7958 |
+| B | all | answerable | 36 | 0.2469 | 0.4043 | 0.4691 | 0.5737 | 1 |
+| B | tune | unanswerable | 10 | 0.338 | 0.3689 | 0.4304 | 0.477 | 0.6423 |
+| B | test | unanswerable | 10 | 0.3306 | 0.3843 | 0.4255 | 0.5231 | 0.6646 |
+| B | all | unanswerable | 20 | 0.3306 | 0.3693 | 0.4255 | 0.4956 | 0.6646 |
 
 AUC, answerable against the unanswerable questions of part B:
 
 | answerable from | split | n answerable | n unanswerable | AUC | 95% low | 95% high |
 |---|---|---|---|---|---|---|
 | B | tune | 18 | 10 | 0.65 | 0.4332 | 0.8501 |
-| B | test | 18 | 10 | 0.5222 | 0.3111 | 0.7278 |
-| B | all | 36 | 20 | 0.5875 | 0.4375 | 0.7361 |
+| B | test | 18 | 10 | 0.5278 | 0.3111 | 0.7279 |
+| B | all | 36 | 20 | 0.5889 | 0.4375 | 0.7375 |
 | A+B | tune | 33 | 10 | 0.8061 | 0.6545 | 0.9243 |
-| A+B | test | 34 | 10 | 0.7441 | 0.5941 | 0.8794 |
-| A+B | all | 67 | 20 | 0.7754 | 0.6746 | 0.8634 |
+| A+B | test | 34 | 10 | 0.7471 | 0.5999 | 0.8824 |
+| A+B | all | 67 | 20 | 0.7761 | 0.6761 | 0.8642 |
 
 Threshold, chosen on part B 'tune', **provisional**:
 
 | split | threshold | n answerable | answerable at or above | n unanswerable | unanswerable below |
 |---|---|---|---|---|---|
-| tune | 0.4851 | 18 | 0.5 | 10 | 0.8 |
-| test | 0.4851 | 18 | 0.4444 | 10 | 0.7 |
+| tune | 0.4853 | 18 | 0.5 | 10 | 0.8 |
+| test | 0.4853 | 18 | 0.4444 | 10 | 0.7 |
 
 <!-- numbers:end -->
 
 ## Not known
 
-- **The labels.** Part B of `gold_sections.csv` was drafted by a model and not checked by Kevin. Its
+- **The labels.** Part B of `gold_sections_v2.csv` was drafted by a model and not checked by Kevin. Its
   candidate passages were found mostly with the same keyword search that is scored here, so a right
   section that search misses is more likely to be unlabelled. The figures may flatter it, and may
   understate a variant that finds other sections.
@@ -173,7 +176,7 @@ Threshold, chosen on part B 'tune', **provisional**:
   on half of them.
 - **The theme map** from design facts to tags and phrases is a judgement. The passages' tags it rests on
   were made by a model and not audited.
-- **Vectors** work only with the embedding model that made them (`model` in `export/full/meta.rds`).
+- **Vectors** work only with the embedding model that made them (`model` in `export_v2_e5/full/meta.rds`).
   Vector search and the model that reorders results (rerank) were not run here; a rerank at work is
   untested.
 - **New documents** cannot be added from this folder yet. The scripts that convert, label and embed a

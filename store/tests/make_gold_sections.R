@@ -1,8 +1,9 @@
 # Run from inside store/: Rscript --no-init-file tests/make_gold_sections.R
-# Writes tests/gold_sections.csv, the section-level test questions, from two parts.
+# Writes tests/gold_sections_v2.csv, the section-level test questions for export_v2/full, from two parts.
 #   Part A, by R alone: a gold.csv question whose gold_latex is exactly one formula of its document,
 #   white space aside, gets that formula's passage (the kept one if it is an alias) and its section.
-#   Part B: tests/gold_sections_written.csv, drafted by a model and not checked by Kevin.
+#   Part B: tests/gold_sections_written_v2.csv, drafted by a model and not checked by Kevin; its ids are
+#   those of tests/gold_sections_written.csv, translated by tests/translate_gold_sections.R.
 # split is tune or test, half and half by a fixed seed within part and answerable; a question that
 #   appears twice stays on one side.
 
@@ -20,7 +21,7 @@ SPLIT_SEED <- 20261223L
 COLUMNS <- c("qid", "part", "question", "facts", "answerable", "section_ids", "passage_ids",
              "theme_id", "labelled_by", "how", "split")
 
-read_full <- function(table) readRDS(file.path("export/full", paste0(table, ".rds")))
+read_full <- function(table) readRDS(file.path("export_v2/full", paste0(table, ".rds")))
 squeeze <- function(x) str_remove_all(x, "\\s+")
 
 part_a <- function(gold_path = "tests/gold.csv") {
@@ -42,7 +43,7 @@ part_a <- function(gold_path = "tests/gold.csv") {
               how = "gold_latex equals one formula of the gold document, spaces removed")
 }
 
-part_b <- function(path = "tests/gold_sections_written.csv") {
+part_b <- function(path = "tests/gold_sections_written_v2.csv") {
   read_csv(path, col_types = cols(.default = col_character(), answerable = col_logical()), na = character(), progress = FALSE)
 }
 
@@ -55,6 +56,6 @@ add_split <- function(x, seed = SPLIT_SEED) {
 }
 
 gold_sections <- bind_rows(part_a(), part_b()) |> add_split() |> select(all_of(COLUMNS))
-write_csv(gold_sections, "tests/gold_sections.csv", na = "")
-message("tests/gold_sections.csv: ", nrow(gold_sections), " rows")
+write_csv(gold_sections, "tests/gold_sections_v2.csv", na = "")
+message("tests/gold_sections_v2.csv: ", nrow(gold_sections), " rows")
 print(count(gold_sections, part, answerable, split))

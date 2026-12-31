@@ -13,7 +13,7 @@ ok("no name is defined twice in R/", !anyDuplicated(defined))
 
 # ---- the store ------------------------------------------------------------------------------------
 
-export <- "../store/export/base"   # the base export: the store before themes and sections are added
+export <- "../store/export_v2/base"   # the base export: the store before themes, sections and doc_type are added
 Sys.unsetenv("EST_STORE_DIR")
 ok("store_dir() is data/store", store_dir() == "data/store")
 Sys.setenv(EST_STORE_DIR = "somewhere/else")
@@ -41,8 +41,8 @@ ok("the same question gives the same ids", identical(first$passage_id, second$pa
 
 books <- store_search(store, "tidysurvey srvyr as_survey_design with replicate weights in R",
                       list(replicates = "yes"), log_dir = log_dir)
-# the base export of the library as it was first built: no doc_type, a book is known by its file's name
-is_book <- function(id) grepl("^(practools/practical_tools_textbook|sampling/|tidysurvey/)", id)
+# the base export has short ids and no doc_type: nothing can tell a book, so no text is shown
+is_book <- function(id) rep(TRUE, length(id))
 short <- list(t = list(passages = tibble(passage_id = c("D001.p0001", "D002.p0001"), doc_id = c("D001", "D002")),
                        passage_aliases = tibble(passage_id = character(), alias_id = character()),
                        docs = tibble(id = c("D001", "D002"))))
@@ -52,8 +52,8 @@ short$t$docs$doc_type <- c("lecture", "textbook")
 ok("with doc_type the same library hides the textbook only",
    identical(store_is_book(short, short$t$passages$passage_id), c(FALSE, TRUE)))
 rows <- bind_rows(first, books)
-ok("the second search reaches a book", any(is_book(books$passage_id)))
-ok("book rows have show_text FALSE and no other row does",
+ok("the second search finds passages", nrow(books) > 0)
+ok("with no doc_type every row has show_text FALSE",
    identical(rows$show_text, !is_book(rows$passage_id)))
 
 ok("a question no passage answers has low support",
@@ -104,7 +104,7 @@ meta$version <- "test-version-2"
 saveRDS(meta, file.path(later, "meta.rds"))
 saveRDS(tibble(section_id = "x#s0001"), file.path(later, "sections.rds"))
 docs <- readRDS(file.path(later, "docs.rds"))
-marked <- sub("[#.][^#.]*$", "", first$passage_id[first$show_text][1])
+marked <- sub("[#.][^#.]*$", "", first$passage_id[1])
 docs$doc_type <- ifelse(docs$id == marked, "textbook", "lecture")
 docs$added_column <- seq_len(nrow(docs))
 saveRDS(docs, file.path(later, "docs.rds"))
@@ -113,8 +113,9 @@ ok("a later export with an extra table and docs columns loads",
    store_version(newer) == "test-version-2")
 again <- store_search(newer, question, facts)
 ok("and gives the same passages", identical(again$passage_id, first$passage_id))
-ok("its doc_type column also hides a book's text",
-   !any(again$show_text[sub("[#.][^#.]*$", "", again$passage_id) == marked]))
+ok("its doc_type column hides the book's text and shows the rest",
+   !any(again$show_text[sub("[#.][^#.]*$", "", again$passage_id) == marked]) &&
+     all(again$show_text[sub("[#.][^#.]*$", "", again$passage_id) != marked]))
 rm(newer)
 unlink(later, recursive = TRUE)
 

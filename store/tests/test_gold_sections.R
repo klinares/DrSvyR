@@ -1,5 +1,5 @@
 # Run from inside store/, after tests/make_gold_sections.R:  Rscript --no-init-file tests/test_gold_sections.R
-# Checks tests/gold_sections.csv against export/full. It cannot check that a label is right.
+# Checks tests/gold_sections_v2.csv against export_v2/full. It cannot check that a label is right.
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -21,21 +21,21 @@ ok <- function(pass, what) {
   if (!isTRUE(pass)) stop("FAILED: ", what, call. = FALSE)
   cat("ok  ", what, "\n", sep = "")
 }
-read_full <- function(table) readRDS(file.path("export/full", paste0(table, ".rds")))
+read_full <- function(table) readRDS(file.path("export_v2/full", paste0(table, ".rds")))
 read_text <- function(path) read_csv(path, col_types = cols(.default = col_character()), na = character(), progress = FALSE)
 items <- function(x) map(str_split(x, ";"), \(v) v[nzchar(v)])
 words <- function(x) str_extract_all(str_to_lower(x), "[\\p{L}\\p{N}]+")
 
-g <- read_text("tests/gold_sections.csv")
+g <- read_text("tests/gold_sections_v2.csv")
 ok(identical(names(g), c("qid", "part", "question", "facts", "answerable", "section_ids", "passage_ids",
                          "theme_id", "labelled_by", "how", "split")), "the columns are as specified")
 ok(!anyDuplicated(g$qid) && all(nzchar(g$question)) && all(nzchar(g$how)), "qid is unique; every row has a question and a how")
 ok(all(g$part %in% c("A", "B")) && all(g$answerable %in% c("TRUE", "FALSE")) && all(g$split %in% c("tune", "test")),
    "part, answerable and split hold known values")
 
-written <- read_text("tests/gold_sections_written.csv")
+written <- read_text("tests/gold_sections_written_v2.csv")
 plain <- function(x) map(as.list(x), as.vector)   # without the parse record readr leaves on what it reads
-ok(identical(plain(filter(g, part == "B")[names(written)]), plain(written)), "part B is gold_sections_written.csv as it is now")
+ok(identical(plain(filter(g, part == "B")[names(written)]), plain(written)), "part B is gold_sections_written_v2.csv as it is now")
 
 a <- filter(g, part == "A")
 cat("part A rows: ", nrow(a), " (expected 31; make_gold_sections.R prints why any gold row is left out)\n", sep = "")
@@ -56,8 +56,8 @@ passages <- read_full("passages")
 sids <- items(g$section_ids)
 pids <- items(g$passage_ids)
 yes <- g$answerable == "TRUE"
-ok(all(unlist(sids) %in% sections$section_id), "every section id exists in export/full")
-ok(all(unlist(pids) %in% passages$passage_id), "every passage id exists in export/full")
+ok(all(unlist(sids) %in% sections$section_id), "every section id exists in export_v2/full")
+ok(all(unlist(pids) %in% passages$passage_id), "every passage id exists in export_v2/full")
 ok(all(lengths(sids)[yes] >= 1 & lengths(sids)[yes] <= 3 & lengths(pids)[yes] >= 1), "answerable rows have 1 to 3 sections and a passage")
 ok(all(lengths(sids)[!yes] == 0 & lengths(pids)[!yes] == 0), "unanswerable rows have no section and no passage")
 agree <- map2_lgl(sids, pids, \(s, p) setequal(s, passage_section$section_id[match(p, passage_section$passage_id)]))
