@@ -267,7 +267,7 @@ The migration runs in five phases, and each phase ends at a gate that must be me
 **A small pilot proves the approach before the full migration**
 
 ```mermaid
-flowchart LR
+flowchart TB
   P1["1 Discover<br/>List the studies, choose the home, set access rules"] -->|"Gate: home and pilots agreed"| P2["2 Pilot<br/>A few studies, one with replicate weights"]
   P2 -->|"Gate: validated, analysts can use it"| P3["3 Launch<br/>Catalogue, access layer and a first app"]
   P3 -->|"Gate: first cadre working from it"| P4["4 Migrate<br/>Other studies in batches, most used first"]
