@@ -236,7 +236,7 @@ run_note <- function(ctx, event, label, value = "", by = "analyst") {
     time = format(Sys.time(), "%H:%M:%S"), label = label,
     value = gate_text(value, ctx$data, "user",
                       identifiers = as.character(c(ctx$decl$weight, ctx$decl$strata,
-                                                   ctx$decl$cluster))),
+                                                   ctx$decl$cluster)), memo = run_memo(ctx)),
     by = by, gated = TRUE, event = event, after_results = !is.null(ctx$estimates))))
   invisible(ctx)
 }
@@ -403,7 +403,7 @@ run_match <- function(ctx) {
 # for a model does not carry, so the tables are the ones calc_run() put in the log.
 run_compute <- function(ctx) {
   made <- gate_try({
-    calc <- calc_new(ctx$data, ctx$decl, ctx$requests, ctx$dictionary)
+    calc <- calc_new(ctx$data, ctx$decl, ctx$requests, ctx$dictionary, memo = run_memo(ctx))
     refused <- purrr::map(calc$request_ids, function(id) calc_run(calc, id)) |>
       purrr::detect(function(x) inherits(x, "est_refusal"))
     exact <- calc_log(calc)

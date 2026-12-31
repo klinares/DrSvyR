@@ -216,4 +216,8 @@ server <- function(input, output, session) {
 }
 
 
+# The library is read once, when the app starts, and not when the first run of the day needs it
+# (store_open() keeps it for the process). A library that cannot be read is said where it is used.
+try(store_open(), silent = TRUE)
+
 shinyApp(ui, server)

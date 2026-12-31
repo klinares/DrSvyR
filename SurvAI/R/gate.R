@@ -168,7 +168,15 @@ gate_known <- function(data, identifiers, memo = NULL) {
     memo$gate_known <- list()
   }
   key <- paste(c("ids", sort(unique(as.character(identifiers)))), collapse = "\r")
-  if (is.null(memo$gate_known[[key]])) memo$gate_known[[key]] <- collect()
+  if (is.null(memo$gate_known[[key]])) {
+    # The values without any identifier column are read once; a set of identifier columns adds only
+    # the values of those columns, so the design being named does not read the whole file again.
+    if (is.null(memo$gate_known[["ids"]])) memo$gate_known[["ids"]] <- collect()
+    base <- memo$gate_known[["ids"]]$values
+    named <- intersect(as.character(identifiers), names(data))
+    values <- unique(c(base, gate_values(data[named], named)))
+    memo$gate_known[[key]] <- list(values = values, words = gate_word_count(values))
+  }
   memo$gate_known[[key]]
 }
 

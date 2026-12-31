@@ -41,9 +41,9 @@ calc_keep <- function(data, request) {
 }
 
 # A label is written by the user or a model, so it may quote the data.
-calc_label <- function(label, data, decl, request) {
+calc_label <- function(label, data, decl, request, memo = NULL) {
   gate_text(label, data, "model", keep = calc_keep(data, request),
-            identifiers = c(decl$cluster, decl$strata, decl$weight))
+            identifiers = c(decl$cluster, decl$strata, decl$weight), memo = memo)
 }
 
 # One approved calculation: the model's copy of the table, or a refusal.
@@ -63,7 +63,7 @@ calc_compute <- function(state, stat, request_id, design_id) {
   gate_try({
     exact <- apply_report_rules(estimate_request(state$data, state$decl, request))
     seen <- gate_estimates(exact, domain_ids = state$domain_ids)
-    seen$label <- calc_label(seen$label, state$data, state$decl, request)
+    seen$label <- calc_label(seen$label, state$data, state$decl, request, state$gate_memo)
     exact$source <- state$source
     state$log <- c(state$log, list(exact))
     seen
@@ -81,7 +81,7 @@ calc_description <- function(state, stat) {
       label <- as.character(unlist(r$variable))
       if (!is.null(event)) label <- est_share_label(label, event, est_column(state$data, r$variable))
     }
-    paste0(id, ": ", calc_label(label[1], state$data, state$decl, r))
+    paste0(id, ": ", calc_label(label[1], state$data, state$decl, r, state$gate_memo))
   })
   paste0(
     "Design-based ", stat, " under the approved survey design (id ", state$design_id,
@@ -113,7 +113,7 @@ calc_measure <- function(state, stat) {
 
 # requests are the APPROVED ones. A user's dictionary is only checked: it is
 # never given to commons.
-calc_new <- function(data, decl, requests, dictionary = NULL) {
+calc_new <- function(data, decl, requests, dictionary = NULL, memo = NULL) {
   problems <- if (!is.null(dictionary)) dictionary_problems(dictionary)
   if (length(problems)) {
     stop(paste(problems, collapse = " "), call. = FALSE)
@@ -143,6 +143,8 @@ calc_new <- function(data, decl, requests, dictionary = NULL) {
   state$domain_ids <- unname(ids[purrr::map_lgl(requests, function(r) length(r$domain) > 0)])
   state$log <- list()
   state$source <- "agent"
+  # the memo of the file's protected values and its id: the run's own when it gives one (gate_known())
+  state$gate_memo <- if (is.environment(memo)) memo else new.env(parent = emptyenv())
 
   object <- commons::commons(
     data_sources = list(survey = commons::data_source(
@@ -150,7 +152,7 @@ calc_new <- function(data, decl, requests, dictionary = NULL) {
     semantic_layer = do.call(commons::semantic_layer, unname(purrr::map(
       names(CALC_MEASURES), function(stat) calc_measure(state, stat)))),
     instructions = CALC_INSTRUCTIONS)
-  list(commons = object, design_id = state$design_id, data_id = data_id(data),
+  list(commons = object, design_id = state$design_id, data_id = data_id_kept(data, state$gate_memo),
        request_ids = unname(ids), state = state)
 }
 
