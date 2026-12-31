@@ -22,9 +22,11 @@ prints the commands that make the vectors again on this machine; it does not run
 Surv_AI reads a copy of `export_v2_e5/full`, made by `SurvAI/build/copy_store.R`.
 
 `build/build.R` and `build/extend.R` hold the build's functions and run nothing on their own.
-The first store (`markdown/` and `catalog/` to `export/`) is retired: nothing builds or reads it. Its
-sources stay as the record of where each document came from, and `tests/baseline_keyword.csv` keeps its
-scores, which the tests hold the present store to (hit@1, hit@5 and hit@10 no lower).
+The first store and its sources were removed on 30 December 2026 (git history holds them).
+`catalog_v2/provenance.csv` says where each document came from, and `tests/baseline_keyword.csv` keeps the
+first store's scores, which the tests hold the present store to (hit@1, hit@5 and hit@10 no lower).
+[`BUILD.md`](BUILD.md) is the same build written as step-by-step instructions for Claude Code on another
+machine.
 After a change that should move the numbers, `Rscript --no-init-file tests/eval_sections.R` rewrites
 `tests/eval_sections.csv` and the numbers block below.
 
@@ -33,10 +35,9 @@ After a change that should move the numbers, `Rscript --no-init-file tests/eval_
 | Folder | Holds | In git |
 |---|---|---|
 | `markdown_v2/`, `catalog_v2/` | the sources the tools' store is built from: every page checked, short ids, markers and hashes | yes |
-| `markdown/`, `catalog/` | the first sources, kept as the record that `markdown_v2/` was made from; nothing is built from them | yes |
 | `cache/build/` | the caches of the conversion, labelling and embedding runs that made the sources and vectors | no |
 | `themes/` | theme tree, aliases, the map from design facts to themes and search phrases | yes |
-| `build/` | `make.R` (the one command), the build scripts it runs, and the scripts that checked the pages (`verify_*`, `second_*`) | yes |
+| `build/` | `make.R` (the one command) and the build scripts it runs | yes |
 | `R/` | search, support score, retrieval log (functions only) | yes |
 | `export_v2/`, `export_v2_e5/` | what `build/make.R` writes and the same with vectors; the tools read `export_v2_e5/full` | no |
 | `library/`, `library_app/`, `skills/` | the trial of the same library as a ragnar store, its lookup tools, a chat page and the skill it loads through btw | scripts yes, stores no |

@@ -91,6 +91,7 @@
   .steps li::before { content:counter(step); display:block; font-weight:700; color:var(--accent); margin-bottom:.3rem; }
   .steps strong { color:var(--text); font-weight:650; }
   .sub { font-size:18px; font-weight:650; margin-top:2.5rem; }
+  .note { color:var(--text-2); font-size:15px; margin-top:.6rem; max-width:52rem; }
 
   footer { border-top:1px solid var(--line); padding:1.75rem 0 3rem; color:var(--muted); font-size:14px; }
 
@@ -121,7 +122,7 @@
     <div>
       <p class="eyebrow">Tools for complex survey data</p>
       <h1>Survey estimates whose margin of error <span>respects how the sample was drawn</span></h1>
-      <p class="lead">DrSvyR is a set of tools for survey analysts. Every margin of error comes from the strata,
+      <p class="lead">DrSvyR is a suite of tools for survey analysts. Every margin of error comes from the strata,
         clusters and weights of the survey, not from a simple random sampling default. The tool computes every
         number, every statistic is verified, and you approve every decision.</p>
       <div class="actions">
@@ -142,7 +143,7 @@
     <div class="feature">
       <h3>One chat for questions and estimates</h3>
       <p>Paste one key, then ask a question in the chat, or choose a survey file and say what you want to estimate.
-        Neither needs the other. The agents search a library of survey methodology and read your file's column names
+        Neither needs the other. The assistants search a library of survey methodology and read your file's column names
         and labels, so they find what they can before they ask you anything.</p>
       <div class="part">
         <h4>Surv_ExpeRt</h4>
@@ -154,6 +155,9 @@
           summarizes a technical report on request. From an SPSS or Stata file it proposes the columns and the sample
           design with reasons, a reviewer checks them, and the tool computes means and proportions after you press
           Approve. Each use works on its own.</p>
+        <p>Before you approve, it says when a figure would mislead: a technical report that describes another
+          survey, countries pooled with weights that do not scale them to their populations, or a code such as
+          "don't know" that a mean would count as a number.</p>
       </div>
       <div class="actions">
         <a class="btn" href="http://localhost:8795">Open Surv_ExpeRt</a>
@@ -211,13 +215,13 @@
 <section class="band alt" id="method">
   <div class="wrap">
     <div class="head">
-      <h2>Methodology: a harness, a team and skills</h2>
+      <h2>Methodology: an engine, a team and skills</h2>
       <p>No tool here is one AI model answering on its own. Each is a program that runs a small team of AI
         assistants, gives each a narrow job, and checks what each returns before you see it.</p>
     </div>
     <div class="grid3">
       <article class="card">
-        <h3>The harness</h3>
+        <h3>The engine</h3>
         <p>The tool's own program around the models. It runs the work in a fixed order and stays in charge of it.</p>
         <ul>
           <li>Decides what each assistant may see: column names and labels, never a respondent's values.</li>
@@ -238,7 +242,7 @@
       </article>
       <article class="card">
         <h3>The skills</h3>
-        <p>A skill is a short written method for one task, drawn from experience of doing it.</p>
+        <p>A skill is a short written method for one task, drawn from the context and experience held in the library.</p>
         <ul>
           <li>An assistant sees the list of its skills and opens only the ones its task needs.</li>
           <li>Surv_ExpeRt's cover choosing a variance estimator, reviewing bias and variance, and explaining a margin of error.</li>
@@ -246,6 +250,12 @@
         </ul>
       </article>
     </div>
+    <h3 class="sub">The library</h3>
+    <p class="note">One library of survey methodology sits behind the suite: methods, formulas and worked R
+      examples. It does two jobs. You can ask it about a topic through Surv_ExpeRt when you want to know more, and
+      the skills the assistants follow are written from it. It holds 473 documents in about 10,000 passages, with
+      4,200 formulas and 5,100 code examples. Every page that was converted from a PDF was checked against the
+      original, and a search can be by words or by meaning.</p>
     <h3 class="sub">One run, step by step</h3>
     <ol class="steps">
       <li><strong>You ask.</strong> A question, a file to estimate from, or a questionnaire to review.</li>
@@ -288,7 +298,7 @@
           it.</p>
       </div>
       <div>
-        <h3>Agents find before they ask</h3>
+        <h3>Assistants find before they ask</h3>
         <p>They work out what they can from your file, your words and the library, and ask only what those
           cannot settle.</p>
       </div>

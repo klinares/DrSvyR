@@ -3,3 +3,6 @@ export/
 *.duckdb
 *.duckdb.wal
 logs/
+
+# Conversion trust test: outputs of build/verify_*.R.
+verify/

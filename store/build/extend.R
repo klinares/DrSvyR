@@ -15,7 +15,7 @@ source("build/sections.R")
 
 BASE_DIR <- "export_v2/base"
 FULL_DIR <- "export_v2/full"
-MANIFEST_CSV <- "catalog/manifest.csv"   # id and doc_type of each document; build/build_v2.R sets it to the documents it read
+MANIFEST_CSV <- ""   # id and doc_type of each document: build/build_v2.R sets it to a file of the documents it read
 FULL_FORMAT <- 1L   # MEMORY_FORMAT of R/memory.R: what is added here does not change what it reads
 
 # A plain tibble, without the parse record readr leaves on what it reads.

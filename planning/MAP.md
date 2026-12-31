@@ -47,9 +47,9 @@ A reviewer's approval does not prove a design. If the document gives no counts a
 | Course lectures, labs, assignments (434 documents) | All themes; most of statistics, ML and measurement | the store |
 | PracTools textbook, tidysurvey and sampling books (30 documents) | Sample design, weighting, variance. Agents read them; users see the reference only | the store |
 | Added readings (6), training slides (3) | AI in survey work, newer frameworks | the store |
-| Specification 19, report rules 16 | EstimatoR's checks, Match and report | `planning/earlier_plan/` |
-| Crosswalk 18, quality indicators 20 | QuestionR with EstimatoR, later | `planning/earlier_plan/` |
-| Test protocol 17 | All tests | `planning/earlier_plan/` |
+| Specification 19, report rules 16 | EstimatoR's checks, Match and report | git history (removed 30 December 2026) |
+| Crosswalk 18, quality indicators 20 | QuestionR with EstimatoR, later | git history (removed 30 December 2026) |
+| Test protocol 17 | All tests | git history (removed 30 December 2026) |
 | NHANES 2015-2016 course extract, with 18 published percentages and standard errors | EstimatoR's first test survey: a wrong design gives a wrong standard error there, sometimes too small and sometimes too large | outside the repository; figures from NCHS Data Brief 290 |
 | School samples `survey::api`, with the full population | EstimatoR's second test, and the clearest case of a standard error that is far too small when clusters are left out. Population values are known; interval coverage is not yet tested | the survey package |
 

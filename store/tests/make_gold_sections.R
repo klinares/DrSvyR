@@ -3,7 +3,7 @@
 #   Part A, by R alone: a gold.csv question whose gold_latex is exactly one formula of its document,
 #   white space aside, gets that formula's passage (the kept one if it is an alias) and its section.
 #   Part B: tests/gold_sections_written_v2.csv, drafted by a model and not checked by Kevin; its ids are
-#   those of tests/gold_sections_written.csv, translated by tests/translate_gold_sections.R.
+#   those written for the first store, carried over to the short ids through their passages.
 # split is tune or test, half and half by a fixed seed within part and answerable; a question that
 #   appears twice stays on one side.
 

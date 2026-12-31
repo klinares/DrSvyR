@@ -4,8 +4,10 @@
 
 **Website: [klinares.github.io/DrSvyR](https://klinares.github.io/DrSvyR/)**
 
-Shiny apps for analysing complex survey data. Each app is a self-contained
-folder that runs on its own and publishes to Posit Connect on its own.
+A suite of Shiny apps for analysing complex survey data, with the survey
+methodology library their skills are written from and the engine they share.
+Each app is a self-contained folder that runs on its own and publishes to
+Posit Connect on its own.
 
 What they share is a standard: every margin of error comes from how the sample
 was actually drawn (strata, clusters and weights), not from a simple-random-
@@ -18,11 +20,37 @@ app computes is presented as a decision the analyst did not make.
 |---|---|
 | [`svysegment`](svysegment/) | Finds respondent types in a battery of survey questions with a weighted latent class model, and compares them across groups with design-based intervals. |
 | [`svymeasurement`](svymeasurement/) | Checks what a battery of survey questions measures and how well, with a weighted confirmatory factor analysis, and compares groups on it with design-based intervals. |
-| [`QuestionR`](QuestionR/) | Helps a public opinion analyst draft survey items and review a questionnaire. A team of two AI roles does the work: a postdoc reviews or drafts, and a faculty reviewer checks that work and can send it back once. Each role loads skills written from survey methodology, the tool checks every reply, and every output is labelled a first draft or an expert-review appraisal, not a pretest. |
+| [`QuestionR`](QuestionR/) | Helps a public opinion analyst draft survey items and review a questionnaire. A team of two AI roles does the work: a postdoc reviews or drafts, and a faculty reviewer checks that work and can send it back once. Each role loads skills written from survey methodology, the app checks every reply, and every output is labelled a first draft or an expert-review appraisal, not a pretest. |
 | [`Surv_ExpeRt`](SurvAI/) | One chat for survey work. It answers survey methodology questions from a library, with formulas and R code, and it returns means and proportions from a survey file with a margin of error that respects the sample design. A team of AI roles proposes the design, a reviewer checks it, and nothing that can change a result is used until the analyst approves it. The folder is `SurvAI/`. |
 
-A related tool lives in a repository of its own: [`chaRt`](https://github.com/klinares/chaRt) turns one data file into publishable charts and a dashboard page. Its data are general, not survey microdata.
+A related app lives in a repository of its own: [`chaRt`](https://github.com/klinares/chaRt) turns one data file into publishable charts and a dashboard page. Its data are general, not survey microdata.
 
+## How the suite fits together
+
+| Part | Where | What it is |
+|---|---|---|
+| Library | `store/` | Survey methodology as text: methods, formulas and worked R examples, catalogued so they can be searched. It does two jobs: analysts ask it about a topic through Surv_ExpeRt, and the skills are written from its materials. |
+| Skills | `www/skills/` in `QuestionR/` and `SurvAI/` | Short written methods, one task each. A role loads the ones its task needs. `svysegment` and `svymeasurement` carry theirs as reflex files in `www/reflexes/`. |
+| Roles | `www/roles/`, and `www/reflexes/interviewer.md` in every app | The AI assistants inside an app, each with a narrow written job: an interviewer fills the fields, a postdoc does the first pass, a faculty reviewer checks it. |
+| Engine | `template/` | The code every app shares: the pages, the chat, the fields, the model calls, the report and the contract test. It runs each step in a fixed order, checks what a model returns and holds every decision for the analyst's Approve. |
+| Apps | the other top-level folders | What an analyst opens. Each holds its own copy of the engine and its own skills, because Posit Connect publishes one folder. |
+
+Each app computes its own numbers in R. No model writes an estimate.
+
+## The library
+
+`store/` holds 473 documents as checked text (`markdown_v2/`) with their catalog (`catalog_v2/`): about
+10,000 passages, 4,200 formulas and 5,100 code examples. One command builds the searchable store from
+them, with no model and no key:
+
+```
+cd store
+Rscript --no-init-file build/make.R
+```
+
+[`store/BUILD.md`](store/BUILD.md) gives the whole build as step-by-step instructions for Claude Code on
+another machine: what to copy over, what each step should print, and how to hand the store to
+Surv_ExpeRt. [`store/README.md`](store/README.md) has the measured search scores and what is not known.
 
 ## Running an app
 
@@ -53,15 +81,19 @@ DrSvyR/
   images/          the repository's own images (this README)
   svysegment/      one app: app.R, R/, www/, data/, README.md
   svymeasurement/  one app: app.R, R/, www/, data/, README.md
-  QuestionR/       one app: app.R, R/, www/ (reflexes/, logo/), tests/ (home only), README.md
+  QuestionR/       one app: app.R, R/, www/ (roles/, skills/, reviewer/, reflexes/), build/, tests/ (home only), README.md
   SurvAI/          one app, Surv_ExpeRt: app.R, R/, www/ (roles/, skills/, pipeline/), build/, tests/, README.md
-  store/           not an app: the survey methodology library the tools read, and how it is rebuilt
-  template/        not an app to publish: the starting point for a new one, and the files every tool shares
-  home/            the landing page that leads to the tools
-  planning/        notes and briefs
+  store/           not an app: the survey methodology library, and how it is rebuilt (BUILD.md)
+  template/        not an app to publish: the engine every app shares, and the starting point for a new one
+  home/            the landing page that leads to the apps
+  planning/        notes and briefs (earlier plans are in git history)
 ```
 
 ## Adding an app
+
+Start from `template/`, which is a small working app, write the new app's
+skills from the library in `store/`, and use a finished app such as
+`svysegment/` as the example.
 
 Give it its own top-level folder with an `app.R` (or `ui.R` and `server.R`), its
 own README, and its own `.rscignore`. If it ships a demonstration data file,

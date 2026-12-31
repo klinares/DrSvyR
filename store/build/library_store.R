@@ -11,7 +11,7 @@
 #                         catalog's tables (lib_*) beside it in the same file
 #   pieces.duckdb         ragnar store, version 2: the same documents cut by markdown_chunk() (1,600 characters)
 #   flat.duckdb           ragnar store, version 1: passages, formulas and code as flat rows (column what)
-# The helpers at the top (ids, headers, markers, hashes) are also used by build/markdown_v2.R and build/build_v2.R.
+# The helpers at the top (ids, headers, markers, hashes) are also used by build/build_v2.R.
 # ragnar installs and loads DuckDB's fts extension when the index is built and when a store is searched.
 
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb); library(ragnar) })

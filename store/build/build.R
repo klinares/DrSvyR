@@ -3,14 +3,14 @@
 #   Nothing is embedded here: no model is called and no key is read. The working DuckDB file is a
 #   tempfile(), opened through store_connect() only, so no extension is installed or loaded.
 # Definitions only. The store is built by build/make.R, which runs build/build_v2.R: that file hands
-#   these functions the documents of markdown_v2/ and the tables of catalog_v2/. The first store
-#   (markdown/ and catalog/ to export/) is retired: its sources stay in git as the record of where
-#   each document came from, and nothing here writes export/ any more.
+#   these functions the documents of markdown_v2/ and the tables of catalog_v2/. The first store and its
+#   sources were removed on 30 December 2026; catalog_v2/provenance.csv says where each document came
+#   from, and git history holds the files.
 
 suppressPackageStartupMessages({ library(tidyverse); library(DBI); library(duckdb) })
 source("R/retrieve.R")
 
-CAT_DIR <- "catalog"
+CAT_DIR <- "catalog_v2"
 OLD_EXPORT <- "export_v2/none"   # no export to copy vectors from: vectors are made by build/export_e5.R
 MARKER_RX <- "^<!-- page \\d+ -->$"
 FENCE_RX <- "^\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)?`{3,}"

@@ -1,5 +1,5 @@
 # match.R: whether the declared design reproduces figures the data producer
-# published from this same file (planning/earlier_plan/19, section 6).
+# published from this same file (specification 19, section 6, in git history before 30 December 2026).
 #
 # figures: one row per published figure, all text as printed: figure_id,
 #   request (list column), published_estimate, published_se ("" if none),

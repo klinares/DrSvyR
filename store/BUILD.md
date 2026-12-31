@@ -1,0 +1,135 @@
+# Building the store: instructions for Claude Code
+
+You are building the survey methodology library that Surv_AI reads. Everything is computed on this
+machine from files already in the repository. Follow the steps in order and stop at the first one
+that fails; do not work around a failed check.
+
+## Rules
+
+- No model is called and no key is read by any step here. Never open, print or log a key or a
+  `.Renviron` file.
+- Never edit a file in `markdown_v2/` or `catalog_v2/`. Each text carries a hash that the catalog
+  records, and the build stops when one no longer matches. If it stops, report which document; do
+  not rehash to make it pass.
+- Never write over an export that is there. `build/export_e5.R` refuses to; move the old folder
+  aside first.
+- Run every command from inside `store/` unless the step says otherwise, with `--no-init-file`.
+- R code here follows: tidyverse, native pipe, no `for` or `while` loops (purrr), `=` inside
+  function bodies and `<-` outside.
+
+## What must be on the machine
+
+| Needed | For |
+|---|---|
+| R (built and tested with 4.6.1), with `tidyverse`, `digest`, `DBI`, `duckdb`, `jsonlite` | the build and its tests |
+| `ragnar`, `ellmer`, `btw`, `mcptools`, `shiny`, `shinychat`, `bslib`, `httr2`, `httpuv`, `callr`, `survey` | the search tools and the trial chat page (`tests/run_all.R` loads them) |
+| `store/markdown_v2/` (473 files) and `store/catalog_v2/` (13 files) | the sources |
+| `store/themes/`, `store/build/`, `store/R/`, `store/tests/` | the build, the search and the checks |
+| `store/export_v2_e5/full/` (79 MB, not in git: copy it over) | the vectors; see step 3 |
+
+Check the sources arrived whole before building:
+
+```
+Rscript --no-init-file -e "stopifnot(length(list.files('markdown_v2', pattern = '[.]md$')) == 473L, file.exists('catalog_v2/receipt.csv'))"
+```
+
+## Step 1. Build
+
+```
+Rscript --no-init-file build/make.R
+```
+
+It runs three things, each only if the one before held:
+
+1. `build/build_v2.R` writes `export_v2/base` and `export_v2/full` from `markdown_v2/` and
+   `catalog_v2/`. It reads passages by marker and stops on a hash mismatch.
+2. `tests/test_build_v2.R` checks the export against the catalog.
+3. `tests/test_export_e5.R` checks that `export_v2_e5/full` holds the tables just built.
+
+Expected: three `DONE` lines and "The store is built and the export with vectors holds the same
+tables." About one minute.
+
+Expected counts in the export: 473 documents, 10,214 passages kept and 150 set aside as
+duplicates, 4,228 formulas, 5,113 code blocks, 3,988 sections. A different count is a failure to
+report, not to fix.
+
+If step 3 stops and prints commands for making the vectors again, go to step 3 below. Steps 1 and 2
+having passed means the store itself is built and searchable by words.
+
+## Step 2. Test
+
+```
+Rscript --no-init-file tests/run_all.R
+```
+
+Expected: "13 of 13 passed", in about five minutes. The last two lines check that the measured
+numbers in `README.md` are those of `tests/eval_sections.csv`.
+
+The search must score no lower than these on `tests/gold.csv` (103 questions, by words alone):
+hit@1 0.602, hit@5 0.816, hit@10 0.932. `tests/test_full.R` enforces it.
+
+## Step 3. Vectors
+
+Search by meaning needs one vector per passage, made with `intfloat/e5-large-v2` (1,024 numbers,
+texts prefixed `passage: `, questions prefixed `query: `, mean pooled, length 1).
+
+**The simple way: copy `export_v2_e5/full/` from the machine where it was made.** It is not in git.
+Then run `build/make.R` again; its third step confirms the copy matches the store just built.
+
+**Making them again** is needed only when a text in `markdown_v2/` changed. It takes hours on a
+processor and needs Python with `torch`, `transformers` and `numpy`, and the model's files already
+in the Hugging Face cache (the script never downloads):
+
+```
+Rscript --no-init-file build/export_e5.R texts
+python build/embed_e5_local.py cache/build/e5_large_v2/store.csv cache/build/e5_large_v2/store passage
+Rscript --no-init-file build/export_e5.R
+```
+
+Move the old `export_v2_e5/full` aside before the last command. A stopped run of the Python script
+goes on from where it was when started again with the same arguments.
+
+Not scripted, so ask before attempting: making the passage vectors through an embedding endpoint
+instead of on the machine. Vectors from another model, or from the same model with other pooling,
+cannot be mixed with these.
+
+Without vectors nothing breaks: Surv_AI searches by words.
+
+## Step 4. Give the store to Surv_AI
+
+From inside `SurvAI/`:
+
+```
+Rscript --no-init-file build/copy_store.R
+```
+
+It copies `../store/export_v2_e5/full` and `../store/catalog_v2/vocabulary.csv` to `SurvAI/data/store`,
+checks each copy by md5, and prints the store's version. If it says `app.R` names another version,
+put the line it prints into `SurvAI/app.R`. Then, still inside `SurvAI/`:
+
+```
+Rscript --no-init-file tests/run_all.R
+```
+
+Expected: "25 of 25 test files passed". These tests use recorded replies only: no paid call.
+
+For search by meaning at run time, the profile's `embed` role in `SurvAI/app.R` must name the
+endpoint's id for e5-large-v2, with `vectors_model = "intfloat/e5-large-v2"`. With any other
+embedding model the app searches by words, by design.
+
+## What to report
+
+One screen: which steps passed, the counts from step 1, the three hit rates, the store version
+printed in step 4, and anything that stopped, quoted as printed. Say plainly what was not run.
+
+## Where things are
+
+| Path | Holds |
+|---|---|
+| `markdown_v2/` | one file per document, `D001.md` to `D473.md`, with passage markers |
+| `catalog_v2/` | passages, formulas, code, vocabulary, and `receipt.csv` with every file's checksum; `provenance.csv` says where each document came from |
+| `themes/` | the theme tree and the map from design facts to themes |
+| `build/make.R` | the one build command; `build.R`, `extend.R`, `themes.R`, `sections.R`, `library_store.R` hold its functions |
+| `R/` | the search (`memory.R`, `retrieve.R`, `library_search.R`), support score and search log |
+| `export_v2/`, `export_v2_e5/` | what the build writes; never in git |
+| `tests/` | the tests, the gold questions and the measured numbers |

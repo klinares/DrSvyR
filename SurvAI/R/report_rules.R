@@ -1,5 +1,5 @@
 # report_rules.R: which estimates are shown, which go to review and which are
-# held back. The ordered tables of planning/earlier_plan/16_report_rules.md,
+# held back. The ordered tables of the report rules (specification 16, in git history),
 # rule 1: R applies the rows in order and stops at the first that decides.
 #
 # The rows for proportions follow the NCHS presentation standard (Series 2,
