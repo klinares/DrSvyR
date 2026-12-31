@@ -30,6 +30,26 @@
         "shiny::runApp('QuestionR', port = 8767, launch.browser = FALSE)"
       ],
       "port": 8767
+    },
+    {
+      "name": "svymeasurement",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "-e",
+        "shiny::runApp('svymeasurement', port = 8768, launch.browser = FALSE)"
+      ],
+      "port": 8768
+    },
+    {
+      "name": "SurvAI",
+      "runtimeExecutable": "C:\\Program Files\\R\\R-4.6.1\\bin\\Rscript.exe",
+      "runtimeArgs": [
+        "--no-init-file",
+        "-e",
+        "shiny::runApp('SurvAI', port = 8795, launch.browser = FALSE)"
+      ],
+      "port": 8795
     }
   ]
 }
