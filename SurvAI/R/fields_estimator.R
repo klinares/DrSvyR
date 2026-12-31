@@ -929,6 +929,20 @@ fld_column_words <- function(data) {
   stats::setNames(ifelse(nzchar(label) & tolower(label) != tolower(columns$name), paste0(columns$name, ": ", cut), columns$name),
                   columns$name)
 }
+# The same for the file in use, made once for a file and kept in the session's memo: the page asks at
+# every drawing, for every box that lists columns.
+fld_words_kept <- function(state) {
+  data <- fld_data(state)
+  memo <- shiny::isolate(state$memo)
+  if (!is.environment(memo) || is.null(data)) return(fld_column_words(data))
+  if (!identical(memo$words_data, data)) {
+    memo$words_data <- data
+    memo$words <- fld_column_words(data)
+  }
+  memo$words
+}
+# The id of the file in use, kept the same way (data_id_kept()).
+fld_data_id <- function(state) data_id_kept(fld_data(state), shiny::isolate(state$memo))
 fld_column_or_none <- function(state) c(fld_names(state), FLD_NONE)
 
 # A gated field that needs the data file, the usual kind here.
@@ -1128,6 +1142,22 @@ est_count_line <- function(state, data) {
 }
 
 # What is worth a second look: only a conflict or something absent.
+# A pooled file whose weight averages the same in every country, and an estimate that is not broken
+# down by country: the figure for all of them counts each country by its number of cases, not by its
+# population. Said before Approve, because the result itself cannot show it.
+est_flag_pooled <- function(state, data) {
+  weight <- fld_columns(fld_now(state, "weight"))
+  strata <- fld_columns(fld_now(state, "strata"))
+  by <- fld_columns(fld_now(state, "by"))
+  pooled <- tryCatch(find_pooled(data, intersect(strata, names(data))), error = function(e) NULL)
+  if (is.null(pooled) || pooled %in% by) return(NULL)
+  balanced <- tryCatch(find_balanced(data, intersect(weight, names(data)), pooled), error = function(e) character())
+  if (length(balanced)) {
+    paste0(balanced[1], " averages the same in every country (", pooled, "): a figure for all countries together counts each by its ",
+           "number of cases, not by its population. Break it down by ", pooled, " for one figure per country")
+  }
+}
+
 est_flags <- function(state, data, found, notes) {
   variables <- fld_columns(fld_now(state, "variable"))
   stat <- as.character(fld_now(state, "stat") %||% FLD_STATS[1])
@@ -1145,6 +1175,7 @@ est_flags <- function(state, data, found, notes) {
       "No technical report: the design is assumed from the file's columns"
     },
     report_against_file(data, fld_chunks(state), field_value(state, "data")),
+    est_flag_pooled(state, data),
     if ("W6" %in% found$check) "Every case weighs the same: check that this is the final weight",
     if (length(notes$conflict)) {
       paste0("More than one column could hold the strata (", paste(notes$conflict, collapse = ", "), ")")

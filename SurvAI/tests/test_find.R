@@ -163,4 +163,33 @@ ok("a box filled by hand says what it is for, in the interview's own question",
      grepl("Choose the columns to estimate", as.character(tl_hand_hint(fld_field("variable"))), fixed = TRUE) &&
      is.null(tl_hand_hint(fld_field("data"))))
 
+memo <- new.env(parent = emptyenv())
+shown <- tl_found_lines(pooled, memo)
+ok("a design filled by hand is shown what the file suggests, without the lines of checks, and another file is found afresh",
+   any(grepl("Weight candidates: WT", shown, fixed = TRUE)) && any(grepl("pools", shown, fixed = TRUE)) &&
+     !any(grepl("^(- |With )", shown)) && identical(tl_found_lines(pooled, memo), tl_found_lines(pooled)) &&
+     identical(tl_found_lines(listed, memo), tl_found_lines(listed)) && !length(tl_found_lines(NULL, memo)))
+
+ok("a file's id is worked out once for a memo, and another file gets its own",
+   identical(data_id_kept(pooled, memo), data_id(pooled)) && identical(data_id_kept(pooled, memo), data_id(pooled)) &&
+     identical(data_id_kept(listed, memo), data_id(listed)) && identical(data_id_kept(pooled), data_id(pooled)) &&
+     identical(data_id_kept(transform(pooled, WT = WT * 2), memo), data_id(transform(pooled, WT = WT * 2))))
+
+# new_state() as app.R defines it.
+purrr::walk(purrr::keep(as.list(parse("app.R")), function(e) {
+  is.call(e) && identical(e[[1]], as.name("<-")) && identical(deparse(e[[2]]), "new_state")
+}), eval, envir = globalenv())
+flagged <- shiny::isolate({
+  state <- new_state()
+  state$files[["pooled.sav"]] <- pooled
+  field_set(state, APP_FIELDS, "data", "pooled.sav")
+  purrr::walk2(c("weight", "strata"), c("WT", "IDENPA"), function(id, value) field_set(state, APP_FIELDS, id, value))
+  all_together <- est_flag_pooled(state, pooled)
+  field_set(state, APP_FIELDS, "by", "IDENPA")
+  list(all = all_together, by = est_flag_pooled(state, pooled))
+})
+ok("before Approve a figure for all countries together is said to count each by its cases; one per country is not flagged",
+   length(flagged$all) == 1L && grepl("counts each by its number of cases", flagged$all, fixed = TRUE) &&
+     grepl("IDENPA", flagged$all, fixed = TRUE) && is.null(flagged$by))
+
 cat("All checks passed.\n")

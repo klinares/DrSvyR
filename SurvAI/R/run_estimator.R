@@ -74,14 +74,31 @@ run_interpret_task <- function(ctx) {
 
 # --- what is current ------------------------------------------------------------
 
-run_stamp <- function(ctx) list(design_id = ctx$decl$design_id, data_id = data_id(ctx$data))
+# data_id() reads the whole file, and a run asks for it at every step: with a memo (an environment of
+# one run or one session) it is worked out once for a file. The memo is checked against the file
+# itself, so a file that changed is read again.
+data_id_kept <- function(data, memo = NULL) {
+  if (!is.environment(memo) || is.null(data)) return(data_id(data))
+  if (!identical(memo$id_data, data)) {
+    memo$id_data <- data
+    memo$id <- data_id(data)
+  }
+  memo$id
+}
+run_memo <- function(ctx) {
+  if (is.environment(ctx) && is.null(ctx$gate_memo)) ctx$gate_memo <- new.env(parent = emptyenv())
+  if (is.environment(ctx)) ctx$gate_memo
+}
+run_data_id <- function(ctx) data_id_kept(ctx$data, run_memo(ctx))
+
+run_stamp <- function(ctx) list(design_id = ctx$decl$design_id, data_id = run_data_id(ctx))
 
 run_key <- function(ctx) {
   c(run_stamp(ctx), list(request_hash = request_hash(ctx$requests),
                          match_id = match_id(ctx$figures, ctx$figures_choice)))
 }
 
-run_data_changed <- function(ctx) !identical(data_id(ctx$data), ctx$data_id)
+run_data_changed <- function(ctx) !identical(run_data_id(ctx), ctx$data_id)
 
 run_last_verdict <- function(ctx, stage) {
   of_stage <- purrr::keep(ctx$verdicts, function(v) identical(v$stage, stage))
@@ -122,7 +139,7 @@ run_approved <- function(ctx) !is.null(ctx$decl) && identical(ctx$approval, run_
 run_match_current <- function(ctx) {
   !is.null(ctx$match) &&
     identical(attr(ctx$match, "design_id"), ctx$decl$design_id) &&
-    identical(attr(ctx$match, "data_id"), data_id(ctx$data)) &&
+    identical(attr(ctx$match, "data_id"), run_data_id(ctx)) &&
     identical(attr(ctx$match, "match_id"), match_id(ctx$figures, ctx$figures_choice))
 }
 

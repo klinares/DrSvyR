@@ -32,6 +32,10 @@ PANEL_FIND_WORDS <- paste0("(?i)^\\s*(please\\s+|can you\\s+|could you\\s+)?(fin
 PANEL_NO_KEY <- paste(
   "There is no key, so no design can be proposed and nothing is reviewed. Fill in the sample design",
   "by hand: the tool then computes, and the result is marked 'Not reviewed'.")
+# Once the design filled in by hand has given a result, the card no longer asks for it.
+PANEL_NO_KEY_DONE <- paste(
+  "Computed from the design you filled in by hand. There is no key, so nothing was reviewed and the",
+  "result is marked 'Not reviewed'.")
 PANEL_CHANGED <- paste(
   "You changed a proposed value. The design id changes with it, so the design is reviewed again",
   "before there can be a report.")
@@ -179,7 +183,7 @@ panel_drop <- function(live) {
 
 # TRUE when the context was made from the data file and the report now chosen.
 panel_same_files <- function(state, live) {
-  !is.null(live$ctx) && identical(live$data_id, data_id(fld_data(state))) &&
+  !is.null(live$ctx) && identical(live$data_id, fld_data_id(state)) &&
     identical(live$chunks, fld_chunks(state))
 }
 
@@ -187,7 +191,7 @@ panel_new <- function(state, live) {
   panel_drop(live)
   data <- fld_data(state)
   chunks <- fld_chunks(state)
-  id <- data_id(data)
+  id <- fld_data_id(state)
   store <- gate_try(store_open(), "open the library")
   if (inherits(store, "est_refusal")) store <- NULL
   attempts <- shiny::isolate(state$attempts)
@@ -304,7 +308,7 @@ panel_sync <- function(state, live) {
   data <- fld_data(state)
   if (is.null(data)) return(invisible())
   if (!is.null(live$ctx) &&
-      (!identical(live$data_id, data_id(data)) || !identical(live$chunks, fld_chunks(state)))) {
+      (!identical(live$data_id, fld_data_id(state)) || !identical(live$chunks, fld_chunks(state)))) {
     panel_drop(live)
   }
   approved <- panel_approved(state)
@@ -418,7 +422,7 @@ panel_publish <- function(state, live) {
   match <- if (!is.null(ctx) && is.null(live$problem)) ctx$match
   if (is.null(match) && is.null(problem)) return(invisible())
   state$run <- list(
-    key = panel_key(state), data_id = data_id(fld_data(state)), label = panel_label(fld_requests(state)),
+    key = panel_key(state), data_id = fld_data_id(state), label = panel_label(fld_requests(state)),
     population = fld_population(state), match = match,
     sentence = if (!is.null(match)) match_sentence(match),
     estimates = if (is.null(live$problem)) ctx$estimates, problem = problem,
@@ -671,7 +675,7 @@ panel_run_body <- function(ns, state, live, rs, has_key) {
   ctx <- live$ctx
   status <- if (!is.null(ctx)) run_status_now(ctx)
   tagList(
-    if (!has_key) tags$p(class = "small", PANEL_NO_KEY),
+    if (!has_key) tags$p(class = "small", if (!is.null(ctx) && isTRUE(run_estimates_current(ctx))) PANEL_NO_KEY_DONE else PANEL_NO_KEY),
     if (has_key && !isTRUE(rs$running)) actionButton(ns("propose"), "Propose the design",
                                                      class = "btn-sm btn-primary mb-2"),
     if (isTRUE(rs$running)) tagList(
@@ -719,7 +723,7 @@ panel_report_reason <- function(state, live) {
                  "and results that are current.")
   if (is.null(ctx)) return(paste("Nothing has been run.", needs))
   if (!panel_approved(state) || !is.null(live$problem) ||
-      !identical(data_id(fld_data(state)), live$data_id)) {
+      !identical(fld_data_id(state), live$data_id)) {
     return(paste("A value changed, or an Approve does not hold.", needs))
   }
   if (isTRUE(run_report_allowed(ctx))) return(NULL)
@@ -963,7 +967,7 @@ run_panel_server <- function(input, output, session, state, live_chat, expert = 
     data <- fld_data(state)
     # Another file voids everything computed from the one before.
     # With no file chosen (after Start over) the last result stays, out of date.
-    if (is.null(run) || (!is.null(data) && !identical(run$data_id, data_id(data)))) {
+    if (is.null(run) || (!is.null(data) && !identical(run$data_id, fld_data_id(state)))) {
       return(app_card("Result", "Waits for your Approve of the summary, in the chat.", NULL, "waiting"))
     }
     if (!is.null(run$estimates)) results_shown(state)

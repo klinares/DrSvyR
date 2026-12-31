@@ -239,11 +239,36 @@ tl_hand_hint <- function(f) {
   if (length(hint) == 1L && nzchar(hint)) tags$p(class = "text-muted small mb-1 hand-hint", hint)
 }
 
+# What the file itself suggests for the design, above the design boxes filled by hand: the candidate
+# columns, what the structure shows and the counts (design_find_text(), without its lines of checks,
+# which the Design checks card shows). Without it a person filling in by hand picks the weight from
+# every column of the file with no help. Found once for a file and kept in the session's memo.
+TL_FOUND_HEAD <- "What the tool found in the file. Check it against the technical report before you use it:"
+tl_found_lines <- function(data, memo = NULL) {
+  if (is.null(data)) return(character())
+  find <- function() {
+    lines <- tryCatch(design_find_text(data), error = function(e) character())
+    lines[!grepl("^(- |With )", lines)]
+  }
+  if (!is.environment(memo)) return(find())
+  if (!identical(memo$hint_data, data)) {
+    memo$hint_data <- data
+    memo$hint_lines <- find()
+  }
+  memo$hint_lines
+}
+tl_found_note <- function(state) {
+  lines <- tl_found_lines(fld_data(state), shiny::isolate(state$memo))
+  if (!length(lines)) return(NULL)
+  tags$div(class = "small mb-3 hand-found", tags$p(class = "mb-1", tags$strong(TL_FOUND_HEAD)),
+           tags$ul(class = "mb-0", purrr::map(lines, tags$li)))
+}
+
 tl_cards <- function(state, ns, fns) {
   one <- function(id, control = NULL) {
     f <- fld_field(id)
     card <- field_ui(fns, f, state, control = control)
-    card <- if (f$type %in% c("column", "columns")) tl_show_words(card, fld_column_words(fld_data(state))) else card
+    card <- if (f$type %in% c("column", "columns")) tl_show_words(card, fld_words_kept(state)) else card
     tagList(tl_hand_hint(f), card)
   }
   card <- function(name, summary, ..., ids) {
@@ -271,7 +296,7 @@ tl_cards <- function(state, ns, fns) {
            one("variable"), one("stat"), if (applies("event")) one("event"), one("by"),
            one("domain", tl_domain_control(ns, state))),
       card("design", if (is.null(data)) waits else "How the sample was drawn.",
-           one("weight"), one("strata"), one("cluster"), if (applies("nest")) one("nest"), one("fpc"),
+           tl_found_note(state), one("weight"), one("strata"), one("cluster"), if (applies("nest")) one("nest"), one("fpc"),
            one("counts", tl_counts_control(ns, state)), one("sample_type"),
            if (applies("all_taken")) asked("all_taken", "F4"),
            if (applies("weight_only_reason")) asked("weight_only_reason", "A1"),
