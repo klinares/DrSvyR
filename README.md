@@ -86,7 +86,7 @@ DrSvyR/
   store/           not an app: the survey methodology library, and how it is rebuilt (BUILD.md)
   template/        not an app to publish: the engine every app shares, and the starting point for a new one
   home/            the landing page that leads to the apps
-  planning/        notes and briefs (earlier plans are in git history)
+  planning/        the survey data repository pitch and one test to run at work (earlier plans are in git history)
 ```
 
 ## Adding an app
