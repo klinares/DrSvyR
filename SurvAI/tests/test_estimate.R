@@ -335,10 +335,24 @@ coded <- apistrat
 coded$answer <- haven::labelled(rep(c(1, 2, 9, 1), 50), c(Yes = 1, No = 2, Refused = 9))
 coded$years <- haven::labelled(c(rep(99, 5), seq_len(195)), c(Refused = 99))
 warned <- "carry value labels"
-ok("a mean of a column with observed labelled codes says to check them",
-   grepl(warned, run(coded, strat, req("answer"))$note) &&
-     grepl(warned, run(coded, strat, req("years"))$note) &&
-     !grepl(warned, run(apistrat, strat, req("api00"))$note))
+counted <- "counts a code that is not an answer as a number"
+ok("a mean of a column with a code for no answer names the code and its cases",
+   grepl(paste0(counted, ": 9 (Refused), 50 cases"), run(coded, strat, req("answer"))$note[1], fixed = TRUE) &&
+     grepl(paste0(counted, ": 99 (Refused), 6 cases"), run(coded, strat, req("years"))$note[1], fixed = TRUE) &&
+     !grepl(paste0(warned, "|", counted), run(apistrat, strat, req("api00"))$note))
+coded$rating <- haven::labelled(c(rep(96, 80), rep(0:10, length.out = 120)), c(Worst = 0, Best = 10, "Never heard of them" = 96))
+coded$agree <- haven::labelled(rep(1:5, 40), c("Not at all" = 1, Somewhat = 3, Fully = 5))
+ok("a labelled code that stands apart above the scale is named too, whatever its label says",
+   identical(est_stray_codes(coded$rating), c("Never heard of them" = 96)) &&
+     grepl("96 (Never heard of them), 80 cases", run(coded, strat, req("rating"))$note[1], fixed = TRUE))
+ok("a scale whose ends are labelled gets the general caution, and no code is named",
+   !length(est_stray_codes(coded$agree)) && grepl(warned, run(coded, strat, req("agree"))$note[1]) &&
+     !grepl(counted, run(coded, strat, req("agree"))$note[1]))
+on_scale <- run(coded, strat, req("rating", domain = list(list(var = "rating", op = "<=", value = 10))))
+ok("limited to the answers on the scale, the mean is of those and the code is no longer named",
+   !grepl(counted, on_scale$note[1]) && on_scale$n[1] == 120 && abs(on_scale$estimate[1] - 5) < 2)
+ok("codes for no answer are known in Spanish",
+   identical(unname(est_stray_codes(haven::labelled(c(1, 2, 8, 9, 1), c("Sí" = 1, No = 2, "No sabe" = 8, "No responde" = 9)))), c(8, 9)))
 ok_error("a numeric code that is neither labelled nor observed stops",
          estimate_request(coded, strat, yes("answer", 3)), "not one of")
 ok_error("and so does one inside 'in', in a domain",

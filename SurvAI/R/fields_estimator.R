@@ -1158,13 +1158,26 @@ est_flag_pooled <- function(state, data) {
   }
 }
 
+# The cases "Who the estimate is about" keeps; every case when it is empty or cannot be read yet.
+est_flag_inside <- function(state, data) {
+  conditions <- purrr::compact(purrr::map(as.character(unlist(fld_now(state, "domain"))), fld_parse_condition, data = data))
+  inside <- tryCatch(est_domain(data, unname(conditions)), error = function(e) NULL)
+  if (is.logical(inside) && length(inside) == nrow(data)) inside & !is.na(inside) else rep(TRUE, nrow(data))
+}
+
 est_flags <- function(state, data, found, notes) {
   variables <- fld_columns(fld_now(state, "variable"))
   stat <- as.character(fld_now(state, "stat") %||% FLD_STATS[1])
+  inside <- est_flag_inside(state, data)
   columns <- purrr::map(variables, function(name) {
     x <- data[[name]]
     if (fld_stat_of(stat, x) != "mean") return(NULL)
     if (inherits(x, "haven_labelled") || is.factor(x)) {
+      stray <- est_stray_codes(x[inside])
+      if (length(stray)) {
+        return(paste0("Check ", name, ": its mean would count ", est_stray_text(x[inside], stray), " as a number. Under \"",
+                      "Who the estimate is about\", keep only the answers on the scale"))
+      }
       return(if (stat != FLD_STATS[1]) paste0("Check ", name, ": a mean of a labelled category"))
     }
     if (length(unique(x[!is.na(x)])) <= FLD_MAX_EVERY) {

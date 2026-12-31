@@ -229,17 +229,47 @@ est_groups <- function(data, decl, request, inside) {
   list(rows = rows, note = note)
 }
 
-# A note for a mean of a column in which some observed values carry a label:
-# "Refused" and "Do not know" are often stored that way.
+# Labelled codes that are not answers on the scale: one whose label says no answer was given, in
+# English or Spanish, or one that stands apart above the others (96 beside a scale from 0 to 10). A
+# named vector, code by label, of those some case holds.
+EST_NO_ANSWER <- paste0("don.?t know|do(es)? not know|no answer|not answer|refus|not applicable|not asked|",
+                        "missing|no sabe|no responde|no contesta|no aplica|sin respuesta|\\bns ?/ ?nr\\b")
+est_stray_codes <- function(x) {
+  labels <- attr(x, "labels", exact = TRUE)
+  if (!inherits(x, "haven_labelled") || !is.numeric(labels)) return(numeric())
+  seen <- sort(unique(est_numbers(x)))
+  held <- labels[labels %in% seen]
+  said <- grepl(EST_NO_ANSWER, tolower(names(held)), perl = TRUE)
+  rest <- setdiff(seen, held[said])
+  # From the top down: a labelled code further above the next value than all the values below it span.
+  apart <- purrr::accumulate(rev(seq_along(rest)), .init = TRUE, function(still, i) {
+    still && i > 1L && rest[i] %in% held && rest[i] - rest[i - 1L] > max(1, rest[i - 1L] - rest[1L])
+  })[-1L]
+  stray <- held[said | held %in% rest[rev(seq_along(rest))[apart]]]
+  stray[order(stray)]
+}
+
+# "96 (Don't know him), 10,490 cases": what a stray code is and how many of the cases hold it.
+est_stray_text <- function(x, stray = est_stray_codes(x)) {
+  v <- est_numbers(x)
+  cases <- purrr::map_int(unname(stray), function(code) sum(v == code, na.rm = TRUE))
+  paste(sprintf("%s (%s), %s cases", format(unname(stray), trim = TRUE), names(stray),
+                format(cases, big.mark = ",", trim = TRUE)), collapse = "; ")
+}
+
+# A note for a mean of a column in which some observed values carry a label: a code for no answer
+# is named with its cases; other labelled codes get the general caution.
 est_label_note <- function(x, stat) {
   labelled <- stat == "mean" && inherits(x, "haven_labelled") &&
     any(est_numbers(x) %in% unclass(attr(x, "labels", exact = TRUE)), na.rm = TRUE)
-  if (labelled) {
-    paste("some values of this variable carry value labels: check that no code such as",
-          "refused or do not know is counted as a number")
-  } else {
-    ""
+  if (!labelled) return("")
+  stray <- est_stray_codes(x)
+  if (length(stray)) {
+    return(paste0("this mean counts a code that is not an answer as a number: ", est_stray_text(x, stray),
+                  "; limit the estimate to the answers on the scale"))
   }
+  paste("some values of this variable carry value labels: check that no code such as",
+        "refused or do not know is counted as a number")
 }
 
 est_prepare <- function(data, decl, request) {
@@ -328,7 +358,8 @@ est_interval <- function(g, stat) {
 estimate_request <- function(data, decl, request) {
   design <- design_build(data, decl)
   asked <- est_prepare(data, decl, request)
-  coded <- est_label_note(est_column(data, request$variable), asked$stat)
+  # Of the cases the request is about: a condition that leaves the code out ends the note.
+  coded <- est_label_note(est_column(data, request$variable)[purrr::reduce(asked$rows, `|`)], asked$stat)
   id <- data_id(data)
   label <- as.character(unlist(request$label))
   if (!length(label)) {

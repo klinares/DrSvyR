@@ -192,4 +192,22 @@ ok("before Approve a figure for all countries together is said to count each by 
    length(flagged$all) == 1L && grepl("counts each by its number of cases", flagged$all, fixed = TRUE) &&
      grepl("IDENPA", flagged$all, fixed = TRUE) && is.null(flagged$by))
 
+rated <- pooled
+rated$RATING <- haven::labelled(rep(c(96, 0:10, 96, 5), length.out = nrow(pooled)), c(Worst = 0, Best = 10, "Never heard of them" = 96))
+checked <- shiny::isolate({
+  state <- new_state()
+  state$files[["rated.sav"]] <- rated
+  field_set(state, APP_FIELDS, "data", "rated.sav")
+  purrr::walk2(c("weight", "strata", "variable", "stat"), c("WT", "IDENPA", "RATING", "mean"), function(id, value) field_set(state, APP_FIELDS, id, value))
+  flags <- function() est_flags(state, rated, list(check = character()), list(conflict = character()))
+  whole <- flags()
+  field_set(state, APP_FIELDS, "domain", list(first = "RATING <= 10"))
+  list(whole = whole, limited = flags())
+})
+ok("before Approve a mean that would count a code for no answer names the code, its cases and where to leave it out",
+   any(grepl("Check RATING: its mean would count 96 (Never heard of them)", checked$whole, fixed = TRUE)) &&
+     any(grepl("Who the estimate is about", checked$whole, fixed = TRUE)))
+ok("once the estimate is limited to the scale the code is no longer named",
+   !any(grepl("would count", checked$limited, fixed = TRUE)))
+
 cat("All checks passed.\n")
