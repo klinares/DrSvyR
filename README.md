@@ -60,7 +60,7 @@ From the repository root:
 shiny::runApp("svysegment")
 ```
 
-Each app's README lists the packages it needs.
+Each app's README says how to run it; where it lists no packages, the `library()` calls in its `app.R` name them.
 
 ## Publishing an app to Posit Connect
 
@@ -79,8 +79,8 @@ DrSvyR/
   README.md        this file
   .gitignore       shared by every app
   images/          the repository's own images (this README)
-  svysegment/      one app: app.R, R/, www/, data/, README.md
-  svymeasurement/  one app: app.R, R/, www/, data/, README.md
+  svysegment/      one app: app.R, R/, www/, data/, tests/, manager/, README.md
+  svymeasurement/  one app: app.R, R/, www/, data/, tests/, manager/, README.md
   QuestionR/       one app: app.R, R/, www/ (roles/, skills/, reviewer/, reflexes/), build/, tests/ (home only), README.md
   SurvAI/          one app, Surv_ExpeRt: app.R, R/, www/ (roles/, skills/, pipeline/), build/, tests/, README.md
   store/           not an app: the survey methodology library, and how it is rebuilt (BUILD.md)

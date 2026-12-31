@@ -12,7 +12,8 @@ From inside `store/`. No model is called and no key is read.
 
 ```
 Rscript --no-init-file build/make.R      # the store the tools read: export/, checked, and whether export_e5/ still matches it
-Rscript --no-init-file tests/run_all.R   # every test, then the numbers below
+Rscript --no-init-file build/library_store.R all   # and once with slice: the ragnar trial stores two tests read
+Rscript --no-init-file tests/run_all.R   # every test, then the numbers below; a test whose store is not there is skipped and said so
 ```
 
 `build/make.R` runs `build/build_store.R` (which reads `markdown/` by marker and stops when a text no

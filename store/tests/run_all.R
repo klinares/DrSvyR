@@ -30,6 +30,14 @@ run_one <- function(name, script, args = character(), then = function() TRUE) {
   report(name, ok, sprintf("%.0f s%s", proc.time()[["elapsed"]] - t0, why))
 }
 
+# What a test reads that the build does not make: the ragnar trial stores (build/library_store.R slice,
+#   then all: no model) and, for the last, the pieces' vectors (build/library_vectors.R all, which needs
+#   the e5 vectors of the pieces in cache/build/e5_large_v2). A test whose file is not there is skipped
+#   and said so; it is not counted as passed.
+NEEDS <- c("test_library_app.R" = "library/slice/passages.duckdb", "test_library_tools.R" = "library/slice/passages.duckdb",
+           "test_library_vectors.R" = "library/all/vectors.duckdb")
+skipped <- function(test) test %in% names(NEEDS) && !file.exists(NEEDS[[test]])
+
 report <- function(name, ok, note = "") {
   cat(sprintf("%s  %-28s %s\n", if (ok) "PASS" else "FAIL", name, note))
   ok
@@ -42,6 +50,9 @@ run_all <- function(args = commandArgs(trailingOnly = TRUE)) {
   dir = if (length(args)) args[1] else "tests"
   here = list.files(dir, pattern = "^test_.*[.]R$")
   tests = if (length(args)) c(intersect(ORDER, here), setdiff(here, ORDER)) else c(ORDER, setdiff(here, ORDER))
+  skip = keep(tests, skipped)
+  walk(skip, function(t) cat(sprintf("SKIP  %-28s %s is not there (BUILD.md, step 2)\n", t, NEEDS[[t]])))
+  tests = setdiff(tests, skip)
   results = map_lgl(tests, function(t) run_one(t, file.path(dir, t)))
   if (!length(tests)) results = report(dir, FALSE, "no test_*.R in this folder")
 
@@ -55,7 +66,7 @@ run_all <- function(args = commandArgs(trailingOnly = TRUE)) {
     results = c(results, report("README.md = eval csv", readme,
                                 if (readme) "" else "the numbers block or the small-comparison sentence differs"))
   }
-  cat(sprintf("%d of %d passed.\n", sum(results), length(results)))
+  cat(sprintf("%d of %d passed%s.\n", sum(results), length(results), if (length(skip)) sprintf(", %d skipped", length(skip)) else ""))
   all(results)
 }
 

@@ -53,17 +53,33 @@ Expected counts in the export: 473 documents, 10,214 passages kept and 150 set a
 duplicates, 4,228 formulas, 5,113 code blocks, 3,988 sections. A different count is a failure to
 report, not to fix.
 
+The store's version, printed in step 4 and held in `export/full/meta.rds`, is
+`2938a3dc62c677ea66fe7fd8e61f557f` for the files as committed on 31 December 2026. It was the same in a
+fresh copy of the repository on the machine that wrote this guide.
+
+If every document fails its hash at once, the files' line endings were changed on the way: they must
+be LF, as `.gitattributes` sets for `store/markdown/` and `store/catalog/`.
+
 If step 3 stops and prints commands for making the vectors again, go to step 3 below. Steps 1 and 2
 having passed means the store itself is built and searchable by words.
 
 ## Step 2. Test
 
+Two of the tests read the library as ragnar stores, which the build does not make. Make them first
+(no model; about one minute together), then run every test:
+
 ```
+Rscript --no-init-file build/library_store.R slice
+Rscript --no-init-file build/library_store.R all
 Rscript --no-init-file tests/run_all.R
 ```
 
-Expected: "12 of 12 passed", in about five minutes. The last two lines check that the measured
-numbers in `README.md` are those of `tests/eval_sections.csv`.
+Expected: "11 of 11 passed, 1 skipped", in about five minutes. The skipped one is
+`test_library_vectors.R`: it needs `library/all/vectors.duckdb`, which is made from the e5 vectors of
+the library's pieces (`cache/build/e5_large_v2/pieces.csv`, `.f32` and `.json`, 70 MB, not in git) by
+`Rscript --no-init-file build/library_vectors.R all`. With those files copied over and that command
+run, expect "12 of 12 passed". The last two lines check that the measured numbers in `README.md` are
+those of `tests/eval_sections.csv`.
 
 The search must score no lower than these on `tests/gold.csv` (103 questions, by words alone):
 hit@1 0.602, hit@5 0.816, hit@10 0.932. `tests/test_full.R` enforces it.
@@ -86,7 +102,9 @@ python build/embed_e5_local.py cache/build/e5_large_v2/store.csv cache/build/e5_
 Rscript --no-init-file build/export_e5.R
 ```
 
-Move the old `export_e5/full` aside before the last command. A stopped run of the Python script
+Move the old `export_e5/full` aside before the last command. When no text changed and only the tables
+did (the vectors in `cache/build/e5_large_v2/store.f32` still fit), the last command alone writes the
+export again, with no embedding. A stopped run of the Python script
 goes on from where it was when started again with the same arguments.
 
 Not scripted, so ask before attempting: making the passage vectors through an embedding endpoint
