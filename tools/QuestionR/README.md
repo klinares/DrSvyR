@@ -86,12 +86,13 @@ folder, and btw reads the skills from there.
 | `R/tool_questionr.R` | The Questions tab, the assembly of the message, the chat's facts, the report, Methodology |
 | `R/roles_questionr.R` | The two roles: their models, chats, skill loading, turns and checks on a reply |
 | `R/llm_questionr.R` | The calls' settings: ceilings, timeout, endpoint errors, key scrubbing |
-| `R/reflexes.R` | Reads the reflex files, writes every message and renders the skills |
+| `R/reflexes.R` | Reads the skills, writes every message and renders what a role loads |
 | `R/review.R` | Checks replies, splits a questionnaire, builds the bottom line, runs a review or a Write run |
 | `R/ui.R` | What a result is made of and how it is drawn, and Copy for Word |
 | `www/roles/` | The two role files |
 | `www/skills/` | The eight skills, each the one home of its rules, checksummed in `tests/smoke.R`. `www/skills/README.md` has the format |
 | `www/reflexes/` | The chat's reflexes: `interviewer.md` (shared) and `questionr.md` |
+| `drafts/` | Skills drafted from the library and not yet adopted. The app does not read this folder and it is not deployed |
 | `www/drsvyr.css`, `www/questionr.css` | The shared styles, and QuestionR's own (scoped to its tab) |
 | `www/methodology.md`, `www/gold_summary.md`, `www/*.svg` | The Methodology page (its test paragraph is written by `tests/gold_test.R`), and its figures |
 | `www/sources.csv` | The materials the rules were drawn from: the name a rule's `Source:` line uses, the document's number in the library (`store/`), and the citation. The documents themselves are in the library, not here |
@@ -222,8 +223,8 @@ From inside `QuestionR/`, with no model calls (a scripted model stands in for th
 
 | Test | What it checks |
 |---|---|
-| `Rscript --no-init-file tests/smoke.R` | The app, the screens, what is sent against `tests/reference_prompts.rds`, the reflex checksums, and the DrSvyR contract test (`tests/contract.R`, shared) |
-| `tests/test_skills.R` | The skills match the reflex files and btw loads each |
+| `Rscript --no-init-file tests/smoke.R` | The app, the screens, what is sent against `tests/reference_prompts.rds`, the rules' checksums, and the DrSvyR contract test (`tests/contract.R`, shared) |
+| `tests/test_skills.R` | Each skill is the one home of its rules, what a role loads is made from it, and btw loads each |
 | `tests/test_roles.R` | A role's chat on both API formats: skills, refused replies, errors, caps |
 | `tests/test_write.R` | Write questions with the team, every outcome |
 | `tests/test_review.R` | A review with the team, every outcome (a few minutes) |

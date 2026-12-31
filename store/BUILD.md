@@ -135,6 +135,16 @@ For search by meaning at run time, the profile's `embed` role in `tools/SurvAI/a
 endpoint's id for e5-large-v2, with `vectors_model = "intfloat/e5-large-v2"`. With any other
 embedding model the app searches by words, by design.
 
+## Step 5. Skills drawn from the store
+
+The store is also where a tool's skills are written from. Nothing is built in this step; it says
+where things are. QuestionR's skills are `tools/QuestionR/www/skills/<name>/SKILL.md`, each the one
+home of its rules, in the format of `tools/QuestionR/www/skills/README.md`. A rule's `Source` line
+names the library document it was drafted from, and `tools/QuestionR/www/sources.csv` gives each
+cited document's number here. A skill drafted from the store and not yet adopted is in
+`tools/QuestionR/drafts/`; the app does not read it. Adopting or changing a rule changes what a model
+is sent and the checksums in `tools/QuestionR/tests/smoke.R`: do it only when Kevin says so.
+
 ## What to report
 
 One screen: which steps passed, the counts from step 1, the three hit rates, the store version
