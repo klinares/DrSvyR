@@ -10,7 +10,7 @@ shared <- c("R/shell.R", "R/fields.R", "R/chat.R", "R/llm.R", "R/report.R",
 ok("the eight shared files have the template's md5",
    all(file.exists(shared)) &&
      identical(unname(tools::md5sum(shared)),
-               unname(tools::md5sum(file.path("..", "template", shared)))))
+               unname(tools::md5sum(file.path("..", "..", "template", shared)))))
 
 # --- errors ---------------------------------------------------------------
 secret <- "SECRET123"

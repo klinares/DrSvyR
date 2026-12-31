@@ -812,7 +812,14 @@ rule_13_interview <- function(e, fields, gated, set_refuse) {
   setdiff(out, "driven")
 }
 
-contract_check <- function(dir = ".", template_dir = file.path(dirname(normalizePath(dir, winslash = "/")), "template")) {
+# The template a tool is held to: template/ beside the tool, or one folder further up (tools/<tool>/).
+contract_template_dir <- function(dir) {
+  up = dirname(normalizePath(dir, winslash = "/"))
+  beside = file.path(c(up, dirname(up)), "template")
+  c(beside[dir.exists(beside)], beside[1])[1]
+}
+
+contract_check <- function(dir = ".", template_dir = contract_template_dir(dir)) {
   suppressPackageStartupMessages({ library(shiny); library(bslib) })
   t = tryCatch(contract_load(dir), error = function(e) e)
   if (!inherits(t, "error"))
