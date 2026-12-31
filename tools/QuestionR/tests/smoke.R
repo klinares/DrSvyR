@@ -1214,16 +1214,19 @@ ok("the limits say it is not a pretest, and what not to paste",
      l = html_of(method_limits())
      grepl("It is not a pretest", l, fixed = TRUE) && grepl("Do not paste anything you may not share", l, fixed = TRUE)
    }))
-ok("the Methodology page: no placeholder left, the test summary or its stand-in, every material's markdown file exists and is linked",
+ok("the Methodology page: no placeholder left, the test summary or its stand-in, every material cited with its library number, and no copy of a material kept or linked",
    local({
      src = read_sources()
      !grepl("{{", meth_html, fixed = TRUE) &&
        grepl(if (file.exists(GOLD_SUMMARY_FILE)) "In that run" else "The test has not been run on this installation yet.", meth_html, fixed = TRUE) &&
-       all(file.exists(file.path("www", "reflex_materials", src$markdown))) &&
-       all(purrr::map_lgl(src$markdown, function(f) grepl(paste0("href=\"reflex_materials/", f, "\" target=\"_blank\">text</a>"), meth_html, fixed = TRUE))) &&
+       identical(names(src), c("key", "store_doc", "citation")) && nrow(src) == 9L && !anyDuplicated(src$store_doc) &&
+       all(grepl("^D[0-9]{3}$", src$store_doc)) &&
+       all(purrr::map_lgl(src$store_doc, function(d) grepl(paste0("Library document ", d, "."), meth_html, fixed = TRUE))) &&
+       all(purrr::map_lgl(src$citation, function(x) grepl(htmltools::htmlEscape(x), meth_html, fixed = TRUE))) &&
+       !dir.exists(file.path("www", "reflex_materials")) && !grepl("reflex_materials", meth_html, fixed = TRUE) &&
        !grepl(".pdf\"", meth_html, fixed = TRUE)
    }))
-ok("the reflexes fold away: one closed panel, a closed panel per file under its plain name and in the page's order, general rules first with the eight general guidelines in slide order, every reflex once with its Source linked",
+ok("the reflexes fold away: one closed panel, a closed panel per file under its plain name and in the page's order, general rules first with the eight general guidelines in slide order, every reflex once with its Source",
    local({
      n = sum(purrr::map_int(rfiles, function(s) length(s$reflexes)))
      fold = sub("(?s)^.*?(<details class=\"mb-3\">.*?)<h2>Sources</h2>.*$", "\\1", meth_html, perl = TRUE)
@@ -1238,6 +1241,6 @@ ok("the reflexes fold away: one closed panel, a closed panel per file under its 
        identical(gsub("</?strong>", "", first8), unname(purrr::map_chr(rfiles[["core.md"]]$reflexes[c("plain_words", "simple_syntax", "ambiguous_words",
          "specific_concrete", "options_fit", "neutral_wording", "one_thing", "no_negation")], "label"))) &&
        all(purrr::map_lgl(unique(labs), function(l) n_in(paste0("<strong>", htmltools::htmlEscape(l), "</strong>"), fold) == sum(labs == l))) &&
-       grepl("<a href=\"reflex_materials/yan_s1_fundamentals.md\" target=\"_blank\">Yan, IASS/WSS Session 1</a>", fold, fixed = TRUE) &&
+       grepl("Yan, IASS/WSS Session 1", fold, fixed = TRUE) && !grepl("<a href", fold, fixed = TRUE) &&
        grepl("everyone in the target population knows.", fold, fixed = TRUE) && !grepl("Replace technical terms", fold, fixed = TRUE)
    }))

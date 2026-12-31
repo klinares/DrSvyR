@@ -166,6 +166,6 @@ The list below is read from the reflex files themselves, so it is what the roles
 
 ## Sources
 
-The materials the reflexes were drawn from. Each opens as plain text.
+The materials the reflexes were drawn from. Each is kept in the DrSvyR library, where every page was checked against the original; the number is the document's number there.
 
 {{sources}}

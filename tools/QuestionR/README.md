@@ -2,8 +2,7 @@
 
 <img src="../../images/QuestionR.png" alt="QuestionR: a draft survey question marked up as leading and double-barrelled" width="100%">
 
-What goes to work is `app.R`, `R/` and `www/` (with `www/skills/` and `www/roles/`) without the PDFs
-in `www/reflex_materials/`.
+What goes to work is `app.R`, `R/` and `www/` (with `www/skills/` and `www/roles/`).
 
 A Shiny app that puts a language model in the role of an expert reviewer and item writer for a
 public opinion analyst. The work is done by a team of two roles: a postdoc does the first pass and a
@@ -94,7 +93,7 @@ from inside `QuestionR/`; the app and the tests stop while the two differ.
 | `www/reflexes/` | The chat's reflexes: `interviewer.md` (shared) and `questionr.md` |
 | `www/drsvyr.css`, `www/questionr.css` | The shared styles, and QuestionR's own (scoped to its tab) |
 | `www/methodology.md`, `www/gold_summary.md`, `www/*.svg` | The Methodology page (its test paragraph is written by `tests/gold_test.R`), and its figures |
-| `www/reflex_materials/` | The materials the reflexes were drawn from: the PDFs (not deployed), a markdown copy of each (deployed, linked from Methodology) and `sources.csv` |
+| `www/sources.csv` | The materials the rules were drawn from: the name a rule's `Source:` line uses, the document's number in the library (`store/`), and the citation. The documents themselves are in the library, not here |
 | `www/logo/` | The office logo, if you add one |
 | `tests/` | The tests, at home. Not deployed |
 
@@ -165,7 +164,7 @@ Each chat answer is 1 more, and a refused reply is tried again, up to 3 replies 
 ## Posit Connect
 
 Publish with `rsconnect::deployApp("QuestionR", appName = "QuestionR")`; `.rscignore` keeps
-`tests/`, `build/` and this README out, and `www/reflex_materials/.rscignore` the PDFs. A review sends its
+`tests/`, `build/` and this README out. A review sends its
 parts four at a time inside the one R process, which is busy until the faculty reviewer is done.
 
 ## Known limits

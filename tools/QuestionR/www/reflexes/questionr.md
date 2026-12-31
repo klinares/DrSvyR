@@ -8,7 +8,7 @@ HOW TO EDIT THIS FILE
 
 The same format as interviewer.md: "### id" per reflex with When, Say, optionally Never and
 Source, one line each. No digits outside Source lines. Sources are for people and are never sent;
-name only something in www/reflex_materials/sources.csv or the DrSvyR DESIGN. Comments like this
+name only something in www/sources.csv or the DrSvyR DESIGN. Comments like this
 one are not sent to the model.
 -->
 

@@ -16,18 +16,11 @@ warn_box <- function(...) shiny::tags$div(class = "qr-warn", ...)
 # ---- what Methodology reads from files ---------------------------------------------------------
 
 GOLD_SUMMARY_FILE <- file.path("www", "gold_summary.md")
-SOURCES_FILE <- file.path("www", "reflex_materials", "sources.csv")
+SOURCES_FILE <- file.path("www", "sources.csv")
 
-# The materials a Source line can name: key, markdown, pdf, citation.
+# The materials a Source line can name: key, store_doc (the document's number in the library, store/),
+#   citation. The tool keeps no copy of a material: the library holds each one, checked page by page.
 read_sources <- function(path = SOURCES_FILE) utils::read.csv(path, colClasses = "character", encoding = "UTF-8")
-
-# A Source line with every key of sources.csv in it a link to that material's markdown file, opening
-#   in a new tab; a source with no file stays plain text.
-source_html <- function(text, sources)
-  HTML(purrr::reduce(sources$key[order(-nchar(sources$key))], function(h, k)
-    gsub(htmltools::htmlEscape(k), sprintf("<a href=\"reflex_materials/%s\" target=\"_blank\">%s</a>",
-                                           sources$markdown[sources$key == k], htmltools::htmlEscape(k)), h, fixed = TRUE),
-    .init = htmltools::htmlEscape(text)))
 
 # The reflex files as the Methodology page names them, in its order. For the page only: the files and
 #   the prompts keep their own titles.
@@ -42,7 +35,7 @@ reflex_name <- function(r) if (is.na(r$label)) { w = gsub("_", " ", r$id); paste
 #   and number of rules), general rules first and within them the eight general guidelines first in
 #   the order of the slide (their Source says "general guideline N"); one entry per reflex: its name
 #   in bold, the first sentence of its Say, and its Source in small type.
-reflexes_ui <- function(sources, dir = REFLEXES_DIR)
+reflexes_ui <- function(dir = REFLEXES_DIR)
   tags$details(class = "mb-3", tags$summary("Show the AI reflexes"),
     purrr::map(names(REFLEX_GROUP_NAMES), function(f) {
       s = read_reflex_file(f, dir)
@@ -53,13 +46,13 @@ reflexes_ui <- function(sources, dir = REFLEXES_DIR)
         tags$ul(purrr::map(rs, function(r)
           tags$li(tags$strong(reflex_name(r)), " ",
                   sub("^(.+?[.?!]) .*$", "\\1", trimws(gsub("\\s+", " ", r$say)), perl = TRUE),
-                  if (!is.na(r$source)) tagList(tags$br(), tags$small(class = "text-muted", source_html(r$source, sources)))))))
+                  if (!is.na(r$source)) tagList(tags$br(), tags$small(class = "text-muted", r$source))))))
     }))
 
-# The materials, from sources.csv: the citation, then a link to its text.
+# The materials, from sources.csv: the citation, then the document's number in the library.
 sources_ui <- function(sources)
   tags$ul(purrr::map(seq_len(nrow(sources)), function(i)
-    tags$li(sources$citation[i], " ", tags$a(href = file.path("reflex_materials", sources$markdown[i]), target = "_blank", "text"))))
+    tags$li(sources$citation[i], " ", tags$small(class = "text-muted", paste0("Library document ", sources$store_doc[i], ".")))))
 
 # ==== what a result is made of =====================================================================
 

@@ -560,7 +560,7 @@ method_page <- function()
       txt = s[[name]]
       if (grepl("{{reflexes}}", txt, fixed = TRUE)) {
         a = strsplit(txt, "{{reflexes}}", fixed = TRUE)[[1]]
-        return(tagList(md_html(a[1]), reflexes_ui(sources), md_html(a[2] %||% "")))
+        return(tagList(md_html(a[1]), reflexes_ui(), md_html(a[2] %||% "")))
       }
       if (grepl("{{sources}}", txt, fixed = TRUE)) {
         a = strsplit(txt, "{{sources}}", fixed = TRUE)[[1]]
