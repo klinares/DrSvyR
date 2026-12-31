@@ -18,8 +18,8 @@
 #                  (what a result is made of and how it is drawn).
 #     www/         drsvyr.css (shared), questionr.css (the Questions tab only),
 #                  reflexes/ (the chat's: interviewer.md shared, questionr.md),
-#                  reviewer/ (the reviewer's and writer's reflexes), skills/ (made from them by
-#                  build/make_skills.R), roles/ (the two role files), methodology.md, logo/
+#                  skills/ (the reviewer's and writer's rules, one skill each),
+#                  roles/ (the two role files), methodology.md, logo/
 # The endpoint and model are APP_LLM in R/llm.R: Claude Sonnet 5.5. README.md says how to set it up.
 
 
@@ -116,10 +116,10 @@ list2env(list(APP_MODEL = APP_MODEL, APP_ROLES = APP_ROLES, APP_MAX_PASTE_CHARS 
          envir = globalenv())
 
 # Every reflex file parsed now, so one that has lost its shape stops the app here, named; the
-#   skills compared with them; and the fields checked.
+#   skills written as a role loads them; and the fields checked.
 local({
   check_reflex_files()
-  check_skill_files()
+  render_skills()
   p = fields_problems(APP_FIELDS)
   if (length(p)) stop("APP_FIELDS is not right: ", paste(p, collapse = "; "), call. = FALSE)
 })

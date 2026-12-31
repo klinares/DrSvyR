@@ -1,30 +1,39 @@
-# test_skills.R: the agent skills in www/skills/, made from the reflex files. No model is called.
+# test_skills.R: the agent skills in www/skills/, each the one home of its rules, and what a role
+#   loads of them. No model is called.
 # Run from inside QuestionR/: Rscript --no-init-file tests/test_skills.R
 source("tests/load.R")
 
-skills_dir <- normalizePath(SKILLS_DIR, winslash = "/", mustWork = TRUE)
+home_dir <- normalizePath(SKILLS_DIR, winslash = "/", mustWork = TRUE)
 read_text <- function(path) paste0(paste(readLines(path, encoding = "UTF-8", warn = FALSE), collapse = "\n"), "\n")
-texts <- purrr::map_chr(purrr::set_names(names(SKILLS)), function(n) read_text(skill_path(n)))
+unlink(RENDERED_SKILLS_DIR, recursive = TRUE)
+skills_dir <- normalizePath(role_skills_dir(), winslash = "/", mustWork = TRUE)
+texts <- purrr::map_chr(purrr::set_names(names(SKILLS)), function(n) read_text(skill_path(n, skills_dir)))
 
-# ---- the files are what the reflex files give --------------------------------------------
-ok("www/skills holds the eight skill folders only, each with SKILL.md and nothing else",
-   setequal(list.files(skills_dir, all.files = TRUE, no.. = TRUE), names(SKILLS)) && length(SKILLS) == 8L &&
-     all(purrr::map_lgl(names(SKILLS), function(n) identical(list.files(file.path(skills_dir, n), all.files = TRUE,
+# ---- the skills are the one home of the rules, and what a role loads is made from them -------
+ok("www/skills holds the eight skill folders and a README, each folder with SKILL.md and nothing else",
+   setequal(list.files(home_dir, all.files = TRUE, no.. = TRUE), c(names(SKILLS), "README.md")) && length(SKILLS) == 8L &&
+     all(purrr::map_lgl(names(SKILLS), function(n) identical(list.files(file.path(home_dir, n), all.files = TRUE,
                         recursive = TRUE, no.. = TRUE), "SKILL.md"))))
-purrr::walk(names(SKILLS), function(n) ok(paste(n, "equals a fresh rendering of", SKILLS[[n]]$file),
+ok("no other copy of the rules is kept: no www/reviewer, no build script",
+   !dir.exists(file.path("www", "reviewer")) && !file.exists(file.path("build", "make_skills.R")))
+ok("a role's skills folder is written on first use, outside the app, with the eight skills only",
+   !startsWith(skills_dir, home_dir) && setequal(list.files(skills_dir, all.files = TRUE, no.. = TRUE), names(SKILLS)))
+purrr::walk(names(SKILLS), function(n) ok(paste("what a role loads of", n, "is a fresh rendering of its SKILL.md"),
                                           identical(unname(texts[n]), skill_text(n))))
-ok("check_skill_files() passes on the committed files", isTRUE(check_skill_files()))
 local({
   copy <- file.path(tempdir(), "skills_copy")
+  unlink(copy, recursive = TRUE)
   dir.create(copy, showWarnings = FALSE)
-  file.copy(list.files(skills_dir, full.names = TRUE), copy, recursive = TRUE)
-  ok("a copy passes", isTRUE(check_skill_files(copy)))
-  cat("one more line\n", file = skill_path("survey-mode", copy), append = TRUE)
-  ok_error("a changed skill stops the check and names the build script", check_skill_files(copy), "build/make_skills.R")
+  file.copy(list.files(home_dir, full.names = TRUE), copy, recursive = TRUE)
+  ok("a copy of www/skills passes the start-up check", is.list(check_reflex_files(copy)))
+  p <- skill_path("survey-mode", copy)
+  writeLines(sub("^name: survey-mode$", "name: another", readLines(p, encoding = "UTF-8", warn = FALSE)), p, useBytes = TRUE)
+  ok_error("a skill whose front matter does not give its own name stops it", check_reflex_files(copy), "front matter")
   unlink(file.path(copy, "survey-mode"), recursive = TRUE)
-  ok_error("a missing skill stops it too", check_skill_files(copy), "survey-mode")
+  ok_error("a missing skill stops it too", check_reflex_files(copy), "survey-mode")
+  file.copy(file.path(home_dir, "survey-mode"), copy, recursive = TRUE)
   dir.create(file.path(copy, "another"))
-  ok_error("and an extra folder", check_skill_files(copy), "is not a skill of this tool")
+  ok_error("and an extra folder", check_reflex_files(copy), "is not a skill of this tool")
 })
 
 # ---- btw loads them ----------------------------------------------------------------------
@@ -32,12 +41,12 @@ options(btw.skills.paths = skills_dir)
 skill_tool <- btw::btw_tools("btw_tool_skill")[[1]]
 listing <- gsub("\\", "/", skill_tool(name = "")@value, fixed = TRUE)
 purrr::walk(names(SKILLS), function(n) {
-  ok(paste("btw lists", n, "from www/skills"),
-     grepl(paste0("www/skills/", n, "/SKILL.md"), listing, fixed = TRUE))
-  front <- frontmatter::read_front_matter(skill_path(n))
+  ok(paste("btw lists", n, "from the role's skills folder"),
+     grepl(paste0("questionr_skills/", n, "/SKILL.md"), listing, fixed = TRUE))
+  front <- frontmatter::read_front_matter(skill_path(n, skills_dir))
   ok(paste(n, "front matter is its name and description, the description from the table"),
      setequal(names(front$data), c("name", "description")) && identical(front$data$name, n) &&
-       identical(front$data$description, SKILLS[[n]]$description))
+       identical(front$data$description, frontmatter::read_front_matter(skill_path(n))$data$description))
   loaded <- gsub("\r", "", skill_tool(name = n)@value)
   ok(paste("btw_tool_skill loads the whole body of", n),
      grepl(trimws(gsub("\r", "", front$body)), loaded, fixed = TRUE))
@@ -51,7 +60,7 @@ everything <- paste(texts, collapse = "\n")
 flat <- gsub("\\s+", " ", everything)
 sources <- unlist(purrr::map(rfiles, function(s) purrr::map_chr(unname(s$reflexes), "source")))
 sources <- sources[!is.na(sources)]
-raw <- purrr::map_chr(file.path(REFLEXES_DIR, REFLEX_FILES), read_text)
+raw <- purrr::map_chr(skill_path(names(SKILLS)), read_text)
 comments <- trimws(substr(gsub("\\s+", " ", sub("^<!--", "", unlist(regmatches(raw, gregexpr("(?s)<!--.*?-->", raw, perl = TRUE))))), 1, 50))
 ok("no Source line, no Label and no field label is in any skill",
    length(sources) > 20L && !any(purrr::map_lgl(sources, grepl, x = everything, fixed = TRUE)) &&

@@ -146,10 +146,10 @@ prompt_of <- function(fm) {
 files_of <- function(fm) names(reflexes_in_force(clean_form(fm), if (fm$task == "evaluate") "items" else "draft"))
 modes_of <- function(fm) names(reflexes_in_force(clean_form(fm), "draft")[["mode.md"]]$reflexes)
 built <- purrr::map(forms, prompt_of)
-skills_sent <- paste(purrr::map_chr(names(SKILLS), function(n) paste(readLines(skill_path(n), encoding = "UTF-8"), collapse = "\n")),
+skills_sent <- paste(purrr::map_chr(names(SKILLS), function(n) paste(readLines(skill_path(n, role_skills_dir()), encoding = "UTF-8"), collapse = "\n")),
                      collapse = "\n")
 persona <- persona_split(rfiles[["core.md"]]$persona)
-raw_text <- purrr::map_chr(file.path(REFLEXES_DIR, REFLEX_FILES), function(p) paste(readLines(p, encoding = "UTF-8", warn = FALSE), collapse = "\n"))
+raw_text <- purrr::map_chr(skill_path(purrr::map_chr(REFLEX_FILES, skill_of)), function(p) paste(readLines(p, encoding = "UTF-8", warn = FALSE), collapse = "\n"))
 sources <- unlist(purrr::map(rfiles, function(s) purrr::map_chr(unname(s$reflexes), "source")))
 sources <- sources[!is.na(sources)]
 comments <- trimws(substr(gsub("\\s+", " ", sub("^<!--", "", unlist(regmatches(raw_text, gregexpr("(?s)<!--.*?-->", raw_text, perl = TRUE))))), 1, 50))

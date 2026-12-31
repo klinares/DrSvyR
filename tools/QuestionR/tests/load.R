@@ -6,7 +6,7 @@ local({
   if (dir.exists(side)) .libPaths(c(side, .libPaths()))
 })
 
-stopifnot("Run from inside QuestionR/" = file.exists("app.R") && dir.exists("www/reviewer"))
+stopifnot("Run from inside QuestionR/" = file.exists("app.R") && dir.exists("www/skills"))
 
 suppressPackageStartupMessages({
   library(shiny)

@@ -1,18 +1,37 @@
 # reflexes.R for QuestionR
-# Reads the reviewer's reflex files in www/reviewer/, keeps the reflexes a form calls for, and assembles every
+# Reads QuestionR's skills in www/skills/, keeps the rules a form calls for, and assembles every
 #   prompt. R does this and no model does, so the same form gives the same prompt, character for
-#   character. The parser is svysegment's, stricter: a line that is not part of the format (see
-#   www/reviewer/README.md) stops the app, naming the file and the reflex, since a dropped line is a
-#   rule a model is never told. Source and Label lines and HTML comments are never sent.
+#   character. A skill's SKILL.md is the one home of its rules: front matter (name, description, use),
+#   then the rules in the format of www/skills/README.md. The parser is strict: a line that is not part
+#   of the format stops the app, naming the file and the rule, since a dropped line is a rule a model
+#   is never told. What a role loads is a rendering of the skill (skill_text) with no Check, Label,
+#   Applies or Source line and no HTML comment; render_skills() writes it when the app starts.
 #   The chat's reflexes are another matter: www/reflexes/ (interviewer.md, shared, and questionr.md),
 #   read by the shared R/chat.R. Function definitions and constants only.
 
 
-# ---- what is in www/reviewer/ ------------------------------------------------------
+# ---- what is in www/skills/ ------------------------------------------------------
 
-REFLEXES_DIR <- file.path("www", "reviewer")
+SKILLS_DIR <- file.path("www", "skills")
+REFLEXES_DIR <- SKILLS_DIR
 
-# The reflex files, by name, so a missing one is an error and the README is not read as one.
+# Each skill and the short name the code knows its rules by.
+SKILLS <- list(
+  `question-rules` = list(file = "core.md"), `review-questions` = list(file = "evaluate.md"),
+  `write-items` = list(file = "generate.md"), `edit-items` = list(file = "refine.md"),
+  `attitudinal-questions` = list(file = "attitudinal.md"), `behavioral-questions` = list(file = "behavioral.md"),
+  `sensitive-questions` = list(file = "sensitive.md"), `survey-mode` = list(file = "mode.md"))
+
+skill_path <- function(name, dir = SKILLS_DIR) file.path(dir, name, "SKILL.md")
+
+# The skill that holds a set of rules, from its short name ("core.md").
+skill_of <- function(file) {
+  n = names(SKILLS)[purrr::map_chr(SKILLS, "file") == file]
+  if (length(n) != 1L) stop("There is no skill for '", file, "'.", call. = FALSE)
+  n
+}
+
+# The sets of rules, by short name, in the order the code uses.
 REFLEX_FILES <- c("core.md", "generate.md", "attitudinal.md", "behavioral.md", "sensitive.md",
                   "evaluate.md", "mode.md", "refine.md")
 
@@ -110,12 +129,22 @@ parse_reflex_group <- function(lines, file, heading, instrument) {
 
 # One reflex file, parsed: title, version, sha (line endings normalised), persona (core.md only),
 #   guidelines (heading and bullets, or NULL), reflexes by id, prohibitions, and the output format.
-parse_reflex_file <- function(path) {
-  file = basename(path)
+parse_reflex_file <- function(path, file = basename(path)) {
   if (!file.exists(path)) stop("The reflex file is missing: ", path, call. = FALSE)
-  bytes = readBin(path, "raw", file.size(path))
-  sha = digest::digest(bytes[bytes != as.raw(13)], algo = "sha256", serialize = FALSE)
-  txt = paste(readLines(path, encoding = "UTF-8", warn = FALSE), collapse = "\n")
+  all_lines = readLines(path, encoding = "UTF-8", warn = FALSE)
+  # Front matter, where there is one: "key: value" lines between two "---" lines, then a blank line.
+  front = list()
+  if (identical(all_lines[1], "---")) {
+    end = which(all_lines == "---")[2]
+    if (is.na(end)) stop(file, " has front matter that is never closed.", call. = FALSE)
+    kv = all_lines[seq_len(end - 1L)[-1]]
+    if (!all(grepl("^[a-z]+: \\S", kv))) stop(file, " has a front matter line that is not 'key: value'.", call. = FALSE)
+    front = as.list(purrr::set_names(sub("^[a-z]+: ", "", kv), sub(":.*$", "", kv)))
+    all_lines = all_lines[-seq_len(end + (identical(all_lines[end + 1L], "")))]
+  }
+  # The sha is of the rules, without the front matter and with line endings normalised.
+  sha = digest::digest(charToRaw(enc2utf8(paste0(paste(all_lines, collapse = "\n"), "\n"))), algo = "sha256", serialize = FALSE)
+  txt = paste(all_lines, collapse = "\n")
   txt = gsub("(?s)<!--.*?-->", "", txt, perl = TRUE)
   if (grepl("<!--", txt, fixed = TRUE)) stop(file, " has an HTML comment that is never closed.", call. = FALSE)
   lines = strsplit(txt, "\n", fixed = TRUE)[[1]]
@@ -172,17 +201,25 @@ parse_reflex_file <- function(path) {
     if (!nzchar(of)) stop(file, " has an empty '## Output format'.", call. = FALSE)
   }
 
-  list(file = file, title = trimws(title), version = trimws(sub("^Version:", "", ver[1])), sha = sha,
+  list(file = file, name = front$name %||% NA_character_, description = front$description %||% NA_character_,
+       use = front$use %||% NA_character_, title = trimws(title), version = trimws(sub("^Version:", "", ver[1])), sha = sha,
        persona = persona, guidelines = guidelines, reflexes = purrr::set_names(reflexes, ids),
        prohibitions = trimws(sub("^- ", "", pr)), output_format = of)
 }
 
-read_reflex_file <- function(name, dir = REFLEXES_DIR) parse_reflex_file(file.path(dir, name))
+read_reflex_file <- function(name, dir = REFLEXES_DIR) parse_reflex_file(skill_path(skill_of(name), dir), file = name)
 
 # Every reflex file, parsed when the app starts, so one that has lost its shape stops it there.
 check_reflex_files <- function(dir = REFLEXES_DIR) {
   rfiles = tryCatch(purrr::map(purrr::set_names(REFLEX_FILES), function(f) read_reflex_file(f, dir)),
                     error = function(e) stop(reflex_root_message(e), call. = FALSE))
+  front = purrr::discard(REFLEX_FILES, function(f) {
+    s = rfiles[[f]]
+    identical(s$name, skill_of(f)) && !is.na(s$description) && !is.na(s$use)
+  })
+  if (length(front)) stop(skill_path(skill_of(front[1]), dir), " needs front matter with its own name, a description and a use line.", call. = FALSE)
+  extra = setdiff(list.dirs(dir, full.names = FALSE, recursive = FALSE), names(SKILLS))
+  if (length(extra)) stop(file.path(dir, extra[[1]]), " is not a skill of this tool.", call. = FALSE)
   if (is.na(rfiles[["core.md"]]$persona)) stop("core.md has no '## Persona' section.", call. = FALSE)
   if (is.null(rfiles[["core.md"]]$guidelines)) stop("core.md has no '## Guidelines' section.", call. = FALSE)
   no_output = purrr::keep(REFLEX_FILES_WITH_OUTPUT, function(f) is.na(rfiles[[f]]$output_format))
@@ -415,44 +452,9 @@ prompt_hash <- function(system_txt, user_txt)
 
 # ---- the agent skills, made from the reflex files ---------------------------------------------
 
-# www/reviewer/ is the only home of the rules. build/make_skills.R writes each skill from it, the
-#   files are committed, and the app and the tests compare them with a fresh rendering. A skill holds
-#   no Source line, no Label and no comment, since the parser and reflex_line() drop them.
-SKILLS_DIR <- file.path("www", "skills")
-
-# Skill name to the reflex file it is made from, what btw lists it as, and its line on use.
-SKILLS <- list(
-  `question-rules` = list(
-    file = "core.md", description = "Rules every survey question must meet. Load for every job.",
-    use = "These rules hold for every question, whether you draft it, edit it or review it."),
-  `review-questions` = list(
-    file = "evaluate.md",
-    description = "How to review a questionnaire and the reply format. Load to review or to check a review.",
-    use = "Use these with the CHECKLIST in your task, to review a questionnaire or to check a review of one."),
-  `write-items` = list(
-    file = "generate.md", description = "How to draft items and the reply format. Load before drafting.",
-    use = "Use these to draft items for the brief in your task."),
-  `edit-items` = list(
-    file = "refine.md",
-    description = "How to edit a draft into final questions and the reply format. Load before editing.",
-    use = "Use these to edit the draft in your task against its CHECKLIST."),
-  `attitudinal-questions` = list(
-    file = "attitudinal.md",
-    description = "Rules for questions on attitudes and opinions. Load when the brief or the questions hold any.",
-    use = "Use these for questions on attitudes and opinions."),
-  `behavioral-questions` = list(
-    file = "behavioral.md",
-    description = "Rules for behaviors, events, frequency and amounts. Load when present.",
-    use = "Use these for questions on behaviors, events, frequency and amounts."),
-  `sensitive-questions` = list(
-    file = "sensitive.md",
-    description = "Rules for topics people may refuse or answer untruthfully. Load only when present.",
-    use = "Use these only for questions on topics people may refuse or answer untruthfully."),
-  `survey-mode` = list(
-    file = "mode.md",
-    description = "Rules by survey mode. Use any_mode, the modes in the brief, and mixed_mode for more than one.",
-    use = "Use any_mode, the rule of each mode the brief names, and mixed_mode when it names more than one."))
-
+# What a role loads is a rendering of each skill, written when the app starts and never committed:
+#   the rules as one line each, with no Check, Label, Applies or Source line and no comment, since the
+#   parser and reflex_line() drop them.
 WRITING_ONLY <- "For writing only; leave these out of a review"
 
 # One skill as the text of its SKILL.md. In a kind file the rules with no Check line are set apart,
@@ -461,6 +463,7 @@ skill_text <- function(name, dir = REFLEXES_DIR) {
   k = SKILLS[[name]]
   if (is.null(k)) stop("There is no skill called '", name, "'.", call. = FALSE)
   s = read_reflex_file(k$file, dir)
+  k = c(k, s[c("description", "use")])
   rules = unname(s$reflexes)
   writing = k$file %in% KIND_FILES & purrr::map_lgl(rules, function(r) is.na(r$check))
   lines_of = function(rs) paste(purrr::map_chr(rs, reflex_line), collapse = "\n")
@@ -477,21 +480,19 @@ skill_text <- function(name, dir = REFLEXES_DIR) {
   paste0(paste(blocks, collapse = "\n\n"), "\n")
 }
 
-skill_path <- function(name, dir = SKILLS_DIR) file.path(dir, name, "SKILL.md")
+# Where the renderings are written: one folder for this R process.
+RENDERED_SKILLS_DIR <- file.path(tempdir(), "questionr_skills")
 
-# Stops when a skill folder is missing, extra, or not what www/reviewer/ gives. Line endings are
-#   not compared.
-check_skill_files <- function(dir = SKILLS_DIR, from = REFLEXES_DIR) {
-  again = ": run Rscript --no-init-file build/make_skills.R from inside QuestionR/."
-  extra = setdiff(list.files(dir, all.files = TRUE, no.. = TRUE), names(SKILLS))
-  if (length(extra)) stop(file.path(dir, extra[[1]]), " is not a skill of this tool", again, call. = FALSE)
-  stale = purrr::discard(names(SKILLS), function(name) {
-    p = skill_path(name, dir)
-    file.exists(p) && identical(paste0(paste(readLines(p, encoding = "UTF-8", warn = FALSE), collapse = "\n"), "\n"),
-                                skill_text(name, from))
+# Writes every skill as a role loads it, to <to>/<name>/SKILL.md with LF line endings, and returns to.
+render_skills <- function(to = RENDERED_SKILLS_DIR, dir = SKILLS_DIR) {
+  purrr::walk(names(SKILLS), function(name) {
+    path = skill_path(name, to)
+    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+    out = file(path, "wb")
+    on.exit(close(out))
+    writeBin(charToRaw(enc2utf8(skill_text(name, dir))), out)
   })
-  if (length(stale)) stop(skill_path(stale[[1]], dir), " is not what ", from, "/ gives", again, call. = FALSE)
-  invisible(TRUE)
+  invisible(to)
 }
 
 # The skills a role needs for a job: those it must load, and those it may pick by what it reads. A

@@ -60,10 +60,14 @@ make_chat_live <- function(models, key = qr_key()) {
 
 # ---- one role's chat -----------------------------------------------------------------------
 
-role_skills_dir <- function() normalizePath(SKILLS_DIR, winslash = "/", mustWork = FALSE)
+# The folder btw reads the skills from: the renderings, written on first use if the app has not yet.
+role_skills_dir <- function() {
+  if (!all(file.exists(skill_path(names(SKILLS), RENDERED_SKILLS_DIR)))) render_skills()
+  normalizePath(RENDERED_SKILLS_DIR, winslash = "/", mustWork = FALSE)
+}
 
 role_skill_line <- function(name)
-  paste0("- ", name, ": ", frontmatter::read_front_matter(skill_path(name))$data$description)
+  paste0("- ", name, ": ", read_reflex_file(SKILLS[[name]]$file)$description)
 
 # The role file, then the skills the chat may load: btw's skill tool does not name them.
 role_system <- function(role, skills)

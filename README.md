@@ -82,7 +82,7 @@ DrSvyR/
   tools/           the apps, one folder each
     svysegment/      app.R, R/, www/, data/, tests/, manager/, README.md
     svymeasurement/  app.R, R/, www/, data/, tests/, manager/, README.md
-    QuestionR/       app.R, R/, www/ (roles/, skills/, reviewer/, reflexes/), build/, tests/ (home only), README.md
+    QuestionR/       app.R, R/, www/ (roles/, skills/, reflexes/), tests/ (home only), README.md
     SurvAI/          Surv_ExpeRt: app.R, R/, www/ (roles/, skills/, pipeline/), build/, tests/, README.md
   store/           not an app: the survey methodology library, and how it is rebuilt (BUILD.md)
   template/        not an app to publish: the engine every app shares, and the starting point for a new one

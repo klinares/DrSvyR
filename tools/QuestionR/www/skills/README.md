@@ -1,10 +1,22 @@
-# QuestionR reflexes
+# QuestionR's skills
 
-Text files that hold QuestionR's rules for reviewing and writing questions. QuestionR is the AI
-tool; these files are its AI reflexes. The expertise lives here, not in the model. They are the only
-home of the rules: the agent skills in `www/skills/` are made from them. After a change here, run
-`Rscript --no-init-file build/make_skills.R` from inside `QuestionR/`; the app will not start while
-the skills differ from these files.
+Each folder here is one agent skill, and its `SKILL.md` is the one home of that skill's rules for
+reviewing and writing questions. The expertise lives here, not in the model. There is no second copy
+and nothing to run after a change: the app reads these files when it starts.
+
+A `SKILL.md` opens with front matter: `name` (the folder's name), `description` (what the role is
+told the skill is for) and `use` (the first line of the skill as a role loads it). The rules follow,
+in the format below.
+
+A role does not load the file as written. When the app starts it writes a rendering of each skill to
+a temporary folder: the rules as one line each, with no Check, Label, Applies or Source line and no
+comment. btw reads the skills from there. The Check lines reach a model only as the CHECKLIST of a
+task; Label and Source lines are for people.
+
+The code knows each skill's rules by a short name, used below: `core.md` is `question-rules`,
+`evaluate.md` is `review-questions`, `generate.md` is `write-items`, `refine.md` is `edit-items`,
+`mode.md` is `survey-mode`, and `attitudinal.md`, `behavioral.md` and `sensitive.md` are the three
+`-questions` skills.
 
 ## Format (the parser is `R/reflexes.R`)
 
@@ -36,10 +48,10 @@ the skills differ from these files.
 
 The tool writes every message in a fixed order; no model writes one, so the same form gives the same
 messages. Blank form fields are left out, not guessed. A role's chat loads its skills with btw's
-`btw_tool_skill`. A skill holds no Source line, no Label and no comment. In the three kind files,
+`btw_tool_skill`. What it loads holds no Source line, no Label and no comment. In the three kind files,
 rules with no Check line are set apart as for writing only.
 
-| Skill | Made from |
+| Skill | Short name |
 |---|---|
 | `question-rules` | core.md |
 | `review-questions` | evaluate.md |

@@ -71,9 +71,10 @@ The tool reads and checks every reply. A refused reply gets the reason back in t
 3 replies a turn; a session stops after 10 repeats. A chat that goes on asking for skills is stopped
 after 8 requests for one message.
 
-The skills in `www/skills/<name>/SKILL.md` are made from the reflex files by `build/make_skills.R`
-and committed. After a change to `www/reviewer/`, run `Rscript --no-init-file build/make_skills.R`
-from inside `QuestionR/`; the app and the tests stop while the two differ.
+Each skill, `www/skills/<name>/SKILL.md`, is the one home of its rules: there is no second copy and
+no script to run after a change. When the app starts it writes what a role loads of each skill (the
+rules as one line each, with no Check, Label, Applies or Source line and no comment) to a temporary
+folder, and btw reads the skills from there.
 
 ## What is in this folder
 
@@ -88,8 +89,8 @@ from inside `QuestionR/`; the app and the tests stop while the two differ.
 | `R/reflexes.R` | Reads the reflex files, writes every message and renders the skills |
 | `R/review.R` | Checks replies, splits a questionnaire, builds the bottom line, runs a review or a Write run |
 | `R/ui.R` | What a result is made of and how it is drawn, and Copy for Word |
-| `www/roles/`, `www/skills/`, `build/make_skills.R` | The two role files, the eight skills and the script that writes them |
-| `www/reviewer/` | The reviewer's and writer's reflex files, checksummed in `tests/smoke.R`. `www/reviewer/README.md` has the format |
+| `www/roles/` | The two role files |
+| `www/skills/` | The eight skills, each the one home of its rules, checksummed in `tests/smoke.R`. `www/skills/README.md` has the format |
 | `www/reflexes/` | The chat's reflexes: `interviewer.md` (shared) and `questionr.md` |
 | `www/drsvyr.css`, `www/questionr.css` | The shared styles, and QuestionR's own (scoped to its tab) |
 | `www/methodology.md`, `www/gold_summary.md`, `www/*.svg` | The Methodology page (its test paragraph is written by `tests/gold_test.R`), and its figures |
@@ -164,7 +165,7 @@ Each chat answer is 1 more, and a refused reply is tried again, up to 3 replies 
 ## Posit Connect
 
 Publish with `rsconnect::deployApp("QuestionR", appName = "QuestionR")`; `.rscignore` keeps
-`tests/`, `build/` and this README out. A review sends its
+`tests/` and this README out. A review sends its
 parts four at a time inside the one R process, which is busy until the faculty reviewer is done.
 
 ## Known limits
@@ -206,9 +207,10 @@ parts four at a time inside the one R process, which is busy until the faculty r
 
 ## Adding a reviewer rule
 
-Add a `### id` block to a file in `www/reviewer/` with its `When`, `Say` and, if wanted, `Never`,
-`Check`, `Label`, `Applies` and `Source` lines (`www/reviewer/README.md`). A rule with a `Check`
-line is on the checklist a review cites. Then run `build/make_skills.R`. The files are checksummed in
+Add a `### id` block to a skill's `www/skills/<name>/SKILL.md` with its `When`, `Say` and, if wanted,
+`Never`, `Check`, `Label`, `Applies` and `Source` lines (`www/skills/README.md`). A rule with a `Check`
+line is on the checklist a review cites. Draft it from a document in the library (`store/`) and name
+that document on the `Source` line. The rules are checksummed in
 `tests/smoke.R`, so a change there is deliberate and changes what is sent; the Methodology page lists
 them as they are.
 

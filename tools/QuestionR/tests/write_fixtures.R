@@ -46,9 +46,7 @@ ref_write <- function(fm) {
        skills = skills)
 }
 
-# The sha256 of each skill file, line endings aside.
+# The sha256 of each skill as a role loads it.
 skill_shas <- function()
-  purrr::map_chr(purrr::set_names(names(SKILLS)), function(n) {
-    bytes = readBin(skill_path(n), "raw", file.size(skill_path(n)))
-    digest::digest(bytes[bytes != as.raw(13)], algo = "sha256", serialize = FALSE)
-  })
+  purrr::map_chr(purrr::set_names(names(SKILLS)), function(n)
+    digest::digest(charToRaw(enc2utf8(skill_text(n))), algo = "sha256", serialize = FALSE))

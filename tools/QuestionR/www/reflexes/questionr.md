@@ -1,7 +1,7 @@
 # QuestionR's chat reflexes
 
 How the chat interviews and explains in QuestionR. The chat reads this file after interviewer.md.
-The reviewer and the writer never read it: their reflexes are in www/reviewer/.
+The reviewer and the writer never read it: their rules are in www/skills/.
 
 <!--
 HOW TO EDIT THIS FILE
