@@ -15,13 +15,13 @@ ok("files.csv lists every file of data/store and not itself", setequal(listed$fi
      !anyDuplicated(listed$file) && !"files.csv" %in% listed$file)
 ok("the md5 of every file equals files.csv",
    identical(unname(tools::md5sum(file.path(copy, listed$file))), listed$md5))
-if (dir.exists("../store")) {
-  originals <- c(list.files("../store/export_e5/full", full.names = TRUE), "../store/catalog/vocabulary.csv")
+if (dir.exists("../../store")) {
+  originals <- c(list.files("../../store/export_e5/full", full.names = TRUE), "../../store/catalog/vocabulary.csv")
   ok("data/store holds the full export and the vocabulary, no more and no less",
      setequal(listed$file, basename(originals)))
   ok("and each file has the md5 of its original",
      identical(unname(tools::md5sum(originals)), listed$md5[match(basename(originals), listed$file)]))
-} else cat("SKIPPED: no ../store folder, the copy is not compared with its originals\n")
+} else cat("SKIPPED: no ../../store folder, the copy is not compared with its originals\n")
 ok("store_check() passes on data/store", isTRUE(store_check()))
 
 # ---- made-up folders that must stop ----------------------------------------------------------------

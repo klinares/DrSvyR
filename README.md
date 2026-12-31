@@ -18,10 +18,10 @@ app computes is presented as a decision the analyst did not make.
 
 | App | What it does |
 |---|---|
-| [`svysegment`](svysegment/) | Finds respondent types in a battery of survey questions with a weighted latent class model, and compares them across groups with design-based intervals. |
-| [`svymeasurement`](svymeasurement/) | Checks what a battery of survey questions measures and how well, with a weighted confirmatory factor analysis, and compares groups on it with design-based intervals. |
-| [`QuestionR`](QuestionR/) | Helps a public opinion analyst draft survey items and review a questionnaire. A team of two AI roles does the work: a postdoc reviews or drafts, and a faculty reviewer checks that work and can send it back once. Each role loads skills written from survey methodology, the app checks every reply, and every output is labelled a first draft or an expert-review appraisal, not a pretest. |
-| [`Surv_ExpeRt`](SurvAI/) | One chat for survey work. It answers survey methodology questions from a library, with formulas and R code, and it returns means and proportions from a survey file with a margin of error that respects the sample design. A team of AI roles proposes the design, a reviewer checks it, and nothing that can change a result is used until the analyst approves it. The folder is `SurvAI/`. |
+| [`svysegment`](tools/svysegment/) | Finds respondent types in a battery of survey questions with a weighted latent class model, and compares them across groups with design-based intervals. |
+| [`svymeasurement`](tools/svymeasurement/) | Checks what a battery of survey questions measures and how well, with a weighted confirmatory factor analysis, and compares groups on it with design-based intervals. |
+| [`QuestionR`](tools/QuestionR/) | Helps a public opinion analyst draft survey items and review a questionnaire. A team of two AI roles does the work: a postdoc reviews or drafts, and a faculty reviewer checks that work and can send it back once. Each role loads skills written from survey methodology, the app checks every reply, and every output is labelled a first draft or an expert-review appraisal, not a pretest. |
+| [`Surv_ExpeRt`](tools/SurvAI/) | One chat for survey work. It answers survey methodology questions from a library, with formulas and R code, and it returns means and proportions from a survey file with a margin of error that respects the sample design. A team of AI roles proposes the design, a reviewer checks it, and nothing that can change a result is used until the analyst approves it. The folder is `tools/SurvAI/`. |
 
 A related app lives in a repository of its own: [`chaRt`](https://github.com/klinares/chaRt) turns one data file into publishable charts and a dashboard page. Its data are general, not survey microdata.
 
@@ -30,10 +30,10 @@ A related app lives in a repository of its own: [`chaRt`](https://github.com/kli
 | Part | Where | What it is |
 |---|---|---|
 | Library | `store/` | Survey methodology as text: methods, formulas and worked R examples, catalogued so they can be searched. It does two jobs: analysts ask it about a topic through Surv_ExpeRt, and the skills are written from its materials. |
-| Skills | `www/skills/` in `QuestionR/` and `SurvAI/` | Short written methods, one task each. A role loads the ones its task needs. `svysegment` and `svymeasurement` carry theirs as reflex files in `www/reflexes/`. |
+| Skills | `www/skills/` in `tools/QuestionR/` and `tools/SurvAI/` | Short written methods, one task each. A role loads the ones its task needs. `svysegment` and `svymeasurement` carry theirs as reflex files in `www/reflexes/`. |
 | Roles | `www/roles/`, and `www/reflexes/interviewer.md` in every app | The AI assistants inside an app, each with a narrow written job: an interviewer fills the fields, a postdoc does the first pass, a faculty reviewer checks it. |
 | Engine | `template/` | The code every app shares: the pages, the chat, the fields, the model calls, the report and the contract test. It runs each step in a fixed order, checks what a model returns and holds every decision for the analyst's Approve. |
-| Apps | the other top-level folders | What an analyst opens. Each holds its own copy of the engine and its own skills, because Posit Connect publishes one folder. |
+| Apps | `tools/` | What an analyst opens. Each holds its own copy of the engine and its own skills, because Posit Connect publishes one folder. |
 
 Each app computes its own numbers in R. No model writes an estimate.
 
@@ -57,7 +57,7 @@ Surv_ExpeRt. [`store/README.md`](store/README.md) has the measured search scores
 From the repository root:
 
 ```r
-shiny::runApp("svysegment")
+shiny::runApp("tools/svysegment")
 ```
 
 Each app's README says how to run it; where it lists no packages, the `library()` calls in its `app.R` name them.
@@ -65,7 +65,7 @@ Each app's README says how to run it; where it lists no packages, the `library()
 ## Publishing an app to Posit Connect
 
 ```r
-rsconnect::deployApp("svysegment", appName = "svysegment")
+rsconnect::deployApp("tools/svysegment", appName = "svysegment")
 ```
 
 Publish the app's folder, not the repository root. Each app folder has its own
@@ -79,10 +79,11 @@ DrSvyR/
   README.md        this file
   .gitignore       shared by every app
   images/          the repository's own images (this README)
-  svysegment/      one app: app.R, R/, www/, data/, tests/, manager/, README.md
-  svymeasurement/  one app: app.R, R/, www/, data/, tests/, manager/, README.md
-  QuestionR/       one app: app.R, R/, www/ (roles/, skills/, reviewer/, reflexes/), build/, tests/ (home only), README.md
-  SurvAI/          one app, Surv_ExpeRt: app.R, R/, www/ (roles/, skills/, pipeline/), build/, tests/, README.md
+  tools/           the apps, one folder each
+    svysegment/      app.R, R/, www/, data/, tests/, manager/, README.md
+    svymeasurement/  app.R, R/, www/, data/, tests/, manager/, README.md
+    QuestionR/       app.R, R/, www/ (roles/, skills/, reviewer/, reflexes/), build/, tests/ (home only), README.md
+    SurvAI/          Surv_ExpeRt: app.R, R/, www/ (roles/, skills/, pipeline/), build/, tests/, README.md
   store/           not an app: the survey methodology library, and how it is rebuilt (BUILD.md)
   template/        not an app to publish: the engine every app shares, and the starting point for a new one
   home/            the landing page that leads to the apps
@@ -93,9 +94,9 @@ DrSvyR/
 
 Start from `template/`, which is a small working app, write the new app's
 skills from the library in `store/`, and use a finished app such as
-`svysegment/` as the example.
+`tools/svysegment/` as the example.
 
-Give it its own top-level folder with an `app.R` (or `ui.R` and `server.R`), its
+Give it its own folder under `tools/` with an `app.R` (or `ui.R` and `server.R`), its
 own README, and its own `.rscignore`. If it ships a demonstration data file,
 let that one file back in through `.gitignore` the way `svysegment` does;
 every other survey file stays out.

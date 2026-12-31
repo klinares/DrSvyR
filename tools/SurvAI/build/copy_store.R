@@ -2,16 +2,16 @@
 # store's full export and its vocabulary file, with files.csv (file, bytes, md5). Run from inside
 # SurvAI/:
 #   Rscript --no-init-file build/copy_store.R
-# It reads ../store and changes nothing there, and it does not edit app.R.
+# It reads ../../store and changes nothing there, and it does not edit app.R.
 
 local({
-  from <- "../store/export_e5/full"
-  vocabulary <- "../store/catalog/vocabulary.csv"
+  from <- "../../store/export_e5/full"
+  vocabulary <- "../../store/catalog/vocabulary.csv"
   if (!file.exists("app.R")) stop("Run this from inside the SurvAI folder.", call. = FALSE)
   if (!file.exists(file.path(from, "meta.rds"))) {
-    stop("There is no export in ../store/export_e5/full: build it in store/ first.", call. = FALSE)
+    stop("There is no export in ../../store/export_e5/full: build it in store/ first.", call. = FALSE)
   }
-  if (!file.exists(vocabulary)) stop("There is no ../store/catalog/vocabulary.csv.", call. = FALSE)
+  if (!file.exists(vocabulary)) stop("There is no ../../store/catalog/vocabulary.csv.", call. = FALSE)
 
   names_in_app <- new.env()
   sys.source("R/store_read.R", envir = names_in_app)

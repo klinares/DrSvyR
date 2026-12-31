@@ -6,6 +6,18 @@ The survey methodology library that the DrSvyR tools read: passages from course 
 added readings, with keyword and vector search, parent sections and a theme tree. This folder is not
 an app.
 
+## What the store is for
+
+It serves three purposes, and a document is added once to serve all three (Kevin, 31 December 2026):
+
+1. **Knowledge share.** An analyst asks about a topic and reads what the library holds on it.
+2. **The engine for Surv_ExpeRt.** Its answers, formulas and code come from searches of this store.
+3. **Building agent skills.** The written skills the tools' assistants follow are drafted from the
+   store's documents, and name the documents they were drafted from.
+
+So a tool keeps no private copy of a source document: the document goes into the store, and the tool's
+skills cite it there.
+
 ## Rebuild
 
 From inside `store/`. No model is called and no key is read.
@@ -20,7 +32,7 @@ Rscript --no-init-file tests/run_all.R   # every test, then the numbers below; a
 longer has the hash that `catalog/` records), then the checks of that build, then says whether
 `export_e5/full` (the same tables with e5-large-v2 vectors) is still current. When it is not, it
 prints the commands that make the vectors again on this machine; it does not run them.
-Surv_AI reads a copy of `export_e5/full`, made by `SurvAI/build/copy_store.R`.
+Surv_AI reads a copy of `export_e5/full`, made by `tools/SurvAI/build/copy_store.R`.
 
 `build/build.R` and `build/extend.R` hold the build's functions and run nothing on their own.
 The first store and its sources were removed on 30 December 2026 (git history holds them).

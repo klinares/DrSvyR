@@ -115,15 +115,15 @@ Without vectors nothing breaks: Surv_AI searches by words.
 
 ## Step 4. Give the store to Surv_AI
 
-From inside `SurvAI/`:
+From inside `tools/SurvAI/`:
 
 ```
 Rscript --no-init-file build/copy_store.R
 ```
 
-It copies `../store/export_e5/full` and `../store/catalog/vocabulary.csv` to `SurvAI/data/store`,
+It copies `../../store/export_e5/full` and `../../store/catalog/vocabulary.csv` to `tools/SurvAI/data/store`,
 checks each copy by md5, and prints the store's version. If it says `app.R` names another version,
-put the line it prints into `SurvAI/app.R`. Then, still inside `SurvAI/`:
+put the line it prints into `tools/SurvAI/app.R`. Then, still inside `tools/SurvAI/`:
 
 ```
 Rscript --no-init-file tests/run_all.R
@@ -131,7 +131,7 @@ Rscript --no-init-file tests/run_all.R
 
 Expected: "25 of 25 test files passed". These tests use recorded replies only: no paid call.
 
-For search by meaning at run time, the profile's `embed` role in `SurvAI/app.R` must name the
+For search by meaning at run time, the profile's `embed` role in `tools/SurvAI/app.R` must name the
 endpoint's id for e5-large-v2, with `vectors_model = "intfloat/e5-large-v2"`. With any other
 embedding model the app searches by words, by design.
 

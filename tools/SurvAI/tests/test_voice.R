@@ -34,7 +34,7 @@ clean <- function(label, x, pattern) {
   ok(label, length(x) > 0 && !length(found))
 }
 
-EXPORTS <- purrr::keep(c("data/store", "../store/export_e5/full"),
+EXPORTS <- purrr::keep(c("data/store", "../../store/export_e5/full"),
                        function(d) file.exists(file.path(d, "passages.rds")))
 if (!length(EXPORTS)) {
   if (identical(Sys.getenv("SURVAI_VOICE_SKIP_STORE"), "1")) {

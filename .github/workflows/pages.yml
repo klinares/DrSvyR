@@ -6,7 +6,7 @@ name: Home page
 on:
   push:
     branches: [main]
-    paths: ["home/**", "images/**", "*/README.md", ".github/workflows/pages.yml"]
+    paths: ["home/**", "images/**", "tools/*/README.md", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -38,16 +38,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for t in SurvAI svysegment svymeasurement QuestionR; do
-            mkdir -p "_site/$t"
+            mkdir -p "_site/tools/$t"
             cp "images/$t.png" "_site/images/$t.png"
             {
               printf '%s\n' '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
               printf '<title>%s</title>\n' "$t"
               printf '%s\n' '<style>body{font:16px/1.6 system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1f2328}img{max-width:100%}pre{background:#f6f8fa;padding:1rem;overflow:auto}code{background:#f6f8fa;padding:.1em .3em}pre code{padding:0}table{border-collapse:collapse}td,th{border:1px solid #d0d7de;padding:.3em .6em}a{color:#0969da}</style></head><body>'
-              printf '%s\n' '<p><a href="../home/">Back to DrSvyR</a></p>'
-              gh api markdown -f mode=gfm -F text=@"$t/README.md"
+              printf '%s\n' '<p><a href="../../home/">Back to DrSvyR</a></p>'
+              gh api markdown -f mode=gfm -F text=@"tools/$t/README.md"
               printf '%s\n' '</body></html>'
-            } > "_site/$t/README.html"
+            } > "_site/tools/$t/README.html"
           done
           sed -i 's#/README\.md"#/README.html"#g' _site/home/index.html
       - uses: actions/upload-pages-artifact@v3

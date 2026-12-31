@@ -1,6 +1,6 @@
 # svysegment
 
-<img src="../images/svysegment.png" alt="svysegment: respondent types found in a battery of survey questions" width="100%">
+<img src="../../images/svysegment.png" alt="svysegment: respondent types found in a battery of survey questions" width="100%">
 
 Finds a small number of distinct respondent types in a battery of related
 survey questions, places every respondent it can reach in the type their

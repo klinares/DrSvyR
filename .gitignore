@@ -13,18 +13,18 @@ rsconnect-python/
 #   in this repository. The one survey file that belongs here is the
 #   demonstration data an app ships with. A directory ignored outright cannot
 #   have a file re-admitted inside it, so each app's data/ is ignored by its
-#   contents (/*/data/*) and a demo file is then let back in by name. Ignoring
+#   contents (/tools/*/data/*) and a demo file is then let back in by name. Ignoring
 #   data/ itself is what silently kept the demo off GitHub once before.
 *.sav
 *.zsav
 *.dta
 *.parquet
 *.rds
-/*/data/*
-!/svysegment/data/ECU_2023_LAPOP_AmericasBarometer_v1.0_w.sav
-!/svymeasurement/data/ECU_2023_LAPOP_AmericasBarometer_v1.0_w.sav
+/tools/*/data/*
+!/tools/svysegment/data/ECU_2023_LAPOP_AmericasBarometer_v1.0_w.sav
+!/tools/svymeasurement/data/ECU_2023_LAPOP_AmericasBarometer_v1.0_w.sav
 # The smoke test's reference, computed from that demo file.
-!/svysegment/tests/reference_phase1.rds
+!/tools/svysegment/tests/reference_phase1.rds
 
 output/
 cache/
@@ -33,7 +33,7 @@ dict/
 
 
 # QuestionR: run logs of live tests stay local, and so do working notes.
-QuestionR/tests/review30.json
-QuestionR/tests/write_run.json
-QuestionR/Claude outputs/
-!/svysegment/tests/reference_phase2.rds
+tools/QuestionR/tests/review30.json
+tools/QuestionR/tests/write_run.json
+tools/QuestionR/Claude outputs/
+!/tools/svysegment/tests/reference_phase2.rds

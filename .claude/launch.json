@@ -7,7 +7,7 @@
       "runtimeArgs": [
         "--no-init-file",
         "-e",
-        "shiny::runApp('svysegment', port = 8765, launch.browser = FALSE)"
+        "shiny::runApp('tools/svysegment', port = 8765, launch.browser = FALSE)"
       ],
       "port": 8765
     },
@@ -27,7 +27,7 @@
       "runtimeArgs": [
         "--no-init-file",
         "-e",
-        "shiny::runApp('QuestionR', port = 8767, launch.browser = FALSE)"
+        "shiny::runApp('tools/QuestionR', port = 8767, launch.browser = FALSE)"
       ],
       "port": 8767
     },
@@ -37,7 +37,7 @@
       "runtimeArgs": [
         "--no-init-file",
         "-e",
-        "shiny::runApp('svymeasurement', port = 8768, launch.browser = FALSE)"
+        "shiny::runApp('tools/svymeasurement', port = 8768, launch.browser = FALSE)"
       ],
       "port": 8768
     },
@@ -47,7 +47,7 @@
       "runtimeArgs": [
         "--no-init-file",
         "-e",
-        "shiny::runApp('SurvAI', port = 8795, launch.browser = FALSE)"
+        "shiny::runApp('tools/SurvAI', port = 8795, launch.browser = FALSE)"
       ],
       "port": 8795
     }

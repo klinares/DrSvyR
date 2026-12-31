@@ -6,20 +6,20 @@ source("tests/load.R")
 
 # ---- the copies ----------------------------------------------------------------------------------
 
-copies <- c("R/design_facts.R" = "../store/R/design_facts.R",
-            "R/library_search.R" = "../store/R/library_search.R",
-            "R/search_log.R" = "../store/R/search_log.R",
-            "R/support.R" = "../store/R/support.R",
-            "R/memory.R" = "../store/R/memory.R",
-            "R/retrieve.R" = "../store/R/retrieve.R",
-            "www/design_facts.csv" = "../store/themes/design_facts.csv")
-if (dir.exists("../store")) {
+copies <- c("R/design_facts.R" = "../../store/R/design_facts.R",
+            "R/library_search.R" = "../../store/R/library_search.R",
+            "R/search_log.R" = "../../store/R/search_log.R",
+            "R/support.R" = "../../store/R/support.R",
+            "R/memory.R" = "../../store/R/memory.R",
+            "R/retrieve.R" = "../../store/R/retrieve.R",
+            "www/design_facts.csv" = "../../store/themes/design_facts.csv")
+if (dir.exists("../../store")) {
   walk2(names(copies), copies, function(mine, theirs) {
     ok(paste(mine, "has the md5 of its original"),
        identical(unname(tools::md5sum(mine)), unname(tools::md5sum(theirs))))
   })
 } else {
-  cat("SKIPPED: no ../store folder, the copies are not compared\n")
+  cat("SKIPPED: no ../../store folder, the copies are not compared\n")
 }
 
 # ---- the facts of a declaration ------------------------------------------------------------------

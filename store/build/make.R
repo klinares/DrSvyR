@@ -21,7 +21,7 @@ E5_AGAIN <- c("The export with vectors is behind the store just built. To make i
               "  Rscript --no-init-file build/export_e5.R texts",
               "  python build/embed_e5_local.py cache/build/e5_large_v2/store.csv cache/build/e5_large_v2/store passage",
               "  Rscript --no-init-file build/export_e5.R",
-              "Then, from inside SurvAI/:  Rscript --no-init-file build/copy_store.R")
+              "Then, from inside tools/SurvAI/:  Rscript --no-init-file build/copy_store.R")
 
 # Runs one script; TRUE when its exit status is 0. Its last lines are shown when it fails.
 make_step <- function(script) {

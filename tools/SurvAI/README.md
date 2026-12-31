@@ -1,6 +1,6 @@
 # Surv_ExpeRt
 
-<img src="../images/SurvAI.png" alt="Surv_ExpeRt: a chat that answers a methodology question and returns an estimate with its margin of error" width="100%">
+<img src="../../images/SurvAI.png" alt="Surv_ExpeRt: a chat that answers a methodology question and returns an estimate with its margin of error" width="100%">
 
 One tool for survey work, in one chat. The analyst opens it, pastes one key, and can ask a survey
 methodology question or get design-based estimates with a reviewed report. Either works on its own.
@@ -38,8 +38,8 @@ folder:
 Rscript --no-init-file build/copy_store.R
 ```
 
-It copies `../store/export_e5/full` (the checked library with short ids, and its vectors) and
-`../store/catalog/vocabulary.csv`, writes `files.csv` (each
+It copies `../../store/export_e5/full` (the checked library with short ids, and its vectors) and
+`../../store/catalog/vocabulary.csv`, writes `files.csv` (each
 file's size and md5) and checks the copies against the originals. At start the app checks the file
 names, the sizes and the version, and stops with one sentence when one is wrong. The version it
 accepts is `STORE_VERSION` in `app.R`; after a rebuild the copy script prints the line to put
@@ -145,7 +145,7 @@ Rscript --no-init-file tests/test_design.R
 Rscript --no-init-file tests/test_estimate.R
 Rscript --no-init-file tests/test_expert.R
 Rscript --no-init-file tests/test_expert_reference.R
-Rscript --no-init-file tests/test_expert_search.R   # needs ../store beside this folder
+Rscript --no-init-file tests/test_expert_search.R   # needs ../../store beside this folder
 Rscript --no-init-file tests/test_faults.R
 Rscript --no-init-file tests/test_gate.R
 Rscript --no-init-file tests/test_match.R

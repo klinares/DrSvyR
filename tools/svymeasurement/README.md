@@ -1,6 +1,6 @@
 # svymeasurement
 
-<img src="../images/svymeasurement.png" alt="svymeasurement: one scale drawn with four questions, three that follow it closely and one that does not" width="100%">
+<img src="../../images/svymeasurement.png" alt="svymeasurement: one scale drawn with four questions, three that follow it closely and one that does not" width="100%">
 
 Checks what a battery of related survey questions measures, how well it
 measures it, and how groups compare on it. You say which questions belong

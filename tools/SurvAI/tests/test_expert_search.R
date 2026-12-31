@@ -8,12 +8,12 @@
 Sys.unsetenv(c("SURVAI_PROFILE", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "SURVAI_EMBED_API_KEY", "SURVAI_WORK_API_KEY"))
 source("tests/load.R")
 suppressPackageStartupMessages(library(readr))
-sys.source("../store/tests/score.R", envir = globalenv())
+sys.source("../../store/tests/score.R", envir = globalenv())
 
 store <- store_open("data/store")
 # gold.csv names a document as it was named before the library's ids became short; the store's own
-# list (../store/catalog/provenance.csv, never copied into the app) says which document that is now.
-named <- read_csv("../store/catalog/provenance.csv", col_types = cols(.default = col_character()), progress = FALSE)
+# list (../../store/catalog/provenance.csv, never copied into the app) says which document that is now.
+named <- read_csv("../../store/catalog/provenance.csv", col_types = cols(.default = col_character()), progress = FALSE)
 g <- suppressMessages(gold_questions("tests/gold.csv", named$legacy_id)) |>
   mutate(doc_id = named$doc[match(doc_id, named$legacy_id)])
 ok("every gold document is in the store", all(g$doc_id %in% store$t$docs$id))
@@ -27,7 +27,7 @@ cat(sprintf("KEYWORD search, no re-ranking: n %d  hit@1 %.3f  hit@5 %.3f  hit@10
             m$n, m$hit1, m$hit5, m$hit10, m$mrr))
 
 same <- function(x, expected) identical(sprintf("%.3f", x), expected)
-ok("tests/gold.csv is store/tests/gold.csv", tools::md5sum("tests/gold.csv")[[1]] == tools::md5sum("../store/tests/gold.csv")[[1]])
+ok("tests/gold.csv is store/tests/gold.csv", tools::md5sum("tests/gold.csv")[[1]] == tools::md5sum("../../store/tests/gold.csv")[[1]])
 ok("103 questions", m$n == 103L)
 ok("hit@1 0.602", same(m$hit1, "0.602"))
 ok("hit@5 0.816", same(m$hit5, "0.816"))

@@ -13,7 +13,7 @@ ok("no name is defined twice in R/", !anyDuplicated(defined))
 
 # ---- the store ------------------------------------------------------------------------------------
 
-export <- "../store/export/base"   # the base export: the store before themes, sections and doc_type are added
+export <- "../../store/export/base"   # the base export: the store before themes, sections and doc_type are added
 Sys.unsetenv("EST_STORE_DIR")
 ok("store_dir() is data/store", store_dir() == "data/store")
 Sys.setenv(EST_STORE_DIR = "somewhere/else")
