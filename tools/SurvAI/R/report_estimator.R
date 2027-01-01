@@ -63,9 +63,16 @@ estrep_scan <- function(scan, ctx) {
   texts <- scan$texts
   if (!length(texts)) return(invisible(TRUE))
   decl <- ctx[["decl"]]
-  cleaned <- gate_text(unname(texts), ctx[["data"]], origin = "user", keep = role_categories(ctx),
+  # The store's own version is a checksum and may hold a long run of digits: it is not a value from
+  #   the data, so it is set aside before the scan. Nothing else is.
+  version <- ctx[["store_version"]]
+  if (is.null(version) && !is.null(ctx[["store"]])) version <- store_version(ctx[["store"]])
+  version <- as.character(version %||% "")[1]
+  said <- unname(texts)
+  if (!is.na(version) && grepl("^[0-9a-f]{32}$", version)) said <- gsub(version, "the store version", said, fixed = TRUE)
+  cleaned <- gate_text(said, ctx[["data"]], origin = "user", keep = role_categories(ctx),
                        identifiers = as.character(c(decl$cluster, decl$strata, decl$weight)))
-  found <- unique(names(texts)[cleaned != gate_utf8(unname(texts))])
+  found <- unique(names(texts)[cleaned != gate_utf8(said)])
   if (length(found)) {
     estrep_stop("The export scan found a value from the data file, or a run of 7 or more digits, in: ",
                 paste(found, collapse = ", "), ".")

@@ -54,7 +54,7 @@ duplicates, 4,228 formulas, 5,113 code blocks, 3,988 sections. A different count
 report, not to fix.
 
 The store's version, printed in step 4 and held in `export/full/meta.rds`, is
-`2938a3dc62c677ea66fe7fd8e61f557f` for the files as committed on 31 December 2026. It was the same in a
+`23be3e87a99e5d61b848209325fdaf43` for the files as committed on 1 January 2027. It was the same in a
 fresh copy of the repository on the machine that wrote this guide.
 
 If every document fails its hash at once, the files' line endings were changed on the way: they must
