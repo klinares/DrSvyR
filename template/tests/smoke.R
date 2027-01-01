@@ -876,6 +876,8 @@ isolate({
        calls == 2L && identical(r1$also[[1]]$value, "telephone") &&
        calls_twice == 2L && identical(r2$type, "set") && !length(left) && identical(field_slot(se, "e")$status, "empty") &&
        sum(purrr::map_lgl(se$log, function(l) identical(l$field, "e") && grepl("^refused", l$event))) == 1L)
+  ok("a shown value ends its sentence once: no second full stop, none after a cut value's dots",
+     identical(ended("services."), "services.") && identical(ended("cut st..."), "cut st...") && identical(ended("web"), "web."))
   ok("the chat is told to use what an earlier message already answered",
      grepl("an earlier message of the analyst in LAST already answered", CHAT_FORMAT, fixed = TRUE))
   s$chat_log = list(list(who = "chat", text = "Is this the Example Survey of the year before last?"), list(who = "you", text = "Yes, it is."))

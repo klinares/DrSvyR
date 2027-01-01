@@ -397,11 +397,11 @@ field_ui <- function(ns, f, state, evidence = NULL, control = NULL) {
   who = switch(s$status,
     empty = "Not filled yet.",
     proposed = if (is.null(used))
-      paste0("Proposed by ", field_setter(s), ": ", format_value(val), ". It is not applied until you press Approve, in the chat.")
-    else paste0("In use (set by ", field_setter(s$applied), "): ", format_value(used), ". Waiting for your Approve, proposed by ",
-                field_setter(s), ": ", format_value(val), ". The value in use stays until you approve the new one."),
+      paste0("Proposed by ", field_setter(s), ": ", ended(format_value(val)), " It is not applied until you press Approve, in the chat.")
+    else paste0("In use (set by ", field_setter(s$applied), "): ", ended(format_value(used)), " Waiting for your Approve, proposed by ",
+                field_setter(s), ": ", ended(format_value(val)), " The value in use stays until you approve the new one."),
     confirmed = paste0(if (isTRUE(f$gated)) "Confirmed" else "Applied", " (set by ", field_setter(s), "): ",
-                       format_value(val), "."))
+                       ended(format_value(val))))
   tags$div(class = paste("app-field", s$status), `data-field` = f$id,
     if (is.null(control)) input else control,
     tags$div(class = "d-flex align-items-center gap-2 flex-wrap",
@@ -495,6 +495,9 @@ field_waiting <- function(state, id) identical(field_slot(state, id)$status, "pr
 
 # A value as the summary shows it: an own box's text cut short (what R found in it is the tool's to add).
 OWN_BOX_SHOWN <- 60L
+# A value as the end of a sentence: a full stop, unless the value already ends one.
+ended <- function(x) if (grepl("[.!?]$", x)) x else paste0(x, ".")
+
 approval_show <- function(f, v) {
   x = format_value(v)
   if (!field_own_box(f)) return(x)

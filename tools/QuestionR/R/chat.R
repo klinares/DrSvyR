@@ -454,7 +454,7 @@ mod_chat_server <- function(id, state, fields, facts, ask = NULL, max_exchanges 
       if (!length(given)) return()
       f = field_by_id(fields, utils::tail(given, 1L))
       nx = if (is.null(box_asks) || isTRUE(box_asks(state))) field_ask_next(fields, state)
-      r_tell(c(paste0("The tool has ", f$label, ": ", approval_show(f, v[[f$id]]), "."),
+      r_tell(c(paste0("The tool has ", f$label, ": ", ended(approval_show(f, v[[f$id]]))),
                if (!is.null(nx)) field_ask(nx, state)))
     })
     clean = function(x) tryCatch(if (is.null(gate)) chat_gate(x) else gate(x, state), error = function(e) NULL)
