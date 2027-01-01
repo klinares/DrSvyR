@@ -73,3 +73,33 @@ With one or two kinds of question ticked, their skills are required; with all th
 role loads those the questions call for. A role loads the whole `survey-mode` skill, and is told to
 use `any_mode`, the modes in the brief, and `mixed_mode` when there is more than one. The CHECKLIST
 is still filtered by the tool to the modes and kinds in force.
+
+## Adding a skill
+
+A new skill is one folder with one `SKILL.md`, and six places in the code that must learn its name.
+Draw the rules from the library (`store/`), and cite each source as `Library Dxxx, title`.
+
+1. `www/skills/<name>/SKILL.md`: front matter, then the rules in the format above.
+2. `R/reflexes.R`: add it to `SKILLS` with a short file name, and to the files a step reads.
+3. `R/roles_questionr.R`: add it to `skills_for()`, as required or as one a role may load, and
+   raise `ROLE_MAX_LOADS` if a job can now load more.
+4. `R/ui.R`: give it a plain name in `REFLEX_GROUP_NAMES`, for the Methodology page.
+5. `www/methodology.md`: say what the new rules are and where they come from.
+6. `tests/smoke.R`: add its checksum to `REFLEX_SHA`. Then run `tests/make_reference.R write`,
+   and the five test files.
+
+A new skill changes what the reviewer is sent, so measure it before relying on it
+(`tests/GOLD_COMPARISON.md`).
+
+## Planned
+
+- **Sensitive questions by country.** What is sensitive differs by country, so this skill would be
+  loaded by the Country field of the brief, not by the kind of question. Two things to settle first:
+  whether it is one skill with a rule set per country or one skill per country, and what a role
+  loads when the country is "not known". A rule here states a fact about a country, which the
+  other skills never do, so every rule needs a source in the library and a date.
+- **Item bank.** Once the database exists, the roles get one more tool beside `btw_tool_skill`: a
+  search of the bank for questions already fielded on the construct. A review can then say that a
+  question matches or departs from a fielded one, and a draft can start from one. The bank's rows
+  are questions, never respondents' answers. `write-items` already reminds the analyst to look for
+  earlier questions; the tool would do that search.

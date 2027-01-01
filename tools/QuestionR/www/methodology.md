@@ -101,6 +101,21 @@ Every flag QuestionR raises names the step it affects, and the bottom line of a 
 
 *Tourangeau, Rips and Rasinski (2000), as presented in Yan, IASS/WSS Session 1*
 
+## Response options and scales
+
+Reporting is the last step, and the options a question offers can add error of their own. A respondent has an answer in mind and has to fit it to what is offered. The reflexes for response options come from this work:
+
+- **The answer has to exist.** Someone at each end, in the middle, with no view, or to whom the question does not apply should each find one option that is true for them.
+- **One dimension, two even sides.** The options of a scale sit on one dimension in one wording, and a scale with two opposite sides has the same number of options on each.
+- **The middle is a choice.** Offering a middle option moves many answers into it, drawn about evenly from both sides. "Don't know" and "not applicable" are kept apart from it.
+- **Numbers carry meaning.** A low end numbered below zero is read as the opposite of the high end, not as none of it.
+- **No false precision.** On a long numeric scale most answers fall on round values.
+- **Order matters in a list.** Options seen first are chosen more when the list is read, and options heard last when it is read aloud.
+
+This group of reflexes was added after the test reported above, so that test does not cover it.
+
+*Tourangeau, Rips and Rasinski (2000); Schuman and Presser (1981); Schwarz and others (1991); Krosnick and Alwin (1987); Sturgis, Roberts and Robinson (2026)*
+
 ## Sensitive questions
 
 ![What makes a survey question sensitive: intrusiveness, the threat of disclosure, and social desirability.](fw_sensitive.svg)
@@ -158,9 +173,9 @@ Each change removes one source of measurement error:
 
 ## The AI reflexes
 
-A reflex is one written rule. It says when it applies, what to do, what never to do, and, for most rules, a yes-or-no question the reviewer asks of every question. The eight general guidelines for writing survey questions each have their own reflex, and there are further reflexes for behavioral, attitudinal and sensitive questions, for survey mode, and for the questionnaire as a whole. Changing the AI model does not change the rules.
+A reflex is one written rule. It says when it applies, what to do, what never to do, and, for most rules, a yes-or-no question the reviewer asks of every question. The eight general guidelines for writing survey questions each have their own reflex, and there are further reflexes for behavioral, attitudinal and sensitive questions, for response options and scales, for survey mode, and for the questionnaire as a whole. Changing the AI model does not change the rules.
 
-The list below is read from the reflex files themselves, so it is what the roles' skills are made from. Open a group to see its rules and where each one comes from.
+The list below is read from the skills themselves, so it is what each role is given. Open a group to see its rules and where each one comes from.
 
 {{reflexes}}
 

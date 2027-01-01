@@ -327,6 +327,8 @@ count_phrase <- function(x, top = 3L) {
 #   the call on the whole returned flags, one sentence each (at most 3), naming questions by position.
 bottom_line <- function(sh) {
   qs = purrr::keep(sh$questions, function(q) q$reviewed)
+  # Nothing came back: say so, never "none need a fix".
+  if (!length(qs)) return("No question was reviewed, so nothing can be said about them yet.")
   fix = purrr::keep(qs, function(q) n_level(q, "fix") > 0L)
   more = sum(purrr::map_lgl(qs, function(q) n_level(q, "fix") == 0L && length(q$flags) > 0L))
   labels = unlist(purrr::map(fix, function(q) purrr::map_chr(purrr::keep(q$flags, function(fl) fl$level == "fix"), "label")))

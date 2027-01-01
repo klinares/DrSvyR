@@ -1210,6 +1210,12 @@ ok("Methodology is method_ui(): its three cards, then its sections in order, the
      all(purrr::map_lgl(c("What this tool is", "The sources of error it addresses", "How it was tested"), function(x) grepl(x, meth_html, fixed = TRUE))) &&
      grepl("Measurement error", meth_html, fixed = TRUE) && grepl("table table-sm", meth_html, fixed = TRUE) &&
      !grepl("TRAPD|testing methods", paste(readLines(METHODOLOGY_FILE, warn = FALSE), collapse = "\n"), ignore.case = TRUE))
+ok("with no question reviewed the bottom line says so, and never that none needs a fix",
+   identical(bottom_line(list(questions = list(list(id = "Q1", reviewed = FALSE, flags = list())), instrument = list())),
+             "No question was reviewed, so nothing can be said about them yet."))
+ok("a part with nothing to show yet stays empty, and a part that fails says so",
+   inherits(tryCatch(safe_ui(shiny::req(FALSE)), error = function(e) e), "shiny.silent.error") &&
+     grepl("could not be drawn\\. </strong>\\s*it broke", html_of(safe_ui(stop("it broke")))))
 ok("the limits say it is not a pretest, and what not to paste",
    local({
      l = html_of(method_limits())
@@ -1225,6 +1231,7 @@ ok("the Methodology page: no placeholder left, the test summary or its stand-in,
        all(purrr::map_lgl(src$store_doc, function(d) grepl(paste0("Library document ", d, "."), meth_html, fixed = TRUE))) &&
        all(purrr::map_lgl(src$citation, function(x) grepl(htmltools::htmlEscape(x), meth_html, fixed = TRUE))) &&
        !dir.exists(file.path("www", "reflex_materials")) && !grepl("reflex_materials", meth_html, fixed = TRUE) &&
+       !grepl(">\\s*NA\\s*<", meth_html) &&
        !grepl(".pdf\"", meth_html, fixed = TRUE)
    }))
 ok("the reflexes fold away: one closed panel, a closed panel per file under its plain name and in the page's order, general rules first with the eight general guidelines in slide order, every reflex once with its Source",

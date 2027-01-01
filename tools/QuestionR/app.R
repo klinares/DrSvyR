@@ -38,7 +38,7 @@ APP_BATCH_QUESTIONS <- 8
 APP_BATCH_CHARS <- 8000
 
 # Where the "Source code" button in the header links to. At work, point it at the internal copy.
-APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/tree/main/QuestionR"
+APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/tree/main/tools/QuestionR"
 
 APP_NAME <- "QuestionR"
 APP_TAGLINE <- "An AI reviewer and item writer for questionnaires, steered by written reflexes."

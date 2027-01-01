@@ -28,7 +28,7 @@ APP_LOGO <- "office_logo.png"
 APP_OFFICE <- ""
 
 # Where the Source code button in the bar goes.
-APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/tree/main/svysegment"
+APP_SOURCE_URL <- "https://github.com/klinares/drsvyr/tree/main/tools/svysegment"
 
 
 # ---- 2. packages ------------------------------------------------------------

@@ -549,22 +549,25 @@ method_limits <- function(s = method_sections()) md_html(s[["Limits"]])
 
 # The sections below the three cards, in their order; the reflexes and the sources are drawn from
 #   their files where the section says {{reflexes}} and {{sources}}.
-METHOD_MORE <- c("From construct to question", "The response process", "Sensitive questions", "An example",
+METHOD_MORE <- c("From construct to question", "The response process", "Response options and scales",
+                 "Sensitive questions", "An example",
                  "How the AI reviewer is kept in check", "Limits", "The AI reflexes", "Sources")
 
 method_page <- function()
   safe_ui({
     s = method_sections()
     sources = read_sources()
+    # What follows a placeholder in a section; nothing when the placeholder ends it.
+    after = function(a) if (length(a) > 1L) a[2] else ""
     body = function(name) {
       txt = s[[name]]
       if (grepl("{{reflexes}}", txt, fixed = TRUE)) {
         a = strsplit(txt, "{{reflexes}}", fixed = TRUE)[[1]]
-        return(tagList(md_html(a[1]), reflexes_ui(), md_html(a[2] %||% "")))
+        return(tagList(md_html(a[1]), reflexes_ui(), md_html(after(a))))
       }
       if (grepl("{{sources}}", txt, fixed = TRUE)) {
         a = strsplit(txt, "{{sources}}", fixed = TRUE)[[1]]
-        return(tagList(md_html(a[1]), sources_ui(sources), md_html(a[2] %||% "")))
+        return(tagList(md_html(a[1]), sources_ui(sources), md_html(after(a))))
       }
       md_html(txt)
     }

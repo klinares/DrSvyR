@@ -343,8 +343,10 @@ QUESTIONR_VERSION <- "0.11"
 # A message for the page, never a stack trace. Long endpoint messages are cut.
 plain_message <- function(e) substr(conditionMessage(e), 1, 600)
 
+# A part with nothing to show yet (req() stopped it) stays empty: that is not a failure to draw it.
 safe_ui <- function(expr)
-  tryCatch(expr, error = function(e) warn_box(tags$strong("This part could not be drawn. "), plain_message(e)))
+  tryCatch(expr, error = function(e)
+    if (inherits(e, "shiny.silent.error")) stop(e) else warn_box(tags$strong("This part could not be drawn. "), plain_message(e)))
 
 # The drafting tasks, as the kind of item offers them.
 DRAFT_TASKS <- names(purrr::keep(TASKS, function(t) t$kind == "draft"))
