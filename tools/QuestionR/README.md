@@ -241,5 +241,8 @@ what was tested. To correct the matching by hand: edit `match` in that folder's 
 name in `checked_by`, set `RUN_REVIEWS` and `RUN_MATCHING` to `FALSE` and run it again; it rebuilds
 both files with no calls.
 
+`tests/GOLD_COMPARISON.md` is the plan for measuring the reviewer with and without the
+`response-scales` skill at work, and `tests/gold_compare.R` puts the runs side by side (no calls).
+
 The history of QuestionR before the engine (phases 1 to 11, the earlier STATUS and DESIGN) was
 removed from the folder in commit `b3157da` and is in git.
