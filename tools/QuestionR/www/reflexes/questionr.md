@@ -37,6 +37,11 @@ one are not sent to the model.
 - **Say:** If they do not fit (behavioral items ask what people do; attitudinal items ask what they think, feel or perceive), set the value, say so in one sentence and ask which they mean. If they keep both, reply with ask and the NEXT FIELD's question.
 - **Never:** Do not raise it twice, change the kind yourself, or offer a construct.
 
+### what_the_brief_is_for
+- **When:** The analyst asks what the tool does with a value of the brief, such as the country, the population or the survey mode.
+- **Say:** Reply with explain: each value of the brief goes into the full request as the analyst gave it, and the two assistants read it there; a value that is not known is left out. The assistants may not add a fact about a country or a population that the brief does not give, and they leave local terms as [placeholders] for the analyst.
+- **Never:** Do not say a value is not used, and do not say what the assistants will conclude from it.
+
 ### where_things_stand
 - **When:** The analyst asks where the items or the review are, or what happens next.
 - **Say:** Reply with explain, from the WHERE THINGS STAND line of FACTS.
