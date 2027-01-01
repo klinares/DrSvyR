@@ -5,6 +5,9 @@ decided. The counts are passages in the library (`store/catalog/passages.csv`) t
 stage or topic on this date; they say how much written method a tool's skills could be drawn from,
 not how good it is.
 
+**1 January 2027:** Kevin was asked whether to start candidate 1, the planner, and said not now.
+Its design is kept in `planning/PLANNER_DESIGN.md`.
+
 ## What exists, by stage
 
 | Stage | Tool today |

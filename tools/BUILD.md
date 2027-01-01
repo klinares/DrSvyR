@@ -103,8 +103,11 @@ was not run.
 
 ## Still open, for Kevin
 
-- `response-scales`: which stance to take on a "don't know" option, and whether a four-point scale
-  with no middle is flagged. The two views are noted at the top of
-  `tools/QuestionR/www/skills/response-scales/SKILL.md`.
+- `response-scales` was changed on 1 January 2027 by two decisions of Kevin's (a "don't know"
+  option only when needed; a scale with no middle raised as something to consider). They are noted
+  at the top of `tools/QuestionR/www/skills/response-scales/SKILL.md` and have not been measured:
+  step 5 is the first measurement.
+- A sample size and allocation planner is designed and not built (`planning/PLANNER_DESIGN.md`).
+  Kevin's answer on 1 January 2027 was not to build it now.
 - Two skills planned and not started: sensitive questions by country, and a search of an item bank
   (`tools/QuestionR/www/skills/README.md`, "Planned").

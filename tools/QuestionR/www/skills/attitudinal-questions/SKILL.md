@@ -6,7 +6,7 @@ use: Use these for questions on attitudes and opinions.
 
 # Attitudinal scale
 
-Version: 0.5
+Version: 0.6
 
 Task file for writing a set of attitude items intended to be combined into a
 scale.
@@ -64,7 +64,7 @@ For attitudinal questions, also:
 ### non_attitudes
 - **When:** The population may not have heard of the object or formed a view.
 - **Say:** Add a filter question or a no-opinion option so respondents without an attitude are not pushed to invent one. A strongly worded filter increases no-opinion answers, so word it plainly.
-- **Check:** Is there a route for respondents who have no knowledge of or opinion about the object?
+- **Check:** Where respondents may not have heard of the object or formed a view, is there a filter question or a no-opinion option?
 - **Label:** No route for no opinion
 - **Source:** Yan, IASS/WSS Session 1 (writing attitudinal questions 7); SURV632 Class 8 (don't-know filters)
 

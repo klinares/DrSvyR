@@ -1,7 +1,9 @@
 # A sample size and allocation planner: design for approval
 
-Written 1 January 2027. Nothing is built. This is the design to approve, change or drop. It is
-candidate 1 of `planning/TOOL_IDEAS.md`.
+Written 1 January 2027. Nothing is built. It is candidate 1 of `planning/TOOL_IDEAS.md`.
+
+**Status: not to be built now.** Kevin's answer on 1 January 2027, when asked whether to start.
+The design is kept for when that changes.
 
 ## What the analyst gets
 

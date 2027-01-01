@@ -105,16 +105,17 @@ Every flag QuestionR raises names the step it affects, and the bottom line of a 
 
 Reporting is the last step, and the options a question offers can add error of their own. A respondent has an answer in mind and has to fit it to what is offered. The reflexes for response options come from this work:
 
-- **The answer has to exist.** Someone at each end, in the middle, with no view, or to whom the question does not apply should each find one option that is true for them.
+- **The answer has to exist.** Someone at each end, in the middle, or to whom the question does not apply should each find one option that is true for them.
+- **"Don't know" only when needed.** The sources disagree: some advise filtering out respondents with no opinion (Peytcheva and Yan, 2025), others advise against offering the option at all (Krosnick and Presser, 2010). The reviewer asks for one only where respondents may not have heard of the topic or cannot know the answer. That position is a choice made for this tool between the two.
 - **One dimension, two even sides.** The options of a scale sit on one dimension in one wording, and a scale with two opposite sides has the same number of options on each.
-- **The middle is a choice.** Offering a middle option moves many answers into it, drawn about evenly from both sides. "Don't know" and "not applicable" are kept apart from it.
+- **The middle is a choice.** Offering a middle option moves many answers into it, drawn about evenly from both sides. A scale with two sides and no middle, such as four points, is raised for you to consider, not as a fault, and not at all where you have said a forced choice is wanted. "Don't know" and "not applicable" are kept apart from the middle.
 - **Numbers carry meaning.** A low end numbered below zero is read as the opposite of the high end, not as none of it.
 - **No false precision.** On a long numeric scale most answers fall on round values.
 - **Order matters in a list.** Options seen first are chosen more when the list is read, and options heard last when it is read aloud.
 
 This group of reflexes was added after the test reported above, so that test does not cover it.
 
-*Tourangeau, Rips and Rasinski (2000); Schuman and Presser (1981); Schwarz and others (1991); Krosnick and Alwin (1987); Sturgis, Roberts and Robinson (2026)*
+*Tourangeau, Rips and Rasinski (2000); Schuman and Presser (1981); Schwarz and others (1991); Krosnick and Alwin (1987); Krosnick and Presser (2010); Peytcheva and Yan (2025); Sturgis, Roberts and Robinson (2026)*
 
 ## Sensitive questions
 

@@ -115,11 +115,11 @@ ok("every reflex with a Check line has a Label",
 REFLEX_SHA <- c(
   `core.md` = "5341dacfd7ac50eaa56f5b1111cf0bfec03f1103b744e7aca0df7a5670b1e91d",
   `generate.md` = "0585d3bf2ccbfb35f1489899ded0dbca07f89f87735cd8b9c62a3fac4be016a2",
-  `attitudinal.md` = "6b5ac03131037228dfa36efabc90ac25def227aecd4a7fc71ecd14e85bf31217",
+  `attitudinal.md` = "26a537aa15dfd3ee858c8da11d2e8999a7c6feff96e22c58ea75dfb147a5eb03",
   `behavioral.md` = "2225e8f6ea521938ddc3a3529dbd6475814396205d22120fdb0d44761ce71830",
   `sensitive.md` = "f079dca7fce7782f9616944d55487eb8784c10f8e715759e8d8a760a0d47eac2",
   `evaluate.md` = "34ea0a1458ea01ec5f29ad0bc1dce443cee6cb350f3dcbeeff1e46bc24b65d8e",
-  `scales.md` = "19def22303e1d799a93da8099dac0bf0e7c7872c2e120a09d555109627e97cd1",
+  `scales.md` = "d30423678a6f6b8712400ad2918481b56e599bc6f56d964d45964800fd21af8b",
   `mode.md` = "5a8271c5b6116040085f23d325d05446a9e66a0a9106cc327feb76c52c001026",
   `refine.md` = "3be1dfbf24707621c5f55dd5bc28e3899dc6905152eaf79287d276e2698d6223")
 sha_now <- purrr::map_chr(rfiles, "sha")
