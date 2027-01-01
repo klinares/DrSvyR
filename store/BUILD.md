@@ -159,7 +159,7 @@ printed in step 4, and anything that stopped, quoted as printed. Say plainly wha
 | Path | Holds |
 |---|---|
 | `markdown/` | one file per document, `D001.md` to `D473.md`, with passage markers |
-| `catalog/` | passages, formulas, code, vocabulary, and `receipt.csv` with every file's checksum; `provenance.csv` says where each document came from |
+| `catalog/` | passages, formulas, code, vocabulary, and `receipt.csv` with every file's checksum (taken with LF line endings, so it holds on any machine; `tests/test_build.R` checks it); `provenance.csv` says where each document came from |
 | `themes/` | the theme tree and the map from design facts to themes |
 | `build/make.R` | the one build command; `build.R`, `extend.R`, `themes.R`, `sections.R`, `library_store.R` hold its functions |
 | `R/` | the search (`memory.R`, `retrieve.R`, `library_search.R`), support score and search log |

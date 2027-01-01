@@ -63,4 +63,18 @@ check(all(new$t$docs$source == "library") && all(new$t$docs$course == "") && !an
       "no id, title, source or course in the export names a course or a school")
 sec <- readRDS(file.path(OUT_DIR, "full", "sections.rds"))
 check(all(str_detect(sec$section_id, "^D\\d{3}\\.s\\d{4}$")), nrow(sec), " sections, named like D017.s0004")
+check(!any(str_detect(new$t$docs$title, "SURV/")), "no title holds the leftover of a course code")
+
+# ---- the receipt --------------------------------------------------------------------------------------------
+# catalog/receipt.csv holds each file's sha256 with LF line endings, which is how git keeps them, so
+#   it is the same on a machine that checks the files out with CRLF.
+lf_sha <- function(f) {
+  b = readBin(f, "raw", file.size(f))
+  cr = b == as.raw(13L) & c(b[-1L], as.raw(0L)) == as.raw(10L)
+  digest::digest(b[!cr], algo = "sha256", serialize = FALSE)
+}
+R <- read_csv(file.path(real[2], "receipt.csv"), col_types = cols(.default = col_character()))
+R_at <- file.path(dirname(real[1]), R$file)
+check(nrow(R) == 483L && all(file.exists(R_at)) && identical(unname(map_chr(R_at, lf_sha)), R$sha256),
+      "the receipt's ", nrow(R), " files are there and each has the checksum it records")
 message("All checks passed.")
