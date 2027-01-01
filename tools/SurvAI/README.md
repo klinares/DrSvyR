@@ -17,11 +17,11 @@ id that names `www/survai.css`.
 ## How to run
 
 ```r
-shiny::runApp("SurvAI")
+shiny::runApp("tools/SurvAI")
 ```
 
 Headless, from the repository root:
-`Rscript --no-init-file -e "shiny::runApp('SurvAI', port = 8765, launch.browser = FALSE)"`
+`Rscript --no-init-file -e "shiny::runApp('tools/SurvAI', port = 8765, launch.browser = FALSE)"`
 
 **Side library.** btw and shinychat need S7 1.0.1. While the main library on the home machine
 still has S7 0.2.2, start R with the side library first, for example by setting

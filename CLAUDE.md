@@ -60,11 +60,11 @@ self-contained folder at the top level; `tools/svysegment/` is the first and
 ## Run, test, publish (from the repository root)
 
 ```r
-shiny::runApp("svysegment")
-rsconnect::deployApp("svysegment", appName = "svysegment")
+shiny::runApp("tools/svysegment")
+rsconnect::deployApp("tools/svysegment", appName = "svysegment")
 ```
 
-Headless: `Rscript --no-init-file -e "shiny::runApp('svysegment', port = 8765, launch.browser = FALSE)"`.
+Headless: `Rscript --no-init-file -e "shiny::runApp('tools/svysegment', port = 8765, launch.browser = FALSE)"`.
 `--no-init-file` keeps a personal `.Rprofile` out, as on Connect.
 
 Smoke test, run from inside `tools/svysegment/`: `Rscript --no-init-file tests/smoke.R`.

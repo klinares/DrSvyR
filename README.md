@@ -29,7 +29,7 @@ A related app lives in a repository of its own: [`chaRt`](https://github.com/kli
 
 | Part | Where | What it is |
 |---|---|---|
-| Library | `store/` | Survey methodology as text: methods, formulas and worked R examples, catalogued so they can be searched. It does two jobs: analysts ask it about a topic through Surv_ExpeRt, and the skills are written from its materials. |
+| Library | `store/` | Survey methodology as text: methods, formulas and worked R examples, catalogued so they can be searched. It does three jobs: it is the knowledge the office shares, analysts ask it about a topic through Surv_ExpeRt, and the skills are written from its materials. |
 | Skills | `www/skills/` in `tools/QuestionR/` and `tools/SurvAI/` | Short written methods, one task each. A role loads the ones its task needs. `svysegment` and `svymeasurement` carry theirs as reflex files in `www/reflexes/`. |
 | Roles | `www/roles/`, and `www/reflexes/interviewer.md` in every app | The AI assistants inside an app, each with a narrow written job: an interviewer fills the fields, a postdoc does the first pass, a faculty reviewer checks it. |
 | Engine | `template/` | The code every app shares: the pages, the chat, the fields, the model calls, the report and the contract test. It runs each step in a fixed order, checks what a model returns and holds every decision for the analyst's Approve. |
@@ -51,6 +51,13 @@ Rscript --no-init-file build/make.R
 [`store/BUILD.md`](store/BUILD.md) gives the whole build as step-by-step instructions for Claude Code on
 another machine: what to copy over, what each step should print, and how to hand the store to
 Surv_ExpeRt. [`store/README.md`](store/README.md) has the measured search scores and what is not known.
+
+## Building on another machine
+
+In this order: the library, then the tools. [`store/BUILD.md`](store/BUILD.md) builds and tests the
+library and gives it to Surv_ExpeRt. [`tools/BUILD.md`](tools/BUILD.md) then tests each tool, points
+it at the office's endpoint, rehearses it and publishes it. Both are written as instructions for
+Claude Code, and neither makes a paid call before a model and a cap are named.
 
 ## Running an app
 

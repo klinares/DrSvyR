@@ -145,6 +145,10 @@ cited document's number here. The first skill written this way is `response-scal
 changing a rule changes what a model
 is sent and the checksums in `tools/QuestionR/tests/smoke.R`: do it only when Kevin says so.
 
+## Next: the tools
+
+With the store built and given to Surv_AI, `tools/BUILD.md` sets up the four tools.
+
 ## What to report
 
 One screen: which steps passed, the counts from step 1, the three hit rates, the store version

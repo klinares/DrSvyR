@@ -103,7 +103,7 @@ folder, and btw reads the skills from there.
 ```r
 install.packages(c("shiny", "bslib", "purrr", "stringr", "digest", "ellmer", "btw", "frontmatter",
                    "htmltools", "httr2", "jsonlite", "later", "promises", "rlang", "S7", "shinychat", "tibble"))
-shiny::runApp("QuestionR")
+shiny::runApp("tools/QuestionR")
 ```
 
 Built and tested with ellmer 0.5.2 and btw 1.5.1; ellmer 0.5.0 or later is needed. The app stops at
@@ -142,6 +142,10 @@ Each chat answer is 1 more, and a refused reply is tried again, up to 3 replies 
 
 ## Setting up at work
 
+`tools/BUILD.md` has the whole order for a new machine (the library first, then the four tools).
+What follows is QuestionR's part. A new skill is added as `www/skills/README.md` says, under
+"Adding a skill".
+
 1. Copy the `QuestionR/` folder. `tests/` can be left behind.
 2. The endpoint is `APP_LLM` in `R/llm.R`, a shared file: change it in `template/` and copy it to
    every tool (`template/README.md`). An endpoint that wants the older name for the reply limit
@@ -164,7 +168,7 @@ Each chat answer is 1 more, and a refused reply is tried again, up to 3 replies 
 
 ## Posit Connect
 
-Publish with `rsconnect::deployApp("QuestionR", appName = "QuestionR")`; `.rscignore` keeps
+Publish with `rsconnect::deployApp("tools/QuestionR", appName = "QuestionR")`; `.rscignore` keeps
 `tests/` and this README out. A review sends its
 parts four at a time inside the one R process, which is busy until the faculty reviewer is done.
 

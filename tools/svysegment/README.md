@@ -28,7 +28,7 @@ install.packages(c(
   "janitor", "jsonlite", "knitr", "matrixStats", "MetBrewer", "readr",
   "rlang", "S7", "shinychat", "viridis"))
 
-shiny::runApp("svysegment")      # from the repository root
+shiny::runApp("tools/svysegment")      # from the repository root
 ```
 
 Or open `svysegment/app.R` in RStudio and press **Run App**.
@@ -45,7 +45,7 @@ are missing.
 ## Publish it to Posit Connect
 
 ```r
-rsconnect::deployApp("svysegment", appName = "svysegment")
+rsconnect::deployApp("tools/svysegment", appName = "svysegment")
 ```
 
 This folder is the deployable unit; `.rscignore` keeps this README and

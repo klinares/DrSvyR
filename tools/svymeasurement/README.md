@@ -26,7 +26,7 @@ install.packages(c(
   "htmltools", "httr2", "janitor", "jsonlite", "knitr", "lavaan", "MetBrewer",
   "pbivnorm", "readr", "rlang", "S7", "shinychat", "viridis"))
 
-shiny::runApp("svymeasurement")      # from the repository root
+shiny::runApp("tools/svymeasurement")      # from the repository root
 ```
 
 Or open `svymeasurement/app.R` in RStudio and press **Run App**. If the app
@@ -149,7 +149,7 @@ command.
 ## Publish it to Posit Connect
 
 ```r
-rsconnect::deployApp("svymeasurement", appName = "svymeasurement")
+rsconnect::deployApp("tools/svymeasurement", appName = "svymeasurement")
 ```
 
 This folder is the deployable unit; `.rscignore` keeps this README, `tests/`
