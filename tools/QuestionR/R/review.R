@@ -342,8 +342,14 @@ bottom_line <- function(sh) {
   c(paste0(n_of, if (length(qs) == 1L) " question" else " questions", if (max(length(fix), (!length(fix)) * length(qs)) == 1L) " needs" else " need", " a fix",
            if (more) paste0("; ", more, if (length(fix)) " more", if (more == 1L) " has a point" else " have points", " to consider"),
            ".", if (length(labels)) paste0(" Most common: ", count_phrase(labels), ".")),
-    if (length(sh$instrument)) paste(purrr::map_chr(utils::head(sh$instrument, 3L), function(fl)
-      if (length(fl$questions)) paste0(where(fl$questions), lc1(fl$label), ".") else paste0(fl$label, ".")), collapse = " "))
+    # Several findings on the whole questionnaire under one check are one line here, with all their questions.
+    if (length(sh$instrument)) {
+      by = split(sh$instrument, factor(purrr::map_chr(sh$instrument, "label"), levels = unique(purrr::map_chr(sh$instrument, "label"))))
+      paste(purrr::imap_chr(utils::head(by, 3L), function(fls, label) {
+        on = unique(unlist(purrr::map(fls, "questions")))
+        if (length(on)) paste0(where(on), lc1(label), ".") else paste0(label, ".")
+      }), collapse = " ")
+    })
 }
 
 

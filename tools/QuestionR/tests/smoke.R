@@ -1228,6 +1228,11 @@ ok("how a result was produced names the groups of reflexes as the Methodology pa
    { pl = produced_lines(c("core.md", "evaluate.md", "scales.md"), list(list(seconds = 2, requests = 3)))
      any(grepl("^Groups of AI reflexes and their versions: General rules [0-9.]+; Reviewing a questionnaire [0-9.]+; Response options and scales [0-9.]+$", pl)) &&
        !any(grepl("[.]md", pl)) && "Calls: 3" %in% pl })
+ok("the bottom line says a finding on the whole questionnaire once, with every question it names",
+   { q = function(id) list(id = id, reviewed = TRUE, flags = list())
+     fl = function(qs) list(label = "Research question not measured", questions = qs)
+     bl = bottom_line(list(questions = list(q("Q1"), q("Q2")), instrument = list(fl("Q1"), fl("Q2"), fl(c("Q1", "Q2")), list(label = "Order of questions", questions = character(0)))))
+     identical(bl[2], "Questions 1 and 2: research question not measured. Order of questions.") })
 ok("a part with nothing to show yet stays empty, and a part that fails says so",
    inherits(tryCatch(safe_ui(shiny::req(FALSE)), error = function(e) e), "shiny.silent.error") &&
      grepl("could not be drawn\\. </strong>\\s*it broke", html_of(safe_ui(stop("it broke")))))
