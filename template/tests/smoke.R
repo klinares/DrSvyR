@@ -858,6 +858,26 @@ isolate({
   ok("an answer's other values: also sets an empty field that is not gated, never a gated field or an own box",
      identical(got, "C: from the same answer") && identical(field_value(s, "c"), "from the same answer") &&
        identical(field_slot(s, "d")$status, "empty") && identical(field_slot(s, "a")$status, "empty"))
+  # An extra value R refuses: sent back once, and on a second refusal left out and logged.
+  T8E = c(T8F, list(list(id = "e", card = "c", label = "E", ask = "E?", type = "choice", choices = function(state) c("telephone", "web"),
+                         check = function(value, state) NULL, gated = FALSE, needs = character(0), required = FALSE, stage = "one")))
+  se = reactiveValues(fields = fields_init(T8E), log = list(), chat_log = list(), refuse_b = FALSE)
+  bad = list(type = "set", text = "Good.", field = "c", value = "x", also = list(list(field = "e", value = "phone")))
+  good = list(type = "set", text = "Good.", field = "c", value = "x", also = list(list(field = "e", value = "telephone")))
+  pr = chat_problems(bad, "", T8E, se)
+  replies = list(bad, good)
+  calls = 0L
+  r1 = chat_reply("p", "", T8E, se, function(p, sys) { calls <<- calls + 1L; replies[[calls]] })
+  calls_twice = 0L
+  r2 = chat_reply("p", "", T8E, se, function(p, sys) { calls_twice <<- calls_twice + 1L; bad })
+  left = chat_also(r2$also, T8E, se)
+  ok("an extra value the tool refuses is sent back once; refused again, the reply is used without it and the log says so",
+     isTRUE(pr$extra) && grepl("'e'", pr$problem, fixed = TRUE) && !length(chat_problems(good, "", T8E, se)) &&
+       calls == 2L && identical(r1$also[[1]]$value, "telephone") &&
+       calls_twice == 2L && identical(r2$type, "set") && !length(left) && identical(field_slot(se, "e")$status, "empty") &&
+       sum(purrr::map_lgl(se$log, function(l) identical(l$field, "e") && grepl("^refused", l$event))) == 1L)
+  ok("the chat is told to use what an earlier message already answered",
+     grepl("an earlier message of the analyst in LAST already answered", CHAT_FORMAT, fixed = TRUE))
   s$chat_log = list(list(who = "chat", text = "Is this the Example Survey of the year before last?"), list(who = "you", text = "Yes, it is."))
   s2 = reactiveValues(chat_log = list(list(who = "chat", text = "Is this the Example Survey?"), list(who = "you", text = "No.")))
   ok("a plain yes to the chat's question makes its words the analyst's; a no does not",

@@ -69,7 +69,7 @@ CHAT_FORMAT <- paste(
   "  For a choice or a column the value is one of the field's allowed values, written exactly as listed; for columns, a list of them.",
   "  For a map the value is a JSON object of named entries, {\"<name>\": \"<value>\"}, never a string that spells one out.",
   CHAT_APPROVE_LINE,
-  '  When one message answers several empty fields that are not gated, add them to the same set reply: "also": [{"field": "<field id>", "value": "..."}]. Never ask again for what the analyst has already said.',
+  '  When the message answers several empty fields that are not gated, add them to the same set reply: "also": [{"field": "<field id>", "value": "..."}]. Do the same for an empty field that an earlier message of the analyst in LAST already answered. For a choice or a column, give the allowed value that means what the analyst said. Never ask again for what the analyst has already said: when LAST already holds the answer to the NEXT FIELD, set it.',
   "  For the analyst's own words, set only the words that answer the question; leave out words such as again, yes or correct.",
   "LEAD THE INTERVIEW",
   "  You are the expert; the analyst should not have to drive. When FIELDS or FACTS let you work out a value (from the file's name, its labels, the columns, or what the analyst said), propose it with a set reply and say why in one sentence, rather than asking an open question. Ask only for what you cannot work out, one short question at a time, offering your best guess for the analyst to confirm.",
@@ -87,19 +87,24 @@ CHAT_FORMAT <- paste(
 # A set reply's "also": other fields the same answer gave, [{"field": "...", "value": "..."}].
 #   Only fields that are not gated and have no box of their own; each goes through
 #   field_set() and R's checks. Returns the labels applied.
-chat_also <- function(also, fields, state) {
-  if (!is.list(also) || !length(also)) return(character(0))
+#   A value R refuses is left for its own question; field_set() writes the refusal to the decision log.
+also_values <- function(also, fields, state) {
+  if (!is.list(also) || !length(also)) return(list())
   if (!is.null(also$field)) also = list(also)
-  as.character(unlist(purrr::map(utils::head(also, 6L), function(a) {
+  purrr::compact(purrr::map(utils::head(also, 6L), function(a) {
     f = if (is.list(a)) field_by_id(fields, as.character(a$field %||% "")[1])
     if (is.null(f) || isTRUE(f$gated) || field_own_box(f) || !field_applies(f, state) ||
         !identical(field_slot(state, f$id)$status, "empty")) return(NULL)
     v = if (identical(f$type, "columns")) unlist(a$value) else if (identical(f$type, "map")) a$value else unlist(a$value)[1]
-    if (!length(v)) return(NULL)
-    p = field_set(state, fields, f$id, v, by = "chat")
-    if (!length(p) && is.null(attr(p, "note"))) paste0(f$label, ": ", format_value(v))
-  })))
+    if (length(v)) list(f = f, v = v)
+  }))
 }
+
+chat_also <- function(also, fields, state)
+  as.character(unlist(purrr::map(also_values(also, fields, state), function(a) {
+    p = field_set(state, fields, a$f$id, a$v, by = "chat")
+    if (!length(p) && is.null(attr(p, "note"))) paste0(a$f$label, ": ", format_value(a$v))
+  })))
 
 chat_system_prompt <- function(rx = read_reflexes()) paste0(reflexes_prompt(rx), "\n\n", CHAT_FORMAT)
 
@@ -182,6 +187,16 @@ chat_problems <- function(obj, evidence, fields, state, unknown = CHAT_UNKNOWN_N
   }
   bad = unknown_numbers(paste(c(obj$text, if (type == "draft") obj$value), collapse = " "), evidence)
   if (length(bad)) return(list(problem = paste0(unknown, paste(bad, collapse = ", "), ".")))
+  # Last, so that extra = TRUE means nothing else is wrong: an "also" value R would refuse.
+  if (type == "set") {
+    refused = purrr::compact(purrr::map(also_values(obj$also, fields, state), function(a) {
+      p = field_check(a$f, a$v, state, by = "chat")
+      if (length(p)) paste0("'", a$f$id, "': ", paste(p, collapse = " "))
+    }))
+    if (length(refused))
+      return(list(problem = paste0("The tool refused a value in also, for ", paste(unlist(refused), collapse = "; "),
+                                   " Give a value the field takes, or leave that field out of also."), extra = TRUE))
+  }
   list()
 }
 
@@ -191,7 +206,7 @@ chat_problems <- function(obj, evidence, fields, state, unknown = CHAT_UNKNOWN_N
 CHAT_UNKNOWN_NUMBERS <- "These numbers are not in FIELDS or FACTS: "
 CHAT_UNKNOWN_OWN <- "These numbers are not values the analyst typed, confirmed or has waiting for Confirm: "
 
-# One message: a call, and one retry naming what was wrong. A set refused twice
+# One message: a call, and one retry naming what was wrong (a refused "also" value too). A set refused twice
 #   becomes "could not fill this", for the analyst to fill by hand; any other
 #   second failure becomes cannot. ask(prompt, system_prompt) makes the call.
 chat_reply <- function(prompt, evidence, fields, state, ask, system_prompt = chat_system_prompt(), unknown = CHAT_UNKNOWN_NUMBERS) {
@@ -205,7 +220,8 @@ chat_reply <- function(prompt, evidence, fields, state, ask, system_prompt = cha
   first = r
   if (r$retry)
     r = one(paste0(prompt, "\n\nYOUR LAST REPLY COULD NOT BE USED\n", r$problem, "\nReply again, without that fault."))
-  if (is.null(r$problem)) return(c(r$obj, list(sent_back = first$problem)))
+  #   A second reply whose only fault is an "also" value is used: that value is left out and logged.
+  if (is.null(r$problem) || isTRUE(r$extra)) return(c(r$obj, list(sent_back = first$problem)))
   f = field_by_id(fields, r$field %||% first$field %||% "")
   if (!is.null(f))
     return(list(type = "cannot", could_not = f$id, sent_back = first$problem,
