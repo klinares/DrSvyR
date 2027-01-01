@@ -25,7 +25,7 @@ read_sources <- function(path = SOURCES_FILE) utils::read.csv(path, colClasses =
 # The reflex files as the Methodology page names them, in its order. For the page only: the files and
 #   the prompts keep their own titles.
 REFLEX_GROUP_NAMES <- c(core.md = "General rules", generate.md = "Writing questions", attitudinal.md = "Attitude questions",
-                        behavioral.md = "Behavior questions", sensitive.md = "Sensitive questions", mode.md = "Survey mode",
+                        behavioral.md = "Behavior questions", sensitive.md = "Sensitive questions", scales.md = "Response options and scales", mode.md = "Survey mode",
                         evaluate.md = "Reviewing a questionnaire", refine.md = "Editing drafts")
 
 # A reflex's name on the page: its Label, else its id in words with a capital ("Response process").

@@ -10,13 +10,13 @@ skills_dir <- normalizePath(role_skills_dir(), winslash = "/", mustWork = TRUE)
 texts <- purrr::map_chr(purrr::set_names(names(SKILLS)), function(n) read_text(skill_path(n, skills_dir)))
 
 # ---- the skills are the one home of the rules, and what a role loads is made from them -------
-ok("www/skills holds the eight skill folders and a README, each folder with SKILL.md and nothing else",
-   setequal(list.files(home_dir, all.files = TRUE, no.. = TRUE), c(names(SKILLS), "README.md")) && length(SKILLS) == 8L &&
+ok("www/skills holds the nine skill folders and a README, each folder with SKILL.md and nothing else",
+   setequal(list.files(home_dir, all.files = TRUE, no.. = TRUE), c(names(SKILLS), "README.md")) && length(SKILLS) == 9L &&
      all(purrr::map_lgl(names(SKILLS), function(n) identical(list.files(file.path(home_dir, n), all.files = TRUE,
                         recursive = TRUE, no.. = TRUE), "SKILL.md"))))
 ok("no other copy of the rules is kept: no www/reviewer, no build script",
    !dir.exists(file.path("www", "reviewer")) && !file.exists(file.path("build", "make_skills.R")))
-ok("a role's skills folder is written on first use, outside the app, with the eight skills only",
+ok("a role's skills folder is written on first use, outside the app, with the nine skills only",
    !startsWith(skills_dir, home_dir) && setequal(list.files(skills_dir, all.files = TRUE, no.. = TRUE), names(SKILLS)))
 purrr::walk(names(SKILLS), function(n) ok(paste("what a role loads of", n, "is a fresh rendering of its SKILL.md"),
                                           identical(unname(texts[n]), skill_text(n))))
@@ -91,7 +91,7 @@ forms <- list(
   sensitive = list(task = "sensitive", research_question = "r", construct = "c", modes = "face_to_face", n_items = 2L),
   evaluate = list(task = "evaluate", research_question = "r", modes = "web", questionnaire = "Q1. Are you well?\nYes / No"))
 forms <- purrr::map(forms, clean_form)
-base <- c("question-rules", "survey-mode")
+base <- c("question-rules", "survey-mode", "response-scales")
 ok("Write: the postdoc drafts with write-items, the faculty edits with edit-items, the kind's skill required",
    identical(skills_for(forms$attitudinal, "postdoc"), list(required = c(base, "write-items", "attitudinal-questions"), optional = character(0))) &&
      identical(skills_for(forms$sensitive, "faculty")$required, c(base, "edit-items", "sensitive-questions")))

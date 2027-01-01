@@ -90,9 +90,8 @@ folder, and btw reads the skills from there.
 | `R/review.R` | Checks replies, splits a questionnaire, builds the bottom line, runs a review or a Write run |
 | `R/ui.R` | What a result is made of and how it is drawn, and Copy for Word |
 | `www/roles/` | The two role files |
-| `www/skills/` | The eight skills, each the one home of its rules, checksummed in `tests/smoke.R`. `www/skills/README.md` has the format |
+| `www/skills/` | The nine skills, each the one home of its rules, checksummed in `tests/smoke.R`. `www/skills/README.md` has the format |
 | `www/reflexes/` | The chat's reflexes: `interviewer.md` (shared) and `questionr.md` |
-| `drafts/` | Skills drafted from the library and not yet adopted. The app does not read this folder and it is not deployed |
 | `www/drsvyr.css`, `www/questionr.css` | The shared styles, and QuestionR's own (scoped to its tab) |
 | `www/methodology.md`, `www/gold_summary.md`, `www/*.svg` | The Methodology page (its test paragraph is written by `tests/gold_test.R`), and its figures |
 | `www/sources.csv` | The materials the rules were drawn from: the name a rule's `Source:` line uses, the document's number in the library (`store/`), and the citation. The documents themselves are in the library, not here |

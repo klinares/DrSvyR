@@ -40,10 +40,10 @@ The faculty reviewer can send the work back once. The result says how that ended
 after one revision, not agreed (with the objection beside the question), or no verdict. No verdict
 is never shown as an approval, and "agreed" is about the review, never a statement that a question is fine.
 
-**The skills.** A skill is a short written method for one kind of question or task. There are eight,
+**The skills.** A skill is a short written method for one kind of question or task. There are nine,
 made from the reflexes listed at the foot of this page: the rules every question must meet,
 how to review, how to draft, how to edit, and the rules for attitudinal, behavioral and sensitive
-questions and for the survey mode. An assistant opens only the skills its task needs, so a
+questions, for response options and scales, and for the survey mode. An assistant opens only the skills its task needs, so a
 questionnaire with no sensitive items is not reviewed against the sensitive-item rules.
 
 ## The sources of error it addresses
@@ -166,6 +166,6 @@ The list below is read from the reflex files themselves, so it is what the roles
 
 ## Sources
 
-The materials the reflexes were drawn from. Each is kept in the DrSvyR library, where every page was checked against the original; the number is the document's number there.
+The materials the reflexes were drawn from. Each is kept in the DrSvyR library, where every page was checked against the original; the number is the document's number there. A rule may also name another library document by its number.
 
 {{sources}}

@@ -118,7 +118,8 @@ REFLEX_SHA <- c(
   `attitudinal.md` = "6b5ac03131037228dfa36efabc90ac25def227aecd4a7fc71ecd14e85bf31217",
   `behavioral.md` = "2225e8f6ea521938ddc3a3529dbd6475814396205d22120fdb0d44761ce71830",
   `sensitive.md` = "f079dca7fce7782f9616944d55487eb8784c10f8e715759e8d8a760a0d47eac2",
-  `evaluate.md` = "2557226d390811c0ab82b1154756f7a567a3d04136a7fe7a4642dae49c94fcd8",
+  `evaluate.md` = "34ea0a1458ea01ec5f29ad0bc1dce443cee6cb350f3dcbeeff1e46bc24b65d8e",
+  `scales.md` = "19def22303e1d799a93da8099dac0bf0e7c7872c2e120a09d555109627e97cd1",
   `mode.md` = "5a8271c5b6116040085f23d325d05446a9e66a0a9106cc327feb76c52c001026",
   `refine.md` = "3be1dfbf24707621c5f55dd5bc28e3899dc6905152eaf79287d276e2698d6223")
 sha_now <- purrr::map_chr(rfiles, "sha")
@@ -165,9 +166,9 @@ ok("no Source line, no Label, no HTML comment and no field label reaches any pro
      !any(purrr::map_lgl(comments, function(s) grepl(s, gsub("\\s+", " ", everything_sent), fixed = TRUE))) &&
      !grepl("**Source:**", everything_sent, fixed = TRUE) && !grepl("**Check:**", everything_sent, fixed = TRUE))
 ok("the rule files in force are core, the task's own file and mode (Evaluate: the files of the kinds ticked, all three by default); a country is one line of the brief and adds no file",
-   identical(files_of(forms$attitudinal), c("core.md", "generate.md", "attitudinal.md", "mode.md")) &&
-     identical(files_of(forms$evaluate), c("core.md", "evaluate.md", "attitudinal.md", "behavioral.md", "sensitive.md", "mode.md")) &&
-     identical(files_of(c(forms$evaluate, list(kinds = "behavioral"))), c("core.md", "evaluate.md", "behavioral.md", "mode.md")) &&
+   identical(files_of(forms$attitudinal), c("core.md", "generate.md", "attitudinal.md", "scales.md", "mode.md")) &&
+     identical(files_of(forms$evaluate), c("core.md", "evaluate.md", "attitudinal.md", "behavioral.md", "sensitive.md", "scales.md", "mode.md")) &&
+     identical(files_of(c(forms$evaluate, list(kinds = "behavioral"))), c("core.md", "evaluate.md", "behavioral.md", "scales.md", "mode.md")) &&
      grepl("\nCountry: [country]\n", built$attitudinal$user, fixed = TRUE))
 ok("the rules in force keep any_mode, the modes chosen, and mixed_mode only with more than one",
    identical(modes_of(forms$attitudinal), c("any_mode", "web", "telephone", "mixed_mode")) &&
@@ -430,12 +431,12 @@ ok("the refine validator: the number asked for, a stem and options or an open fo
        grepl("neither options nor an open_format", v(local({ r$items[[3]]$options = list(); r })))
    }))
 rf_user <- wr$team$asked[[2]]$text
-ok("the faculty reviewer's CHECKLIST is the Check lines of core, generate, the kind's file and the modes, and it loads edit-items, not write-items",
+ok("the faculty reviewer's CHECKLIST is the Check lines of core, generate, the kind's file, the scales and the modes, and it loads edit-items, not write-items",
    local({
      sent = sub(":.*$", "", grep("^[a-z_]+: ", strsplit(strsplit(rf_user, "CHECKLIST\n", fixed = TRUE)[[1]][2], "\n\n", fixed = TRUE)[[1]][1] |>
                                    strsplit("\n", fixed = TRUE) |> unlist(), value = TRUE))
      checks_of = function(file) names(purrr::keep(rfiles[[file]]$reflexes, function(r) !is.na(r$check)))
-     setequal(sent, c(checks_of("core.md"), checks_of("generate.md"), checks_of("attitudinal.md"), "any_mode", "web", "telephone", "mixed_mode")) &&
+     setequal(sent, c(checks_of("core.md"), checks_of("generate.md"), checks_of("attitudinal.md"), checks_of("scales.md"), "any_mode", "web", "telephone", "mixed_mode")) &&
        identical(wr$refine$checks, sent) && "edit-items" %in% wr$calls[[2]]$skills && !"write-items" %in% wr$calls[[2]]$skills
    }))
 ok("the task sentence for one item has no 'each'; the item limit is 10",

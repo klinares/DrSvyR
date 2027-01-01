@@ -77,7 +77,7 @@ purrr::walk(c("openai", "anthropic"), function(format) {
   r <- one(list(load_skills(rep(skills$required, 3L)), good), format)
   results <- tool_results(r$s, 2)
   ok(label("loads past the eighth are refused"),
-     length(skills$required) == 4L && lengths(regmatches(results, gregexpr(ROLE_TOO_MANY, results, fixed = TRUE))) == 4L)
+     length(skills$required) == 5L && lengths(regmatches(results, gregexpr(ROLE_TOO_MANY, results, fixed = TRUE))) == 7L)
 
   r <- one(list(loads, say("Here you are."), good), format)
   ok(label("a reply that is not JSON is sent back with the reason in the same chat, and corrected"),

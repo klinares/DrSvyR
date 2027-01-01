@@ -48,8 +48,6 @@ items and 7 ESS control items (tests/, not shipped).
 ### response_scale
 - **When:** Any closed item.
 - **Say:** Check that the options answer the question asked, are balanced where the construct is bipolar, are labelled consistently, have a midpoint and a don't-know or not-applicable option where needed, and do not use vague quantifiers for frequency.
-- **Check:** Do the response options match the question and treat both directions evenly?
-- **Label:** Options mismatched or unbalanced
 - **Source:** SURV632 Class 8; Sturgis, Roberts and Robinson 2026 (response-mapping problems); Fuchs, Haensch and Weber 2026
 
 ### agree_disagree_and_grids

@@ -20,7 +20,8 @@ SKILLS <- list(
   `question-rules` = list(file = "core.md"), `review-questions` = list(file = "evaluate.md"),
   `write-items` = list(file = "generate.md"), `edit-items` = list(file = "refine.md"),
   `attitudinal-questions` = list(file = "attitudinal.md"), `behavioral-questions` = list(file = "behavioral.md"),
-  `sensitive-questions` = list(file = "sensitive.md"), `survey-mode` = list(file = "mode.md"))
+  `sensitive-questions` = list(file = "sensitive.md"), `response-scales` = list(file = "scales.md"),
+  `survey-mode` = list(file = "mode.md"))
 
 skill_path <- function(name, dir = SKILLS_DIR) file.path(dir, name, "SKILL.md")
 
@@ -33,7 +34,7 @@ skill_of <- function(file) {
 
 # The sets of rules, by short name, in the order the code uses.
 REFLEX_FILES <- c("core.md", "generate.md", "attitudinal.md", "behavioral.md", "sensitive.md",
-                  "evaluate.md", "mode.md", "refine.md")
+                  "evaluate.md", "scales.md", "mode.md", "refine.md")
 
 # The files whose reply R parses, so each must give a reply format.
 REFLEX_FILES_WITH_OUTPUT <- c("generate.md", "evaluate.md", "refine.md")
@@ -73,13 +74,13 @@ STEPS <- c("draft", "refine", "items", "instrument")
 # The refine call's task sentence; %s is the number of items.
 REFINE_ASK <- "Edit the draft below into the final %s for the brief, repairing every failure against the CHECKLIST."
 
-# The reflex files a step reads, in order: core.md first, mode.md last.
+# The reflex files a step reads, in order: core.md first, then the task's and the kinds', scales.md and mode.md last.
 step_files <- function(f, step) {
   if (!step %in% STEPS) stop("step must be one of: ", paste(STEPS, collapse = ", "), call. = FALSE)
   switch(step,
-         draft = c("core.md", "generate.md", KIND_FILES[[f$task]], "mode.md"),
-         refine = c("core.md", "refine.md", KIND_FILES[[f$task]], "mode.md"),
-         c("core.md", "evaluate.md", unname(KIND_FILES[f$kinds]), "mode.md"))
+         draft = c("core.md", "generate.md", KIND_FILES[[f$task]], "scales.md", "mode.md"),
+         refine = c("core.md", "refine.md", KIND_FILES[[f$task]], "scales.md", "mode.md"),
+         c("core.md", "evaluate.md", unname(KIND_FILES[f$kinds]), "scales.md", "mode.md"))
 }
 
 
@@ -503,7 +504,7 @@ skills_for <- function(f, role) {
   task = if (review) "review-questions" else if (identical(role, "faculty")) "edit-items" else "write-items"
   kinds = paste0(f$kinds, "-questions")
   pick = review && length(f$kinds) == length(KINDS)
-  list(required = c("question-rules", "survey-mode", task, if (!pick) kinds),
+  list(required = c("question-rules", "survey-mode", "response-scales", task, if (!pick) kinds),
        optional = if (pick) kinds else character(0))
 }
 

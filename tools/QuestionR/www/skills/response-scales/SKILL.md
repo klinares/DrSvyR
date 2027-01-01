@@ -6,41 +6,24 @@ use: Use these for any question that offers a scale or a closed list of options.
 
 # Response options and scales
 
-Version: 0.1 (draft, not loaded by the app)
+Version: 0.1
 
 <!--
-DRAFT, 31 December 2026. Written from the library (store/), not from memory: every rule's Source
-line names the library document it was drafted from. The app does not read this folder.
+Written from the library (store/), 31 December 2026: each rule's Source line names the library
+document it was drafted from. Added because response options were where the one measured run found
+fewest planted faults. Not yet measured itself.
 
-Why this skill first: in the one measured run the reviewer found 4 of 7 planted response-mapping
-faults, its weakest kind with sensitivity. The three it missed were a scale with no neutral
-midpoint, a question with no not-applicable option, and an asymmetric scale.
-
-What it overlaps today: options_fit (question-rules), response_scale and scale_consistency
-(review-questions), construct_specific_options and non_attitudes (attitudinal-questions),
-open_number (behavioral-questions). To adopt it, those rules lose the parts moved here, so that no
-Check is asked twice.
-
-For Kevin to decide before it is adopted:
-1. Don't know. The library holds both views: offer a filter or a no-opinion option (D471, and D209
-   on what filters do), and "do not provide a DK option" (D435, page 64). dont_know_apart takes no
-   side on whether to offer one; it only keeps it apart from the middle. non_attitudes still says
-   to offer a route.
+Two things the library leaves open, for Kevin:
+1. Don't know. It holds both views: offer a filter or a no-opinion option (D471; D209 on what
+   filters do), and "do not provide a DK option" (D435, page 64). dont_know_apart takes no side on
+   whether to offer one; it keeps it apart from the middle. non_attitudes (attitudinal-questions)
+   still says to offer a route.
 2. How many points. D435 recommends five or seven and D201 reports a consensus of five to seven.
-   points_and_labels has no Check, so a review will not flag a four-point scale. Give it a Check if
-   you want that flagged.
-3. Whether this becomes a ninth skill, or its rules go into question-rules and review-questions.
+   points_and_labels has no Check, so a review does not flag a four-point scale.
+
+try_the_options has no Check: its fault is options_fit's (question-rules). response_scale
+(review-questions) keeps its line and gave its Check to the rules here.
 -->
-
-## Guidelines
-
-For response options and scales, also:
-
-- Try the options as several different respondents before judging them.
-- Keep one dimension and one way of wording across the options.
-- Give a two-sided scale the same number of options on each side.
-- Keep don't know and not applicable apart from the middle of the scale.
-- Label every point in words, and show numbers only where they are needed.
 
 ## Reflexes
 
@@ -48,8 +31,6 @@ For response options and scales, also:
 - **When:** Any question with a closed list of options or a scale, before judging or writing the options.
 - **Say:** Answer the question as several different respondents would: one at each end of the scale, one in the middle, one who has no view or does not know, and one the question does not apply to. Note every respondent who cannot find their answer, or who could pick two.
 - **Never:** Do not judge the options by reading them as a list. Faults in the options are the ones a reader of the question misses and a person trying to answer finds.
-- **Check:** Can a respondent at each end, one in the middle, and one the question does not apply to each find one answer that is true for them?
-- **Label:** Some respondents have no option
 - **Applies:** any
 - **Source:** Library D006, LLMs for Survey Pretesting (response-mapping faults were found most often when the question was answered, and least often by a reviewer reading it); Library D209, Mapping and Reporting (an answer in mind may not match any option offered)
 
@@ -83,7 +64,7 @@ For response options and scales, also:
 - **When:** Some respondents may not know, may have no view, or the question may not apply to them.
 - **Say:** Keep don't know, no opinion and not applicable as separate options from the scale, and separate from one another where they mean different things. Not applicable is not the low end of the scale: a respondent who never used a service is not dissatisfied with it. Where the question applies only to some, add a filter question or a not-applicable option.
 - **Never:** Do not let the middle of the scale or its lowest option stand in for don't know or not applicable.
-- **Check:** Where some respondents cannot know or the question may not apply to them, is there an option or a route for them that is not a point on the scale?
+- **Check:** Are don't know and not applicable kept apart from the points of the scale, with a route for respondents the question does not apply to?
 - **Label:** No way out of the scale
 - **Applies:** any
 - **Source:** Library D209, Mapping and Reporting (don't know and no opinion: more are reported when offered, and more with a strongly worded filter); Library D006, LLMs for Survey Pretesting (planted fault: no not-applicable option)

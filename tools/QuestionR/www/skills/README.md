@@ -15,7 +15,7 @@ task; Label and Source lines are for people.
 
 The code knows each skill's rules by a short name, used below: `core.md` is `question-rules`,
 `evaluate.md` is `review-questions`, `generate.md` is `write-items`, `refine.md` is `edit-items`,
-`mode.md` is `survey-mode`, and `attitudinal.md`, `behavioral.md` and `sensitive.md` are the three
+`mode.md` is `survey-mode`, `scales.md` is `response-scales`, and `attitudinal.md`, `behavioral.md` and `sensitive.md` are the three
 `-questions` skills.
 
 ## Format (the parser is `R/reflexes.R`)
@@ -58,13 +58,14 @@ rules with no Check line are set apart as for writing only.
 | `write-items` | generate.md |
 | `edit-items` | refine.md |
 | `attitudinal-questions`, `behavioral-questions`, `sensitive-questions` | the file of that kind |
+| `response-scales` | scales.md |
 | `survey-mode` | mode.md |
 
 | Job | Skills | CHECKLIST in the message |
 |---|---|---|
-| Write: the postdoc drafts | question-rules, survey-mode, write-items, the kind's | none |
-| Write: the faculty reviewer edits | question-rules, survey-mode, edit-items, the kind's | Check lines of core, generate, the kind's file and the modes, with the draft as JSON |
-| Evaluate: the postdoc, a part | question-rules, survey-mode, review-questions, the kinds' | every Check line in force but the instrument checks |
+| Write: the postdoc drafts | question-rules, survey-mode, response-scales, write-items, the kind's | none |
+| Write: the faculty reviewer edits | question-rules, survey-mode, response-scales, edit-items, the kind's | Check lines of core, generate, the kind's file, the scales and the modes, with the draft as JSON |
+| Evaluate: the postdoc, a part | question-rules, survey-mode, response-scales, review-questions, the kinds' | every Check line in force but the instrument checks |
 | Evaluate: the postdoc, the whole | the same | the instrument checks only |
 | Evaluate: the faculty reviewer | the same | both |
 
