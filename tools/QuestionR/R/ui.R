@@ -170,8 +170,22 @@ produced_lines <- function(files, calls, m = APP_MODEL, time = Sys.time(), dir =
 
 # state$items is the draft's items, each with every field (full_item()) and a uid, its place in the
 #   draft, in the order shown; state$edits holds only what the analyst changed, by uid.
-draft_items <- function(reply)
-  purrr::imap(unname(reply$items %||% list()), function(it, i) c(full_item(it), list(uid = as.character(i))))
+#   The page numbers the items and never shows a role's own ids, so a note that names an item by its
+#   id (programming, changes, why) is rewritten to the number the analyst sees.
+draft_items <- function(reply) {
+  items = unname(reply$items %||% list())
+  ids = purrr::map_chr(items, function(it) as.character(it$id %||% ""))
+  at = which(nzchar(ids))
+  numbered = function(x) {
+    if (!is.character(x) || length(x) != 1L) return(x)
+    purrr::reduce(at[order(-nchar(ids[at]))], function(txt, i)
+      gsub(paste0("(?<![A-Za-z0-9_])\\Q", ids[i], "\\E(?![A-Za-z0-9_])"), paste("Question", i), txt, perl = TRUE), .init = x)
+  }
+  purrr::imap(items, function(it, i) {
+    full = full_item(it)
+    c(purrr::modify_at(full, intersect(c("programming", "changes", "why"), names(full)), numbered), list(uid = as.character(i)))
+  })
+}
 
 item_remove <- function(items, uid) purrr::discard(items, function(it) identical(it$uid, uid))
 

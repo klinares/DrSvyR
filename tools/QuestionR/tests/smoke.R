@@ -1213,6 +1213,12 @@ ok("Methodology is method_ui(): its three cards, then its sections in order, the
 ok("with no question reviewed the bottom line says so, and never that none needs a fix",
    identical(bottom_line(list(questions = list(list(id = "Q1", reviewed = FALSE, flags = list())), instrument = list())),
              "No question was reviewed, so nothing can be said about them yet."))
+ok("a note that names an item by the role's own id is shown with the number the analyst sees",
+   identical(purrr::map_chr(draft_items(list(items = list(
+     list(id = "TR1", stem = "A?", programming = "Show the TR1 intro before TR10 and TR2."),
+     list(id = "TR2", stem = "B?", programming = "Same as TR1."),
+     list(id = "TR10", stem = "C?", programming = "")))), "programming"),
+     c("Show the Question 1 intro before Question 3 and Question 2.", "Same as Question 1.", "")))
 ok("a part with nothing to show yet stays empty, and a part that fails says so",
    inherits(tryCatch(safe_ui(shiny::req(FALSE)), error = function(e) e), "shiny.silent.error") &&
      grepl("could not be drawn\\. </strong>\\s*it broke", html_of(safe_ui(stop("it broke")))))
