@@ -58,6 +58,29 @@ paid for.
    rebuild that run's summary as the top of `tests/gold_test.R` describes. This is about 30 rows a
    run. Until it is done the counts are a model's opinion of a model's work.
 
+## The second set: questions not from the paper
+
+`tests/fresh_items.csv` holds 10 flawed questions with 18 planted faults (13 in the response options)
+and 5 questions written to be sound. Kevin edits it first: it is a draft, and its five sound
+questions are untested, so they are better replaced with questions the office has fielded.
+
+Run it in both arms, once each is enough to start, after copying two files into the "before" copy
+of the code, which was made before they existed: `tests/gold_test.R` and `tests/fresh_items.csv`.
+Copying the test script does not change what the reviewer loads.
+
+```
+GOLD_SET=fresh_items.csv Rscript --no-init-file tests/gold_test.R
+```
+
+(In PowerShell: `$env:GOLD_SET = "fresh_items.csv"` on its own line first.) Its run folders end in
+`_fresh_items`, and it leaves the Methodology page's paragraph alone. It is about 60 to 90 requests
+a run; my estimate is 3 US dollars a run. Compare the two folders with `tests/gold_compare.R` as in
+step 6.
+
+It is not a blind set: it was written by the author of the skill. The file's header says which
+seven response-option faults the skill has a check for and which six it does not. The six are the
+fairer measure: if the skill helps only on the seven, it has learned its own test.
+
 ## How to read the table
 
 Decide by these rules, written before any run so the result cannot bend them.
@@ -77,9 +100,8 @@ keep running until one side wins.
 - **The skill was written with the answers in view.** The library document the new rules draw on,
   D006, is the paper these test questions come from. Three of its planted faults (no neutral
   midpoint, no not-applicable option, an asymmetric scale) are named in the rules' own source lines.
-  A gain here is partly the skill being taught the test. A fair check needs questions the skill's
-  author never saw: about ten new questions with faults in their response options and five sound
-  ones, written by someone else, reviewed by both arms.
+  A gain here is partly the skill being taught the test. The second set above is a step away from
+  that, not a cure: a fair check needs questions written by someone who has not read the skill.
 - **One question at a time.** The test reviews each question alone, so it says nothing about the
   checks on a whole questionnaire.
 - **Twenty-seven questions.** Differences of one or two faults are within what two runs of the same

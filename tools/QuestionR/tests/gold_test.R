@@ -12,6 +12,10 @@
 # The key comes from the environment variable QUESTIONR_KEY; when it is not set, the script asks
 #   for it at the console. It is held in memory and never written anywhere.
 #
+# Another set of questions: set the environment variable GOLD_SET to its file in tests/ (for example
+#   GOLD_SET=fresh_items.csv). Its run folders end in the set's name, and the Methodology page's
+#   paragraph, www/gold_summary.md, is left alone: only the first set is reported there.
+#
 # To correct the matching by hand: open matches.csv in the run folder, change `match` where the
 #   model was wrong ("exact", "approximate" or "none"; for a new match also fill in flag_check,
 #   flag_level and flag_why from flags.csv), put your name in `checked_by` on every row you
@@ -30,10 +34,14 @@ app <- shiny::shinyAppDir(".")
 invisible(app$serverFuncSource())
 m <- APP_ROLES$postdoc
 model_ids <- paste(unique(purrr::map_chr(APP_ROLES[QR_ROLES], "id")), collapse = " and ")
-lines <- readLines(file.path("tests", "gold_items.csv"), encoding = "UTF-8", warn = FALSE)
+GOLD_SET <- Sys.getenv("GOLD_SET", "gold_items.csv")
+first_set <- identical(GOLD_SET, "gold_items.csv")
+set_tag <- if (first_set) "" else paste0("_", tools::file_path_sans_ext(GOLD_SET))
+stopifnot("GOLD_SET names no file in tests/" = file.exists(file.path("tests", GOLD_SET)))
+lines <- readLines(file.path("tests", GOLD_SET), encoding = "UTF-8", warn = FALSE)
 gold <- utils::read.csv(text = lines[!startsWith(lines, "#")], colClasses = "character")
 faults <- gold |> dplyr::filter(set == "flawed")
-stopifnot("48 planted faults expected" = nrow(faults) == 48L)
+stopifnot("48 planted faults expected" = !first_set || nrow(faults) == 48L)
 
 # Each question as the reviewer sees it: the question and its options. Where the paper prints only
 #   the two ends of a scale, the reviewer is told that the options in between are not shown.
@@ -43,7 +51,10 @@ items <- gold |>
                                paste0("Q1. ", question, "\nResponse options: ", scale),
                                paste0("Q1. ", question, "\nResponse options: a scale running from ", sub(" to .*$", "", scale),
                                       " to ", sub("^.* to ", "", scale), " (the options in between are not shown in this test)")))
-stopifnot("27 questions expected" = nrow(items) == 27L, "7 well-tested questions expected" = sum(items$set == "control") == 7L)
+stopifnot("27 questions expected" = !first_set || nrow(items) == 27L,
+          "7 well-tested questions expected" = !first_set || sum(items$set == "control") == 7L)
+n_faults <- nrow(faults)
+n_controls <- sum(items$set == "control")
 
 # The key, only when a call will be made.
 key <- Sys.getenv("QUESTIONR_KEY")
@@ -56,7 +67,7 @@ scrub <- function(txt) if (nzchar(key)) gsub(key, "[key]", txt, fixed = TRUE) el
 # 2. Review each question alone, through run_review(), which the Evaluate tab uses. reviews.json is
 #    written after every question, so a run that stops keeps what it paid for.
 if (RUN_REVIEWS) {
-  run <- file.path("tests", "gold_runs", paste0(format(Sys.time(), "%Y-%m-%d-%H%M%S"), "_", gsub("[^A-Za-z0-9.-]", "-", m$id)))
+  run <- file.path("tests", "gold_runs", paste0(format(Sys.time(), "%Y-%m-%d-%H%M%S"), "_", gsub("[^A-Za-z0-9.-]", "-", m$id), set_tag))
   dir.create(run, recursive = TRUE, showWarnings = FALSE)
   writeLines(paste("team: a postdoc reviews and a faculty reviewer checks; models", model_ids), file.path(run, "flow.txt"))
   make_chat <- make_chat_live(APP_ROLES, key)
@@ -81,6 +92,7 @@ if (RUN_REVIEWS) {
 } else {
   # The latest run folder that holds a review (an empty folder left by a stopped run is skipped).
   runs <- sort(list.dirs(file.path("tests", "gold_runs"), recursive = FALSE))
+  runs <- runs[if (first_set) !grepl("_[a-z_]+_items$", runs) else endsWith(runs, set_tag)]
   run <- utils::tail(runs[file.exists(file.path(runs, "flags.csv")) | file.exists(file.path(runs, "reviews.json"))], 1L)
   stopifnot("No run folder with a review in it; set RUN_REVIEWS to TRUE" = length(run) == 1L)
 }
@@ -110,7 +122,7 @@ if (!file.exists(file.path(run, "flags.csv"))) {
 say(paste("Run folder:", run))
 flags <- utils::read.csv(file.path(run, "flags.csv"), colClasses = c(quote_found = "logical"))
 calls <- utils::read.csv(file.path(run, "calls.csv"))
-model_id <- sub("^[^_]*_", "", basename(run))
+model_id <- sub(paste0(set_tag, "$"), "", sub("^[^_]*_", "", basename(run)))
 
 
 # 3. Match the flags to the planted faults. One call per flawed question, to the postdoc's model, in
@@ -200,12 +212,12 @@ flow <- if (team_run) "in which a postdoc reviews each question and a faculty re
   "of the earlier version, in which one assistant did the whole review"
 paragraph <- paste0(
   "In that run (", substr(basename(run), 1, 10), ", model ", model_id, "), ", flow, ", the reviewer flagged ", n_found,
-  " of the 48 planted faults (", round(100 * n_found / 48), " percent): ", n_fix, " as \"fix\" and ", n_found - n_fix,
+  " of the ", n_faults, " planted faults (", round(100 * n_found / n_faults), " percent): ", n_fix, " as \"fix\" and ", n_found - n_fix,
   " as \"consider\". By kind of fault it found ", paste0(by_type$type, ": ", by_type$found, " of ", by_type$known, collapse = ", "),
-  ". On the 7 well-tested questions it raised ", n_control_fix, " \"fix\" flags, on ", q_control_fix, " of them, and \"consider\" flags on ",
+  ". On the ", n_controls, if (first_set) " well-tested" else " sound", " questions it raised ", n_control_fix, " \"fix\" flags, on ", q_control_fix, " of them, and \"consider\" flags on ",
   q_control_consider, ". The flags were matched to the planted faults by the AI model in a separate step; a person has checked ",
   n_checked, " of the ", n_found, " matches.")
-writeLines(paragraph, file.path("www", "gold_summary.md"), useBytes = TRUE)
+if (first_set) writeLines(paragraph, file.path("www", "gold_summary.md"), useBytes = TRUE)
 missed <- found |> dplyr::filter(!found)
 writeLines(c(
   paste("# Gold run", basename(run)), "", paragraph, "",

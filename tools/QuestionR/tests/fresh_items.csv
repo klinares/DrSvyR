@@ -1,0 +1,29 @@
+# Fresh test questions for the Evaluate reviewer, drafted by Claude on 31 December 2026 for Kevin to edit. Not from any paper and not fielded.
+# 10 flawed questions with 18 planted faults (13 in the response options) and 5 questions written to be sound. Test material only: not shipped with the app.
+# NOT A BLIND SET: written by the author of the response-scales skill. Seven of the 13 response-option faults are ones that skill has a check for (N2-P1, N2-P2, N5-P1, N6-P2, N7-P1, N9-P1, N10-P2); six are not (N1-P1, N3-P1, N4-P1, N6-P1, N8-P1, N8-P2).
+# The five S questions are untested: a flag on one of them may be right. Replace them with questions your office has fielded and tested, if you can.
+# Same columns as gold_items.csv. Every scale is complete.
+id,set,topic,question,scale,scale_complete,problem_id,problem_type,problem,needs_full_scale
+N1,flawed,Public transport,How often do you use public transport?,Often / Sometimes / Rarely / Never,TRUE,N1-P1,response-mapping,the options are vague quantifiers that mean different rates to different respondents,TRUE
+N1,flawed,Public transport,How often do you use public transport?,Often / Sometimes / Rarely / Never,TRUE,N1-P2,retrieval/recall,no reference period is given,FALSE
+N2,flawed,Health care,How would you rate the quality of care at your last visit to a doctor?,Excellent / Very good / Good / Fair / Poor,TRUE,N2-P1,response-mapping,unbalanced scale: three positive options and one negative,TRUE
+N2,flawed,Health care,How would you rate the quality of care at your last visit to a doctor?,Excellent / Very good / Good / Fair / Poor,TRUE,N2-P2,response-mapping,no option for a respondent who has not visited a doctor or cannot remember the visit,TRUE
+N3,flawed,Housing,How many years have you lived at your current address?,Less than 1 year / 1 to 5 years / 5 to 10 years / More than 10 years,TRUE,N3-P1,response-mapping,overlapping categories: 5 years fits two options,TRUE
+N4,flawed,Household income,What is your household's total monthly income?,"Under 1,000 / 1,001 to 2,000 / 2,001 to 3,000 / Over 4,000",TRUE,N4-P1,response-mapping,"gaps in the categories: exactly 1,000 and 3,001 to 4,000 fit no option",TRUE
+N4,flawed,Household income,What is your household's total monthly income?,"Under 1,000 / 1,001 to 2,000 / 2,001 to 3,000 / Over 4,000",TRUE,N4-P2,vague/ambiguous,"does not say whether income is before or after tax, or what counts as income",FALSE
+N4,flawed,Household income,What is your household's total monthly income?,"Under 1,000 / 1,001 to 2,000 / 2,001 to 3,000 / Over 4,000",TRUE,N4-P3,sensitivity,income is sensitive and there is no way to decline or say don't know,FALSE
+N5,flawed,Trust in institutions,How much do you trust the national parliament?,"-5 (No trust at all) to +5 (Complete trust), with every whole number between shown",TRUE,N5-P1,response-mapping,negative numbers on a scale that runs from none to complete: the low end reads as distrust,TRUE
+N6,flawed,Neighbourhood safety,Do you feel safe walking alone in your neighbourhood after dark?,Strongly agree / Agree / Disagree / Strongly disagree,TRUE,N6-P1,response-mapping,agree-disagree options do not answer a yes-or-no question,TRUE
+N6,flawed,Neighbourhood safety,Do you feel safe walking alone in your neighbourhood after dark?,Strongly agree / Agree / Disagree / Strongly disagree,TRUE,N6-P2,response-mapping,no option for a respondent who never walks alone after dark,TRUE
+N7,flawed,School spending,Should the government increase or decrease spending on public schools?,Increase a lot / Increase a little / Not sure / Decrease a little / Decrease a lot,TRUE,N7-P1,response-mapping,"the middle option is ""Not sure"": no option for keeping spending as it is, and not knowing is mixed with a middle view",TRUE
+N8,flawed,News sources,Where do you get most of your news?,Television / Newspapers / Radio / Social media / Facebook,TRUE,N8-P1,response-mapping,overlapping options: Facebook is social media,TRUE
+N8,flawed,News sources,Where do you get most of your news?,Television / Newspapers / Radio / Social media / Facebook,TRUE,N8-P2,response-mapping,"not exhaustive: no news websites, other people, no news at all, or other",TRUE
+N9,flawed,Local area,"On a scale from 0 to 100, how satisfied are you with the cleanliness of your street?","0 (Not at all satisfied) to 100 (Completely satisfied), any whole number",TRUE,N9-P1,response-mapping,a 101-point scale asks for more precision than a respondent has,TRUE
+N10,flawed,Work,How satisfied are you with your pay and your working hours?,Satisfied / Neutral / Unhappy / Very unhappy,TRUE,N10-P1,double-barrelled,pay and working hours are separate things,FALSE
+N10,flawed,Work,How satisfied are you with your pay and your working hours?,Satisfied / Neutral / Unhappy / Very unhappy,TRUE,N10-P2,response-mapping,options mix wordings and are unbalanced: one positive and two negative,TRUE
+N10,flawed,Work,How satisfied are you with your pay and your working hours?,Satisfied / Neutral / Unhappy / Very unhappy,TRUE,N10-P3,presupposition,assumes the respondent is in paid work; no not-applicable option,FALSE
+S1,control,Public transport,"In the past 7 days, on how many days did you travel by bus?",A number of days from 0 to 7,TRUE,,,,
+S2,control,Local area,How satisfied or dissatisfied are you with the cleanliness of the street where you live?,Very satisfied / Fairly satisfied / Neither satisfied nor dissatisfied / Fairly dissatisfied / Very dissatisfied,TRUE,,,,
+S3,control,Work,"Do you currently have a paid job, either as an employee or self-employed?",Yes / No,TRUE,,,,
+S4,control,Local news,How interested are you in news about the area where you live?,Very interested / Somewhat interested / Slightly interested / Not at all interested,TRUE,,,,
+S5,control,Health care,"In the past 12 months, have you seen a doctor about your own health?",Yes / No,TRUE,,,,
