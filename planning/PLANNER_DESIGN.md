@@ -3,7 +3,7 @@
 Written 1 January 2027. Nothing is built. It is candidate 1 of `planning/TOOL_IDEAS.md`.
 
 **Status: not to be built now.** Kevin's answer on 1 January 2027, when asked whether to start.
-The design is kept for when that changes.
+He added that applied sampling is handled elsewhere, so this tool is out of scope. Kept as a record only.
 
 ## What the analyst gets
 

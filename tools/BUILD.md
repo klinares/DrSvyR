@@ -108,6 +108,7 @@ was not run.
   at the top of `tools/QuestionR/www/skills/response-scales/SKILL.md` and have not been measured:
   step 5 is the first measurement.
 - A sample size and allocation planner is designed and not built (`planning/PLANNER_DESIGN.md`).
-  Kevin's answer on 1 January 2027 was not to build it now.
+  Kevin's answer on 1 January 2027 was no: applied sampling is handled elsewhere. New tools are to
+  evaluate survey quality and design (`planning/TOOL_IDEAS.md`).
 - Two skills planned and not started: sensitive questions by country, and a search of an item bank
   (`tools/QuestionR/www/skills/README.md`, "Planned").
