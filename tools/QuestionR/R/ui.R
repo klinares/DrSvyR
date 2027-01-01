@@ -154,14 +154,16 @@ review_blocks <- function(sh, details = FALSE, verdict = NULL)
     unlist(purrr::map(purrr::keep(sh$questions, function(q) question_chip(q) == "Fix"), function(q)
       c(list(blk_h(question_header(q), 3L)), fix_blocks(q), if (details) flag_blocks(q))), recursive = FALSE))
 
-# "How this was produced": date, model, reflex files and versions, number of calls, seconds.
+# "How this was produced": date, model, the groups of reflexes by the names the Methodology page
+#   gives them with their versions, number of calls, seconds.
 produced_lines <- function(files, calls, m = APP_MODEL, time = Sys.time(), dir = REFLEXES_DIR) {
-  versions = purrr::map_chr(files, function(x) paste0(x, " ", read_reflex_file(x, dir)$version))
+  named = function(x) if (x %in% names(REFLEX_GROUP_NAMES)) REFLEX_GROUP_NAMES[[x]] else x
+  versions = purrr::map_chr(files, function(x) paste0(named(x), " ", read_reflex_file(x, dir)$version))
   secs = sum(purrr::map_dbl(calls, function(x) as.numeric(x$seconds %||% 0)), na.rm = TRUE)
   # A turn of the team is more than one request: its record counts them, and a review's call is one.
   requests = sum(purrr::map_dbl(calls, function(x) as.numeric(x$requests %||% 1)))
   c(paste0("Date: ", format(time, "%Y-%m-%d %H:%M")), paste0("Model: ", m$id, " (", llm_host(m), ")"),
-    paste0("Reflex files and versions: ", paste(versions, collapse = "; ")),
+    paste0("Groups of AI reflexes and their versions: ", paste(versions, collapse = "; ")),
     paste0("Calls: ", requests), paste0("Seconds: ", round(secs)))
 }
 
@@ -270,12 +272,23 @@ verdict_line <- function(v) if (!is.null(v)) {
         collapse = " ")
 }
 
+# A reviewer may name a rule by its id ("plain_words"); the analyst reads its name, as on the
+#   Methodology page. Only ids of more than one word are looked for, since a one-word id is also a word.
+plain_ids <- function(x, dir = REFLEXES_DIR) {
+  rx = unlist(purrr::map(REFLEX_FILES, function(f) unname(read_reflex_file(f, dir)$reflexes)), recursive = FALSE)
+  rx = purrr::keep(rx, function(r) grepl("_", r$id, fixed = TRUE))
+  rx = rx[order(-nchar(purrr::map_chr(rx, "id")))]
+  purrr::reduce(rx, function(s, r)
+    gsub(paste0("\\b\\Q", r$id, "\\E\\b"), paste0("\"", gsub("\\", "", reflex_name(r), fixed = TRUE), "\""), s, perl = TRUE, ignore.case = TRUE),
+    .init = x)
+}
+
 # The objections of a result as lines, by the item's position in the draft (its uid), or by the
 #   question's position in a review ("0" for the questionnaire as a whole).
 objections_of <- function(v) {
   lead = if (!identical(v$outcome, "none")) "The faculty reviewer does not agree:"
          else paste("The faculty reviewer objected to the first", if (identical(v$job, "evaluate")) "review:" else "draft:")
-  lines = purrr::map_chr(v$issues %||% list(), function(x) paste(lead, x$problem))
+  lines = purrr::map_chr(v$issues %||% list(), function(x) paste(lead, plain_ids(x$problem)))
   split(lines, purrr::map_chr(v$issues %||% list(), function(x) as.character(x$item %||% x$question)))
 }
 

@@ -130,7 +130,7 @@ run_stale <- function(state, job) {
 run_from <- function(run)
   c(brief_lines(run$form),
     if (identical(run$form$task, "evaluate"))
-      c(paste("Kinds of question:", paste(run$form$kinds, collapse = ", ")),
+      c(paste("Rules applied for these kinds of question:", paste(run$form$kinds, collapse = ", ")),
         paste("Questions:", length(split_questions(run$form$questionnaire)))),
     if (!identical(run$prompt$assembled, run$prompt$sent)) "The full request: edited by you")
 

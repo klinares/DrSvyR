@@ -1219,6 +1219,15 @@ ok("a note that names an item by the role's own id is shown with the number the 
      list(id = "TR2", stem = "B?", programming = "Same as TR1."),
      list(id = "TR10", stem = "C?", programming = "")))), "programming"),
      c("Show the Question 1 intro before Question 3 and Question 2.", "Same as Question 1.", "")))
+ok("an objection that names a rule by its id is shown with the rule's name, and other words are left alone",
+   identical(plain_ids("Plain_words fix relies on a claim; see points_and_labels. The scale is fine."),
+             "\"Unfamiliar or technical words\" fix relies on a claim; see \"Points and labels\". The scale is fine.") &&
+     identical(objections_of(list(outcome = "disagreed", issues = list(list(question = 1L, problem = "one_thing does not hold.")))),
+               list(`1` = "The faculty reviewer does not agree: \"Asks two things at once\" does not hold.")))
+ok("how a result was produced names the groups of reflexes as the Methodology page does, never a file",
+   { pl = produced_lines(c("core.md", "evaluate.md", "scales.md"), list(list(seconds = 2, requests = 3)))
+     any(grepl("^Groups of AI reflexes and their versions: General rules [0-9.]+; Reviewing a questionnaire [0-9.]+; Response options and scales [0-9.]+$", pl)) &&
+       !any(grepl("[.]md", pl)) && "Calls: 3" %in% pl })
 ok("a part with nothing to show yet stays empty, and a part that fails says so",
    inherits(tryCatch(safe_ui(shiny::req(FALSE)), error = function(e) e), "shiny.silent.error") &&
      grepl("could not be drawn\\. </strong>\\s*it broke", html_of(safe_ui(stop("it broke")))))
